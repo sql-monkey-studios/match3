@@ -67,7 +67,7 @@ match3/
 - [x] `README.md` created
 
 ## In Progress
-- [ ] Building the match-3 grid (core gameplay — no code written yet as of this update)
+- [ ] Round structure (next up — target score + moves remaining counter)
 
 ## Planned (not started)
 - [ ] Round structure / goals
@@ -168,6 +168,9 @@ Claude (Opus 4.7 in Cowork) built the match-3 core from scratch in this session.
 - **No shuffle-on-no-possible-moves detection** — theoretically the board could deadlock (rare in practice with 6 colors)
 - **No visual polish** — no rounded corners, borders, particle effects, or match-flash animations
 - **No sound**
+
+### Claude / Cowork Notes
+- **Claude cannot run git commands** — Claude's sandbox doesn't have permissions to write to `.git/` in the mounted workspace folder. Failed git attempts leave behind lock files (`index.lock`, `HEAD.lock`, `objects/maintenance.lock`) that block GitHub Desktop and terminal. Always handle commits and pushes yourself via GitHub Desktop or terminal. If lock files appear, find and remove them with: `find /Users/tkneeland/desktop/godotprojects/match3/.git -name "*.lock"` then `rm` each one.
 
 ### Known Issues / Debugging Notes
 - **Mouse click bug (fixed this session):** Initial implementation used `_unhandled_input` + `to_local(event.global_position)`. Clicks did not register — likely because the debug window was rendered much larger than the 720×800 viewport (possibly Retina/DPI scaling making canvas transforms non-identity). **Fix:** switched to `_input` and `get_local_mouse_position()`, which handles the full canvas transform chain correctly.
