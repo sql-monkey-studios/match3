@@ -1,0 +1,34 @@
+# Godot-specific ignores
+
+# Godot 4 imported assets (can be regenerated)
+.import/
+*.import
+
+# Godot 4 build outputs
+.godot/
+
+# Export templates and build output
+/export/
+*.apk
+*.aab
+*.ipa
+*.exe
+*.app
+*.x86_64
+*.x86
+
+# macOS metadata
+.DS_Store
+__MACOSX/
+
+# Windows metadata
+Thumbs.db
+
+# VS Code settings (optional — remove this line if you both use VS Code and want to share settings)
+.vscode/
+
+# JetBrains IDE
+.idea/
+
+# Log files
+*.log

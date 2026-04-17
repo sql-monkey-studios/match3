@@ -1,0 +1,32 @@
+[gd_scene load_steps=4 format=3 uid="uid://c2m3mainaa003"]
+
+[ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
+[ext_resource type="PackedScene" uid="uid://c2m3boardaa02" path="res://scenes/Board.tscn" id="2_board"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Board" parent="." instance=ExtResource("2_board")]
+position = Vector2(72, 132)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="ScoreLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 500.0
+offset_bottom = 96.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 40
+text = "Score: 0"
+
+[node name="HintLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 720.0
+offset_right = 700.0
+offset_bottom = 784.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.65, 0.7, 0.85, 1)
+theme_override_font_sizes/font_size = 20
+text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
