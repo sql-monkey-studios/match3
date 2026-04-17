@@ -1,9 +1,13 @@
 # Claude Context — Tommy
-**Last updated:** April 17, 2026
+**Last updated:** April 17, 2026 (design brainstorm added)
 
 This file is for Claude to read at the start of any session to get up to speed on Tommy's context, decisions made, and current project state.
 
 ---
+
+## Session Protocol
+- At the start of every session: read `CLAUDE_tommy.md`, `CLAUDE_austin.md`, and `CHANGELOG.md`. Summarize for Tommy anything Austin has done since Tommy's last session.
+- At the end of every session: append a new `[Tommy] Date` entry to `CHANGELOG.md` summarizing what was done — brief, human-readable, written so Austin can catch up at a glance.
 
 ## Who I Am
 - Tommy Kneeland (tkneeland@jahnelgroup.com)
@@ -34,6 +38,7 @@ A match-3 puzzle game with roguelike meta-progression, inspired by:
 
 ## Tech Stack
 - **Engine:** Godot 4.6.2 (auto-updates to latest stable)
+- **Viewport:** 1280×800 landscape — board (576×576) centered at (352, 112), left/right panels (~352px each) reserved for HUD growth. Chosen for desktop feel and sideways-mobile compatibility.
 - **Language:** GDScript
 - **Editor:** VS Code (with godot-tools extension) for scripts; Godot editor for scenes
 - **Source Control:** GitHub — https://github.com/tkneeland/match3
@@ -67,10 +72,12 @@ match3/
 - [x] `README.md` created
 
 ## In Progress
-- [ ] Round structure (next up — target score + moves remaining counter)
+- [ ] Gold payout system (next up — award gold at round end based on leftover moves)
+
+## Completed
+- [x] Round structure — target score (500), moves counter (30), win/lose state, board lock, Play Again button
 
 ## Planned (not started)
-- [ ] Round structure / goals
 - [ ] Currency system
 - [ ] Shop between rounds
 - [ ] Items / modifiers
@@ -78,10 +85,84 @@ match3/
 
 ---
 
+## Game Design Ideas (brainstorm — April 17, 2026)
+
+*Full details sourced from joint Tommy + Austin brain dump.*
+
+### Currency / Economy
+- Coins have a chance to spawn inside blocks; matching those blocks collects the coins
+- Bonus gold awarded at end of each level based on unused moves remaining
+- Upgrades can increase coin spawn probability
+- Powerup (buyable from shop): throw coins into random blocks on the grid
+- Powerup (buyable): duplicate adjacent blocks or scatter coins into them
+
+### Match-Type Powerups (earned by making specific match shapes)
+- Player starts with no slots; buys powerup slots from the shop
+- Each powerup is tied to a specific match shape — can't put a 5-in-a-row powerup on a 4-in-a-row slot
+- Match shapes and suggested power tier:
+  - **4-in-a-row** — moderate power (stripe that clears a whole row, à la Candy Crush)
+  - **5-in-a-row** — strongest (removes all tiles of a given color on the board)
+  - **T-shape** — bomb that destroys a 3×3 area
+  - **Square (2×2)** — TBD / open design space
+- Can swap powerups out at the shop for a price
+
+### Shop / One-Time-Use Items
+- Consumable items purchased between rounds (single-use)
+- Permanent modifier items that persist through the run and can stack (inspired by Balatro jokers) — e.g., multipliers for specific colors or match types
+- Boss levels introduce debuffs that counter specific builds (e.g., disable a color, disable first powerup match)
+
+### Other Powerup Ideas
+- **Virus tile** — converts adjacent tiles to a chosen color; bonus behavior if it touches another powerup tile
+- **Grid expansion** — expand from 8×8 → 9×9 (or 10×10), but lose starting moves as a trade-off. Risk vs. reward.
+- **Spawn rate tuning** — increase or decrease probability of specific candy types appearing
+
+### Level Completion Criteria (can stack multiple per level)
+- **Cotton candy blocks** — impassable obstacles; must match adjacent to them to destroy
+- **Jelly tiles** — passable/transparent; must make a match *inside* one to clear it
+- **Match X of a given color** — potentially unforgiving; could be softened with neutral "wildcard" tiles (rare, expensive powerup, don't spawn naturally)
+- **Reach a target score** — needs a scoring system first (see below)
+- **Player gets 2–3 goal options per level** — fewer choices as difficulty increases; boss levels are always forced to 1 specific goal
+
+### Scoring System
+- Each candy color has a base point value; upgrades can increase individual color values
+- Multiplier idea: higher mult with fewer moves remaining (rewards efficiency)
+- Cascade multiplier: consecutive cascades in one turn escalate your multiplier (each cascade depth adds to mult, resets on next swap)
+- Full Balatro-style mult may not be needed if the objective isn't always score-based
+
+### Shop Item Ideas
+- **Cascade Bonus** — each consecutive cascade in a single turn increases your score multiplier (e.g., cascade 1 = 1×, cascade 2 = 1.5×, cascade 3 = 2×, etc.). Resets on your next swap. Makes setting up chain reactions feel extremely rewarding and gives players something to plan around.
+- **Extra Turns** — buy additional moves mid-run. Should be expensive to prevent it from trivializing the move constraint. Could be capped (e.g., max 1-2 purchases per round) to preserve tension.
+- More shop items TBD as systems are built out
+
+### Boss Levels (inspired by Balatro boss blinds)
+- **Color blackout** — one or more candy colors don't spawn this round
+- **Smaller or oddly-shaped board** — circular, triangular, or just reduced grid size
+- **Compounded criteria** — multiple win conditions stacked to be mutually demanding
+- **Bomb tiles** — colored like normal candies, subject to gravity; matching adjacent to or with a bomb subtracts from your score (or costs extra moves, or both). Possible alternate mode: if you *match the bomb itself without moving it*, it gives bonus points instead.
+- **Gravity shift** — gravity direction rotates every turn (tiles fall left, right, up, down unpredictably)
+- **Wave-spawn** — tiles don't fall naturally; you must clear a threshold of tiles in one turn to trigger a new "wave" of tiles. Threshold increases each wave.
+
+### Visual / Art Direction
+- Make tiles colorblind-friendly: distinct colors *and* distinct shapes (not just color alone)
+- Consider moving away from candy aesthetics entirely to differentiate from Candy Crush — current colored cubes are placeholder; theme TBD
+
+### Audio
+- Tommy composes music (jazz style discussed as one option)
+- Adaptive music that builds/escalates during cascades or high-scoring streaks
+- **Cascade sound escalation** — each cascade depth level adds an audio layer or raises pitch on SFX, making big chains feel rewarding before full music tracks are written. Cheap to implement, high perceived polish.
+- Audio is lower priority — plan to tackle it near the end of development
+
+### Additional Ideas (Claude suggestions — April 17, 2026)
+- **Stacking powerup interactions** — joker-style items that cross-reference the match-shape powerup system (e.g., "your 4-in-a-row powerup also applies a color multiplier"). This is the core of Balatro-style build diversity and should be accounted for early in how powerup/item data structures are architected, even if implementation comes later.
+- **Timer boss variant** — moves tick down passively (like a timer expressed as moves lost per second), making gravity-shift and other chaotic boss modifiers even more punishing. Could be a late-game boss blind modifier.
+
+---
+
 ## Decisions & Notes
 - Chose **GitHub** for source control (free private repos, good tooling, two-person workflow)
 - Branching strategy: each person works on their own branch, merges to `main` via pull requests — no direct pushes to `main`
 - **Model guidance:** Sonnet 4.6 is fine for most tasks (coding, file work, Q&A). Reach for Opus when deep multi-file reasoning or complex architecture design is needed. Haiku for quick/simple tasks.
+- **Model warnings:** Claude should proactively flag if the current model seems mismatched for the task — e.g., warn Tommy to switch to Opus for large architectural work if on Sonnet, or suggest Sonnet is sufficient if on Opus for a simple edit.
 - GitHub PAT auth is set up via macOS Keychain (osxkeychain credential helper)
 - DisplayLink external monitors cause a blank project creation dialog in Godot — create projects on built-in display, then drag editor to external monitor
 

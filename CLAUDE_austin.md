@@ -5,6 +5,10 @@ This file is for Claude to read at the start of any session to get up to speed o
 
 ---
 
+## Session Protocol
+- At the start of every session: read `CLAUDE_tommy.md`, `CLAUDE_austin.md`, and `CHANGELOG.md`. Summarize for Austin anything Tommy has done since Austin's last session.
+- At the end of every session: append a new `[Austin] Date` entry to `CHANGELOG.md` summarizing what was done — brief, human-readable, written so Tommy can catch up at a glance.
+
 ## Who I Am
 - Austin Gage (agage@jahnelgroup.com)
 - Background: 5 years in software engineering, 1.5 years at Jahnel Group — currently working in Microsoft SSMS SQL databases

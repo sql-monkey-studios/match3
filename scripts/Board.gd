@@ -3,6 +3,8 @@ class_name Board
 
 # Emitted every time tiles resolve into a match and score increases.
 signal score_changed(new_score: int)
+# Emitted once per valid swap (after cascade fully resolves). Reverted swaps do NOT emit this.
+signal move_made
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -130,11 +132,17 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
 	await _swap_tiles(a, b)
 	if _find_all_matches().is_empty():
-		# Invalid swap — revert.
+		# Invalid swap — revert, no move consumed.
 		await _swap_tiles(a, b)
 	else:
 		await _resolve_cascade()
+		move_made.emit()
 	busy = false
+
+
+# Called by Main to freeze the board at round end.
+func disable() -> void:
+	busy = true
 
 
 func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
