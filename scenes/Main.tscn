@@ -11,40 +11,72 @@ position = Vector2(352, 112)
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-; --- Left panel: Score and Moves ---
+; --- Left panel: Round, Score, Moves ---
 
-[node name="ScoreLabel" type="Label" parent="UI"]
+[node name="RoundLabel" type="Label" parent="UI"]
 offset_left = 24.0
 offset_top = 24.0
 offset_right = 340.0
-offset_bottom = 72.0
+offset_bottom = 64.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.55, 1)
+theme_override_font_sizes/font_size = 28
+text = "Round 1"
+
+[node name="ScoreLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 28
 text = "Score: 0 / 500"
 
 [node name="MovesLabel" type="Label" parent="UI"]
 offset_left = 24.0
-offset_top = 76.0
+offset_top = 116.0
 offset_right = 340.0
-offset_bottom = 120.0
+offset_bottom = 160.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.75, 0.9, 0.75, 1)
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Moves: 20"
 
-; --- Right panel: Gold ---
+; --- Right panel: Gold, Items, Score Burst ---
 
 [node name="GoldLabel" type="Label" parent="UI"]
 offset_left = 940.0
 offset_top = 24.0
 offset_right = 1256.0
-offset_bottom = 72.0
+offset_bottom = 64.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.80, 0.20, 1)
-theme_override_font_sizes/font_size = 32
+theme_override_font_sizes/font_size = 28
 horizontal_alignment = 2
 text = "Gold: 0"
+
+[node name="ItemsLabel" type="Label" parent="UI"]
+offset_left = 940.0
+offset_top = 72.0
+offset_right = 1256.0
+offset_bottom = 520.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.80, 0.88, 1, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+autowrap_mode = 2
+text = "Items:
+(none yet)"
+
+[node name="ScoreBurstButton" type="Button" parent="UI"]
+visible = false
+offset_left = 940.0
+offset_top = 620.0
+offset_right = 1256.0
+offset_bottom = 680.0
+theme_override_font_sizes/font_size = 20
+text = "Use Score Burst"
 
 ; --- Bottom hint ---
 
@@ -75,26 +107,26 @@ anchor_left = 0.5
 anchor_top = 0.3
 anchor_right = 0.5
 anchor_bottom = 0.3
-offset_left = -170.0
-offset_top = -50.0
-offset_right = 170.0
-offset_bottom = 70.0
+offset_left = -180.0
+offset_top = -60.0
+offset_right = 180.0
+offset_bottom = 80.0
 theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 horizontal_alignment = 1
 vertical_alignment = 1
 text = ""
 
-[node name="RestartButton" type="Button" parent="UI/ResultOverlay"]
+[node name="PrimaryButton" type="Button" parent="UI/ResultOverlay"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 0.75
+anchor_top = 0.78
 anchor_right = 0.5
-anchor_bottom = 0.75
-offset_left = -80.0
-offset_top = -24.0
-offset_right = 80.0
-offset_bottom = 24.0
+anchor_bottom = 0.78
+offset_left = -100.0
+offset_top = -26.0
+offset_right = 100.0
+offset_bottom = 26.0
 theme_override_font_sizes/font_size = 22
-text = "Play Again"
+text = "Enter Shop"

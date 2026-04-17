@@ -18,6 +18,8 @@ const REFILL_TIME: float = 0.25
 
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
+const BASE_SCORE_PER_TILE: int = 10
+
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
 var selected: Vector2i = Vector2i(-1, -1)
@@ -145,6 +147,13 @@ func disable() -> void:
 	busy = true
 
 
+# Awards an arbitrary amount of score without triggering any match logic.
+# Used by consumables like Score Burst.
+func add_score(amount: int) -> void:
+	score += amount
+	score_changed.emit(score)
+
+
 func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 	var ta: Node2D = grid[a.x][a.y]
 	var tb: Node2D = grid[b.x][b.y]
@@ -190,15 +199,60 @@ func _find_all_matches() -> Array:
 
 
 func _resolve_cascade() -> void:
+	# cascade_depth is 0-based: depth 0 is the first match resolution after
+	# the player's swap, depth 1 is the first cascading follow-up, etc.
+	# Cascade Bonus (if owned) scales only depth >= 1 — the initial match
+	# always scores at base rate so a non-chaining swap isn't penalised.
+	var cascade_depth: int = 0
 	while true:
 		var matches: Array = _find_all_matches()
 		if matches.is_empty():
 			break
-		score += matches.size() * 10
+		var gained: int = _score_matches(matches, cascade_depth)
+		score += gained
 		score_changed.emit(score)
 		await _pop_matches(matches)
 		await _apply_gravity()
 		await _refill()
+		cascade_depth += 1
+
+
+# Compute the score for a single wave of matches, applying:
+#   1. Shape multipliers (per-tile, per copy owned)
+#   2. Cascade bonus (whole-wave multiplier, depth-dependent)
+func _score_matches(matches: Array, cascade_depth: int) -> int:
+	var base_total: float = 0.0
+	for c in matches:
+		var tile = grid[c.x][c.y]
+		if tile == null:
+			continue
+		base_total += BASE_SCORE_PER_TILE * _shape_multiplier(tile.type)
+	return int(base_total * _cascade_multiplier(cascade_depth))
+
+
+# Shape multiplier — each copy of the matching shape-boost item adds +1×,
+# so: 0 copies = 1×, 1 copy = 2×, 2 copies = 3×, etc.
+func _shape_multiplier(tile_type: int) -> float:
+	var id: String = Items.shape_multiplier_id_for_type(tile_type)
+	if id == "":
+		return 1.0
+	var count: int = RunData.count_permanent(id)
+	return 1.0 + float(count)
+
+
+# Cascade multiplier — requires at least one Cascade Bonus to do anything.
+# Formula: 1 + 0.5 × stacks × cascade_depth   (cascade_depth is 0-based)
+#   depth 0           → 1×              (first match, never bonused)
+#   1 stack, depth 1  → 1.5×
+#   1 stack, depth 2  → 2×
+#   2 stacks, depth 1 → 2×
+func _cascade_multiplier(cascade_depth: int) -> float:
+	if cascade_depth == 0:
+		return 1.0
+	var stacks: int = RunData.count_permanent("cascade_bonus")
+	if stacks == 0:
+		return 1.0
+	return 1.0 + 0.5 * float(stacks) * float(cascade_depth)
 
 
 func _pop_matches(matches: Array) -> void:

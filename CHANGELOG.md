@@ -27,3 +27,35 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ### Game design brainstorm documented
 - Full ideas doc added to CLAUDE_tommy.md: currency system, match-shape powerups, shop items, level goals, scoring, boss levels, visuals, audio
+
+---
+
+## [Tommy] April 17, 2026 (later) — Shop system built
+
+### RunData singleton
+- New `scripts/RunData.gd` autoloaded as `RunData` — holds gold, round number, owned items, consumables, pending bonus moves across scene changes
+- Target score scales +200 per round (round 1 = 500, round 2 = 700, ...); starting moves stays at 20 unless Extra Turns buys +5 for the next round
+
+### Shop scene
+- New `scenes/Shop.tscn` + `scripts/Shop.gd` — 3 random items from the Items catalog, 5-gold reroll, "Start Round N+1" button
+- Visited between rounds; "Enter Shop" button on the win overlay navigates there
+- Loss now offers "Start New Run" which wipes RunData and reloads Main
+
+### Item catalog
+- New `scripts/Items.gd` — static catalog of every shop item. Four launch effects live:
+  - **Extra Turns** (40g, instant): +5 starting moves for the next round
+  - **Cascade Bonus** (30g, permanent, stacks): cascades in one turn scale score (depth 1 = 1×, 2 = 1.5×, 3 = 2×, ... per stack)
+  - **Score Burst** (15g, consumable): in-round button adds +100 score
+  - **Shape Boost ×6** (25g each, permanent, stacks): +1× per copy when matching that tile type
+
+### Board scoring hooks
+- `Board._resolve_cascade()` now tracks 0-based cascade depth and runs every match wave through shape + cascade multipliers from RunData
+- Added `Board.add_score(amount)` public method so Score Burst can add score without faking a match
+
+### Main HUD updated
+- New `RoundLabel` (left), `ItemsLabel` (right, lists owned permanents), `ScoreBurstButton` (right, only visible when owned + round live)
+- Gold now lives in RunData, not a local var
+
+### Files touched
+- Added: `scripts/RunData.gd`, `scripts/Items.gd`, `scripts/Shop.gd`, `scenes/Shop.tscn`
+- Modified: `scripts/Main.gd`, `scripts/Board.gd`, `scenes/Main.tscn`, `project.godot` (autoload registration)

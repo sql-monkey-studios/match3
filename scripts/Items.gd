@@ -1,0 +1,96 @@
+extends RefCounted
+class_name Items
+
+# Static catalog of every shop item. Items are plain Dictionaries so new
+# ones can be added here without touching the shop, board, or run state
+# code. Each dictionary has:
+#
+#   id          — unique string key, also used in RunData arrays.
+#   name        — short display name for shop cards / HUD.
+#   description — one-liner shown on shop cards.
+#   cost        — gold price.
+#   category    — "instant" | "consumable" | "permanent" (see RunData).
+#   effect      — string dispatch key for logic (RunData.apply_purchase,
+#                 Board cascade/shape hooks).
+#   tile_type   — (shape multipliers only) int matching Tile.type / Tile.COLORS.
+#
+# Everything in scripts/Items.gd is pure data and stateless. If you need
+# to add an item, add an entry to _build_catalog and (if the effect is
+# new) implement the hook in RunData.apply_purchase or Board scoring.
+
+
+static func catalog() -> Array:
+	# Rebuilt on each call so callers can safely mutate the returned array
+	# (e.g. shuffle for the shop). Cheap at current size.
+	var list: Array = []
+	list.append({
+		"id": "extra_turns",
+		"name": "Extra Turns",
+		"description": "+5 starting moves for the next round.",
+		"cost": 40,
+		"category": "instant",
+		"effect": "extra_turns",
+	})
+	list.append({
+		"id": "cascade_bonus",
+		"name": "Cascade Bonus",
+		"description": "Cascades in one turn multiply score: 1×, 1.5×, 2×, ... Stacks.",
+		"cost": 30,
+		"category": "permanent",
+		"effect": "cascade_multiplier",
+	})
+	list.append({
+		"id": "score_burst",
+		"name": "Score Burst",
+		"description": "Use during a round to gain +100 score instantly.",
+		"cost": 15,
+		"category": "consumable",
+		"effect": "score_burst",
+	})
+	# Shape multipliers — one per tile type. Stacks additively (+1× per copy).
+	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Blue circle matches score +1× per copy.",   0))
+	list.append(_shape_mult("mult_square",   "Square Boost",   "Orange square matches score +1× per copy.", 1))
+	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Magenta triangle matches score +1× per copy.", 2))
+	list.append(_shape_mult("mult_diamond",  "Diamond Boost",  "Cyan diamond matches score +1× per copy.", 3))
+	list.append(_shape_mult("mult_cross",    "Cross Boost",    "Yellow cross matches score +1× per copy.", 4))
+	list.append(_shape_mult("mult_hexagon",  "Hexagon Boost",  "Grey hexagon matches score +1× per copy.", 5))
+	return list
+
+
+static func _shape_mult(id: String, name: String, description: String, tile_type: int) -> Dictionary:
+	return {
+		"id": id,
+		"name": name,
+		"description": description,
+		"cost": 25,
+		"category": "permanent",
+		"effect": "shape_multiplier",
+		"tile_type": tile_type,
+	}
+
+
+static func by_id(id: String) -> Dictionary:
+	for item in catalog():
+		if item.id == id:
+			return item
+	return {}
+
+
+# Returns n unique items (as full dictionaries) from the catalog, shuffled.
+# Used by the shop to present offerings.
+static func random_selection(n: int) -> Array:
+	var all: Array = catalog()
+	all.shuffle()
+	var out: Array = []
+	for i in range(min(n, all.size())):
+		out.append(all[i])
+	return out
+
+
+# Shape-multiplier lookup for Board scoring. Given a tile type (int),
+# returns the item id that multiplies matches of that type, or "" if none.
+static func shape_multiplier_id_for_type(tile_type: int) -> String:
+	for item in catalog():
+		if item.get("effect", "") == "shape_multiplier" and item.get("tile_type", -1) == tile_type:
+			return item.id
+	return ""

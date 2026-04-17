@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 17, 2026 (design brainstorm added)
+**Last updated:** April 17, 2026 (shop system built)
 
 This file is for Claude to read at the start of any session to get up to speed on Tommy's context, decisions made, and current project state.
 
@@ -72,16 +72,25 @@ match3/
 - [x] `README.md` created
 
 ## In Progress
-- [ ] Gold payout system (next up — award gold at round end based on leftover moves)
+- [ ] Playtest + balance pass on the shop (costs, reward curve, round progression feel)
 
 ## Completed
-- [x] Round structure — target score (500), moves counter (30), win/lose state, board lock, Play Again button
+- [x] Round structure — target score (500), moves counter (20), win/lose state, board lock
+- [x] Gold payout — 10 gold per leftover move on a win
+- [x] RunData singleton — persistent gold, items, round number, target score
+- [x] Shop scene — 3 random items, 5g reroll, start-next-round button
+- [x] Item pool (launch set) — Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers
+- [x] Round progression — target +200 each round, starting moves fixed at 20
+- [x] Permanent modifiers applied in Board during scoring (cascade + shape multipliers)
+- [x] Consumable Score Burst button wired into HUD
 
 ## Planned (not started)
-- [ ] Currency system
-- [ ] Shop between rounds
-- [ ] Items / modifiers
-- [ ] UI
+- [ ] UI polish (card hover, sold-out visual state, shop backgrounds)
+- [ ] More items (match-shape powerup slots, powerup items, joker-style cross-references)
+- [ ] Boss rounds / special blind modifiers
+- [ ] Goal variety (currently only "reach target score")
+- [ ] Coin tiles + in-round currency spawning
+- [ ] Sound
 
 ---
 
@@ -151,6 +160,40 @@ match3/
 - Adaptive music that builds/escalates during cascades or high-scoring streaks
 - **Cascade sound escalation** — each cascade depth level adds an audio layer or raises pitch on SFX, making big chains feel rewarding before full music tracks are written. Cheap to implement, high perceived polish.
 - Audio is lower priority — plan to tackle it near the end of development
+
+---
+
+## Shop Architecture (decided April 17, 2026 — implement with Opus)
+
+### Run State Singleton
+- A GDScript autoload called `RunData.gd` will hold all persistent run state: gold, owned items, current round number, target score for next round
+- Every scene reads from and writes to it; it persists until the run ends or the player restarts
+- This is the foundation everything else plugs into — get it right before building the shop scene
+
+### Shop Flow
+- Separate scene (not an overlay) — visited between rounds after the gold payout
+- Flow: play round → win → gold payout → "Enter Shop" button → Shop scene → "Start Next Round" → back to game, harder
+- Shop presents 3 randomly selected items from the item pool each visit
+- Reroll option available for 5 gold (rerolls all 3 items)
+
+### Round Progression
+- Target score increases by +200 each round (round 1 = 500, round 2 = 700, round 3 = 900, etc.)
+- Starting moves stays fixed at 20
+- Round number tracked in RunData singleton
+
+### Launch Item Pool (start small, expand later)
+- **Extra Turns** — buy +5 moves for the next round. Expensive (e.g. 40 gold). Cap at 1-2 purchases per round. Consumable.
+- **Cascade Bonus** — each consecutive cascade in a turn multiplies score (1×, 1.5×, 2×...). Permanent modifier.
+- **Shape multipliers** — e.g. "Circle tiles worth 2×", "Triangle tiles worth 2×" etc. — named by shape, one per tile type. Permanent modifiers.
+- **Score Burst** — consumable used during a round that instantly adds +100 to your score. Simple to implement, no match system interaction needed. Good representative consumable to have in the pool from day one.
+- More items added as systems mature
+
+### Item Structure
+- Two categories: **consumables** (one-time use during a round) and **permanent modifiers** (persist whole run, stack)
+- Items should be defined as GDScript resources or objects so new ones can be added without touching core logic
+- Permanent modifiers need to be checked/applied in Board.gd during scoring — design with that hook in mind
+
+---
 
 ### Additional Ideas (Claude suggestions — April 17, 2026)
 - **Stacking powerup interactions** — joker-style items that cross-reference the match-shape powerup system (e.g., "your 4-in-a-row powerup also applies a color multiplier"). This is the core of Balatro-style build diversity and should be accounted for early in how powerup/item data structures are architected, even if implementation comes later.
@@ -265,3 +308,125 @@ Claude (Opus 4.7 in Cowork) built the match-3 core from scratch in this session.
 4. **Item inventory** — a way to store and apply purchased modifiers during match-3 play.
 
 Once round structure is in, the game starts to feel like a roguelike and content design becomes the main work.
+
+---
+
+## Session Log — April 17, 2026 (later) — Shop System + Run Progression
+
+Claude (Opus 4.7 in Cowork) built the full shop system foundation in this session — the most architecturally significant chunk yet. The game now has a proper roguelike meta-loop: play a round → earn gold → shop → play a harder round. All four launch items are wired and actually change gameplay.
+
+### Files Created
+
+**`scripts/RunData.gd`** — autoload singleton
+- Registered in `project.godot` under `[autoload]` as `RunData="*res://scripts/RunData.gd"`.
+- Holds: `gold`, `round_number` (1-based), `permanent_items: Array`, `consumables: Array`, `pending_bonus_moves`.
+- Methods: `start_new_run()`, `advance_round()`, `get_target_score()` (= 500 + (round-1)×200), `get_starting_moves()` (= 20 + pending), `consume_pending_bonus_moves()`, `add_gold()`, `spend_gold()`, `count_permanent()`, `count_consumable()`, `consume()`, `apply_purchase(item)`, `owned_permanents_summary()`.
+- `apply_purchase` dispatches on the item's `category` — `"instant"` fires effect immediately (Extra Turns), `"consumable"` appends to consumables, `"permanent"` appends to permanent_items (stacks).
+
+**`scripts/Items.gd`** — static item catalog (RefCounted, `class_name Items`)
+- Pure data; all items defined as Dictionaries in `Items.catalog()`.
+- Launch items:
+  - `extra_turns` (40g, instant) — +5 starting moves next round
+  - `cascade_bonus` (30g, permanent, stacks) — cascade depth multiplier
+  - `score_burst` (15g, consumable) — +100 score in-round
+  - `mult_circle`, `mult_square`, `mult_triangle`, `mult_diamond`, `mult_cross`, `mult_hexagon` (25g each, permanent, stacks) — +1× per copy for matches of that shape
+- Helpers: `by_id(id)`, `random_selection(n)` (shuffles + picks unique), `shape_multiplier_id_for_type(tile_type)`.
+- Add new items by appending to the `catalog()` list — no other code needs to change unless the effect is new.
+
+**`scenes/Shop.tscn`** + **`scripts/Shop.gd`**
+- Root: `Control` full-rect, dark-navy `Background` ColorRect.
+- Header: `Title`, `Subtitle` ("Round N complete. Prepare for Round N+1."), `GoldLabel` top-right, `ItemsLabel` top-left (shows owned permanents + consumable counts).
+- Three identical `Card1/2/3` Panels (280×420), each with NameLabel / TypeLabel / DescLabel / CostLabel / BuyButton.
+- Footer: `RerollButton` (5g, all 3 slots replaced), `StatusLabel` (transient feedback like "Purchased: X" or "Not enough gold"), `NextRoundButton` ("Start Round N+1").
+- `current_offers: Array` of item dicts — sold slots are set to `{}` so indices stay stable. Buy button disables when gold < cost or slot is sold.
+- Buy callbacks use `.bind(i)` rather than lambdas to dodge GDScript 4 loop-capture gotchas.
+- On "Start Next Round" → `RunData.advance_round()` → `change_scene_to_file("res://scenes/Main.tscn")`.
+
+### Files Modified
+
+**`scripts/Board.gd`**
+- Added `BASE_SCORE_PER_TILE = 10` constant.
+- Added `add_score(amount)` public method for Score Burst (emits `score_changed`).
+- Rewrote `_resolve_cascade()` to track 0-based `cascade_depth` per swap.
+- New `_score_matches(matches, cascade_depth)` applies shape multipliers per-tile and the cascade multiplier per-wave.
+- New `_shape_multiplier(tile_type)` reads `RunData.count_permanent()` on the matching shape-boost id; returns `1 + count` (0 copies = 1×, 1 copy = 2×, etc.).
+- New `_cascade_multiplier(cascade_depth)` → `1 + 0.5 × stacks × depth` for depth ≥ 1 (depth 0 never bonused — non-chaining swaps aren't penalized).
+
+**`scripts/Main.gd`** — rewritten
+- Pulls `target_score` and `starting_moves` from `RunData` at `_ready()`, then calls `RunData.consume_pending_bonus_moves()` so Extra Turns only applies once.
+- Gold on win → `RunData.add_gold(leftover × 10)` instead of a local `gold` var.
+- On round end the single `PrimaryButton` in the overlay switches text: **win → "Enter Shop"** (loads `Shop.tscn`), **loss → "Start New Run"** (resets RunData, reloads Main).
+- `_refresh_items_label()` shows owned permanent items via `RunData.owned_permanents_summary()`.
+- `ScoreBurstButton` visible only when player owns ≥1 Score Burst and the round is live.
+
+**`scenes/Main.tscn`**
+- Added `RoundLabel` (left panel top), `ItemsLabel` (right panel, auto-wrap), `ScoreBurstButton` (right panel bottom, hidden by default).
+- Renamed `RestartButton` → `PrimaryButton` (repurposable text).
+- Layout adjusted: Round (y=24), Score (y=68), Moves (y=116) on left; Gold (y=24), Items (y=72-520), Score Burst (y=620-680) on right.
+
+**`project.godot`**
+- Added `[autoload]` section with `RunData="*res://scripts/RunData.gd"`.
+
+### How the Pieces Fit
+
+```
+App launch → Main.tscn (round 1, RunData defaults)
+    ↓ player plays
+    ↓ Board emits score_changed during cascades
+    ↓ Main detects score >= target → _end_round(true)
+    ↓ RunData.add_gold(leftover×10)
+    ↓ "Enter Shop" pressed → change_scene_to_file(Shop.tscn)
+Shop.tscn (3 random items from Items.catalog())
+    ↓ Buy → RunData.apply_purchase(item) + RunData.spend_gold(cost)
+    ↓ Reroll (5g) → Items.random_selection(3)
+    ↓ "Start Round N+1" → RunData.advance_round() → Main.tscn
+Main.tscn (round N+1, target = 500+200×(N), starting_moves = 20 + pending)
+```
+
+RunData persists across scene changes because it's an autoload (a Node attached to the scene tree root). On loss, `start_new_run()` wipes everything and reloads Main.
+
+### Design Decisions
+
+- **RunData as the single source of truth.** Main never holds local gold, items, or round state — always reads/writes RunData. This keeps the shop ↔ game transitions trivial.
+- **Items as static data, not Resources.** Dictionaries in `Items.catalog()` are fast to add/edit. If/when we need per-item scene/icon files, migrating to `.tres` Resources is straightforward.
+- **Instant category for Extra Turns.** Rather than storing Extra Turns as a consumable that auto-applies, the purchase directly bumps `RunData.pending_bonus_moves += 5`. No button, no state to track, applies exactly once.
+- **Cascade bonus never scales the first match.** Depth 0 → 1× always. Players aren't punished for a single non-chaining swap; they're rewarded for setting up chains.
+- **Shape multipliers stack additively (+1× per copy), not multiplicatively.** 3 copies of "Circle Boost" = 4×, not 8×. Keeps scaling sane; we can revisit if we want more explosive builds.
+- **Shop offers 3 unique items, reroll replaces all 3.** Mirrors Balatro. Sold slots stay visible but show "Sold".
+- **Cards hard-coded in Shop.tscn instead of instantiated from a subscene.** Simpler for Tommy to tweak layout in the Godot editor. The card-refs dictionary in `Shop.gd` makes the 3 cards iterable without code duplication.
+
+### Tuning Knobs (Where to Change What)
+
+| What | Where |
+|---|---|
+| Base target score + per-round bump | `RunData.BASE_TARGET_SCORE`, `TARGET_SCORE_PER_ROUND` |
+| Starting moves | `RunData.STARTING_MOVES` |
+| Gold per leftover move | `Main.GOLD_PER_LEFTOVER_MOVE` |
+| Reroll cost | `Shop.REROLL_COST` |
+| Items offered per shop visit | `Shop.NUM_OFFERS` |
+| Item costs / descriptions / add new items | `Items.catalog()` |
+| Cascade bonus formula | `Board._cascade_multiplier()` |
+| Shape multiplier formula | `Board._shape_multiplier()` |
+| Score Burst amount | hard-coded `100` in `Main._on_score_burst_pressed()` |
+
+### Known Issues / Future Cleanup
+
+- `.uid` files for `RunData.gd`, `Items.gd`, `Shop.gd`, and `Shop.tscn` don't exist yet — Godot will generate them automatically on next project open. No action needed, just expect a one-time dirty state in git.
+- If a player wins on their very last move, leftover moves is counted as 1 (pre-decrement) when gold is awarded, because `move_made` fires *after* the cascade that ended the round. Minor — preserves existing behavior from before this session. Flag if we want to "fix" it later; arguably fine as-is.
+- Shop has no keyboard navigation, no animations, no card hover feedback. Functional, not polished.
+- Game Over (loss) immediately offers a new run. No high-score tracking, no "you reached round N" fanfare.
+- The "Out of moves" loss case will never trigger mid-cascade — only after the final swap's cascade fully resolves. That's correct, just worth noting for future feature work.
+
+### Testing Notes for Tommy
+
+- Open the project in Godot, let it re-import (it'll generate .uid files). Then F5 to run.
+- Quick sanity tests:
+  1. Round 1 should show "Round 1", "Score: 0 / 500", "Moves: 20".
+  2. Win → overlay shows "Round 1 cleared!" and "Enter Shop" button.
+  3. Shop shows 3 different items, buy any affordable one, watch gold decrement and item appear in Items list.
+  4. Reroll (needs 5g) → all 3 cards change.
+  5. Start Round 2 → target should read "Score: 0 / 700", moves = 20 (or 25 if you bought Extra Turns).
+  6. Buy `cascade_bonus`, create a chain → confirm second+ cascades score more than the first (compare vs. a non-chain match).
+  7. Buy a shape multiplier (e.g. `mult_circle`) → match blue circles → score should be ~2× normal.
+  8. Buy Score Burst → button appears on right panel → click → +100 score.
+  9. Lose a round → overlay offers "Start New Run" → gold and items reset.
