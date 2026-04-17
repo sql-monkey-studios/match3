@@ -88,7 +88,6 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var local: Vector2 = get_local_mouse_position()
 		var cell: Vector2i = _pos_to_grid(local)
-		print("[Board] click local=", local, " cell=", cell, " busy=", busy)
 		if busy:
 			return
 		if not _in_bounds(cell):
