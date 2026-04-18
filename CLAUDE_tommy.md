@@ -154,6 +154,7 @@ match3/
 ### Visual / Art Direction
 - Make tiles colorblind-friendly: distinct colors *and* distinct shapes (not just color alone)
 - Consider moving away from candy aesthetics entirely to differentiate from Candy Crush — current colored cubes are placeholder; theme TBD
+- **Art overhaul is a planned later step** — get the game fully functional first. When the time comes, swap `Tile.gd`'s `_draw()` for `Sprite2D` textures, and replace unicode symbols in HUD/shop with `[img]` BBCode tags. The type integer system (0–5) means nothing else needs to change.
 
 ### Audio
 - Tommy composes music (jazz style discussed as one option)

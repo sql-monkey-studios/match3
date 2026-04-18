@@ -50,9 +50,9 @@ func _ready() -> void:
 func _card_refs(root: Panel) -> Dictionary:
 	return {
 		"root": root,
-		"name_label": root.get_node("NameLabel") as Label,
+		"name_label": root.get_node("NameLabel") as RichTextLabel,
 		"type_label": root.get_node("TypeLabel") as Label,
-		"desc_label": root.get_node("DescLabel") as Label,
+		"desc_label": root.get_node("DescLabel") as RichTextLabel,
 		"cost_label": root.get_node("CostLabel") as Label,
 		"buy_button": root.get_node("BuyButton") as Button,
 	}
@@ -73,17 +73,35 @@ func _refresh_all() -> void:
 
 
 func _refresh_items_label() -> void:
-	var owned: Array = RunData.owned_permanents_summary()
-	var consumables_count: int = RunData.count_consumable("score_burst")
+	var counts: Dictionary = {}
+	for id in RunData.permanent_items:
+		counts[id] = counts.get(id, 0) + 1
+
 	var lines: Array = []
-	if owned.is_empty() and consumables_count == 0:
-		lines.append("(none yet)")
+	for id in counts.keys():
+		var item: Dictionary = Items.by_id(id)
+		var effect: String = item.get("effect", "")
+		var c: int = counts[id]
+		if effect == "shape_multiplier":
+			var tile_type: int = item.get("tile_type", -1)
+			var symbol: String = _shape_symbol(tile_type)
+			var hex: String = _shape_color_hex(tile_type)
+			var mult: float = 1.0 + float(c) * 0.25
+			lines.append("[font_size=22][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult])
+		elif effect == "cascade_multiplier":
+			var increment: float = float(c) * 0.25
+			lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
+		else:
+			lines.append(item.get("name", id))
+
+	var consumables_count: int = RunData.count_consumable("score_burst")
+	if consumables_count > 0:
+		lines.append("[color=#ffdd55]Score Burst[/color] ×%d" % consumables_count)
+
+	if lines.is_empty():
+		items_label.text = "[color=#6677aa]Items:\n(none yet)[/color]"
 	else:
-		for n in owned:
-			lines.append(n)
-		if consumables_count > 0:
-			lines.append("Score Burst ×%d" % consumables_count)
-	items_label.text = "Items:\n" + "\n".join(lines)
+		items_label.text = "[color=#6677aa]Items:[/color]\n" + "\n".join(lines)
 
 
 func _refresh_reroll_button() -> void:
@@ -95,17 +113,26 @@ func _refresh_card(i: int) -> void:
 	var card: Dictionary = cards[i]
 	var offer: Dictionary = current_offers[i]
 	if offer.is_empty():
-		# Sold / empty slot.
-		card.name_label.text = "—"
+		card.name_label.text = "[center]—[/center]"
 		card.type_label.text = ""
-		card.desc_label.text = "Sold out."
+		card.desc_label.text = "[center]Sold out.[/center]"
 		card.cost_label.text = ""
 		card.buy_button.text = "Sold"
 		card.buy_button.disabled = true
 		return
-	card.name_label.text = offer.name
+
+	var effect: String = offer.get("effect", "")
+	if effect == "shape_multiplier":
+		var tile_type: int = offer.get("tile_type", -1)
+		var symbol: String = _shape_symbol(tile_type)
+		var hex: String = _shape_color_hex(tile_type)
+		card.name_label.text = "[center][font_size=44][color=%s]%s[/color][/font_size]  [font_size=20]Boost[/font_size][/center]" % [hex, symbol]
+		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
+	else:
+		card.name_label.text = "[center]%s[/center]" % offer.name
+		card.desc_label.text = "[center]%s[/center]" % offer.description
+
 	card.type_label.text = _category_label(offer.category)
-	card.desc_label.text = offer.description
 	card.cost_label.text = "%dg" % offer.cost
 	card.buy_button.text = "Buy"
 	card.buy_button.disabled = RunData.gold < offer.cost
@@ -117,6 +144,28 @@ func _category_label(category: String) -> String:
 		"consumable": return "Consumable"
 		"instant": return "One-time effect"
 	return category
+
+
+func _shape_symbol(tile_type: int) -> String:
+	match tile_type:
+		0: return "●"
+		1: return "■"
+		2: return "▲"
+		3: return "◆"
+		4: return "✚"
+		5: return "⬡"
+	return "?"
+
+
+func _shape_color_hex(tile_type: int) -> String:
+	match tile_type:
+		0: return "#3387e6"
+		1: return "#f2991a"
+		2: return "#e13399"
+		3: return "#33e0e0"
+		4: return "#f2e633"
+		5: return "#e0e0e0"
+	return "#ffffff"
 
 
 # --- Actions ----------------------------------------------------------------

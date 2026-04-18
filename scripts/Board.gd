@@ -5,6 +5,8 @@ class_name Board
 signal score_changed(new_score: int)
 # Emitted once per valid swap (after cascade fully resolves). Reverted swaps do NOT emit this.
 signal move_made
+# Emitted when the board is shuffled due to no valid moves existing.
+signal board_shuffled
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -215,6 +217,8 @@ func _resolve_cascade() -> void:
 		await _apply_gravity()
 		await _refill()
 		cascade_depth += 1
+	# After cascade settles, check for deadlock and shuffle if needed.
+	await _resolve_deadlock()
 
 
 # Compute the score for a single wave of matches, applying:
@@ -312,3 +316,97 @@ func _refill() -> void:
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# --- Deadlock detection & shuffle -------------------------------------------
+
+# Returns true if at least one swap on the board would produce a match.
+# Checks every tile against its right and bottom neighbor by simulating the
+# swap in-place on the type array (no nodes moved) and testing for a run of 3.
+func _has_valid_move() -> bool:
+	# Build a flat type grid for cheap simulation.
+	var types: Array = []
+	for x in range(GRID_WIDTH):
+		var col: Array = []
+		for y in range(GRID_HEIGHT):
+			col.append(grid[x][y].type if grid[x][y] != null else -1)
+		types.append(col)
+
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			# Test swap with right neighbor.
+			if x + 1 < GRID_WIDTH:
+				if _swap_creates_match(types, x, y, x + 1, y):
+					return true
+			# Test swap with bottom neighbor.
+			if y + 1 < GRID_HEIGHT:
+				if _swap_creates_match(types, x, y, x, y + 1):
+					return true
+	return false
+
+
+# Simulates swapping two cells in the type grid and checks if either cell
+# is part of a run of 3+ after the swap. Restores the grid before returning.
+func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int) -> bool:
+	var tmp: int = types[ax][ay]
+	types[ax][ay] = types[bx][by]
+	types[bx][by] = tmp
+	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by)
+	# Restore.
+	types[bx][by] = types[ax][ay]
+	types[ax][ay] = tmp
+	return result
+
+
+# Returns true if the cell at (x,y) is part of a horizontal or vertical run
+# of 3+ in the given type grid.
+func _type_in_match(types: Array, x: int, y: int) -> bool:
+	var t: int = types[x][y]
+	if t < 0:
+		return false
+	# Horizontal run through (x, y).
+	var run: int = 1
+	var i: int = x - 1
+	while i >= 0 and types[i][y] == t:
+		run += 1
+		i -= 1
+	i = x + 1
+	while i < GRID_WIDTH and types[i][y] == t:
+		run += 1
+		i += 1
+	if run >= 3:
+		return true
+	# Vertical run through (x, y).
+	run = 1
+	var j: int = y - 1
+	while j >= 0 and types[x][j] == t:
+		run += 1
+		j -= 1
+	j = y + 1
+	while j < GRID_HEIGHT and types[x][j] == t:
+		run += 1
+		j += 1
+	return run >= 3
+
+
+# If no valid move exists, shuffle tile types in-place until one does.
+# Emits board_shuffled so Main can show a message. No score or move change.
+func _resolve_deadlock() -> void:
+	if _has_valid_move():
+		return
+	# Collect all tile nodes in a flat list, shuffle their types.
+	var tiles: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null:
+				tiles.append(grid[x][y])
+	# Keep shuffling until a valid move exists (guaranteed to terminate
+	# quickly — with 6 colors on a 64-cell board, valid moves are common).
+	var max_attempts: int = 100
+	var attempt: int = 0
+	while not _has_valid_move() and attempt < max_attempts:
+		tiles.shuffle()
+		for i in range(tiles.size()):
+			tiles[i].set_type(randi() % NUM_TYPES)
+		attempt += 1
+	board_shuffled.emit()

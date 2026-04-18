@@ -34,7 +34,7 @@ static func catalog() -> Array:
 	list.append({
 		"id": "cascade_bonus",
 		"name": "Cascade Bonus",
-		"description": "Cascades in one turn multiply score: 1×, 1.5×, 2×, ... Stacks.",
+		"description": "Each cascade chain adds +0.25× score multiplier per stack (depth 1 = ×1.25, depth 2 = ×1.50, ...). Stacks.",
 		"cost": 50,
 		"category": "permanent",
 		"effect": "cascade_multiplier",
@@ -47,13 +47,13 @@ static func catalog() -> Array:
 		"category": "consumable",
 		"effect": "score_burst",
 	})
-	# Shape multipliers — one per tile type. Stacks additively (+1× per copy).
-	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Blue circle matches score +1× per copy.",   0))
-	list.append(_shape_mult("mult_square",   "Square Boost",   "Orange square matches score +1× per copy.", 1))
-	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Magenta triangle matches score +1× per copy.", 2))
-	list.append(_shape_mult("mult_diamond",  "Diamond Boost",  "Cyan diamond matches score +1× per copy.", 3))
-	list.append(_shape_mult("mult_cross",    "Cross Boost",    "Yellow cross matches score +1× per copy.", 4))
-	list.append(_shape_mult("mult_hexagon",  "Hexagon Boost",  "Grey hexagon matches score +1× per copy.", 5))
+	# Shape multipliers — one per tile type. Stacks additively (+0.25× per copy).
+	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Circle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   0))
+	list.append(_shape_mult("mult_square",   "Square Boost",   "Square matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 1))
+	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Triangle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 2))
+	list.append(_shape_mult("mult_diamond",  "Diamond Boost",  "Diamond matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 3))
+	list.append(_shape_mult("mult_cross",    "Cross Boost",    "Cross matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 4))
+	list.append(_shape_mult("mult_hexagon",  "Hexagon Boost",  "Hexagon matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 5))
 	return list
 
 
