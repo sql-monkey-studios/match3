@@ -230,29 +230,29 @@ func _score_matches(matches: Array, cascade_depth: int) -> int:
 	return int(base_total * _cascade_multiplier(cascade_depth))
 
 
-# Shape multiplier — each copy of the matching shape-boost item adds +1×,
-# so: 0 copies = 1×, 1 copy = 2×, 2 copies = 3×, etc.
+# Shape multiplier — each copy of the matching shape-boost item adds +0.25×,
+# so: 0 copies = 1×, 1 copy = 1.25×, 2 copies = 1.5×, etc.
 func _shape_multiplier(tile_type: int) -> float:
 	var id: String = Items.shape_multiplier_id_for_type(tile_type)
 	if id == "":
 		return 1.0
 	var count: int = RunData.count_permanent(id)
-	return 1.0 + float(count)
+	return 1.0 + float(count) * 0.25
 
 
 # Cascade multiplier — requires at least one Cascade Bonus to do anything.
-# Formula: 1 + 0.5 × stacks × cascade_depth   (cascade_depth is 0-based)
+# Formula: 1 + 0.25 × stacks × cascade_depth   (cascade_depth is 0-based)
 #   depth 0           → 1×              (first match, never bonused)
-#   1 stack, depth 1  → 1.5×
-#   1 stack, depth 2  → 2×
-#   2 stacks, depth 1 → 2×
+#   1 stack, depth 1  → 1.25×
+#   1 stack, depth 2  → 1.5×
+#   2 stacks, depth 1 → 1.5×
 func _cascade_multiplier(cascade_depth: int) -> float:
 	if cascade_depth == 0:
 		return 1.0
 	var stacks: int = RunData.count_permanent("cascade_bonus")
 	if stacks == 0:
 		return 1.0
-	return 1.0 + 0.5 * float(stacks) * float(cascade_depth)
+	return 1.0 + 0.25 * float(stacks) * float(cascade_depth)
 
 
 func _pop_matches(matches: Array) -> void:

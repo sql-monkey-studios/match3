@@ -140,7 +140,7 @@ match3/
 
 ### Shop Item Ideas
 - **Cascade Bonus** — each consecutive cascade in a single turn increases your score multiplier (e.g., cascade 1 = 1×, cascade 2 = 1.5×, cascade 3 = 2×, etc.). Resets on your next swap. Makes setting up chain reactions feel extremely rewarding and gives players something to plan around.
-- **Extra Turns** — buy additional moves mid-run. Should be expensive to prevent it from trivializing the move constraint. Could be capped (e.g., max 1-2 purchases per round) to preserve tension.
+- **Extra Turns** — buy +5 moves for the next round only (does not carry forward). Costs 65g — intentionally priced above the value of 5 leftover moves (50g) so it's never a no-brainer.
 - More shop items TBD as systems are built out
 
 ### Boss Levels (inspired by Balatro boss blinds)
@@ -182,7 +182,7 @@ match3/
 - Round number tracked in RunData singleton
 
 ### Launch Item Pool (start small, expand later)
-- **Extra Turns** — buy +5 moves for the next round. Expensive (e.g. 40 gold). Cap at 1-2 purchases per round. Consumable.
+- **Extra Turns** — buy +5 moves for the next round only (does not carry forward). 65g. Instant effect.
 - **Cascade Bonus** — each consecutive cascade in a turn multiplies score (1×, 1.5×, 2×...). Permanent modifier.
 - **Shape multipliers** — e.g. "Circle tiles worth 2×", "Triangle tiles worth 2×" etc. — named by shape, one per tile type. Permanent modifiers.
 - **Score Burst** — consumable used during a round that instantly adds +100 to your score. Simple to implement, no match system interaction needed. Good representative consumable to have in the pool from day one.

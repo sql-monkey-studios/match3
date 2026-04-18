@@ -26,8 +26,8 @@ static func catalog() -> Array:
 	list.append({
 		"id": "extra_turns",
 		"name": "Extra Turns",
-		"description": "+5 starting moves for the next round.",
-		"cost": 40,
+		"description": "+5 starting moves for the next round only. Does not carry forward.",
+		"cost": 70,
 		"category": "instant",
 		"effect": "extra_turns",
 	})
@@ -35,7 +35,7 @@ static func catalog() -> Array:
 		"id": "cascade_bonus",
 		"name": "Cascade Bonus",
 		"description": "Cascades in one turn multiply score: 1×, 1.5×, 2×, ... Stacks.",
-		"cost": 30,
+		"cost": 50,
 		"category": "permanent",
 		"effect": "cascade_multiplier",
 	})
