@@ -19,7 +19,7 @@ const NUM_OFFERS: int = 3
 var current_offers: Array = []
 
 @onready var gold_label: Label = $GoldLabel
-@onready var items_label: Label = $ItemsLabel
+@onready var items_label: RichTextLabel = $ItemsLabel
 @onready var subtitle: Label = $Subtitle
 @onready var status_label: Label = $StatusLabel
 @onready var reroll_button: Button = $RerollButton
@@ -153,7 +153,7 @@ func _shape_symbol(tile_type: int) -> String:
 		2: return "▲"
 		3: return "◆"
 		4: return "✚"
-		5: return "⬡"
+		5: return "⬢"
 	return "?"
 
 

@@ -78,12 +78,22 @@ func _end_round(won: bool) -> void:
 	board.disable()
 	_refresh_score_burst_button()
 	if won:
+		# Snapshot gold BEFORE the move payout — interest is on what you banked
+		# going into this round, not on gold you just earned.
+		var gold_before: int = RunData.gold
 		var earned: int = moves_remaining * GOLD_PER_LEFTOVER_MOVE
 		RunData.add_gold(earned)
+		# Interest: +10g per 50g held (pre-payout), capped at 50g total.
+		var interest: int = min((gold_before / 50) * 10, 50)
+		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
-		result_label.text = "Round %d cleared!\n+%d gold (%d moves left)\nTotal: %d gold" % [
-			RunData.round_number, earned, moves_remaining, RunData.gold,
+		var result_text: String = "Round %d cleared!\n+%d gold (%d moves left)" % [
+			RunData.round_number, earned, moves_remaining,
 		]
+		if interest > 0:
+			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
+		result_text += "\nTotal: %d gold" % RunData.gold
+		result_label.text = result_text
 		primary_button.text = "Enter Shop"
 	else:
 		result_label.text = "Out of moves!\nRound %d — %d / %d.\nRun ended." % [
@@ -150,7 +160,7 @@ func _shape_symbol(tile_type: int) -> String:
 		2: return "▲"
 		3: return "◆"
 		4: return "✚"
-		5: return "⬡"
+		5: return "⬢"
 	return "?"
 
 

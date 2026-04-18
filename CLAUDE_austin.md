@@ -9,6 +9,9 @@ This file is for Claude to read at the start of any session to get up to speed o
 - At the start of every session: read `CLAUDE_tommy.md`, `CLAUDE_austin.md`, and `CHANGELOG.md`. Summarize for Austin anything Tommy has done since Austin's last session.
 - At the end of every session: append a new `[Austin] Date` entry to `CHANGELOG.md` summarizing what was done — brief, human-readable, written so Tommy can catch up at a glance.
 
+## ⚠️ First session after joker system is merged — read this
+Tommy has designed and implemented a full joker system while Austin was away. Before doing anything else, Claude should walk Austin through **every single joker** that exists in the game — name, effect, price, and which tier it belongs to (on every match / 4-in-a-row / Intersection / 5-in-a-row / Square / non-powerup). Don't summarize — give the full catalog so Austin has real context. Then explicitly ask for his input: are there jokers he'd cut, rename, rebalance, or add? Are there effects that feel redundant or tiers that feel over/underpowered? His perspective as a fresh set of eyes is valuable. Once this briefing is done, remove this note.
+
 ## Who I Am
 - Austin Gage (agage@jahnelgroup.com)
 - Background: 5 years in software engineering, 1.5 years at Jahnel Group — currently working in Microsoft SSMS SQL databases

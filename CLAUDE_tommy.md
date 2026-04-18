@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 17, 2026 (shop system built)
+**Last updated:** April 18, 2026 (joker system designed, interest added, bug fixes)
 
 This file is for Claude to read at the start of any session to get up to speed on Tommy's context, decisions made, and current project state.
 
@@ -72,24 +72,33 @@ match3/
 - [x] `README.md` created
 
 ## In Progress
-- [ ] Playtest + balance pass on the shop (costs, reward curve, round progression feel)
+- [ ] Joker system — full design spec complete, ready for Opus implementation (3-phase prompt written)
 
 ## Completed
 - [x] Round structure — target score (500), moves counter (20), win/lose state, board lock
 - [x] Gold payout — 10 gold per leftover move on a win
+- [x] Interest system — +10g per 50g banked before payout, capped at 50g, shown in win popup
 - [x] RunData singleton — persistent gold, items, round number, target score
 - [x] Shop scene — 3 random items, 5g reroll, start-next-round button
 - [x] Item pool (launch set) — Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers
 - [x] Round progression — target +200 each round, starting moves fixed at 20
 - [x] Permanent modifiers applied in Board during scoring (cascade + shape multipliers)
 - [x] Consumable Score Burst button wired into HUD
+- [x] Colorblind-friendly tile shapes — circle, square, triangle, diamond, cross, hexagon with distinct colors
+- [x] Deadlock detection — auto-shuffles board if no valid moves exist, flashes hint
+- [x] Landscape layout — 1280×800 viewport, board centered, left/right HUD panels
+- [x] Win popup timing fix — waits for full cascade resolution before showing overlay
+- [x] Shape icons in HUD and shop via BBCode unicode symbols
+- [x] Shop crash bug fixed (RichTextLabel type mismatch)
 
 ## Planned (not started)
-- [ ] UI polish (card hover, sold-out visual state, shop backgrounds)
-- [ ] More items (match-shape powerup slots, powerup items, joker-style cross-references)
+- [ ] Joker system implementation (Opus, 3-phase — spec complete in this file)
+- [ ] Ante system + vouchers (do not build until joker system is stable)
 - [ ] Boss rounds / special blind modifiers
 - [ ] Goal variety (currently only "reach target score")
+- [ ] UI polish (card hover, sold-out visual state, shop backgrounds)
 - [ ] Coin tiles + in-round currency spawning
+- [ ] Art overhaul (swap _draw() shapes for Sprite2D textures)
 - [ ] Sound
 
 ---
@@ -138,10 +147,231 @@ match3/
 - Cascade multiplier: consecutive cascades in one turn escalate your multiplier (each cascade depth adds to mult, resets on next swap)
 - Full Balatro-style mult may not be needed if the objective isn't always score-based
 
+### Joker System (to be built with Opus — Tommy proceeding without Austin, Austin will review and suggest additions after)
+
+
+The joker system is the centerpiece of the roguelike meta layer. It maps directly to Balatro:
+
+| Balatro | This game |
+|---|---|
+| Jokers (limited slots, diverse effects) | Jokers (limited slots, diverse effects) |
+| Consumable cards | Score Burst + future one-use items |
+| Hand upgrades (upgrading poker hand scores) | Shape Boosts + Cascade Bonus |
+
+**Joker slots**
+- Player has **5 joker slots** total
+- Any joker can fill any slot — slots are not typed or restricted
+- Selling a joker frees up its slot
+
+**What jokers can do**
+Jokers are NOT limited to powerup effects. They can do anything. Some examples:
+- Trigger a special effect when a specific match shape is made (the powerup category)
+- Passive economy effects — e.g. "a % of newly spawned tiles are Shiny; matching a Shiny tile earns a small amount of gold"
+- Passive score effects — e.g. multipliers, score on specific conditions
+- Board manipulation effects
+- The diversity of joker effects is what makes slot decisions interesting and runs feel different
+
+This variety is intentional — if every joker is just a shape trigger, the meta gets solved quickly. Non-powerup jokers keep the slot economy meaningful.
+
+**Joker ideas (non-powerup)**
+- **Free Swap** — allows swaps that don't create a match (normally reverted). The player "arms" the free swap via a dedicated HUD button before making their move; the button is only visible when the joker is owned. Armed matchless swaps cost 2 moves instead of 1. Expensive joker — rewards careful board reading and setup play.
+- **Shiny Candy** — a proportion of newly spawned tiles appear as "shiny" variants. Suggested spawn rate: **~10–15%** (tune after playtesting — too low and they feel invisible, too high and they feel normal rather than lucky). Matching a shiny tile earns **+5 gold**. Shiny tiles look identical to their type but have a visual sparkle/glint indicator. Gold value and spawn rate are both good tuning knobs.
+
+**"On every match" joker effects (locked in)**
+
+These trigger on every successful match. Effects are intentionally small — value comes from compounding over a full round, not from any single activation.
+
+- **Penny** — every match earns +1 gold. Reliable passive income; ~20g+ per round minimum.
+- **Lucky Refund** — each match has a **10% chance** to refund the move it cost. Common, cheaper joker.
+- **High Roller** — each match has a **20% chance** to refund the move it cost. Rare, significantly more expensive than Lucky Refund. Same mechanic, higher upside — a meaningful upgrade path for move-economy builds.
+- **Oversize** — every tile matched beyond the base 3 adds +15 base chips. A 4-match gives +15, a 5-match gives +30, etc. Rewards seeking longer matches; does nothing on plain 3s.
+- **Streak** — each consecutive match without a failed swap adds +2 base chips, stacking up to +10 max. Resets if a swap doesn't produce a match. Small reward for clean, efficient play.
+- **Magnet** — after every match, one random tile on the board converts to the most common color currently present. Nudges the board toward your dominant color; synergizes with shape boost builds.
+- **Trickle** — every 10 matches restores +1 move. Quiet background bonus (~+2 moves per standard round).
+
+**Joker shop behavior**
+- Jokers are purchased from the shop like other items
+- Jokers can be sold back for **50% of purchase price, rounded down** (e.g. a 25g joker sells for 12g)
+- Selling is a meaningful sacrifice, not a free swap
+- Shop uses a **weight system** for random selection — cheaper/weaker jokers appear more frequently, expensive/powerful ones are rarer. Weight should be inversely proportional to cost.
+
+**Joker prices (all prices include a sell value of 50% rounded down)**
+
+*On every match (most common):*
+- Penny — 20g
+- Lucky Refund (10%) — 28g
+- Streak — 28g
+- Oversize — 38g
+- Trickle — 38g
+- Magnet — 45g
+- High Roller (20%) — 70g (rare)
+
+*4-in-a-row:*
+- Scatter — 50g
+- Row Clearer — 55g
+- Column Clearer — 55g
+- Score Spike — 65g
+- Move Refund — 70g
+- Gold Vein (+50g) — 80g
+
+*Intersection (T/L/cross) — minimum 100g:*
+- Transmute — 100g
+- Area Bomb — 100g
+- Gravity Flip — 105g
+- Color Sweep — 110g
+- Gilded (0.25 × gold → base chips) — 110g
+- Free Lookahead — 115g
+- Multiplier Surge — 120g
+
+*5-in-a-row — minimum 100g:*
+- Move Surge — 100g
+- Jackpot — 110g
+- Full Cross — 115g
+- Score Nuke — 115g
+- Demolisher — 125g
+- Color Bomb — 135g
+- Multiplier Lock — 160g (rare)
+
+*Square — minimum 100g:*
+- Void — 100g
+- Freeze Frame — 105g
+- Gold Cube — 110g
+- Score Mirror — 115g
+- Interest Spike — 120g
+- Combo Seed — 135g
+
+*Non-powerup:*
+- Shiny Candy — 50g
+- Free Swap — 100g
+
+---
+
+### Match-Shape Powerup Effects (one category of joker)
+
+When the player owns a joker that assigns an effect to a match shape, making that shape on the board **spawns a special powerup tile** instead of the matched tiles just disappearing. That tile:
+- Inherits the **tile type (color + shape)** of the tiles that formed the match
+- Sits on the board like a normal tile and is subject to gravity/refill
+- **Activates** when the player includes it in any 3+ match
+- On activation: triggers its assigned effect, then clears normally
+
+**Match shapes and effect tiers**
+Harder shapes have more powerful (and more expensive) effect options available:
+- **4-in-a-row** — moderate effects (locked in, see below)
+- **Intersection (T/L/cross)** — strong effects (locked in, see below). Any horizontal and vertical match that share at least one tile counts — L-shapes, T-shapes, and full + crosses all fall under this category. No distinction between them in detection or naming; the joker category is just called "Intersection."
+- **5-in-a-row** — strongest effects (locked in, see below)
+- **Square (2×2)** — TBD. Special rule: a 2×2 cluster of same-colored tiles does NOT register as a match at all unless the player owns at least one Square joker. Without a square joker those tiles are invisible to the match system entirely — they don't score, don't spawn a super candy, nothing. Owning a square joker is what makes the pattern exist in the game for that player. This is intentional: it creates a powerful motivation to buy square jokers and rewards players who invest in them by unlocking a whole new way to read the board.
+
+Note: there is no "3-in-a-row" shape tier. Jokers that fire on every match are simply labeled "on every match" — cleaner and more honest to the player, since a 4-in-a-row also contains a 3-in-a-row and the naming would get confusing. "On every match" jokers are their own category with modest, always-on effects.
+
+---
+
+**4-in-a-row joker effects (locked in)**
+
+Making a 4-in-a-row spawns a super candy tile on the board. When the player matches the super candy in any 3+ match, it activates. If the player owns multiple 4-in-a-row jokers, the super candy triggers all of their effects simultaneously.
+
+- **Row Clearer** — on activation, destroys every tile in the same row as the super candy. If the player also owns Column Clearer, the super candy does both at once (full cross clear).
+- **Column Clearer** — on activation, destroys every tile in the same column as the super candy. Stacks with Row Clearer as above.
+- **Scatter** — on activation, destroys 3 additional random tiles on the board simultaneously with the match. Each destroyed tile awards points as if it were matched normally (recycle the existing match-scoring code). Start at 3 tiles — a stronger scatter joker can be added later at a higher tier.
+- **Gold Vein** — on activation, grants +50 gold immediately. A supercharged version of the Shiny Candy passive — big, reliable econ injection.
+- **Score Spike** — on activation, adds **+75 base chips** before multipliers are applied (like Balatro's chips-before-mult). This means Score Spike scales with cascade and shape boost builds — a Score Spike during a 2× cascade effectively becomes +150. Deceptively strong in stacked runs; price accordingly.
+- **Move Refund** — on activation, restores 1 move. Subtle but extremely valuable late in a tight round.
+
+Multiple jokers can be assigned to the same shape — the spawned tile triggers all of them on activation.
+
+---
+
+**Square (2×2) joker effects (locked in)**
+
+Remember: square matches don't exist at all without at least one Square joker owned. Effects are intentionally meta/run-warping rather than board-clearing, since other tiers own that space.
+
+- **Gold Cube** — grants gold equal to current round number × 10. Worth little early, significant late run.
+- **Interest Spike** — immediately pays out this round's interest mid-round, then pays it again normally at round end. Double-dips your bank.
+- **Score Mirror** — multiplies current accumulated score by ×1.25 at moment of activation.
+- **Combo Seed** — activation counts as 3 cascade depths instantly, spiking your cascade multiplier before the rest of the chain resolves.
+- **Freeze Frame** — pauses gravity for one full turn after activation; tiles don't fall after the next swap, letting you plan a match on a static board.
+- **Void** — removes all tiles of the least common color currently on the board, cleaning up clutter and increasing density of remaining colors.
+
+---
+
+**Intersection (T/L/cross) joker effects (locked in)**
+
+- **Area Bomb** — destroys all tiles in a 3×3 area centered on the super candy
+- **Color Sweep** — destroys all tiles matching the super candy's color within a 5×5 area (not whole board — that's Color Bomb, reserved for 5-in-a-row)
+- **Gravity Flip** — after activation, gravity shifts 90° for one full cascade; tiles fall sideways, opening up matches that didn't exist before
+- **Transmute** — converts all tiles of one randomly chosen color into another random color before the cascade resolves; high variance, can be amazing or merely good
+- **Free Lookahead** — your next swap after activation costs 0 moves
+- **Multiplier Surge** — the cascade that includes activation is treated as one depth deeper than it actually is (e.g. depth-1 scores as depth-2); rewards players who set up chains intentionally
+- **Gilded** — on activation, adds (0.25 × current gold) to base chips before multipliers apply. Bridges economy builds and score builds — weak early, strong late when gold is banked up.
+
+---
+
+**5-in-a-row joker effects (locked in)**
+
+- **Color Bomb** — destroys every tile on the board matching the super candy's color (whole board, vs Color Sweep's 5×5 area)
+- **Full Cross** — clears the entire row AND entire column simultaneously; a guaranteed + wipe across the whole board
+- **Demolisher** — destroys all tiles within a 5×5 area centered on the super candy
+- **Jackpot** — grants gold equal to the number of tiles on the board currently matching the super candy's color; high variance, rewards color-stacking builds
+- **Move Surge** — restores 3 moves on activation
+- **Score Nuke** — adds **+200 base chips** before multipliers apply (the 5-in-a-row version of Score Spike, scaled up significantly)
+- **Multiplier Lock** — freezes your current cascade multiplier at its present value for the rest of the round; build-defining if you've stacked cascade bonuses first
+
+**Visual distinction (placeholder → final)**
+- For the prototype: draw a glowing ring/border on top of the tile's shape to indicate it's a powerup tile
+- Multiple jokers on the same shape type is a known hard visual design problem — defer to the art overhaul pass
+- The art overhaul will solve this properly; don't over-engineer the placeholder
+
+**Joker UI implementation spec**
+
+*In-game HUD (right panel):*
+- Display 5 joker slots as small cards in the right panel, below gold and existing items
+- Empty slots show as greyed-out placeholders so the player always knows how many slots remain
+- Hovering a filled joker slot shows the floating tooltip (effect description + sell price)
+- A sell button appears on hover beneath the tooltip — clicking it sells the joker for 50% rounded down and frees the slot
+- Joker slots are distinct from the existing permanent items display (shape boosts, cascade bonus) — those stay as-is in their own section
+
+*Shop:*
+- Jokers appear in the same 3-card random pool as regular items (no separate section)
+- Shop card badge reads "Joker" instead of "Permanent" / "Consumable" / "One-time"
+- Same buy button behavior as regular items
+- Shop uses a weight system for random selection — weight is inversely proportional to cost so cheaper jokers appear more often
+
+*Selling:*
+- Selling happens from the in-game HUD on hover, NOT from the shop (mirrors Balatro)
+- Sell price = 50% of purchase price, rounded down
+- Selling mid-round is allowed — effect stops immediately
+
+**Super candy tooltip**
+- When the mouse hovers over a super candy tile, show a floating tooltip describing what it does (e.g. "Area Bomb — destroys all tiles in a 3×3 area")
+- Use a **floating tooltip** (Panel + Label anchored near the tile), NOT a side HUD label — keeps the player's eyes on the board where their attention already is
+- Position the tooltip adjacent to the hovered tile; clamp to screen bounds so it never clips off-edge
+- Implement this when building the super candy / joker system — Opus should include it as part of that work, not as an afterthought
+- If multiple jokers are stacked on the same shape, list all effects in the tooltip (one line each)
+
+---
+
 ### Shop Item Ideas
 - **Cascade Bonus** — each consecutive cascade in a single turn increases your score multiplier (e.g., cascade 1 = 1×, cascade 2 = 1.5×, cascade 3 = 2×, etc.). Resets on your next swap. Makes setting up chain reactions feel extremely rewarding and gives players something to plan around.
 - **Extra Turns** — buy +5 moves for the next round only (does not carry forward). Costs 65g — intentionally priced above the value of 5 leftover moves (50g) so it's never a no-brainer.
 - More shop items TBD as systems are built out
+
+### Ante System & Vouchers (future — do not implement until ante system exists)
+
+Balatro has a voucher system: one powerful permanent upgrade available per ante (not per round). This game will eventually mirror that structure.
+
+**Planned mapping:**
+- **Cascade Bonus** will become a voucher-style item — available once per ante, not a repeatable shop buy. Currently it lives in the regular shop item pool as a stopgap; when the ante system is built, pull it out of Items.catalog() and give it its own voucher slot.
+- The **ante system** will bundle multiple rounds together under a single ante (like Balatro's Small/Big/Boss blind structure). Beating all rounds in an ante → voucher offer → next ante.
+- **Boss rounds** belong to this system — each ante ends with a boss blind that applies a debuff modifier (see Boss Levels below).
+- Shape Boosts and other permanent modifiers stay as regular shop items. Cascade Bonus is the one that clearly fits the "one big upgrade per ante" feel.
+- A second voucher idea: **raise the interest cap**. Currently interest is capped at 50g/round. A voucher could raise that cap (e.g. to 100g or remove it entirely), rewarding players who hoard gold. Fits the voucher tier well since it's a build-defining economy decision.
+
+**What to do when building the ante system:**
+1. Move Cascade Bonus out of `Items.catalog()` into a separate voucher catalog.
+2. Add ante tracking to RunData (ante number, rounds-within-ante counter).
+3. Boss round triggers at the end of each ante.
+4. Voucher offer screen shown after the boss round is cleared.
+
+---
 
 ### Boss Levels (inspired by Balatro boss blinds)
 - **Color blackout** — one or more candy colors don't spawn this round
