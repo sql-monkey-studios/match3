@@ -16,11 +16,75 @@ const HALF: float = 28.0   # half-size of the drawable area (fits in 64px cell w
 
 var type: int = 0
 
+# --- Super candy state ------------------------------------------------------
+# A super candy is a powerup tile spawned when the player makes a match of a
+# shape they own a joker for (4-in-a-row, 5-in-a-row, intersection, square).
+# Visually: the normal shape is drawn on top of a glowing pulsing ring. When
+# the super candy is itself matched (in any 3+ match), its effects list is
+# dispatched by Board. The art overhaul will replace the ring with themed
+# art — for now the ring is the sole visual distinction.
+var is_super: bool = false
+var shape_type: String = ""     # "4", "5+", "intersection", "square"
+var effects: Array = []         # joker ids attached to this super candy
+
+# --- Shiny candy state ------------------------------------------------------
+# Spawned by the Shiny Candy passive joker (~12% chance per newly spawned tile).
+# Visual: a small gold sparkle in the corner + faint warm tint on the shape.
+# When the tile is scored in a match wave, Board._grant_shiny_gold awards +5g
+# per shiny cell. Shiny is purely cosmetic/economic — it doesn't affect
+# match detection or shape classification.
+var is_shiny: bool = false
+
+
 func set_type(t: int) -> void:
 	type = t
 	queue_redraw()
 
+
+# Convert this tile into a super candy. Called by Board right after a
+# shape match is detected (one of the matched tiles survives as the
+# super candy; the others are destroyed normally).
+func mark_super(shape: String, effect_ids: Array) -> void:
+	is_super = true
+	shape_type = shape
+	effects = effect_ids.duplicate()
+	set_process(true)              # wake pulse animation
+	queue_redraw()
+
+
+# Clear super candy state. Provided for symmetry; Board currently destroys
+# super candies on activation rather than demoting them.
+func clear_super() -> void:
+	is_super = false
+	shape_type = ""
+	effects.clear()
+	set_process(is_shiny)          # keep processing if still shiny
+	queue_redraw()
+
+
+# Shiny on/off. Processing is enabled when either is_super OR is_shiny is true
+# so the gold sparkle animates.
+func set_shiny(s: bool) -> void:
+	if is_shiny == s:
+		return
+	is_shiny = s
+	set_process(is_super or is_shiny)
+	queue_redraw()
+
+
+func _ready() -> void:
+	# Only super or shiny tiles need per-frame redraw (for glow/sparkle pulse).
+	set_process(is_super or is_shiny)
+
+
+func _process(_delta: float) -> void:
+	if is_super or is_shiny:
+		queue_redraw()
+
+
 func _draw() -> void:
+	if is_super:
+		_draw_super_glow()
 	var c: Color = COLORS[type]
 	match type:
 		0: _draw_circle_shape(c)
@@ -29,6 +93,40 @@ func _draw() -> void:
 		3: _draw_diamond(c)
 		4: _draw_cross(c)
 		5: _draw_hexagon(c)
+	if is_shiny:
+		_draw_shiny_sparkle()
+
+
+# --- Super candy visual -----------------------------------------------------
+
+func _draw_super_glow() -> void:
+	# Gentle pulse — 2 Hz sine on ring alpha + radius.
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 4.0)
+	var alpha: float = 0.55 + 0.35 * pulse
+	var radius: float = HALF * (1.18 + 0.04 * pulse)
+	# Outer soft halo.
+	draw_arc(Vector2.ZERO, radius * 1.12, 0.0, TAU, 32,
+			Color(1.0, 0.92, 0.45, alpha * 0.35), 4.0, true)
+	# Sharp inner ring.
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32,
+			Color(1.0, 0.88, 0.25, alpha), 3.0, true)
+
+
+# Small gold sparkle in the top-right of the tile — clear enough to signal
+# "shiny" at a glance, subtle enough not to hide the shape color. Gently
+# pulses in opacity so it reads as special without distracting.
+func _draw_shiny_sparkle() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 5.0)
+	var alpha: float = 0.6 + 0.4 * pulse
+	var center: Vector2 = Vector2(HALF * 0.62, -HALF * 0.62)
+	# Four-point starburst: two crossed lines + a small dot in the middle.
+	var arm: float = HALF * 0.26
+	var col: Color = Color(1.0, 0.92, 0.35, alpha)
+	draw_line(center + Vector2(-arm, 0), center + Vector2(arm, 0), col, 1.8, true)
+	draw_line(center + Vector2(0, -arm), center + Vector2(0, arm), col, 1.8, true)
+	draw_circle(center, 2.0, col)
 
 
 # --- Shape drawing helpers --------------------------------------------------

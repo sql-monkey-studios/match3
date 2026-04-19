@@ -12,11 +12,16 @@ class_name Items
 #   category    — "instant" | "consumable" | "permanent" (see RunData).
 #   effect      — string dispatch key for logic (RunData.apply_purchase,
 #                 Board cascade/shape hooks).
+#   weight      — relative frequency in shop rolls (inversely proportional
+#                 to cost; cheaper items appear more often). Shared scale
+#                 with Jokers.gd so the two pools can be rolled together.
 #   tile_type   — (shape multipliers only) int matching Tile.type / Tile.COLORS.
 #
 # Everything in scripts/Items.gd is pure data and stateless. If you need
 # to add an item, add an entry to _build_catalog and (if the effect is
 # new) implement the hook in RunData.apply_purchase or Board scoring.
+
+const WEIGHT_BASE: int = 1000
 
 
 static func catalog() -> Array:
@@ -30,6 +35,7 @@ static func catalog() -> Array:
 		"cost": 70,
 		"category": "instant",
 		"effect": "extra_turns",
+		"weight": _weight(70),
 	})
 	list.append({
 		"id": "cascade_bonus",
@@ -38,6 +44,7 @@ static func catalog() -> Array:
 		"cost": 50,
 		"category": "permanent",
 		"effect": "cascade_multiplier",
+		"weight": _weight(50),
 	})
 	list.append({
 		"id": "score_burst",
@@ -46,6 +53,7 @@ static func catalog() -> Array:
 		"cost": 15,
 		"category": "consumable",
 		"effect": "score_burst",
+		"weight": _weight(15),
 	})
 	# Shape multipliers — one per tile type. Stacks additively (+0.25× per copy).
 	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Circle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   0))
@@ -57,6 +65,10 @@ static func catalog() -> Array:
 	return list
 
 
+static func _weight(cost: int) -> int:
+	return max(1, WEIGHT_BASE / cost)
+
+
 static func _shape_mult(id: String, name: String, description: String, tile_type: int) -> Dictionary:
 	return {
 		"id": id,
@@ -66,6 +78,7 @@ static func _shape_mult(id: String, name: String, description: String, tile_type
 		"category": "permanent",
 		"effect": "shape_multiplier",
 		"tile_type": tile_type,
+		"weight": _weight(25),
 	}
 
 
@@ -77,7 +90,8 @@ static func by_id(id: String) -> Dictionary:
 
 
 # Returns n unique items (as full dictionaries) from the catalog, shuffled.
-# Used by the shop to present offerings.
+# Retained for callers that want plain item-only rolls (Shop now uses a
+# combined pool with Jokers — see Shop.gd).
 static func random_selection(n: int) -> Array:
 	var all: Array = catalog()
 	all.shuffle()

@@ -63,13 +63,194 @@ theme_override_font_sizes/font_size = 16
 text = "Items:
 (none yet)"
 
+; --- Joker slot HUD (mirrors Main.tscn so players can sell / inspect jokers
+;     while shopping, Balatro-style). Strip is centered above the offer cards. ---
+
+[node name="JokersHeader" type="Label" parent="."]
+offset_left = 0.0
+offset_top = 128.0
+offset_right = 1280.0
+offset_bottom = 152.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+text = "Jokers (0/5)"
+
+[node name="JokerSlots" type="Control" parent="."]
+mouse_filter = 2
+offset_left = 482.0
+offset_top = 156.0
+offset_right = 798.0
+offset_bottom = 266.0
+
+[node name="Slot1" type="Panel" parent="JokerSlots"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 60.0
+offset_bottom = 110.0
+
+[node name="NameLabel" type="Label" parent="JokerSlots/Slot1"]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 58.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = "—"
+
+[node name="CategoryLabel" type="Label" parent="JokerSlots/Slot1"]
+offset_left = 2.0
+offset_top = 70.0
+offset_right = 58.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = ""
+
+[node name="Slot2" type="Panel" parent="JokerSlots"]
+offset_left = 64.0
+offset_top = 0.0
+offset_right = 124.0
+offset_bottom = 110.0
+
+[node name="NameLabel" type="Label" parent="JokerSlots/Slot2"]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 58.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = "—"
+
+[node name="CategoryLabel" type="Label" parent="JokerSlots/Slot2"]
+offset_left = 2.0
+offset_top = 70.0
+offset_right = 58.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = ""
+
+[node name="Slot3" type="Panel" parent="JokerSlots"]
+offset_left = 128.0
+offset_top = 0.0
+offset_right = 188.0
+offset_bottom = 110.0
+
+[node name="NameLabel" type="Label" parent="JokerSlots/Slot3"]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 58.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = "—"
+
+[node name="CategoryLabel" type="Label" parent="JokerSlots/Slot3"]
+offset_left = 2.0
+offset_top = 70.0
+offset_right = 58.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = ""
+
+[node name="Slot4" type="Panel" parent="JokerSlots"]
+offset_left = 192.0
+offset_top = 0.0
+offset_right = 252.0
+offset_bottom = 110.0
+
+[node name="NameLabel" type="Label" parent="JokerSlots/Slot4"]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 58.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = "—"
+
+[node name="CategoryLabel" type="Label" parent="JokerSlots/Slot4"]
+offset_left = 2.0
+offset_top = 70.0
+offset_right = 58.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = ""
+
+[node name="Slot5" type="Panel" parent="JokerSlots"]
+offset_left = 256.0
+offset_top = 0.0
+offset_right = 316.0
+offset_bottom = 110.0
+
+[node name="NameLabel" type="Label" parent="JokerSlots/Slot5"]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 58.0
+offset_bottom = 68.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = "—"
+
+[node name="CategoryLabel" type="Label" parent="JokerSlots/Slot5"]
+offset_left = 2.0
+offset_top = 70.0
+offset_right = 58.0
+offset_bottom = 104.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 9
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+text = ""
+
 ; --- Card 1 ---
 
 [node name="Card1" type="Panel" parent="."]
 offset_left = 110.0
-offset_top = 180.0
+offset_top = 280.0
 offset_right = 390.0
-offset_bottom = 620.0
+offset_bottom = 720.0
 
 [node name="NameLabel" type="RichTextLabel" parent="Card1"]
 offset_left = 12.0
@@ -121,9 +302,9 @@ text = "Buy"
 
 [node name="Card2" type="Panel" parent="."]
 offset_left = 500.0
-offset_top = 180.0
+offset_top = 280.0
 offset_right = 780.0
-offset_bottom = 620.0
+offset_bottom = 720.0
 
 [node name="NameLabel" type="RichTextLabel" parent="Card2"]
 offset_left = 12.0
@@ -175,9 +356,9 @@ text = "Buy"
 
 [node name="Card3" type="Panel" parent="."]
 offset_left = 890.0
-offset_top = 180.0
+offset_top = 280.0
 offset_right = 1170.0
-offset_bottom = 620.0
+offset_bottom = 720.0
 
 [node name="NameLabel" type="RichTextLabel" parent="Card3"]
 offset_left = 12.0
@@ -229,28 +410,76 @@ text = "Buy"
 
 [node name="RerollButton" type="Button" parent="."]
 offset_left = 120.0
-offset_top = 700.0
+offset_top = 736.0
 offset_right = 400.0
-offset_bottom = 760.0
+offset_bottom = 796.0
 theme_override_font_sizes/font_size = 22
 text = "Reroll (5g)"
 
 [node name="NextRoundButton" type="Button" parent="."]
 offset_left = 880.0
-offset_top = 700.0
+offset_top = 736.0
 offset_right = 1160.0
-offset_bottom = 760.0
+offset_bottom = 796.0
 theme_override_font_sizes/font_size = 22
 text = "Start Next Round"
 
 [node name="StatusLabel" type="Label" parent="."]
 offset_left = 420.0
-offset_top = 708.0
+offset_top = 744.0
 offset_right = 860.0
-offset_bottom = 752.0
+offset_bottom = 788.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.70, 0.50, 1)
 theme_override_font_sizes/font_size = 18
 horizontal_alignment = 1
 vertical_alignment = 1
 text = ""
+
+; --- Joker tooltip (hover over a filled joker slot to inspect / sell). Sized
+;     and positioned dynamically by Shop.gd; starts hidden. ---
+
+[node name="JokerTooltip" type="Panel" parent="."]
+visible = false
+offset_left = 600.0
+offset_top = 300.0
+offset_right = 920.0
+offset_bottom = 460.0
+
+[node name="TooltipName" type="Label" parent="JokerTooltip"]
+offset_left = 12.0
+offset_top = 8.0
+offset_right = 308.0
+offset_bottom = 34.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.85, 0.55, 1)
+theme_override_font_sizes/font_size = 18
+text = ""
+
+[node name="TooltipCategory" type="Label" parent="JokerTooltip"]
+offset_left = 12.0
+offset_top = 34.0
+offset_right = 308.0
+offset_bottom = 54.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
+theme_override_font_sizes/font_size = 12
+text = ""
+
+[node name="TooltipDesc" type="RichTextLabel" parent="JokerTooltip"]
+offset_left = 12.0
+offset_top = 56.0
+offset_right = 308.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="SellButton" type="Button" parent="JokerTooltip"]
+offset_left = 90.0
+offset_top = 120.0
+offset_right = 230.0
+offset_bottom = 152.0
+theme_override_font_sizes/font_size = 14
+text = "Sell"

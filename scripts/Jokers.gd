@@ -1,0 +1,166 @@
+extends RefCounted
+class_name Jokers
+
+# Static catalog of every joker in the game. Jokers are purchased from the
+# shop (mixed in with regular items) and occupy slots in RunData.joker_slots.
+#
+# Each joker dict has:
+#   id          — unique string key (also used as the effect dispatch key).
+#   name        — display name.
+#   description — one-liner for tooltips / shop cards.
+#   cost        — gold price.
+#   sell_price  — gold refunded when sold (50% rounded down).
+#   category    — "on_match" | "shape_4" | "shape_5" | "shape_intersection"
+#                 | "shape_square" | "passive"
+#   effect      — string dispatch key for Board/RunData hooks (Phase 2/3).
+#                 Matches id for simplicity.
+#   weight      — relative frequency in shop rolls (inversely proportional
+#                 to cost — cheaper jokers appear more often).
+#   is_joker    — always true; lets Shop/UI code distinguish jokers from items.
+#
+# PHASE 1 NOTE: effects are NOT implemented. The catalog is data-only. Board
+# and RunData will spawn/activate super candies and track ownership, but the
+# individual joker effects are stubbed (console log or no-op) until Phase 2/3.
+
+const WEIGHT_BASE: int = 1000
+
+
+static func catalog() -> Array:
+	var list: Array = []
+
+	# --- On every match -----------------------------------------------------
+	list.append(_make("penny",          "Penny",          "Every match earns +1 gold.",
+			20,  "on_match"))
+	list.append(_make("lucky_refund",   "Lucky Refund",   "10% chance to refund the move spent on each match.",
+			28,  "on_match"))
+	list.append(_make("streak",         "Streak",         "Each consecutive match without a failed swap adds +2 base chips (max +10). Resets on a failed swap.",
+			28,  "on_match"))
+	list.append(_make("oversize",       "Oversize",       "Each matched tile beyond the base 3 adds +15 base chips.",
+			38,  "on_match"))
+	list.append(_make("trickle",        "Trickle",        "Every 10 matches restores +1 move.",
+			38,  "on_match"))
+	list.append(_make("magnet",         "Magnet",         "After every match, converts one random tile to the most common color currently on the board.",
+			45,  "on_match"))
+	list.append(_make("high_roller",    "High Roller",    "20% chance to refund the move spent on each match.",
+			70,  "on_match"))
+
+	# --- 4-in-a-row (super candy effects) ----------------------------------
+	list.append(_make("scatter",        "Scatter",        "When the super candy activates, destroys 3 additional random tiles (scored like matches).",
+			50,  "shape_4"))
+	list.append(_make("row_clearer",    "Row Clearer",    "When the super candy activates, destroys every tile in its row.",
+			55,  "shape_4"))
+	list.append(_make("column_clearer", "Column Clearer", "When the super candy activates, destroys every tile in its column.",
+			55,  "shape_4"))
+	list.append(_make("score_spike",    "Score Spike",    "When the super candy activates, adds +75 base chips before multipliers.",
+			65,  "shape_4"))
+	list.append(_make("move_refund_j",  "Move Refund",    "When the super candy activates, restores 1 move.",
+			70,  "shape_4"))
+	list.append(_make("gold_vein",      "Gold Vein",      "When the super candy activates, grants +50 gold.",
+			80,  "shape_4"))
+
+	# --- Intersection (T/L/+) super candy effects --------------------------
+	list.append(_make("transmute",      "Transmute",      "When the super candy activates, converts all tiles of one random color into another random color.",
+			100, "shape_intersection"))
+	list.append(_make("area_bomb",      "Area Bomb",      "When the super candy activates, destroys all tiles in a 3×3 area centered on it.",
+			100, "shape_intersection"))
+	list.append(_make("gravity_flip",   "Gravity Flip",   "When the super candy activates, gravity shifts 90° for one full cascade.",
+			105, "shape_intersection"))
+	list.append(_make("color_sweep",    "Color Sweep",    "When the super candy activates, destroys all same-color tiles within a 5×5 area.",
+			110, "shape_intersection"))
+	list.append(_make("gilded",         "Gilded",         "When the super candy activates, adds 0.25× current gold as base chips before multipliers.",
+			110, "shape_intersection"))
+	list.append(_make("free_lookahead", "Free Lookahead", "After the super candy activates, your next swap costs 0 moves.",
+			115, "shape_intersection"))
+	list.append(_make("mult_surge",     "Multiplier Surge","The cascade containing the activation is scored as one depth deeper than it actually is.",
+			120, "shape_intersection"))
+
+	# --- 5-in-a-row super candy effects ------------------------------------
+	list.append(_make("move_surge",     "Move Surge",     "When the super candy activates, restores 3 moves.",
+			100, "shape_5"))
+	list.append(_make("jackpot",        "Jackpot",        "When the super candy activates, grants gold equal to the number of on-board tiles matching the super candy's color.",
+			110, "shape_5"))
+	list.append(_make("full_cross",     "Full Cross",     "When the super candy activates, clears the entire row AND column of the super candy.",
+			115, "shape_5"))
+	list.append(_make("score_nuke",     "Score Nuke",     "When the super candy activates, adds +200 base chips before multipliers.",
+			115, "shape_5"))
+	list.append(_make("demolisher",     "Demolisher",     "When the super candy activates, destroys all tiles in a 5×5 area centered on it.",
+			125, "shape_5"))
+	list.append(_make("color_bomb",     "Color Bomb",     "When the super candy activates, destroys every tile on the board matching its color.",
+			135, "shape_5"))
+	list.append(_make("mult_lock",      "Multiplier Lock","When the super candy activates, freezes your cascade multiplier at its current value for the rest of the round.",
+			160, "shape_5"))
+
+	# --- Square (2×2) super candy effects ----------------------------------
+	list.append(_make("void",           "Void",           "When the super candy activates, removes all tiles of the least common color currently on the board.",
+			100, "shape_square"))
+	list.append(_make("freeze_frame",   "Freeze Frame",   "After the super candy activates, gravity pauses for one full turn (tiles don't fall after the next swap).",
+			105, "shape_square"))
+	list.append(_make("gold_cube",      "Gold Cube",      "When the super candy activates, grants gold equal to round number × 10.",
+			110, "shape_square"))
+	list.append(_make("score_mirror",   "Score Mirror",   "When the super candy activates, multiplies current accumulated score by ×1.25.",
+			115, "shape_square"))
+	list.append(_make("interest_spike", "Interest Spike", "When the super candy activates, pays this round's interest immediately. Interest also pays normally at round end.",
+			120, "shape_square"))
+	list.append(_make("combo_seed",     "Combo Seed",     "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves.",
+			135, "shape_square"))
+
+	# --- Passive (non-powerup) ---------------------------------------------
+	list.append(_make("shiny_candy",    "Shiny Candy",    "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5 gold.",
+			50,  "passive"))
+	list.append(_make("free_swap",      "Free Swap",      "Arm a matchless swap via a HUD button. Armed matchless swaps succeed without reverting, but cost 2 moves.",
+			100, "passive"))
+
+	return list
+
+
+static func _make(id: String, name: String, description: String, cost: int, category: String) -> Dictionary:
+	return {
+		"id": id,
+		"name": name,
+		"description": description,
+		"cost": cost,
+		"sell_price": cost / 2,          # integer division = floor for positive ints
+		"category": category,
+		"effect": id,                    # dispatch key; equal to id for simplicity
+		"weight": max(1, WEIGHT_BASE / cost),
+		"is_joker": true,
+	}
+
+
+static func by_id(id: String) -> Dictionary:
+	for j in catalog():
+		if j.id == id:
+			return j
+	return {}
+
+
+# Returns all jokers in a given category. Useful for filtering the shop pool
+# or for Board to look up "which joker effects are assigned to 4-in-a-row".
+static func all_in_category(category: String) -> Array:
+	var out: Array = []
+	for j in catalog():
+		if j.get("category", "") == category:
+			out.append(j)
+	return out
+
+
+# Categories that represent match-shape powerups (spawn super candies).
+# "on_match" fires on every successful match (not a super candy category).
+# "passive" is always-on background effects (not super candy).
+static func is_shape_category(category: String) -> bool:
+	return category == "shape_4" \
+			or category == "shape_5" \
+			or category == "shape_intersection" \
+			or category == "shape_square"
+
+
+# Short display tag for shop/HUD badge. Called by Shop and Main.
+static func category_tag(category: String) -> String:
+	match category:
+		"on_match":           return "On every match"
+		"shape_4":            return "4-in-a-row"
+		"shape_5":            return "5-in-a-row"
+		"shape_intersection": return "Intersection"
+		"shape_square":       return "Square (2×2)"
+		"passive":            return "Passive"
+	return category

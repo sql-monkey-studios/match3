@@ -14,18 +14,24 @@ extends Node
 #                       as item IDs; removed on use.
 #   pending_bonus_moves — granted by "Extra Turns" purchase, applied to the
 #                       NEXT round's starting moves, then cleared.
+#   joker_slots       — array of joker IDs in player-facing slot order.
+#                       Capped at JOKER_SLOT_LIMIT. Order matters: slot 0 is
+#                       the first card shown in the HUD, slot N is the last.
 #
-# Item catalog lives in scripts/Items.gd. Only IDs are stored here.
+# Item catalog lives in scripts/Items.gd. Joker catalog lives in
+# scripts/Jokers.gd. Only IDs are stored here.
 
 const BASE_TARGET_SCORE: int = 500
 const TARGET_SCORE_PER_ROUND: int = 200
 const STARTING_MOVES: int = 20
+const JOKER_SLOT_LIMIT: int = 5
 
 var gold: int = 0
 var round_number: int = 1
 var permanent_items: Array = []
 var consumables: Array = []
 var pending_bonus_moves: int = 0
+var joker_slots: Array = []
 
 
 func _ready() -> void:
@@ -40,6 +46,7 @@ func start_new_run() -> void:
 	permanent_items.clear()
 	consumables.clear()
 	pending_bonus_moves = 0
+	joker_slots.clear()
 
 
 func advance_round() -> void:
@@ -104,12 +111,18 @@ func consume(item_id: String) -> bool:
 # Apply a purchase: mutates the appropriate bucket based on the item's
 # category field. Called by the shop after gold is successfully spent.
 #
-# Categories:
+# Categories (items):
 #   instant     — effect fires once right now (Extra Turns → pending moves).
 #   consumable  — stored for in-round use (Score Burst).
 #   permanent   — stored for Board to apply on every match (Cascade Bonus,
 #                 Shape Multipliers). Stacks.
+#
+# Jokers (dicts with is_joker == true) are appended to joker_slots via
+# add_joker(). Shop must pre-check has_joker_slot_available() before buying.
 func apply_purchase(item: Dictionary) -> void:
+	if item.get("is_joker", false):
+		add_joker(item.id)
+		return
 	var category: String = item.get("category", "")
 	var effect: String = item.get("effect", "")
 	match category:
@@ -120,6 +133,91 @@ func apply_purchase(item: Dictionary) -> void:
 			consumables.append(item.id)
 		"permanent":
 			permanent_items.append(item.id)
+
+
+# --- Jokers -----------------------------------------------------------------
+
+# Is there room for another joker in the player's slots?
+func has_joker_slot_available() -> bool:
+	return joker_slots.size() < JOKER_SLOT_LIMIT
+
+
+# Append a joker to the slots, then re-sort by category rarity.
+# Shop is expected to check has_joker_slot_available() before calling.
+func add_joker(joker_id: String) -> bool:
+	if not has_joker_slot_available():
+		return false
+	joker_slots.append(joker_id)
+	_sort_joker_slots()
+	return true
+
+
+# Sort joker_slots by category display order (left → right in HUD):
+# passive → on_match → shape_square → shape_4 → shape_intersection → shape_5
+func _sort_joker_slots() -> void:
+	var order: Dictionary = {
+		"passive": 0,
+		"on_match": 1,
+		"shape_square": 2,
+		"shape_4": 3,
+		"shape_intersection": 4,
+		"shape_5": 5,
+	}
+	joker_slots.sort_custom(func(a: String, b: String) -> bool:
+		var ca: int = order.get(Jokers.by_id(a).get("category", ""), 99)
+		var cb: int = order.get(Jokers.by_id(b).get("category", ""), 99)
+		return ca < cb
+	)
+
+
+# Remove the joker at the given slot index without refunding gold. Used
+# for internal cleanup (e.g. if a joker is forcibly removed by some effect).
+func remove_joker_at(index: int) -> bool:
+	if index < 0 or index >= joker_slots.size():
+		return false
+	joker_slots.remove_at(index)
+	return true
+
+
+# Sell the joker at the given slot index. Refunds its sell_price to gold
+# and clears the slot. Returns the gold refunded, or 0 on failure.
+# Selling is legal mid-round — caller (Main) just needs to refresh the HUD.
+func sell_joker_at(index: int) -> int:
+	if index < 0 or index >= joker_slots.size():
+		return 0
+	var jid: String = joker_slots[index]
+	var joker: Dictionary = Jokers.by_id(jid)
+	var refund: int = int(joker.get("sell_price", 0))
+	joker_slots.remove_at(index)
+	add_gold(refund)
+	return refund
+
+
+# Does the player own at least one joker in the given shape category?
+# Board uses this to gate super candy spawning (and the square-match
+# existence rule specifically: no square joker → square matches don't exist).
+func has_joker_for_shape(shape_category: String) -> bool:
+	for jid in joker_slots:
+		var j: Dictionary = Jokers.by_id(jid)
+		if j.get("category", "") == shape_category:
+			return true
+	return false
+
+
+# Returns all joker dicts in a given shape category, in slot order.
+# Used by Board when spawning a super candy to collect the effect list.
+func get_jokers_for_shape(shape_category: String) -> Array:
+	return get_jokers_for_category(shape_category)
+
+
+# Generic: all jokers in any category (including "on_match" / "passive").
+func get_jokers_for_category(category: String) -> Array:
+	var out: Array = []
+	for jid in joker_slots:
+		var j: Dictionary = Jokers.by_id(jid)
+		if j.get("category", "") == category:
+			out.append(j)
+	return out
 
 
 # Summary of owned permanent items for HUD display. Returns a list of

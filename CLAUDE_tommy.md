@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 18, 2026 (joker system designed, interest added, bug fixes)
+**Last updated:** April 19, 2026 (Phase 3 — all 34 jokers wired: Phase 2 + Intersection + 5-in-a-row + Shiny Candy + Free Swap. Starting-board square-avoidance bug fixed. Free Lookahead semantics corrected: refund now fires on the swap AFTER activation, via two-flag promotion `_free_move_armed_this_swap` → `_free_move_armed`.)
 
 This file is for Claude to read at the start of any session to get up to speed on Tommy's context, decisions made, and current project state.
 
@@ -72,7 +72,7 @@ match3/
 - [x] `README.md` created
 
 ## In Progress
-- [ ] Joker system — full design spec complete, ready for Opus implementation (3-phase prompt written)
+- [ ] Playtest + balance pass on the full joker system (all 34 jokers wired and shop updated)
 
 ## Completed
 - [x] Round structure — target score (500), moves counter (20), win/lose state, board lock
@@ -91,8 +91,10 @@ match3/
 - [x] Shape icons in HUD and shop via BBCode unicode symbols
 - [x] Shop crash bug fixed (RichTextLabel type mismatch)
 
+## Completed (continued)
+- [x] Joker system — all 34 jokers wired across 3 phases, shop updated to display jokers, HUD joker slots with sell mechanic, super candy system, floating tooltips
+
 ## Planned (not started)
-- [ ] Joker system implementation (Opus, 3-phase — spec complete in this file)
 - [ ] Ante system + vouchers (do not build until joker system is stable)
 - [ ] Boss rounds / special blind modifiers
 - [ ] Goal variety (currently only "reach target score")
@@ -661,3 +663,540 @@ RunData persists across scene changes because it's an autoload (a Node attached 
   7. Buy a shape multiplier (e.g. `mult_circle`) → match blue circles → score should be ~2× normal.
   8. Buy Score Burst → button appears on right panel → click → +100 score.
   9. Lose a round → overlay offers "Start New Run" → gold and items reset.
+
+---
+
+## Session Log — April 18, 2026 — Joker System Phase 1 (architecture only)
+
+Claude (Opus 4.7 in Cowork) built the architectural foundation of the joker system this session. **Phase 1 is code-complete but unplaytested.** Individual joker *effects* are deliberately stubbed — buying a joker and matching its shape spawns a super candy that activates on any subsequent 3+ match, but activation currently just prints to the console. This is intentional: the plan is to verify the architecture feels right before wiring 34 effects.
+
+### Phase split (for context)
+- **Phase 1 (this session):** data structures, match-shape detection, super candy spawn + hover tooltip, joker catalog, shop integration, HUD slots with tooltip + mid-round sell. **No effect logic.**
+- **Phase 2 (pending playtest approval):** on-every-match effects, 4-in-a-row effects, Square effects
+- **Phase 3 (pending Phase 2 approval):** Intersection, 5-in-a-row, non-powerup effects (Free Swap, Shiny Candy)
+
+### Files Created
+
+**`scripts/Jokers.gd`** — static catalog (RefCounted, `class_name Jokers`)
+- All 34 jokers from the spec, grouped by category: 7 on_match, 6 shape_4, 7 shape_intersection, 7 shape_5, 6 shape_square, 2 passive (Free Swap, Shiny Candy).
+- Each entry: `id`, `name`, `description`, `cost`, `sell_price` (= floor(cost/2)), `category`, `effect` (= id), `weight` (= max(1, 1000/cost)), `is_joker: true`.
+- `WEIGHT_BASE=1000` shared with `Items.gd` so shop rolls from a unified pool. Range: a 20g Penny weighs 50, a 160g Multiplier Lock weighs 6 — cheap jokers ~8× more likely.
+- Helpers: `by_id()`, `all_in_category()`, `is_shape_category()`, `category_tag()` (maps e.g. `"shape_4"` → `"4-in-a-row"` for UI).
+
+### Files Modified
+
+**`scripts/Items.gd`**
+- Added `weight` field to every item via `_weight(cost)` helper using the same `WEIGHT_BASE=1000` as Jokers. Cheap items (20g) roll ~8× more often than expensive ones; unified pool weighting.
+
+**`scripts/RunData.gd`**
+- `JOKER_SLOT_LIMIT = 5` constant, `joker_slots: Array` (persists across scenes via autoload).
+- `start_new_run()` clears joker_slots.
+- `apply_purchase()` now dispatches jokers vs items: `if item.get("is_joker", false): add_joker(item.id); return`.
+- New methods:
+  - `has_joker_slot_available()` — checks size < limit
+  - `add_joker(joker_id)` / `remove_joker_at(i)` / `sell_joker_at(i)` — the sell refunds gold and returns the refund amount
+  - `has_joker_for_shape(shape_category)` / `get_jokers_for_shape()` / `get_jokers_for_category()` — hooks Board uses at spawn/activation time
+
+**`scripts/Tile.gd`** — rewritten
+- New state: `is_super: bool`, `shape_type: String` (`"4"`, `"5+"`, `"intersection"`, `"square"`), `effects: Array[String]` (joker ids attached to this candy).
+- `mark_super(shape, effect_ids)` / `clear_super()` convert between states.
+- `_draw_super_glow()` uses `Time.get_ticks_msec() / 1000.0` for a 2Hz sine pulse — outer soft halo + sharp inner ring. Only super candies call `set_process(true)` so non-super tiles are free.
+- This is the placeholder visual; the art overhaul will replace it with themed sprites.
+
+**`scripts/Board.gd`** — largest change (≈300 new lines)
+- New signals: `super_candy_hovered(tile, tile_global_position)`, `super_candy_unhovered`. Main listens and positions a floating tooltip.
+- Shape constants: `SHAPE_3`, `SHAPE_4`, `SHAPE_5`, `SHAPE_INTERSECTION`, `SHAPE_SQUARE`.
+- `_find_all_matches()` gates 2×2 square detection on `RunData.has_joker_for_shape("shape_square")` — without a Square joker owned, 2×2 clusters are invisible to the match system entirely (per spec).
+- `_classify_match_shapes()` uses **union-find (DSU)** over horizontal and vertical runs:
+  - Collects runs as lists of cells; DSU merges runs that share any cell.
+  - Per component: has_h AND has_v → `SHAPE_INTERSECTION` (anchor = junction cell); single line, n≥5 → `SHAPE_5`; n=4 → `SHAPE_4`; n=3 → `SHAPE_3`.
+  - Square joker owned: scans 2×2 clusters of same-type tiles, uses a `claimed` dict to skip overlapping squares.
+- `_plan_super_candy_spawns(groups)` → `{anchor_cell: {shape, effect_ids}}` — only for shapes the player owns jokers for.
+- `_pop_matches(matches, keep_plan)` — cells in `keep_plan` survive popping so the anchor tile can be transformed in place into a super candy. Shape matches still score normally (the other tiles pop).
+- `_activate_super_candy(tile, cell)` — **Phase 1 STUB**. Prints `[super candy] activating shape=X effects=[...]`. Phase 2/3 will dispatch to RunData / Board hooks.
+- `_resolve_cascade()` reordered: detect → classify → activate existing supers (if matched) → plan spawns → score → pop (excluding anchors) → `mark_super` on survivors → gravity → refill. Loop until stable.
+- `_type_in_square()` added so `_swap_creates_match()` deadlock detection accounts for Square joker ownership.
+- `_update_super_candy_hover()` called every frame: hit-tests mouse position against each super tile's cell, tracks `_hovered_super_cell: Vector2i`, emits signals on enter/exit.
+
+**`scripts/Shop.gd`** — rewritten to handle jokers
+- `_combined_pool()` merges `Items.catalog()` + `Jokers.catalog()`.
+- `_roll_offers(n)` — **weighted random without replacement**. Cumulative-weight walk per draw; removes picked entry from a local pool so same joker can't appear twice in one shop.
+- `_refresh_card()` treats `is_joker` offers: if jokers available but `RunData.joker_slots` full, disables buy with "Slots full" label.
+- `_category_label()` returns `"Joker — 4-in-a-row"` etc. for jokers; regular items show the usual "Permanent modifier" / "Consumable" / "One-time effect".
+- `_refresh_items_label()` adds a magenta "Jokers (N/5): name1, name2..." line below existing owned permanents.
+
+**`scenes/Main.tscn`** — added joker HUD + tooltip panels
+- Right-panel layout shrunk: ItemsLabel now y=72–390 (was y=72–520) to make room.
+- New `JokersHeader` label (y=398–422) and `JokerSlots` Control (y=426–542).
+- 5 `Panel` slot children (`Slot1` … `Slot5`), each 60×110 with 4px gaps, horizontally laid out. Each slot has `NameLabel` + `CategoryLabel`. Empty slots tint greyed-out; filled slots tint by category.
+- New `JokerTooltip` Panel (320×160, hidden by default, full-canvas position): `TooltipName`, `TooltipCategory`, `TooltipDesc`, `SellButton`.
+- New `SuperCandyTooltip` Panel (280×120, hidden, `mouse_filter=2` IGNORE so it never blocks clicks): `TooltipName`, `TooltipDesc`.
+
+**`scripts/Main.gd`** — rewritten (≈100 new lines)
+- `@onready` refs for jokers_header, joker_slots_root, joker_tooltip subtree, sc_tooltip subtree.
+- Connects `board.super_candy_hovered` / `super_candy_unhovered` signals.
+- `_process()` polls `_update_joker_tooltip()` — sticky rule: tooltip stays visible while mouse is over the slot rect OR the tooltip rect. Avoids flicker when moving between slot and tooltip (which a naive mouse_entered/exited chain would cause).
+- `_refresh_joker_slots()` loops through 5 slots, updates name/category/tint from `RunData.joker_slots[i]`.
+- `_joker_slot_tint(category)` returns a per-category `Color` modulate so the HUD reads quickly.
+- `_show_joker_tooltip(i)` / `_position_joker_tooltip(i)` with viewport clamping / `_hide_joker_tooltip()`.
+- `_on_joker_sell_pressed()` calls `RunData.sell_joker_at(_joker_tooltip_index)` — mid-round sell is allowed per spec; gold refund is 50% floored.
+- `_on_super_candy_hovered(tile, pos)` composes tooltip text from `tile.effects[]` (iterates ids, looks up names/descriptions in `Jokers`, one line per effect for stacked jokers), calls `_position_super_candy_tooltip()`: default anchor to the right of the tile, flip left if it would clip, clamp to viewport.
+- `_super_candy_shape_tag()` maps `"4"`/`"5+"`/`"intersection"`/`"square"` → human-readable display strings.
+
+### How the pieces fit
+
+```
+Shop.tscn (weighted pool of items + jokers)
+    ↓ buy joker → RunData.add_joker(id) + spend_gold
+Main.tscn (HUD shows joker in slot N, tinted by category)
+    ↓ hover slot → floating tooltip w/ sell button
+    ↓ during play, player matches 4-in-a-row / 5+ / intersection / square
+Board._classify_match_shapes() → per-shape anchor cells
+    ↓ _plan_super_candy_spawns() — only for shapes joker is owned for
+    ↓ _pop_matches(matches, keep_plan) — scores match, preserves anchor
+    ↓ Tile.mark_super(shape, effect_ids) — glowing ring visual
+    ↓ hover super candy → floating tooltip lists all effects
+    ↓ player matches super candy in any 3+ match
+Board._activate_super_candy() — STUB: prints to console (Phase 2/3 will dispatch)
+```
+
+### Why Phase 1 stops here
+
+The point of Phase 1 is to make sure the **architecture feels right** before we spend effort wiring 34 effects. Specifically Tommy should playtest and verify:
+- Shop pool feels balanced (cheap jokers common, expensive rare)
+- Joker HUD slots read clearly at a glance during a live round
+- Tooltip behavior (sticky hover, sell button) is ergonomic
+- Super candy glow is distinct enough from normal tiles
+- Super candy tooltip appears in the right spot and doesn't clip
+- Matching a 4/5/intersection/square with the appropriate joker correctly spawns a super candy at the right cell
+- Matching a super candy doesn't break the cascade loop (activation logs to console, cascade continues normally)
+
+Anything surprising or annoying about the above should be fixed before Phase 2 — once effects are wired, refactoring the spawn/activate/HUD layer gets much riskier.
+
+### What's explicitly NOT working (by design)
+
+- **Joker effects are stubbed.** Activating a super candy logs to console; no score, no gold, no board changes from the joker itself. The match the super candy is part of *does* score normally — just no bonus effect.
+- **Free Swap / Shiny Candy** — catalog entries exist, no behavior yet.
+- **Stacking multiple jokers on one shape** — data-side works (effects list), but since effects are stubs you can't see this fire yet.
+
+### Testing checklist for Tommy
+
+1. Run a fresh run, enter shop. You should see mixed items + jokers, each card labeled with its category ("Joker — On every match" etc.).
+2. Reroll the shop a few times — jokers should appear with roughly the expected frequency (Pennies often, Multiplier Locks rare).
+3. Buy a 4-in-a-row joker (e.g. Row Clearer, 55g). HUD right panel should show it in Slot 1 with a tint matching its category.
+4. Hover Slot 1 — tooltip should appear with name, category, description, and a "Sell for Ng" button. Moving mouse between slot and tooltip should not flicker. Click sell → gold refunds, slot empties.
+5. Start a round. Make a 4-in-a-row match. A super candy should spawn at one of the matched cells with a pulsing gold ring.
+6. Hover the super candy — floating tooltip near the tile lists the joker effect. Move it near the board edge to verify it clamps.
+7. Match the super candy in any 3+ match. Console should print `[super candy] activating shape=4 effects=[row_clearer]`. Cascade should continue normally, normal scoring applies.
+8. Repeat 3–7 for a 5-in-a-row joker and an Intersection joker.
+9. Square test: without a Square joker, make a 2×2 cluster — nothing should happen. Buy a Square joker, make another 2×2 — super candy spawns (tiles shared with a 3-in-a-row still match normally; we skip overlap).
+10. Deadlock safety: if you own a Square joker, the "no moves" shuffle detection includes 2×2 squares (it shouldn't falsely shuffle when a square is available).
+
+### Where to tune
+| What | Where |
+|---|---|
+| Joker prices / descriptions | `Jokers.catalog()` |
+| Joker slot count | `RunData.JOKER_SLOT_LIMIT` |
+| Weight distribution | `WEIGHT_BASE` in Items.gd / Jokers.gd |
+| Super candy glow color / pulse rate | `Tile._draw_super_glow()` |
+| Tooltip dimensions / offsets | Main.tscn (`JokerTooltip`, `SuperCandyTooltip`) and `Main._position_*` methods |
+| Shape classification rules | `Board._classify_match_shapes()` |
+
+### Files touched
+- Added: `scripts/Jokers.gd`
+- Modified: `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Tile.gd`, `scripts/Board.gd`, `scripts/Shop.gd`, `scenes/Main.tscn`, `scripts/Main.gd`
+
+### Known caveats
+- `.uid` files for Jokers.gd don't exist yet — Godot will generate on next open.
+- Union-find in `_classify_match_shapes()` is correct but not the cheapest possible. Match sets are small (dozens of cells at most), so this is fine; don't optimize until a profiler complains.
+- Super candy hover is per-frame polling, not event-driven. Cheap for an 8×8 board; revisit if the grid grows.
+- Sell button on tooltip uses a single persistent button re-targeted at `_joker_tooltip_index` — works because only one tooltip is visible at a time.
+
+### Next steps (blocked on playtest approval)
+- Phase 2: wire on-every-match effects (Penny, Lucky Refund, Streak, Oversize, Trickle, Magnet, High Roller), 4-in-a-row effects (Row/Column Clearer, Scatter, Gold Vein, Score Spike, Move Refund), Square effects (6 effects).
+- Phase 3: Intersection, 5-in-a-row, Free Swap, Shiny Candy.
+
+---
+
+## Session Log — April 18, 2026 (later) — Phase 1 playtest fixes
+
+Tommy ran the Phase 1 playtest; architecture looks mostly good. Three UX issues surfaced, all fixed in this mini-session.
+
+### Fix 1 — Shop excludes owned jokers
+`Shop._combined_pool()` now filters out jokers whose id already appears in `RunData.joker_slots`. Before: shop could roll a joker you already own even though no-stacking is the design intent. After: shop rolls from items + unowned jokers only. Regular items (Shape Boosts etc.) still stack freely — only jokers are filtered.
+
+### Fix 2 — Joker tooltip no longer flickers off when moving mouse toward it
+The tooltip renders above the slot with an 8px gap, and the old sticky rule checked only `slot_rect` and `tooltip_rect` — so the gap between them was a dead zone that hid the tooltip mid-traversal. Fix adds a **bridge zone**: the vertical gap between the two rects on their overlapping horizontal extent is treated as part of the sticky area. Also added a 6px forgiveness pad around both rects. Extracted the logic into `_mouse_in_joker_sticky_zone(mouse_pos)` so it's easier to tweak.
+
+### Fix 3 — Tooltips scale to fit text
+Both `JokerTooltip` and `SuperCandyTooltip` now re-layout their children and resize the panel after text is set, instead of relying on the fixed scene dimensions. New helpers:
+- `_resize_joker_tooltip()` — measures desc RTL content height at a fixed 300px width, stacks Name / Category / Desc / Sell button with consistent padding, sets panel height to fit.
+- `_resize_super_candy_tooltip()` — same idea for the hover tooltip. Stacked effects (multiple jokers on one shape) now render fully instead of hitting a scrollbar.
+
+Both use `RichTextLabel.get_content_height()` after explicitly setting `size.x` — this is synchronous in Godot 4.6 as long as threaded processing isn't enabled on the RTL (it isn't).
+
+Super candy tooltip effect lines now separated by `\n\n` (blank line between effects) for readability when multiple are stacked.
+
+### Files touched
+- Modified: `scripts/Shop.gd` (filter), `scripts/Main.gd` (sticky + resize)
+- No scene changes — all layout is now code-driven for the tooltips.
+
+### Still pending
+Playtest approval for the remaining Phase 1 items (shop balance feel, super candy glow visibility, spawn position correctness across all 4 shapes, activation console log), then move to Phase 2.
+
+---
+
+## Session Log — April 18, 2026 (even later) — Joker System Phase 2 (19 effects wired)
+
+Claude (Opus 4.7 in Cowork) wired the first 19 joker effects across 3 categories. Phase 2 is complete and ready for playtest. Phase 3 (Intersection + 5-in-a-row + non-powerup) is still blocked until Tommy validates Phase 2 scoring feel.
+
+### What got wired
+
+**On-every-match (7 effects, `scripts/Board.gd::_dispatch_on_match_effects()`)**
+Fires once per **match group** (shape component), not per tile, before super candy activations. Multiple groups in one wave means multiple triggers per swap.
+
+| Joker | Behavior | Tuning constant |
+|---|---|---|
+| Penny | +1 gold per group | `PENNY_PER_MATCH=1` |
+| Oversize | +15 base chips × (tiles − 3) | `OVERSIZE_PER_TILE_CHIPS=15` |
+| Lucky Refund | 10% chance per group → +1 move | `MOVE_REFUND_LUCKY=0.10` |
+| High Roller | 20% chance per group → +1 move | `MOVE_REFUND_HIGH_ROLLER=0.20` |
+| Streak | +2 base chips per consecutive successful swap, cap +10, resets on failed swap | `STREAK_PER_SWAP=2`, `STREAK_MAX=10` |
+| Magnet | Recolors one random non-matching-color tile to the board's most common color, per group | — |
+| Trickle | Rolling counter: every 10 groups → +1 move | `TRICKLE_THRESHOLD=10` |
+
+Streak is **per successful swap**, not per match. Entering a cascade with 3 prior clean swaps and Streak equipped means every wave in that cascade gets +6 base chips (capped at +10 = swap 5).
+
+**4-in-a-row super candy (6 effects, `scripts/Board.gd::_dispatch_super_effect()`)**
+| Joker | Behavior | Tuning |
+|---|---|---|
+| Row Clearer | Adds the activation row to `wave.extra_destroys` (scored) | — |
+| Column Clearer | Adds the activation column to `wave.extra_destroys` (scored) | — |
+| Scatter | Adds 3 random non-match, non-already-destroyed tiles (scored) | `SCATTER_COUNT=3` |
+| Score Spike | +75 base chips (flat, folded into `wave.bonus_chips`) | `SCORE_SPIKE_BONUS=75` |
+| Move Refund | +1 move refund (forwarded via `move_refunded` signal) | — |
+| Gold Vein | +50 gold immediately | `GOLD_VEIN_AMOUNT=50` |
+
+Stacking Row + Column on one 4-in-a-row joker slot gives a natural full-cross effect. Activations share the same `wave` context, so all chips/destroys from multiple jokers pile into one scoring pass.
+
+**Square super candy (6 effects, same dispatcher)**
+| Joker | Behavior | Tuning |
+|---|---|---|
+| Gold Cube | +gold = `round_number × 10` | `GOLD_CUBE_PER_ROUND=10` |
+| Interest Spike | +gold = min(floor(current/50) × 10, 50) — double-dips with round-end interest | — |
+| Score Mirror | `score = int(score × 1.25)` using the pre-wave snapshot | `SCORE_MIRROR_FACTOR=1.25` |
+| Combo Seed | Bumps `wave.virtual_depth += 3` and carries the bonus forward for the rest of this cascade | `COMBO_SEED_DEPTH=3` |
+| Freeze Frame | Skips gravity/refill for the remainder of this cascade (effectively terminates the chain after the current wave pops) | — |
+| Void | Adds all tiles of the board's least common color to `wave.void_destroys` (popped, NOT scored) | — |
+
+### New architecture pieces
+
+**`wave: Dictionary` context** — built fresh each cascade iteration in `_resolve_cascade()`. Dispatchers write to it; scoring + popping consume it. Keys:
+- `cascade_depth` (actual) / `virtual_depth` (after Combo Seed)
+- `bonus_chips` — flat chips added to wave base before cascade mult
+- `extra_destroys` — Vector2i → true, merged into scoring + pop sets
+- `void_destroys` — Vector2i → true, merged into pop set only (no scoring)
+- `moves_refunded` — forwarded to `move_refunded` signal
+- `combo_seed_added` / `freeze_frame_armed` — activation carry-forwards
+- `skip_gravity` — cached flag for the current wave
+
+**Cascade-scoped state in `_resolve_cascade()` locals:**
+- `combo_seed_bonus` persists for the rest of this cascade
+- `gravity_frozen` latches once any freeze_frame fires
+
+**Cross-cascade state on Board** (survives multiple swaps):
+- `_streak_bonus` — +2 per successful swap, capped at +10, reset on failed swap
+- `_trickle_counter` — rolls over every `TRICKLE_THRESHOLD`
+
+**New signal**: `move_refunded(count: int)` — Board emits when any effect refunds moves; `Main._on_move_refunded` adds them to `moves_remaining` before the next `move_made` decrement.
+
+**New `_try_swap()` flow**:
+- Failed swap → `_streak_bonus = 0`
+- Successful swap → `_streak_bonus = min(_streak_bonus + 2, 10)` if Streak owned, then cascade
+
+### Scoring pipeline (updated)
+
+```
+wave_base = Σ (BASE_SCORE_PER_TILE × shape_multiplier(tile.type)) over score_cells
+            where score_cells = matches ∪ extra_destroys
+wave_base += wave.bonus_chips
+            (on-match: Penny (0, gold not chips), Oversize, Streak
+             super: Score Spike)
+wave_total = int(wave_base × cascade_multiplier(wave.virtual_depth))
+score += wave_total
+score_changed.emit(score)
+```
+
+Score Mirror fires **during** activation, so it modifies `score` (pre-wave snapshot) before `wave_total` is computed. Equivalent to granting +25% of pre-wave score as a flat bonus.
+
+### Design decisions
+
+- **Per-group granularity for on-match effects.** Every group (shape component) fires its own dispatch — Magnet converts once per group, Penny awards once per group, etc. A single swap that cascades into 5 groups fires each effect 5 times. This is spec-compliant and makes multi-group swaps feel rewarding without compounding scoring too aggressively (each group is small).
+- **Lucky Refund / High Roller uncapped.** Each group rolls independently. A 3-group cascade with both jokers + Trickle could theoretically refund 3+ moves — unlikely in practice, but flag this if playtest feels broken. Cap at 1/cascade is a one-line change if needed.
+- **Streak per-swap (not per-group or per-wave).** Simpler to reason about: every clean swap is +2, failed swap nukes the buff. Carries across the entire cascade that follows.
+- **Void skips scoring per spec.** Split into `extra_destroys` (scored) vs `void_destroys` (popped only). Otherwise Void would be a trivially-good scoring effect rather than a clutter-cleanup one.
+- **Freeze Frame skips gravity + refill, not just gravity.** Without new tiles refilling, the cascade will end on the next match check — which matches the spec intent of "pause the board for one turn". If we want just gravity-no-refill to create a more deliberate hover state, revisit in Phase 3 when we build Gravity Flip.
+- **Combo Seed carries forward.** Once it fires, every remaining wave in the cascade sees the +3 virtual depth. This makes it strongest when activated **early** in a long chain; a Combo Seed on the last wave is a dud. Feels right for a 135g rare.
+- **Interest Spike double-dips intentionally.** Spec says so. Round-end interest still pays regardless. Makes it a strong econ synergy with gold hoarders — on a 500g bank you'd earn 100g from Interest Spike (50g cap) + 50g round-end = 100g total, vs 50g without. Not 2× payout.
+- **Score Mirror multiplies the pre-wave snapshot.** Firing during `_activate_super_candy()`, before `_score_wave()` runs, so the wave's own score doesn't get mirrored. Prevents infinite-scaling if Score Mirror could multiply the score it just boosted.
+
+### Files touched
+
+- Modified: `scripts/Board.gd` (+300 lines of dispatchers, helpers, pipeline refactor), `scripts/Main.gd` (move refund handler + signal connection)
+- No scene changes, no new files
+
+### Testing checklist for Tommy
+
+Set `RunData.gold = 1000` in Main.gd (already there) for fast shop access. Consider temporarily raising `JOKER_SLOT_LIMIT` if you want to mass-test stacking.
+
+**On-match jokers (buy individually, play a round each):**
+1. **Penny.** Every match (3s included) should print +1g visibly in the HUD. A 20-match round = ~20g extra.
+2. **Oversize.** 3-matches score normally. A 4-match should score +15 chips above the shape-multiplier baseline. A 5-match +30. An intersection of 5 cells +30.
+3. **Lucky Refund** (10%). Play ~30 matches, expect roughly 3 refunds. Moves counter should flicker up transiently. Hint bar should say "+1 move refunded" briefly.
+4. **High Roller** (20%). Same test, ~6 refunds in 30 matches.
+5. **Streak.** First swap gets +2, second +4, ..., 5th swap onward +10. A failed swap (invalid) should reset. Verify the bonus applies to every wave during a cascade (check cascade depth 2+ still sees the bonus).
+6. **Magnet.** Watch the board as you play — one random tile should recolor per match group. In big cascades multiple conversions happen. Verify it never converts to the already-most-common color (no-op in that case).
+7. **Trickle.** Expect +1 move roughly every ~3 rounds of normal play (assuming ~30 groups per round). Counter persists across cascades but resets on round end only implicitly (via Main reload).
+
+**4-in-a-row super effects (buy joker, make a 4-in-a-row, match the resulting super candy):**
+8. **Row Clearer.** Super candy activates → entire row pops and scores. Watch score jump by a whole row's worth.
+9. **Column Clearer.** Same for column.
+10. **Scatter.** 3 random tiles elsewhere on the board should shrink and pop, and their tile types should contribute to the wave score (so a Yellow-boosted Scatter on a yellow tile hits harder).
+11. **Score Spike.** Wave score should jump by +75 × cascade mult × shape mult bias. Cheap to test isolated — compare vs. a matched super candy with no jokers assigned to the shape (hmm, that's impossible since effects come from joker ownership; just compare vs. gold_vein which is same activation pattern but no chips).
+12. **Move Refund.** +1 move visible in HUD the instant the super candy activates.
+13. **Gold Vein.** +50g visible in the gold label the instant the super candy activates.
+
+**Square super effects (buy square joker + Square Boost or similar setup, make a 2×2, match the super candy):**
+14. **Gold Cube.** On round 3, +30g. On round 10, +100g.
+15. **Interest Spike.** On 500g bank, +50g (capped). Verify round-end interest still fires normally — total mid-round + end should reflect double-dip.
+16. **Score Mirror.** Activate at 300 score → instantly jumps to 375. The wave then scores on top.
+17. **Combo Seed.** Activate on the first wave of a cascade → cascade multiplier spikes as if depth=3 immediately. Later waves in the same cascade keep the +3. Works best with Cascade Bonus items stacked.
+18. **Freeze Frame.** Activate → the cascade terminates with no gravity/refill. The board is left with holes where the matches popped. Next swap starts fresh (gravity resumes for next turn).
+19. **Void.** Activate → every tile of the least-common color on the board vanishes. Score stays flat (no scoring). Rare colors get cleared.
+
+**Stacking:**
+20. Two on-match jokers stacked (e.g. Penny + Streak): both fire every group/swap. No interaction bugs.
+21. Two 4-in-a-row jokers on the same super candy (e.g. Row Clearer + Gold Vein): both effects fire when super activates. `effects` array holds both ids.
+22. Square + 4-in-a-row in the same wave: both super candies spawn, both activate normally if matched later.
+
+**Edge cases:**
+23. Refund a move while already at `moves_remaining == 0` — shouldn't happen (round already ended), but verify `_on_move_refunded` no-ops after round end.
+24. Score Mirror on score ≥ target score — should still trigger `pending_win`, which defers to `_on_move_made`. Round ends after cascade fully resolves.
+25. Freeze Frame on a cascade with other supers queued later — those supers still activate this wave but gravity is paused, so the next wave is usually empty (match check finds nothing after holes) and the cascade ends.
+
+### Tuning knobs (Phase 2)
+
+All effect magnitudes live as module-level `const`s at the top of `scripts/Board.gd`:
+```
+PENNY_PER_MATCH, TRICKLE_THRESHOLD, OVERSIZE_PER_TILE_CHIPS, STREAK_PER_SWAP, STREAK_MAX,
+MOVE_REFUND_LUCKY, MOVE_REFUND_HIGH_ROLLER, SCATTER_COUNT, SCORE_SPIKE_BONUS,
+GOLD_VEIN_AMOUNT, GOLD_CUBE_PER_ROUND, SCORE_MIRROR_FACTOR, COMBO_SEED_DEPTH
+```
+Prices still in `scripts/Jokers.gd::catalog()`.
+
+### Known gaps (for Phase 3)
+
+- Intersection (7 effects) and 5-in-a-row (7 effects) super candy activations print `[Board] super effect 'X' not yet implemented` and no-op.
+- Free Swap and Shiny Candy (passive) — catalog-only, no behavior.
+- No visual feedback beyond hint_label strip for move refunds / gold grants. Phase 3 or polish pass can add floating +1 / +50g popups at the activation cell.
+- Magnet has no conversion animation (just `set_type()` snaps). Low priority; polish pass.
+
+### What to check before green-lighting Phase 3
+
+1. On-match scoring feels coherent (Streak bonus is noticeable, Oversize rewards 4+ intentionally, Penny adds up)
+2. 4-in-a-row supers feel impactful (Row/Column Clearer jumps, Score Spike scales well with cascade builds)
+3. Square supers are build-defining (Combo Seed + Cascade Bonus feels insane in a good way, Freeze Frame is useful not annoying, Void doesn't feel underwhelming at 100g)
+4. Move refund cadence isn't runaway broken (Lucky + High Roller + Trickle stacked should feel generous but not infinite)
+5. Interest Spike double-dip isn't overly dominant in the econ loop
+
+---
+
+## Session Log — April 19, 2026 — Phase 3 (all 34 jokers wired) + starting-board fix
+
+Tommy confirmed Phase 2 felt good after partial playtest. This session closed out the joker system: the remaining 14 super effects (Intersection + 5-in-a-row), both passive jokers (Shiny Candy + Free Swap), and a small bug fix for the starting-board generator.
+
+### Bug fix — starting board avoids 2×2 squares when Square joker owned
+
+`Board._random_type_avoid_match()` previously forbade types that would close a horizontal or vertical 3-in-a-row at the current cell, but didn't check for 2×2 squares. That meant entering a round with a Square joker in hand could drop you on a pre-existing square — violating the "no free matches on the first frame" convention. Added a Square-specific check that fires only when `RunData.has_joker_for_shape("shape_square")`: if the three already-placed cells forming a 2×2 with `(x, y)` all share a type, that type is forbidden. Three forbiddens max out of six colors, so the while loop always terminates.
+
+### Intersection super candy (7 effects)
+
+Dispatched in `Board._dispatch_super_effect()`, same `wave` context as Phase 2.
+
+| Joker | Behavior | Tuning |
+|---|---|---|
+| Transmute | Rolls a `{from, to}` pair of distinct present colors; recolors every `from`-type tile to `to` just before scoring so converted tiles score under their new color | — |
+| Area Bomb | 3×3 (chebyshev radius 1) around the activation cell added to `wave.extra_destroys` | `AREA_BOMB_RADIUS=1` |
+| Gravity Flip | Sets `cascade-scoped gravity_direction = "right"`; tiles now slide to the right edge and refill from the left, for the remainder of the cascade. Resets at cascade end | — |
+| Color Sweep | 5×5 around activation, filtered to tiles matching the super candy's color; added to `extra_destroys` | `COLOR_SWEEP_RADIUS=2` |
+| Gilded | `wave.bonus_chips += int(0.25 × RunData.gold)` | `GILDED_GOLD_FRACTION=0.25` |
+| Free Lookahead | Arms `_free_move_armed_this_swap` → promoted to `_free_move_armed` at end of activating swap → next successful swap emits `move_refunded(+1)` (so the swap AFTER activation is the free one, not the activating swap) | — |
+| Multiplier Surge | `wave.mult_surge_added += 1` — persists for the rest of the cascade (same pattern as Combo Seed but smaller) | `MULT_SURGE_DEPTH=1` |
+
+### 5-in-a-row super candy (7 effects)
+
+Same dispatcher.
+
+| Joker | Behavior | Tuning |
+|---|---|---|
+| Move Surge | `wave.moves_refunded += 3` | `MOVE_SURGE_COUNT=3` |
+| Jackpot | Counts on-board tiles of the super candy's color; `RunData.add_gold(count)` | — |
+| Full Cross | Row destroys + column destroys unioned into `extra_destroys` (effectively Row+Column Clearer stacked in one effect) | — |
+| Score Nuke | `wave.bonus_chips += 200` | `SCORE_NUKE_BONUS=200` |
+| Demolisher | 5×5 area destruction (chebyshev radius 2) | `DEMOLISHER_RADIUS=2` |
+| Color Bomb | Every tile on the board matching super candy's color → `extra_destroys` | — |
+| Multiplier Lock | Snapshots `_cascade_multiplier(virtual_depth)` into `_round_mult_lock`; every scoring call this round bypasses the dynamic formula and returns the locked value | — |
+
+### Passive jokers (2)
+
+**Shiny Candy** — `Tile.is_shiny: bool` with small gold starburst sparkle drawn in the top-right on tiles that rolled it. When the joker is owned, both `_init_grid` (via `_spawn_tile_at`) and `_refill` roll `SHINY_SPAWN_CHANCE (12%)` per new tile. Scoring a shiny (matched OR caught in an `extra_destroys` set) pays `SHINY_GOLD_PER_TILE (5g)` via `_grant_shiny_gold()` during `_score_wave()`. Void destroys are excluded (unscored pops don't count). Processing is toggled on when either `is_super` or `is_shiny` is true so the sparkle animates without burning CPU on cold tiles.
+
+**Free Swap** — HUD button on the right panel (`FreeSwapButton` in `Main.tscn`), visible only when the joker is owned. Clicking the button sets `Board._free_swap_armed = true` and shows a hint. If the next swap is matchless, the swap is **committed instead of reverted** and emits `move_refunded.emit(-FREE_SWAP_EXTRA_COST)`. Combined with the normal `move_made.emit()`, the armed matchless swap costs 2 moves total. If the next swap produces a match, the arm flag stays up — a successful swap doesn't burn the arming. Streak still resets on the matchless commit (it's still a non-match at heart).
+
+### Architecture additions
+
+- **New cascade-scoped state** in `_resolve_cascade()` locals: `mult_surge_bonus`, `gravity_direction`. Added to the `wave` dict: `mult_surge_added`, `gravity_flipped`, `transmutes[]`.
+- **New Board cross-round state**: `_round_mult_lock: float` (for Mult Lock), `_free_move_armed: bool` + `_free_move_armed_this_swap: bool` (Free Lookahead, two-flag promotion so the refund fires on the swap AFTER activation), `_free_swap_armed: bool` (Free Swap, consumed only on matchless commit).
+- **`move_refunded` signal semantic change**: now accepts negative counts for the Free Swap extra-cost case. `Main._on_move_refunded` branches on sign and updates hint_label accordingly.
+- **Gravity + refill directional**: both take a `direction: String = "down"` parameter and support both "down" (classic) and "right" (Gravity Flip). Refill spawns tiles offscreen on the entry edge opposite the gravity direction.
+- **Cascade multiplier override**: `_cascade_multiplier()` returns `_round_mult_lock` if it's nonzero, otherwise the standard `1 + 0.25 × stacks × depth` formula. Board is re-instantiated per round so the lock naturally resets at round boundaries.
+- **Gold polling in Main**: Main._process now polls `RunData.gold` each frame and updates the gold label if it changed. Cheaper than plumbing a `gold_changed` signal through RunData given how many effects touch gold in-round (Penny, Gold Vein, Gold Cube, Interest Spike, Jackpot, Shiny Candy).
+
+### Design decisions
+
+- **Transmute applies before scoring.** If a transmute converts tiles of the match's color, the wave can score that converted color under a different shape-multiplier. Playtest this — if it feels exploit-y (always transmute into your boosted color), dial it down by restricting to non-matching colors.
+- **Gravity Flip lasts one cascade, not one turn.** Per the spec ("for one full cascade"). Once the cascade ends, gravity resets to "down" because `gravity_direction` is local. Combined with Freeze Frame (cascade-long gravity pause) the two are mutually exclusive in effect — Freeze Frame wins if both fire since gravity is skipped entirely.
+- **Color Sweep filters by super candy color, not a random color.** Fits the "blast your own color" spec intent.
+- **Gilded reads gold at activation time.** Gold earned by effects that fire earlier in the same wave (e.g. Penny, Gold Cube on a stacked intersection) is included. This is a modest synergy, not a huge one.
+- **Mult Lock snapshots pre-wave.** `_cascade_multiplier(virtual_depth)` is called with the current wave's virtual depth when the super activates, BEFORE this wave is scored. So Mult Lock on a depth-5 wave with Combo Seed + 2 cascade stacks locks at `1 + 0.25 × 2 × 5 = 3.5×`. The current wave's score then uses that locked value, and every future wave does too — even depth 0 waves in later swaps. This is the intended Balatro-style "freeze the good time".
+- **Mult Surge is additive, not multiplicative.** Separate `mult_surge_bonus` accumulator that adds directly to virtual_depth alongside Combo Seed. Stacking Mult Surge with Combo Seed on the same wave sums both bumps.
+- **Jackpot counts tiles BEFORE any destructions this wave.** The super candy's color may itself be the color you just matched, so a big 5-in-a-row activation reads the board state "as of activation" (pre-pop). The count includes the super candy itself if it still has its original color.
+- **Free Lookahead fires on the swap AFTER the activating one.** Spec says "your NEXT swap costs 0 moves" — the swap that activated the super pays full cost, the one after is free. Implementation: dispatch sets `_free_move_armed_this_swap`; at end of `_try_swap` (after the consume check for any existing `_free_move_armed`), the "this swap" flag is promoted to the real arm flag. So a fresh arm never self-consumes. Also: **consumes on first SUCCESS, not first arm.** Failed/reverted swaps don't burn the charge. If you swap three times and only the third matches, the refund hits the third.
+- **Free Swap arming persists across rounds** (implicitly; Board resets on scene reload). The HUD shows "ARMED" so the state is legible. If you end the round with it armed, it's lost.
+- **Shiny counts for scored pops including extra_destroys.** Area Bomb catching a shiny pays gold; Void destroying a shiny does NOT (void is explicitly unscored). This keeps Void pure-economy-cleanup and rewards Area Bomb / Demolisher / Color Bomb synergies with Shiny Candy.
+- **Shiny visual is tiny and corner-placed** so it doesn't interfere with match identification. If playtest finds shinies hard to spot, the sparkle can be beefed up (larger, more saturated, or add an outer glow).
+
+### Files touched
+
+- Modified: `scripts/Board.gd` (P3 constants + 4 new cross-round/cascade vars + 14 super effect cases + 6 new helpers + directional gravity/refill + cascade mult override + shiny gold pipeline + starting-board bug fix), `scripts/Tile.gd` (shiny state + sparkle drawing), `scripts/Main.gd` (Free Swap button wiring, negative-refund hint, gold poll), `scenes/Main.tscn` (FreeSwapButton)
+- No new files
+
+### Testing checklist for Tommy — Phase 3
+
+**IMPORTANT:** Boards are re-generated per round, and joker ownership persists, so you can set up one round per test by buying the joker in shop, then entering the round and making the target shape. DEBUG line in `Main.gd` sets `RunData.gold = 1000` — should be enough for most testing without grinding.
+
+Bug fix verification:
+1. **Starting board, no square with Square joker.** Buy any `shape_square` joker. Enter the round. Scan the initial board — no 2×2 clusters of the same color. Try reloading the round a few times.
+
+Intersection super effects (buy `shape_intersection` joker, make a T/L/+ shape, match the resulting super candy):
+2. **Transmute.** Activate → all tiles of one color change to another color. Verify the converted tiles score under the new color in the same wave (if they form a new match).
+3. **Area Bomb.** 3×3 grid around activation pops and scores. Tiles in the corners of the 3×3 should also disappear.
+4. **Gravity Flip.** Activate → tiles slide to the RIGHT edge instead of down for the rest of the cascade. Refill comes in from the left. After cascade ends, gravity goes back to normal (next turn).
+5. **Color Sweep.** 5×5 around activation: every tile matching super candy's own color pops. Non-matching colors stay put.
+6. **Gilded.** Activate at 500g → +125 base chips this wave before multipliers. At 100g → +25 chips.
+7. **Free Lookahead.** Activate → the **swap AFTER** activation refunds 1 move (the activating swap pays normally). Moves counter should flash up by 1 on that next swap. Hint says "+1 move refunded".
+8. **Multiplier Surge.** Activate during a cascade → virtual depth bumps by +1. Combined with Cascade Bonus, a depth-1 activation now scores as depth 2. Stacks with Combo Seed if both fire.
+
+5-in-a-row super effects (buy `shape_5` joker, make a 5-or-more in one line, match the resulting super candy):
+9. **Move Surge.** +3 moves visible immediately in the HUD.
+10. **Jackpot.** On activation, count tiles of super's color on the board. If there are 11 yellow tiles and super candy is yellow, +11 gold.
+11. **Full Cross.** Activate → entire row AND column pop. Score jumps by 15 tiles (row 8 + column 8 − overlap 1).
+12. **Score Nuke.** Wave score jumps by +200 × cascade mult × shape mult. Compare vs. a matched super with no joker effects.
+13. **Demolisher.** 5×5 around activation pops (25 tiles if centered away from edges).
+14. **Color Bomb.** Every tile on the board of super's color pops and scores. Huge score swing.
+15. **Multiplier Lock.** Activate mid-cascade at high depth (e.g. Cascade Bonus stacked, depth 3+). Cascade multiplier freezes at that value. Make another swap next turn — the depth-0 wave still scores at the locked mult instead of 1×.
+
+Passive jokers:
+16. **Shiny Candy.** Buy it. Start the round. Check the board — ~7–8 tiles (of 64) should have the gold sparkle in the top-right. Match a shiny tile → +5 gold per shiny in the match. Refills should also produce new shinies at ~12%.
+17. **Free Swap.** Buy it. Start a round. "Arm Free Swap" button appears in the right panel. Click it → button says "Free Swap: ARMED" and is disabled. Make a swap that WOULD produce a match → the swap happens normally, flag stays armed. Click to re-arm isn't needed — it's still armed. Now make a matchless swap → swap commits instead of reverting, moves drop by 2 (not 1), hint says "Free Swap — 1 extra move spent", button returns to "Arm Free Swap".
+
+Stacking / interactions:
+18. **Mult Lock + Mult Surge + Combo Seed.** Activate all three in one cascade. Multiplier should snapshot at the spiked virtual depth and stay locked after.
+19. **Area Bomb + Shiny Candy.** Area Bomb that catches a shiny tile in its 3×3 should grant +5g per shiny caught.
+20. **Free Lookahead + Free Swap.** Arm Free Swap, make a matchless swap (commits, costs 2 moves). Then activate Free Lookahead via an intersection super on the next successful swap. The subsequent swap refunds 1 — so that swap is net-zero moves.
+21. **Gravity Flip + Freeze Frame in same cascade.** Gravity Flip fires wave 1, Freeze Frame fires wave 2. Wave 2 onward: gravity is skipped entirely (freeze wins). No tiles slide.
+22. **Transmute + Color Bomb + Jackpot.** Transmute converts a bunch of tiles to one color; Color Bomb on that color wipes the board; Jackpot counts survivors. Order matters — each effect dispatches against the board state at the moment of dispatch.
+
+Edge cases:
+23. **Mult Lock resets each round.** Lock at round 2 → play round 3 → cascade mult is back to dynamic formula. Board instance is new per round so `_round_mult_lock = 0.0` is the default.
+24. **Transmute on a 1-color board.** `_roll_transmute_pair()` returns {} if fewer than 2 colors present. Effect no-ops.
+25. **Free Swap armed at round end.** Round ends (win or loss) with arm flag still up → button disappears with round_over → no effect carries into shop (`Board` destroyed on scene change).
+26. **Gravity Flip on a cascade with no refill pending.** Cascade ends naturally, gravity_direction resets. Next turn is normal.
+27. **Shiny Candy sold mid-round.** Existing shinies on the board still keep their sparkle and still pay gold on match (since they already have `is_shiny=true`), but new refills stop generating shinies — the joker check is at refill time.
+
+### Tuning knobs (Phase 3)
+
+All at top of `Board.gd`:
+```
+AREA_BOMB_RADIUS, COLOR_SWEEP_RADIUS, GILDED_GOLD_FRACTION, MULT_SURGE_DEPTH,
+MOVE_SURGE_COUNT, SCORE_NUKE_BONUS, DEMOLISHER_RADIUS,
+SHINY_SPAWN_CHANCE, SHINY_GOLD_PER_TILE, FREE_SWAP_EXTRA_COST
+```
+Joker prices still in `Jokers.gd::catalog()`.
+
+### Known gaps / polish opportunities
+
+- Gravity Flip has no visual "flip" indicator — tiles just start sliding sideways. Consider a one-shot animation or a board border tint while active.
+- Transmute has no color-swap animation (tiles snap to the new color). Fine for now; polish pass can tween color.
+- Free Swap has no pre-swap confirmation — if you arm + swap in the wrong spot you waste 2 moves. Playtest; may want an armed-state tooltip showing "next matchless swap commits".
+- Mult Lock doesn't show anywhere in the HUD once locked. Cheap polish: add a small "MULT LOCKED: 3.5×" banner to the left panel while `_round_mult_lock > 0`.
+- Shiny tile recognition might be subtle on the smaller shapes (circle, hexagon). If playtest flags it, beef up the sparkle size or add a faint outer ring.
+- The `_free_move_armed` / `_free_swap_armed` state leaks from Board to Main (Main reads them directly). Acceptable for a prototype but a signal-based API would be cleaner in a polish pass.
+
+---
+
+## Session Log — April 19, 2026 (continued) — Shop-side joker HUD
+
+Tommy asked for the joker slot HUD to also appear on the Shop screen (above the cards for sale) so the player can sell jokers / view their details without going back into a round. This matches Balatro's behavior — in Balatro the joker row is always visible, including in the shop.
+
+### What changed
+
+**`scenes/Shop.tscn`:**
+- New `JokersHeader` Label centered at y=128–152 above the offer cards.
+- New `JokerSlots` Control at x=482–798, y=156–266 (centered horizontally), containing 5 `Slot1..Slot5` Panels with the exact same internal layout as `Main.tscn` (NameLabel 56×64 at top, CategoryLabel 56×34 below). Kept identical so the `_refresh_joker_slots()` code is a near-verbatim copy and visuals stay consistent between Main and Shop.
+- New `JokerTooltip` Panel (hidden by default) with TooltipName / TooltipCategory / TooltipDesc / SellButton — mirrors the Main-scene tooltip.
+- Shifted Card1/Card2/Card3 from y=180–620 to **y=280–720** (same 440px height, internal child offsets unchanged since they're relative to the card Panel).
+- Shifted RerollButton, NextRoundButton, and StatusLabel down by 36px (RerollButton and NextRoundButton now y=736–796; StatusLabel y=744–788).
+
+**`scripts/Shop.gd`:**
+- New state: `_joker_tooltip_index: int = -1` (same pattern as Main).
+- New `@onready` references: `jokers_header`, `joker_slots_root`, `joker_tooltip`, `joker_tooltip_name`, `joker_tooltip_category`, `joker_tooltip_desc`, `joker_sell_button`.
+- `_ready()`: connects `joker_sell_button.pressed` to `_on_joker_sell_pressed`, hides the tooltip.
+- New `_process(delta)`: calls `_update_joker_tooltip()` every frame so hover + sticky-zone logic stays responsive.
+- `_refresh_all()`: now also calls `_refresh_joker_slots()`.
+- `_refresh_items_label()`: dropped the old inline `Jokers (N/5): name, name, ...` line — the new HUD replaces it and keeping both is redundant.
+- New functions, near-verbatim copies of Main.gd's:
+  - `_refresh_joker_slots()` — fills the 5 slot panels, dims empty ones, tints filled ones by category.
+  - `_joker_slot_tint(category)` — same color palette as Main (on_match→green, shape_4→blue, shape_5→purple, shape_intersection→yellow, shape_square→pink, passive→cyan).
+  - `_update_joker_tooltip()` — hover detection + sticky-zone logic.
+  - `_mouse_in_joker_sticky_zone(pos)` — slot + tooltip + bridge rect test with 6px forgiveness pad.
+  - `_show_joker_tooltip(i)`, `_resize_joker_tooltip()`, `_hide_joker_tooltip()` — same as Main.
+  - `_position_joker_tooltip(i)` — **flipped from Main**: prefers BELOW the slot (since slots are near the top of the shop), falls back to ABOVE if clipping the viewport bottom.
+  - `_on_joker_sell_pressed()` — calls `RunData.sell_joker_at(index)`, posts a "Sold X — +Ng" message to `status_label`, then `_refresh_all()` (gold label + joker slots + buy buttons, in case selling a joker frees a slot that re-enables a joker offer card).
+
+### Design decisions
+
+- **Reuse Main's slot sizing and tint palette** so the player sees the same HUD in both screens. Lower cognitive load.
+- **Tooltip defaults to BELOW the slot in Shop.** In Main the slots are near the bottom so ABOVE is natural; in Shop the slots are near the top so BELOW is natural. Either way it falls back to the other side if it would clip off-screen.
+- **Sold-joker feedback routes to StatusLabel**, not a separate hint label. Status already carries shop action messages ("Purchased: X", "Rerolled.") so reusing it keeps the UI consistent.
+- **Dropped the inline jokers line in ItemsLabel** — the HUD shows the same info with more detail and hover-inspect + sell. Keeping both would clutter the left panel.
+- **No visual ordering change on sell.** When joker slot 2 is sold, slot 3 shifts left to become slot 2 (because `RunData.joker_slots` is a dense array). Tooltip hide fires on sell, so the stale `_joker_tooltip_index` doesn't reference the wrong slot.
+- **Full refresh on sell.** A sold joker returns to the pool (handled by `_combined_pool()` filtering owned jokers), so future rerolls may re-offer it. Current-offers stay fixed, as always — a sell doesn't re-roll the 3 cards.
+
+### Files touched
+
+- Modified: `scenes/Shop.tscn` (+joker slots HUD nodes, card positions shifted down), `scripts/Shop.gd` (+joker slot HUD logic + tooltip + sell handler).
+- No new files.
+
+### Testing checklist for Tommy — Shop joker HUD
+
+1. **Slots render.** Enter shop with ≥1 joker owned. The 5 slot panels show at the top-center above the offer cards. Filled slots show the joker name; empty slots show "—". Tint color matches Main's palette.
+2. **Header shows count.** "Jokers (2/5)" etc. matches the actual count.
+3. **Hover shows tooltip.** Mouse over a filled slot → tooltip appears below the slot with name, category tag, description, and "Sell (Ng)" button.
+4. **Tooltip sticky-path.** Move the mouse from a slot down to the tooltip → it stays up. Move off either → it hides. Move into the bridge gap between them → still up.
+5. **Sell button works.** Click Sell → joker removed, gold increases by sell_price, status_label shows "Sold X — +Ng.", joker slots refresh, tooltip hides. Following slots shift left to fill the gap.
+6. **Sell re-enables joker buying.** Buy a joker → all 5 slots full → existing offer cards for other jokers show "Slots full" disabled. Sell the just-bought joker → those cards re-enable (if you have enough gold).
+7. **Tooltip flips to above if clipping.** Hover the last slot (rightmost). If the description is long, the tooltip should flip above the slot if below would clip the viewport bottom.
+8. **Tooltip doesn't leak into round.** After selling, enter the next round. Tooltip state is fresh (no stale `_joker_tooltip_index`), and the Main-scene joker HUD reflects the current (post-sell) joker list.
+9. **No joker owned.** Enter shop with 0 jokers. Header reads "Jokers (0/5)", all 5 slots show "—" dimmed, no tooltips fire on hover (slots aren't in the iterable range).
+10. **Redundant jokers line gone from ItemsLabel.** Left-panel Items summary no longer has the "Jokers (N/5): name, name, ..." line.

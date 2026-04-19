@@ -7,6 +7,16 @@ signal score_changed(new_score: int)
 signal move_made
 # Emitted when the board is shuffled due to no valid moves existing.
 signal board_shuffled
+# Emitted whenever a joker effect changes the player's remaining moves.
+# Positive count = bonus moves refunded (Move Refund, Move Surge, Lucky Refund,
+# High Roller, Trickle, Free Lookahead). Negative count = extra moves charged
+# (Free Swap armed + matchless swap → charges 1 extra). Main listens and adds
+# the count to moves_remaining.
+signal move_refunded(count: int)
+# Emitted when the mouse enters / leaves a super candy tile, for tooltip UI.
+# Main listens and positions a floating tooltip near the tile, clamped to screen.
+signal super_candy_hovered(tile: Tile, tile_global_position: Vector2)
+signal super_candy_unhovered
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -22,11 +32,75 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
 const BASE_SCORE_PER_TILE: int = 10
 
+# Shape categories — strings match Jokers.gd category names where applicable.
+# Used in shape_groups returned by _classify_match_shapes().
+const SHAPE_3: String = "3"
+const SHAPE_4: String = "4"
+const SHAPE_5: String = "5+"
+const SHAPE_INTERSECTION: String = "intersection"
+const SHAPE_SQUARE: String = "square"
+
+# --- Phase 2 effect tuning --------------------------------------------------
+# On-match joker numbers.
+const PENNY_PER_MATCH: int = 1                 # penny
+const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
+const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
+const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
+const STREAK_MAX: int = 10                     # streak: cap
+const MOVE_REFUND_LUCKY: float = 0.10          # lucky refund: probability per match group
+const MOVE_REFUND_HIGH_ROLLER: float = 0.20    # high roller: probability per match group
+# Super candy effect numbers.
+const SCATTER_COUNT: int = 3                   # scatter: 3 extra random tiles destroyed
+const SCORE_SPIKE_BONUS: int = 75              # score spike: +75 base chips
+const GOLD_VEIN_AMOUNT: int = 50               # gold vein: +50 gold
+const GOLD_CUBE_PER_ROUND: int = 10            # gold cube: round_number × 10 gold
+const SCORE_MIRROR_FACTOR: float = 1.25        # score mirror: multiply accumulated score
+const COMBO_SEED_DEPTH: int = 3                # combo seed: virtual depth bonus
+
+# --- Phase 3 effect tuning --------------------------------------------------
+# Intersection super candy.
+const AREA_BOMB_RADIUS: int = 1                # area bomb: 3×3 (radius 1)
+const COLOR_SWEEP_RADIUS: int = 2              # color sweep: 5×5 (radius 2) filtered by color
+const GILDED_GOLD_FRACTION: float = 0.25       # gilded: +25% of current gold as chips
+const MULT_SURGE_DEPTH: int = 1                # mult surge: +1 virtual depth (smaller combo seed)
+# 5-in-a-row super candy.
+const MOVE_SURGE_COUNT: int = 3                # move surge: +3 moves
+const SCORE_NUKE_BONUS: int = 200              # score nuke: +200 base chips
+const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
+# Passive jokers.
+const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
+const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
+const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
+
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
 var selected: Vector2i = Vector2i(-1, -1)
 var busy: bool = false
 var score: int = 0
+
+# --- Phase 2 cross-cascade state --------------------------------------------
+# Streak bonus (Streak joker): bumped on every successful swap, reset on failed
+# swap. Added to every wave's bonus_chips during that cascade.
+var _streak_bonus: int = 0
+# Running count of match groups for Trickle joker; increments by 1 per group,
+# rolls over every TRICKLE_THRESHOLD to grant +1 move refund.
+var _trickle_counter: int = 0
+# Multiplier Lock (5+): once a Mult Lock super activates, the cascade multiplier
+# is frozen at this value for the rest of the round (Board instance). 0.0 means
+# "not locked" — cascade multiplier computes normally.
+var _round_mult_lock: float = 0.0
+# Free Lookahead (intersection): "After the super candy activates, your NEXT
+# swap costs 0 moves." Implementation uses two flags so the refund fires on the
+# swap AFTER the activating one, not the activating swap itself:
+#   _free_move_armed_this_swap — set during dispatch this swap, promoted to
+#                                _free_move_armed at the end of _try_swap.
+#   _free_move_armed           — consumed on the NEXT successful swap.
+var _free_move_armed: bool = false
+var _free_move_armed_this_swap: bool = false
+
+# Tracks which super candy tile the mouse is currently over, so we only emit
+# hover signals on entry/exit rather than every frame.
+var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -58,7 +132,22 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	if y >= 2 and grid[x][y - 1] != null and grid[x][y - 2] != null \
 			and grid[x][y - 1].type == grid[x][y - 2].type:
 		forbidden[grid[x][y - 1].type] = true
+	# When the player owns a Square joker, 2×2 clusters count as matches, so
+	# the starting board must not contain any. Fill order is column-major
+	# (x outer, y inner), so at (x, y) the three cells that could close a 2×2
+	# with us are (x-1, y-1), (x, y-1), (x-1, y) — all already placed.
+	if x >= 1 and y >= 1 \
+			and RunData.has_joker_for_shape("shape_square") \
+			and grid[x - 1][y - 1] != null \
+			and grid[x][y - 1] != null \
+			and grid[x - 1][y] != null \
+			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
+			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
+		forbidden[grid[x - 1][y - 1].type] = true
 	var t: int = randi() % NUM_TYPES
+	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
+	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
+	# we always have room. The while is safe.
 	while forbidden.has(t):
 		t = randi() % NUM_TYPES
 	return t
@@ -68,6 +157,11 @@ func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
 	var tile: Node2D = TileScene.instantiate()
 	add_child(tile)
 	tile.set_type(type)
+	# Shiny Candy (passive): the starting board also rolls shiny chance per tile
+	# when the joker is owned, so entering a round with shiny_candy equipped gives
+	# you some shiny tiles right away, not just after refills.
+	if _player_has_joker("shiny_candy") and randf() < SHINY_SPAWN_CHANCE:
+		(tile as Tile).set_shiny(true)
 	tile.position = _grid_to_pos(x, y)
 	grid[x][y] = tile
 	return tile
@@ -99,6 +193,30 @@ func _input(event: InputEvent) -> void:
 		if not _in_bounds(cell):
 			return
 		_handle_click(cell)
+
+
+# Per-frame hover tracking for super candy tooltips. Cheap (one mouse->cell
+# conversion + a grid lookup) but only useful while the round is live, so
+# we stop processing when the board is disabled.
+func _process(_delta: float) -> void:
+	_update_super_candy_hover()
+
+
+func _update_super_candy_hover() -> void:
+	var local: Vector2 = get_local_mouse_position()
+	var cell: Vector2i = _pos_to_grid(local)
+	var tile: Node2D = null
+	if _in_bounds(cell):
+		tile = grid[cell.x][cell.y]
+	var is_over_super: bool = tile != null and (tile as Tile).is_super
+	if is_over_super:
+		if _hovered_super_cell != cell:
+			_hovered_super_cell = cell
+			super_candy_hovered.emit(tile, tile.global_position)
+	else:
+		if _hovered_super_cell != Vector2i(-1, -1):
+			_hovered_super_cell = Vector2i(-1, -1)
+			super_candy_unhovered.emit()
 
 
 func _handle_click(cell: Vector2i) -> void:
@@ -136,17 +254,61 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
 	await _swap_tiles(a, b)
 	if _find_all_matches().is_empty():
-		# Invalid swap — revert, no move consumed.
-		await _swap_tiles(a, b)
+		# Free Swap (passive joker): if owned, commit the matchless swap instead
+		# of reverting. Charges an extra move cost (-1 via move_refunded) on top
+		# of the normal move_made decrement, so the matchless swap costs 2 total.
+		if RunData.joker_slots.has("free_swap"):
+			move_refunded.emit(-FREE_SWAP_EXTRA_COST)
+			# Streak resets: the swap didn't produce a match, so the chain is broken.
+			_streak_bonus = 0
+			move_made.emit()
+			# No cascade to resolve, but run deadlock check in case the board is
+			# now stuck. (The swap only changed positions, not types, so normally
+			# this is fine — but a shuffled board adjacent to an edge case might
+			# benefit.)
+			await _resolve_deadlock()
+		else:
+			# Invalid swap — revert, no move consumed.
+			await _swap_tiles(a, b)
+			# Streak joker: a failed swap wipes the accumulated bonus regardless
+			# of whether the joker is currently equipped (cheap to reset anyway).
+			_streak_bonus = 0
 	else:
+		# Streak joker: consecutive successful swaps pile on +2 bonus chips each,
+		# capped at STREAK_MAX. Only increments while the joker is owned; selling
+		# the joker mid-run effectively pauses accumulation.
+		if _player_has_joker("streak"):
+			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP, STREAK_MAX)
 		await _resolve_cascade()
+		# Free Lookahead (intersection super): the next *successful* swap after
+		# the super activates gets refunded. Fires now, after the cascade, so the
+		# HUD shows the refund alongside the swap's own move_made decrement.
+		if _free_move_armed:
+			_free_move_armed = false
+			move_refunded.emit(1)
+		# Promote any "this swap" arm raised during this cascade into a real arm
+		# so the refund fires on the NEXT swap, not the swap that activated the
+		# super. (Done after the consume-check above so a fresh arm doesn't
+		# self-consume.)
+		if _free_move_armed_this_swap:
+			_free_move_armed_this_swap = false
+			_free_move_armed = true
 		move_made.emit()
 	busy = false
+
+
+# True if the player currently owns a joker with the given id (any slot).
+func _player_has_joker(joker_id: String) -> bool:
+	return RunData.joker_slots.has(joker_id)
 
 
 # Called by Main to freeze the board at round end.
 func disable() -> void:
 	busy = true
+	set_process(false)
+	if _hovered_super_cell != Vector2i(-1, -1):
+		_hovered_super_cell = Vector2i(-1, -1)
+		super_candy_unhovered.emit()
 
 
 # Awards an arbitrary amount of score without triggering any match logic.
@@ -169,8 +331,25 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 	await tween.finished
 
 
+# --- Match detection --------------------------------------------------------
+
+# Returns the deduplicated flat list of Vector2i cells currently in any match
+# on the board. Used by swap validation (empty = invalid swap) and by
+# _resolve_cascade as the primary "what pops this wave?" source.
+#
+# Includes square (2×2) matches ONLY if the player owns a Square joker —
+# per the game design, squares don't exist as matches without that joker.
 func _find_all_matches() -> Array:
 	var matched: Dictionary = {}
+	_collect_line_matches(matched)
+	if RunData.has_joker_for_shape("shape_square"):
+		_collect_square_matches(matched)
+	return matched.keys()
+
+
+# Fills the given dict with all cells that are part of a horizontal or
+# vertical run of length 3+.
+func _collect_line_matches(matched: Dictionary) -> void:
 	# Horizontal runs.
 	for y in range(GRID_HEIGHT):
 		var run_start: int = 0
@@ -197,41 +376,717 @@ func _find_all_matches() -> Array:
 					for k in range(run_start, y):
 						matched[Vector2i(x, k)] = true
 				run_start = y
-	return matched.keys()
 
+
+# Fills the given dict with the cells of every 2×2 same-type cluster.
+# Gated by caller on Square joker ownership — this helper doesn't check.
+func _collect_square_matches(matched: Dictionary) -> void:
+	for x in range(GRID_WIDTH - 1):
+		for y in range(GRID_HEIGHT - 1):
+			var a = grid[x][y]
+			if a == null:
+				continue
+			var b = grid[x + 1][y]
+			var c = grid[x][y + 1]
+			var d = grid[x + 1][y + 1]
+			if b == null or c == null or d == null:
+				continue
+			if a.type == b.type and a.type == c.type and a.type == d.type:
+				matched[Vector2i(x,     y)]     = true
+				matched[Vector2i(x + 1, y)]     = true
+				matched[Vector2i(x,     y + 1)] = true
+				matched[Vector2i(x + 1, y + 1)] = true
+
+
+# Classify the current board's matches into shape groups. Each group is a
+# dict describing one "shape instance" that can spawn a super candy:
+#
+#   {
+#     "shape":  SHAPE_3 | SHAPE_4 | SHAPE_5 | SHAPE_INTERSECTION | SHAPE_SQUARE
+#     "cells":  Array of Vector2i (the tiles in this specific shape)
+#     "type":   int (tile type/color of the shape)
+#     "anchor": Vector2i (cell where a super candy would spawn)
+#   }
+#
+# Line runs are grouped into intersections (via union-find) when their cells
+# overlap — the spec treats any shared cell between an H run and a V run as
+# an intersection match, regardless of individual run lengths.
+func _classify_match_shapes() -> Array:
+	# Collect raw line runs (length >= 3) with orientation tag.
+	var h_runs: Array = []
+	for y in range(GRID_HEIGHT):
+		var run_start: int = 0
+		for x in range(1, GRID_WIDTH + 1):
+			var end_run: bool = x == GRID_WIDTH \
+					or grid[x][y] == null \
+					or grid[run_start][y] == null \
+					or grid[x][y].type != grid[run_start][y].type
+			if end_run:
+				if x - run_start >= 3 and grid[run_start][y] != null:
+					var cells: Array = []
+					for k in range(run_start, x):
+						cells.append(Vector2i(k, y))
+					h_runs.append({"cells": cells, "type": grid[run_start][y].type, "orientation": "H"})
+				run_start = x
+	var v_runs: Array = []
+	for x in range(GRID_WIDTH):
+		var run_start: int = 0
+		for y in range(1, GRID_HEIGHT + 1):
+			var end_run: bool = y == GRID_HEIGHT \
+					or grid[x][y] == null \
+					or grid[x][run_start] == null \
+					or grid[x][y].type != grid[x][run_start].type
+			if end_run:
+				if y - run_start >= 3 and grid[x][run_start] != null:
+					var cells: Array = []
+					for k in range(run_start, y):
+						cells.append(Vector2i(x, k))
+					v_runs.append({"cells": cells, "type": grid[x][run_start].type, "orientation": "V"})
+				run_start = y
+
+	# Union-find over all runs. Two runs belong to the same component if they
+	# share a cell (only H<->V can share cells; H<->H and V<->V can't).
+	var all_runs: Array = h_runs + v_runs
+	var parent: Array = []
+	for i in range(all_runs.size()):
+		parent.append(i)
+	var cell_to_run: Dictionary = {}   # Vector2i -> int (run index)
+	for i in range(all_runs.size()):
+		for c in all_runs[i].cells:
+			if cell_to_run.has(c):
+				_dsu_union(parent, cell_to_run[c], i)
+			else:
+				cell_to_run[c] = i
+
+	# Group runs by root.
+	var components: Dictionary = {}    # root -> {cells: Dict, type: int, has_h: bool, has_v: bool, junctions: Array}
+	for i in range(all_runs.size()):
+		var root: int = _dsu_find(parent, i)
+		if not components.has(root):
+			components[root] = {
+				"cells": {}, "type": all_runs[i].type,
+				"has_h": false, "has_v": false,
+				"h_cells": {}, "v_cells": {},
+			}
+		for c in all_runs[i].cells:
+			components[root].cells[c] = true
+			if all_runs[i].orientation == "H":
+				components[root].h_cells[c] = true
+			else:
+				components[root].v_cells[c] = true
+		if all_runs[i].orientation == "H":
+			components[root].has_h = true
+		else:
+			components[root].has_v = true
+
+	# Build shape groups from components + independent square matches.
+	var groups: Array = []
+	for root in components.keys():
+		var comp: Dictionary = components[root]
+		var cells: Array = comp.cells.keys()
+		var ttype: int = comp.type
+		var shape: String
+		var anchor: Vector2i
+		if comp.has_h and comp.has_v:
+			# Intersection — anchor at a junction cell (shared by both orientations).
+			shape = SHAPE_INTERSECTION
+			anchor = _first_shared_cell(comp.h_cells, comp.v_cells)
+		else:
+			var n: int = cells.size()
+			if n >= 5:
+				shape = SHAPE_5
+			elif n == 4:
+				shape = SHAPE_4
+			else:
+				shape = SHAPE_3
+			anchor = _middle_cell(cells, comp.has_h)
+		groups.append({"shape": shape, "cells": cells, "type": ttype, "anchor": anchor})
+
+	# Square groups — only relevant if the player owns a Square joker.
+	# Overlapping 2×2 clusters are collapsed: once a cell is claimed by a
+	# square group, further 2×2s sharing that cell are skipped.
+	if RunData.has_joker_for_shape("shape_square"):
+		var claimed: Dictionary = {}
+		for x in range(GRID_WIDTH - 1):
+			for y in range(GRID_HEIGHT - 1):
+				var a = grid[x][y]
+				if a == null:
+					continue
+				var b = grid[x + 1][y]
+				var c = grid[x][y + 1]
+				var d = grid[x + 1][y + 1]
+				if b == null or c == null or d == null:
+					continue
+				if a.type != b.type or a.type != c.type or a.type != d.type:
+					continue
+				var sq_cells: Array = [
+					Vector2i(x, y), Vector2i(x + 1, y),
+					Vector2i(x, y + 1), Vector2i(x + 1, y + 1),
+				]
+				var skip: bool = false
+				for sc in sq_cells:
+					if claimed.has(sc):
+						skip = true
+						break
+				if skip:
+					continue
+				for sc in sq_cells:
+					claimed[sc] = true
+				groups.append({
+					"shape": SHAPE_SQUARE,
+					"cells": sq_cells,
+					"type": a.type,
+					"anchor": Vector2i(x + 1, y + 1),   # bottom-right of the cluster
+				})
+	return groups
+
+
+func _dsu_find(parent: Array, i: int) -> int:
+	while parent[i] != i:
+		parent[i] = parent[parent[i]]  # path compression
+		i = parent[i]
+	return i
+
+
+func _dsu_union(parent: Array, a: int, b: int) -> void:
+	var ra: int = _dsu_find(parent, a)
+	var rb: int = _dsu_find(parent, b)
+	if ra != rb:
+		parent[ra] = rb
+
+
+func _first_shared_cell(a_cells: Dictionary, b_cells: Dictionary) -> Vector2i:
+	for k in a_cells.keys():
+		if b_cells.has(k):
+			return k
+	# Shouldn't happen when called on a confirmed intersection component.
+	return Vector2i(-1, -1)
+
+
+func _middle_cell(cells: Array, horizontal: bool) -> Vector2i:
+	# Pick a roughly-central cell of a line run for super candy anchoring.
+	var sorted: Array = cells.duplicate()
+	if horizontal:
+		sorted.sort_custom(func(p, q): return p.x < q.x)
+	else:
+		sorted.sort_custom(func(p, q): return p.y < q.y)
+	return sorted[sorted.size() / 2]
+
+
+# Maps shape -> joker category (the category name in Jokers.gd).
+# SHAPE_3 is intentionally absent: "on_match" jokers fire every match but
+# don't spawn super candies, so 3-in-a-rows never gain a candy.
+func _shape_to_joker_category(shape: String) -> String:
+	match shape:
+		SHAPE_4:            return "shape_4"
+		SHAPE_5:            return "shape_5"
+		SHAPE_INTERSECTION: return "shape_intersection"
+		SHAPE_SQUARE:       return "shape_square"
+	return ""
+
+
+# --- Cascade resolution -----------------------------------------------------
 
 func _resolve_cascade() -> void:
 	# cascade_depth is 0-based: depth 0 is the first match resolution after
 	# the player's swap, depth 1 is the first cascading follow-up, etc.
 	# Cascade Bonus (if owned) scales only depth >= 1 — the initial match
 	# always scores at base rate so a non-chaining swap isn't penalised.
+	#
+	# Each wave builds a `wave` context dict that collects bonuses and
+	# side-effects from on-match jokers and super candy activations. The
+	# context is consumed by scoring and popping at the end of the wave.
+	# Cascade-scoped state — carried across waves within one cascade:
+	#   combo_seed_bonus   (+3/activation, persists) — from Combo Seed (square)
+	#   mult_surge_bonus   (+1/activation, persists) — from Mult Surge (intersection)
+	#   gravity_frozen     — latches once Freeze Frame (square) fires; pauses
+	#                        gravity + refill for the remainder of the cascade
+	#                        (the chain usually dies soon after since no new
+	#                        tiles arrive to match).
+	#   gravity_direction  — "down" by default; flipped to "right" when
+	#                        Gravity Flip (intersection) fires; resets when
+	#                        the cascade ends (local var).
 	var cascade_depth: int = 0
+	var combo_seed_bonus: int = 0
+	var mult_surge_bonus: int = 0
+	var gravity_frozen: bool = false
+	var gravity_direction: String = "down"
 	while true:
 		var matches: Array = _find_all_matches()
 		if matches.is_empty():
 			break
-		var gained: int = _score_matches(matches, cascade_depth)
+		# Classify shapes BEFORE popping so super candy anchors can survive.
+		var groups: Array = _classify_match_shapes()
+		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
+		# scoring + popping consume it at the end of the wave.
+		var wave: Dictionary = {
+			"cascade_depth": cascade_depth,
+			"virtual_depth": cascade_depth + combo_seed_bonus + mult_surge_bonus,
+			"bonus_chips": 0,                  # flat chips added to wave base
+			"extra_destroys": {},              # Vector2i -> true (scored like matches)
+			"void_destroys": {},               # Vector2i -> true (popped, NOT scored)
+			"moves_refunded": 0,               # forwarded to move_refunded signal
+			"combo_seed_added": 0,             # accumulates across activations
+			"mult_surge_added": 0,             # accumulates across activations (P3)
+			"freeze_frame_armed": false,       # true once any freeze_frame fired
+			"skip_gravity": gravity_frozen,    # carries forward once armed
+			"gravity_flipped": false,          # set by Gravity Flip super (P3)
+			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
+		}
+		# On-match effects first — fires per group, BEFORE super candy
+		# activations so Score Mirror / Combo Seed don't clobber their flat
+		# bonus additions.
+		_dispatch_on_match_effects(groups, wave)
+		# Streak joker: contribute flat bonus chips to this wave.
+		if _player_has_joker("streak"):
+			wave.bonus_chips += _streak_bonus
+		# Activate every super candy currently in a match. Each activation
+		# dispatches its joker-effect list into `wave`.
+		var activated_cells: Dictionary = {}
+		for c in matches:
+			var tile = grid[c.x][c.y]
+			if tile != null and tile.is_super and not activated_cells.has(c):
+				activated_cells[c] = true
+				_activate_super_candy(tile, c, wave)
+		# Merge activation carry-forward state into cascade-scoped vars.
+		if wave.combo_seed_added > 0:
+			combo_seed_bonus += wave.combo_seed_added
+		if wave.mult_surge_added > 0:
+			mult_surge_bonus += wave.mult_surge_added
+		if wave.combo_seed_added > 0 or wave.mult_surge_added > 0:
+			wave.virtual_depth = cascade_depth + combo_seed_bonus + mult_surge_bonus
+		if wave.freeze_frame_armed and not gravity_frozen:
+			gravity_frozen = true
+			wave.skip_gravity = true
+		if wave.gravity_flipped and gravity_direction == "down":
+			gravity_direction = "right"
+		# Transmutes run on tile types before popping/scoring so affected tiles
+		# score under their new color in this wave.
+		for tm in wave.transmutes:
+			_apply_transmute_now(int(tm.from_type), int(tm.to_type))
+		# Plan super candy spawns — only one per group, and only for shapes
+		# the player owns a joker for.
+		var spawn_plan: Dictionary = _plan_super_candy_spawns(groups)
+		# Build the scoring set (matches ∪ extra_destroys, deduped) and the
+		# full pop set (scoring set ∪ void_destroys).
+		var score_cells: Array = []
+		var seen: Dictionary = {}
+		for m in matches:
+			if not seen.has(m):
+				seen[m] = true
+				score_cells.append(m)
+		for e in wave.extra_destroys.keys():
+			if not seen.has(e):
+				seen[e] = true
+				score_cells.append(e)
+		var pop_cells: Array = score_cells.duplicate()
+		for v in wave.void_destroys.keys():
+			if not seen.has(v):
+				seen[v] = true
+				pop_cells.append(v)
+		# Score the wave (shape mults × cascade mult on virtual depth).
+		var gained: int = _score_wave(score_cells, wave)
 		score += gained
 		score_changed.emit(score)
-		await _pop_matches(matches)
-		await _apply_gravity()
-		await _refill()
+		# Forward any refunded moves to Main so the HUD updates.
+		if wave.moves_refunded > 0:
+			move_refunded.emit(wave.moves_refunded)
+		# Pop everything except super candy anchors (those are promoted below).
+		await _pop_matches(pop_cells, spawn_plan)
+		for cell in spawn_plan.keys():
+			var tile = grid[cell.x][cell.y]
+			if tile != null:
+				var info: Dictionary = spawn_plan[cell]
+				(tile as Tile).mark_super(info.shape, info.effect_ids)
+		# Gravity + refill, unless Freeze Frame has paused them for the rest
+		# of this cascade. Gravity direction may have been flipped by Gravity
+		# Flip (intersection); resets to "down" once the cascade ends.
+		if not wave.skip_gravity:
+			await _apply_gravity(gravity_direction)
+			await _refill(gravity_direction)
 		cascade_depth += 1
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 
 
-# Compute the score for a single wave of matches, applying:
-#   1. Shape multipliers (per-tile, per copy owned)
-#   2. Cascade bonus (whole-wave multiplier, depth-dependent)
-func _score_matches(matches: Array, cascade_depth: int) -> int:
+# Returns a dict of {anchor_cell: Vector2i -> {shape: String, effect_ids: Array}}
+# representing which cells in the current match wave should survive popping
+# and become super candies. Only shape categories the player owns a joker
+# for produce spawns; the rest of the wave pops normally.
+func _plan_super_candy_spawns(groups: Array) -> Dictionary:
+	var plan: Dictionary = {}
+	for g in groups:
+		var category: String = _shape_to_joker_category(g.shape)
+		if category == "":
+			continue
+		if not RunData.has_joker_for_shape(category):
+			continue
+		var anchor: Vector2i = g.anchor
+		if not _in_bounds(anchor):
+			continue
+		if plan.has(anchor):
+			# Already claimed by an earlier group this wave — skip to avoid
+			# overwriting. Edge case: two shape groups sharing an anchor.
+			continue
+		var jokers: Array = RunData.get_jokers_for_shape(category)
+		var ids: Array = []
+		for j in jokers:
+			ids.append(j.id)
+		plan[anchor] = {"shape": g.shape, "effect_ids": ids}
+	return plan
+
+
+# Dispatch every attached joker effect on a super candy being activated. The
+# tile is still at grid[cell.x][cell.y] and is about to be popped as part of
+# the match wave. Effects mutate `wave` (chip bonuses, extra_destroys, gold,
+# move refunds) and `score`/`RunData` for effects that apply immediately.
+#
+# Effects not yet implemented (Phase 3 shape categories — intersection / 5+,
+# plus Jackpot / Transmute / etc.) print a log and no-op.
+func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
+	for eid in tile.effects:
+		_dispatch_super_effect(eid, tile, cell, wave)
+
+
+# Single super effect dispatch. Kept as a match block so each effect's
+# contract is legible at a glance; the numeric tuning lives as module-level
+# constants (SCORE_SPIKE_BONUS, GOLD_VEIN_AMOUNT, etc.).
+func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
+	match eid:
+		# --- 4-in-a-row (Phase 2) ---
+		"scatter":
+			_collect_scatter_destroys(wave)
+		"row_clearer":
+			_collect_row_destroys(cell.y, wave)
+		"column_clearer":
+			_collect_column_destroys(cell.x, wave)
+		"score_spike":
+			wave.bonus_chips += SCORE_SPIKE_BONUS
+		"move_refund_j":
+			wave.moves_refunded += 1
+		"gold_vein":
+			RunData.add_gold(GOLD_VEIN_AMOUNT)
+		# --- Square (Phase 2) ---
+		"gold_cube":
+			RunData.add_gold(RunData.round_number * GOLD_CUBE_PER_ROUND)
+		"interest_spike":
+			# Same formula Main uses at round end: +10g per 50g held, capped 50g.
+			# Per design this double-dips — round-end interest still pays too.
+			var gold_before: int = RunData.gold
+			var interest: int = min((gold_before / 50) * 10, 50)
+			if interest > 0:
+				RunData.add_gold(interest)
+		"score_mirror":
+			# Multiplies the accumulated score snapshot — NOT this wave's match
+			# score (which hasn't been added yet). Equivalent to granting a flat
+			# bonus equal to 25% of current score.
+			score = int(float(score) * SCORE_MIRROR_FACTOR)
+			score_changed.emit(score)
+		"combo_seed":
+			wave.combo_seed_added += COMBO_SEED_DEPTH
+		"freeze_frame":
+			wave.freeze_frame_armed = true
+		"void":
+			_collect_void_destroys(wave)
+		# --- Intersection (Phase 3) ---
+		"transmute":
+			# Queue a from→to recolor of every tile of a random present color.
+			# Applied just before scoring so converted tiles score under their
+			# new color (can become part of the match wave this turn).
+			var tm: Dictionary = _roll_transmute_pair()
+			if not tm.is_empty():
+				wave.transmutes.append(tm)
+		"area_bomb":
+			_collect_area_destroys(cell, AREA_BOMB_RADIUS, wave)
+		"gravity_flip":
+			wave.gravity_flipped = true
+		"color_sweep":
+			_collect_color_sweep_destroys(cell, tile.type, COLOR_SWEEP_RADIUS, wave)
+		"gilded":
+			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
+		"free_lookahead":
+			# Arm the "this swap" flag. It promotes to _free_move_armed when the
+			# current _try_swap wraps, so the refund hits the NEXT swap — not the
+			# swap that activated the super.
+			_free_move_armed_this_swap = true
+		"mult_surge":
+			wave.mult_surge_added += MULT_SURGE_DEPTH
+		# --- 5-in-a-row (Phase 3) ---
+		"move_surge":
+			wave.moves_refunded += MOVE_SURGE_COUNT
+		"jackpot":
+			RunData.add_gold(_count_tiles_of_type(tile.type))
+		"full_cross":
+			_collect_row_destroys(cell.y, wave)
+			_collect_column_destroys(cell.x, wave)
+		"score_nuke":
+			wave.bonus_chips += SCORE_NUKE_BONUS
+		"demolisher":
+			_collect_area_destroys(cell, DEMOLISHER_RADIUS, wave)
+		"color_bomb":
+			_collect_color_bomb_destroys(tile.type, wave)
+		"mult_lock":
+			# Freeze the cascade multiplier at its CURRENT (pre-this-wave)
+			# virtual-depth value for the rest of the round. The current wave
+			# then scores at the locked value, and every subsequent wave /
+			# cascade this round uses the same frozen mult regardless of depth.
+			if _round_mult_lock <= 0.0:
+				_round_mult_lock = _cascade_multiplier(int(wave.virtual_depth))
+		_:
+			# Free Swap / Shiny Candy are passives (no super effect dispatch);
+			# anything else hitting this branch is a catalog typo.
+			print("[Board] super effect '%s' not yet implemented" % eid)
+
+
+# Apply every on-match joker the player owns, once per match group. Jokers that
+# don't stack with themselves (no duplicate rolls) live in the "on_match"
+# category; RunData's joker_slots already holds one copy max since shop filters
+# out owned jokers.
+func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
+	if RunData.joker_slots.is_empty():
+		return
+	var owned: Dictionary = {}
+	for j in RunData.get_jokers_for_category("on_match"):
+		owned[j.id] = true
+	if owned.is_empty():
+		return
+	for group in groups:
+		# Penny — +1 gold per match group.
+		if owned.has("penny"):
+			RunData.add_gold(PENNY_PER_MATCH)
+		# Oversize — +15 chips per tile beyond the base 3.
+		if owned.has("oversize"):
+			var extra_tiles: int = max(0, int(group.cells.size()) - 3)
+			if extra_tiles > 0:
+				wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS
+		# Lucky Refund — 10% per group.
+		if owned.has("lucky_refund") and randf() < MOVE_REFUND_LUCKY:
+			wave.moves_refunded += 1
+		# High Roller — 20% per group.
+		if owned.has("high_roller") and randf() < MOVE_REFUND_HIGH_ROLLER:
+			wave.moves_refunded += 1
+		# Magnet — converts one random tile to the board's most common color.
+		# Fires once per group; multiple groups in one wave can convert multiple
+		# tiles. No animation right now, just set_type.
+		if owned.has("magnet"):
+			_apply_magnet()
+		# Trickle — rolling counter, +1 move per TRICKLE_THRESHOLD groups.
+		if owned.has("trickle"):
+			_trickle_counter += 1
+			while _trickle_counter >= TRICKLE_THRESHOLD:
+				_trickle_counter -= TRICKLE_THRESHOLD
+				wave.moves_refunded += 1
+
+
+# --- Super candy helpers (effect tile selection) ---------------------------
+
+# Scatter: pick SCATTER_COUNT random tiles not already queued for destruction
+# (includes the active match cells implicitly, since we only add from cells
+# not yet in wave.extra_destroys and the caller will union these with
+# matches later — so we filter by extra_destroys only).
+func _collect_scatter_destroys(wave: Dictionary) -> void:
+	var pool: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] == null:
+				continue
+			var c := Vector2i(x, y)
+			if wave.extra_destroys.has(c):
+				continue
+			pool.append(c)
+	pool.shuffle()
+	var added: int = 0
+	for c in pool:
+		if added >= SCATTER_COUNT:
+			break
+		wave.extra_destroys[c] = true
+		added += 1
+
+
+# Row Clearer: mark every non-null cell in the row for destruction (scored).
+func _collect_row_destroys(row: int, wave: Dictionary) -> void:
+	for x in range(GRID_WIDTH):
+		if grid[x][row] != null:
+			wave.extra_destroys[Vector2i(x, row)] = true
+
+
+# Column Clearer: mark every non-null cell in the column for destruction (scored).
+func _collect_column_destroys(col: int, wave: Dictionary) -> void:
+	for y in range(GRID_HEIGHT):
+		if grid[col][y] != null:
+			wave.extra_destroys[Vector2i(col, y)] = true
+
+
+# Void: remove every tile of the least common color currently on the board.
+# Per spec these are NOT scored — they go into void_destroys so the scoring
+# pass skips them.
+func _collect_void_destroys(wave: Dictionary) -> void:
+	var counts: Dictionary = {}
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				continue
+			counts[tile.type] = counts.get(tile.type, 0) + 1
+	if counts.is_empty():
+		return
+	var least_type: int = -1
+	var least_count: int = 0x7fffffff
+	for t in counts.keys():
+		var c: int = counts[t]
+		if c < least_count:
+			least_count = c
+			least_type = t
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and tile.type == least_type:
+				wave.void_destroys[Vector2i(x, y)] = true
+
+
+# Magnet: find the most common color on board and recolor one random tile
+# (not already that color) to it. Idempotent when board is single-color.
+func _apply_magnet() -> void:
+	var counts: Dictionary = {}
+	var all_tiles: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				continue
+			all_tiles.append(tile)
+			counts[tile.type] = counts.get(tile.type, 0) + 1
+	if counts.is_empty():
+		return
+	var most_common: int = -1
+	var best_count: int = -1
+	for t in counts.keys():
+		var c: int = counts[t]
+		if c > best_count:
+			best_count = c
+			most_common = t
+	var candidates: Array = []
+	for t in all_tiles:
+		if t.type != most_common:
+			candidates.append(t)
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	candidates[0].set_type(most_common)
+
+
+# --- Phase 3 super helpers -------------------------------------------------
+
+# Transmute: pick a random color currently on the board and convert every tile
+# of that color into another random present color. Returns an empty dict if
+# the board has fewer than 2 distinct colors (no-op).
+func _roll_transmute_pair() -> Dictionary:
+	var present: Dictionary = {}
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null:
+				present[tile.type] = true
+	var types: Array = present.keys()
+	if types.size() < 2:
+		return {}
+	types.shuffle()
+	return {"from_type": types[0], "to_type": types[1]}
+
+
+# Commit a queued transmute immediately: retype every tile on the board that
+# currently has from_type to to_type. Called right before scoring in
+# _resolve_cascade so affected tiles score under their new color this wave.
+func _apply_transmute_now(from_type: int, to_type: int) -> void:
+	if from_type == to_type:
+		return
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and tile.type == from_type:
+				tile.set_type(to_type)
+
+
+# Area destruction: add every non-null cell within `radius` of `center` (chebyshev
+# distance, so radius=1 is a 3×3 box, radius=2 is 5×5). Scored like matches.
+# Used by Area Bomb (intersection) and Demolisher (5+).
+func _collect_area_destroys(center: Vector2i, radius: int, wave: Dictionary) -> void:
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := Vector2i(center.x + dx, center.y + dy)
+			if not _in_bounds(c):
+				continue
+			if grid[c.x][c.y] != null:
+				wave.extra_destroys[c] = true
+
+
+# Color Sweep (intersection): destroy every tile of `color` within `radius` of
+# `center`. Scored.
+func _collect_color_sweep_destroys(center: Vector2i, color: int, radius: int, wave: Dictionary) -> void:
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := Vector2i(center.x + dx, center.y + dy)
+			if not _in_bounds(c):
+				continue
+			var tile = grid[c.x][c.y]
+			if tile != null and tile.type == color:
+				wave.extra_destroys[c] = true
+
+
+# Color Bomb (5+): destroy every tile on the board of the given color. Scored.
+func _collect_color_bomb_destroys(color: int, wave: Dictionary) -> void:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and tile.type == color:
+				wave.extra_destroys[Vector2i(x, y)] = true
+
+
+# Count the tiles on the board currently of the given type. Used by Jackpot.
+func _count_tiles_of_type(t: int) -> int:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and tile.type == t:
+				n += 1
+	return n
+
+
+# Shiny Candy (passive): for each cell about to be scored, if the tile at that
+# cell is shiny, grant SHINY_GOLD_PER_TILE. Gold is added directly to RunData
+# (not routed through `wave.bonus_chips` since the description says gold, not
+# chips). Called by _score_wave when the joker is owned.
+func _grant_shiny_gold(score_cells: Array) -> void:
+	var total: int = 0
+	for c in score_cells:
+		var tile = grid[c.x][c.y]
+		if tile != null and (tile as Tile).is_shiny:
+			total += SHINY_GOLD_PER_TILE
+	if total > 0:
+		RunData.add_gold(total)
+
+
+# Compute the score for a single wave:
+#   base = Σ (BASE_SCORE_PER_TILE × shape_multiplier) over score_cells
+#   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
+#   total = base × cascade_multiplier(wave.virtual_depth)
+#
+# score_cells = matches ∪ extra_destroys (void_destroys are excluded per spec).
+func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 	var base_total: float = 0.0
-	for c in matches:
+	for c in score_cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
 		base_total += BASE_SCORE_PER_TILE * _shape_multiplier(tile.type)
-	return int(base_total * _cascade_multiplier(cascade_depth))
+	base_total += float(wave.bonus_chips)
+	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
+	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
+	# tile caught in an Area Bomb pays out too).
+	if _player_has_joker("shiny_candy"):
+		_grant_shiny_gold(score_cells)
+	return int(base_total * _cascade_multiplier(int(wave.virtual_depth)))
 
 
 # Shape multiplier — each copy of the matching shape-boost item adds +0.25×,
@@ -250,7 +1105,12 @@ func _shape_multiplier(tile_type: int) -> float:
 #   1 stack, depth 1  → 1.25×
 #   1 stack, depth 2  → 1.5×
 #   2 stacks, depth 1 → 1.5×
+#
+# If Multiplier Lock (5+) has fired this round, the locked value overrides the
+# dynamic formula for every subsequent wave this round.
 func _cascade_multiplier(cascade_depth: int) -> float:
+	if _round_mult_lock > 0.0:
+		return _round_mult_lock
 	if cascade_depth == 0:
 		return 1.0
 	var stacks: int = RunData.count_permanent("cascade_bonus")
@@ -259,10 +1119,16 @@ func _cascade_multiplier(cascade_depth: int) -> float:
 	return 1.0 + 0.25 * float(stacks) * float(cascade_depth)
 
 
-func _pop_matches(matches: Array) -> void:
+# Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
+# (those survive and will be marked as super candies by the caller).
+# `cells` is the full pop set — matches plus any extra_destroys/void_destroys
+# queued by super candy effects.
+func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
-	for c in matches:
+	for c in cells:
+		if keep_plan.has(c):
+			continue
 		var tile: Node2D = grid[c.x][c.y]
 		if tile == null:
 			continue
@@ -276,27 +1142,45 @@ func _pop_matches(matches: Array) -> void:
 		tween.kill()
 
 
-func _apply_gravity() -> void:
+# Gravity slides tiles in the given direction and returns when the tween is
+# done. Direction "down" (default) is the standard match-3 behavior: tiles
+# fall to the bottom row. Direction "right" is the Gravity Flip mode (tiles
+# slide toward the right column). Only "down" and "right" are supported right
+# now — adding more directions is a matter of mirroring the write-pointer loop.
+func _apply_gravity(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
-	for x in range(GRID_WIDTH):
-		var write_y: int = GRID_HEIGHT - 1
-		for y in range(GRID_HEIGHT - 1, -1, -1):
-			if grid[x][y] == null:
-				continue
-			if write_y != y:
-				grid[x][write_y] = grid[x][y]
-				grid[x][y] = null
-				tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), FALL_TIME)
-				any = true
-			write_y -= 1
+	if direction == "down":
+		for x in range(GRID_WIDTH):
+			var write_y: int = GRID_HEIGHT - 1
+			for y in range(GRID_HEIGHT - 1, -1, -1):
+				if grid[x][y] == null:
+					continue
+				if write_y != y:
+					grid[x][write_y] = grid[x][y]
+					grid[x][y] = null
+					tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), FALL_TIME)
+					any = true
+				write_y -= 1
+	else:  # "right"
+		for y in range(GRID_HEIGHT):
+			var write_x: int = GRID_WIDTH - 1
+			for x in range(GRID_WIDTH - 1, -1, -1):
+				if grid[x][y] == null:
+					continue
+				if write_x != x:
+					grid[write_x][y] = grid[x][y]
+					grid[x][y] = null
+					tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), FALL_TIME)
+					any = true
+				write_x -= 1
 	if any:
 		await tween.finished
 	else:
 		tween.kill()
 
 
-func _refill() -> void:
+func _refill(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
 	for x in range(GRID_WIDTH):
@@ -307,8 +1191,16 @@ func _refill() -> void:
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
-			# Spawn above the board and drop into position.
-			tile.position = _grid_to_pos(x, -1)
+			# Shiny Candy (passive): each newly spawned tile rolls the shiny
+			# chance if the joker is owned. Visual highlight is driven by
+			# Tile._draw based on the flag.
+			if _player_has_joker("shiny_candy") and randf() < SHINY_SPAWN_CHANCE:
+				(tile as Tile).set_shiny(true)
+			# Spawn offscreen on the appropriate entry edge and slide in.
+			if direction == "down":
+				tile.position = _grid_to_pos(x, -1)
+			else:  # "right" — tiles enter from the left edge moving right
+				tile.position = _grid_to_pos(-1, y)
 			grid[x][y] = tile
 			tween.tween_property(tile, "position", _grid_to_pos(x, y), REFILL_TIME)
 			any = true
@@ -322,7 +1214,8 @@ func _refill() -> void:
 
 # Returns true if at least one swap on the board would produce a match.
 # Checks every tile against its right and bottom neighbor by simulating the
-# swap in-place on the type array (no nodes moved) and testing for a run of 3.
+# swap in-place on the type array (no nodes moved) and testing for a run of 3
+# (or a 2×2 square if the player owns a Square joker).
 func _has_valid_move() -> bool:
 	# Build a flat type grid for cheap simulation.
 	var types: Array = []
@@ -331,27 +1224,31 @@ func _has_valid_move() -> bool:
 		for y in range(GRID_HEIGHT):
 			col.append(grid[x][y].type if grid[x][y] != null else -1)
 		types.append(col)
+	var check_squares: bool = RunData.has_joker_for_shape("shape_square")
 
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			# Test swap with right neighbor.
 			if x + 1 < GRID_WIDTH:
-				if _swap_creates_match(types, x, y, x + 1, y):
+				if _swap_creates_match(types, x, y, x + 1, y, check_squares):
 					return true
 			# Test swap with bottom neighbor.
 			if y + 1 < GRID_HEIGHT:
-				if _swap_creates_match(types, x, y, x, y + 1):
+				if _swap_creates_match(types, x, y, x, y + 1, check_squares):
 					return true
 	return false
 
 
-# Simulates swapping two cells in the type grid and checks if either cell
-# is part of a run of 3+ after the swap. Restores the grid before returning.
-func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int) -> bool:
+# Simulates swapping two cells in the type grid and checks if either cell is
+# part of a run of 3+ (or 2×2 square if check_squares) after the swap.
+# Restores the grid before returning.
+func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int, check_squares: bool) -> bool:
 	var tmp: int = types[ax][ay]
 	types[ax][ay] = types[bx][by]
 	types[bx][by] = tmp
 	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by)
+	if not result and check_squares:
+		result = _type_in_square(types, ax, ay) or _type_in_square(types, bx, by)
 	# Restore.
 	types[bx][by] = types[ax][ay]
 	types[ax][ay] = tmp
@@ -387,6 +1284,28 @@ func _type_in_match(types: Array, x: int, y: int) -> bool:
 		run += 1
 		j += 1
 	return run >= 3
+
+
+# Returns true if (x,y) is part of any 2×2 same-type cluster.
+# Only used when the player owns a Square joker — otherwise squares don't
+# exist as matches per the game design.
+func _type_in_square(types: Array, x: int, y: int) -> bool:
+	var t: int = types[x][y]
+	if t < 0:
+		return false
+	# Check all 4 possible 2×2 squares that could contain (x,y).
+	for dx in [-1, 0]:
+		for dy in [-1, 0]:
+			var ax: int = x + dx
+			var ay: int = y + dy
+			if ax < 0 or ay < 0 or ax + 1 >= GRID_WIDTH or ay + 1 >= GRID_HEIGHT:
+				continue
+			if types[ax][ay]     == t \
+					and types[ax + 1][ay]     == t \
+					and types[ax][ay + 1]     == t \
+					and types[ax + 1][ay + 1] == t:
+				return true
+	return false
 
 
 # If no valid move exists, shuffle tile types in-place until one does.
