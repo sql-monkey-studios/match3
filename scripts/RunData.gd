@@ -31,7 +31,11 @@ var round_number: int = 1
 var permanent_items: Array = []
 var consumables: Array = []
 var pending_bonus_moves: int = 0
+var pending_banked_swaps: int = 0
 var joker_slots: Array = []
+# Persisted shop state: offer IDs + reroll count. Written by Shop before every
+# save; cleared by advance_round() so a fresh shop is rolled each new round.
+var _shop_state: Dictionary = {}
 
 
 func _ready() -> void:
@@ -46,11 +50,14 @@ func start_new_run() -> void:
 	permanent_items.clear()
 	consumables.clear()
 	pending_bonus_moves = 0
+	pending_banked_swaps = 0
 	joker_slots.clear()
+	_shop_state = {}
 
 
 func advance_round() -> void:
 	round_number += 1
+	_shop_state = {}  # clear so the next shop rolls fresh offers
 
 
 # --- Derived values ---------------------------------------------------------
@@ -66,6 +73,11 @@ func get_starting_moves() -> int:
 # Called by Main at round start so the Extra Turns bonus only applies once.
 func consume_pending_bonus_moves() -> void:
 	pending_bonus_moves = 0
+
+
+# Called by Main at round start to apply Banked Swaps purchased in the shop.
+func consume_pending_banked_swaps() -> void:
+	pending_banked_swaps = 0
 
 
 # --- Gold -------------------------------------------------------------------
@@ -119,20 +131,34 @@ func consume(item_id: String) -> bool:
 #
 # Jokers (dicts with is_joker == true) are appended to joker_slots via
 # add_joker(). Shop must pre-check has_joker_slot_available() before buying.
-func apply_purchase(item: Dictionary) -> void:
+# Returns true if the item was applied successfully, false if it failed (e.g.
+# no joker slot available, missing id). Caller should refund gold on false.
+func apply_purchase(item: Dictionary) -> bool:
+	var item_id: String = item.get("id", "")
 	if item.get("is_joker", false):
-		add_joker(item.id)
-		return
+		if item_id.is_empty():
+			push_error("[RunData] apply_purchase: joker dict missing 'id': " + str(item))
+			return false
+		var ok: bool = add_joker(item_id)
+		if not ok:
+			push_error("[RunData] apply_purchase: add_joker('%s') returned false." % item_id)
+		return ok
 	var category: String = item.get("category", "")
 	var effect: String = item.get("effect", "")
+	if item_id.is_empty():
+		push_error("[RunData] apply_purchase: item dict missing 'id': " + str(item))
+		return false
 	match category:
 		"instant":
 			if effect == "extra_turns":
 				pending_bonus_moves += 5
+			elif effect == "banked_swap":
+				pending_banked_swaps += 1
 		"consumable":
-			consumables.append(item.id)
+			consumables.append(item_id)
 		"permanent":
-			permanent_items.append(item.id)
+			permanent_items.append(item_id)
+	return true
 
 
 # --- Jokers -----------------------------------------------------------------
@@ -142,10 +168,17 @@ func has_joker_slot_available() -> bool:
 	return joker_slots.size() < JOKER_SLOT_LIMIT
 
 
-# Append a joker to the slots, then re-sort by category rarity.
+# Append a joker to the slots, then re-sort by category so the HUD reads
+# consistently (passive → on_match → shape categories).
 # Shop is expected to check has_joker_slot_available() before calling.
 func add_joker(joker_id: String) -> bool:
+	if joker_id.is_empty():
+		push_error("[RunData] add_joker: received empty joker id — skipping.")
+		return false
 	if not has_joker_slot_available():
+		push_error("[RunData] add_joker: no slot available for '%s' (slots: %d/%d)." % [
+			joker_id, joker_slots.size(), JOKER_SLOT_LIMIT,
+		])
 		return false
 	joker_slots.append(joker_id)
 	_sort_joker_slots()
@@ -219,6 +252,129 @@ func get_jokers_for_category(category: String) -> Array:
 			out.append(j)
 	return out
 
+
+# --- Save / Load ------------------------------------------------------------
+
+const SAVE_PATH: String = "user://save_data.json"
+
+# Populated by load_game() and consumed once by Main._ready(). Holds the full
+# board/score/move state from a mid-round quit so it can be restored on reload.
+var _saved_round_state: Dictionary = {}
+
+
+# Returns true if a save file exists on disk.
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+# Returns just the round_number from the save without fully loading it, so the
+# start menu can show "Continue (Round N)". Returns -1 on any failure.
+func peek_save_round() -> int:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return -1
+	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return -1
+	var text: String = file.get_as_text()
+	file.close()
+	var json: JSON = JSON.new()
+	if json.parse(text) != OK:
+		return -1
+	var data = json.get_data()
+	if not data is Dictionary:
+		return -1
+	return int(data.get("round_number", 1))
+
+
+# Serialize the current RunData state to disk.
+# scene_hint  — "main" or "shop": tells the start menu which scene to load.
+# round_state — optional dict from Board.serialize() + score + moves_remaining.
+#               Empty dict (default) means no mid-round state (shop / round start).
+func set_shop_state(offer_ids: Array, reroll_count: int) -> void:
+	_shop_state = {"offer_ids": offer_ids.duplicate(), "reroll_count": reroll_count}
+
+
+func get_shop_state() -> Dictionary:
+	return _shop_state
+
+
+func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> void:
+	var data: Dictionary = {
+		"scene": scene_hint,
+		"gold": gold,
+		"round_number": round_number,
+		"permanent_items": permanent_items.duplicate(),
+		"consumables": consumables.duplicate(),
+		"pending_bonus_moves": pending_bonus_moves,
+		"pending_banked_swaps": pending_banked_swaps,
+		"joker_slots": joker_slots.duplicate(),
+		"round_state": round_state,
+		"shop_state": _shop_state.duplicate(),
+	}
+	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_error("[RunData] Could not write save file: " + SAVE_PATH)
+		return
+	file.store_string(JSON.stringify(data, "\t"))
+	file.close()
+
+
+# Deserialize a save file into RunData. Returns the scene_hint ("main" or
+# "shop") so the caller can change to the right scene, or "" on failure.
+# Also populates _saved_round_state if a mid-round snapshot was present.
+func load_game() -> String:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return ""
+	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return ""
+	var text: String = file.get_as_text()
+	file.close()
+	var json: JSON = JSON.new()
+	if json.parse(text) != OK:
+		push_error("[RunData] Failed to parse save file.")
+		return ""
+	var data = json.get_data()
+	if not data is Dictionary:
+		return ""
+	gold                 = int(data.get("gold", 0))
+	round_number         = int(data.get("round_number", 1))
+	permanent_items      = Array(data.get("permanent_items", []))
+	consumables          = Array(data.get("consumables", []))
+	pending_bonus_moves  = int(data.get("pending_bonus_moves", 0))
+	pending_banked_swaps = int(data.get("pending_banked_swaps", 0))
+	joker_slots          = Array(data.get("joker_slots", []))
+	# Migration: rename legacy joker id "free_swap" → "reckless".
+	for i in range(joker_slots.size()):
+		if joker_slots[i] == "free_swap":
+			joker_slots[i] = "reckless"
+	var rs = data.get("round_state", {})
+	_saved_round_state  = rs if rs is Dictionary else {}
+	var ss = data.get("shop_state", {})
+	_shop_state         = ss if ss is Dictionary else {}
+	return str(data.get("scene", "main"))
+
+
+# Called by Main._ready() after consuming the saved round state. Prevents the
+# same state from being applied twice if _ready() is somehow called again.
+func get_saved_round_state() -> Dictionary:
+	return _saved_round_state
+
+
+func clear_saved_round_state() -> void:
+	_saved_round_state = {}
+
+
+# Remove the save file. Called on run loss and on "New Game" from the start menu.
+func delete_save() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var dir: DirAccess = DirAccess.open("user://")
+	if dir:
+		dir.remove("save_data.json")
+
+
+# --- Summary display --------------------------------------------------------
 
 # Summary of owned permanent items for HUD display. Returns a list of
 # strings showing each item's current effective multiplier, sorted by name.

@@ -16,12 +16,16 @@ extends Control
 # The offering is generated on _ready and held in `current_offers` so that
 # buying a single item doesn't reshuffle the other two.
 
-const REROLL_COST: int = 5
+const REROLL_BASE_COST: int = 5
+const REROLL_COST_INCREMENT: int = 2
 const NUM_OFFERS: int = 3
 
 # Array of dictionaries from Items.catalog() + Jokers.catalog(). Empty slots
 # (after purchase) are stored as {} so indices stay stable across buys.
 var current_offers: Array = []
+# Tracks how many times the player has rerolled this shop visit.
+# Resets to 0 on _ready (each new shop visit). Cost = BASE + count * INCREMENT.
+var _reroll_count: int = 0
 
 # Which joker slot's tooltip is currently showing (or -1). Same sticky-zone
 # pattern as Main.gd: the tooltip stays up while the mouse is in the slot rect,
@@ -34,6 +38,7 @@ var _joker_tooltip_index: int = -1
 @onready var status_label: Label = $StatusLabel
 @onready var reroll_button: Button = $RerollButton
 @onready var next_round_button: Button = $NextRoundButton
+@onready var quit_button: Button = $QuitButton
 
 # Joker HUD (mirrors Main.tscn so the player can inspect / sell jokers while
 # shopping — same functionality you'd expect from Balatro).
@@ -62,8 +67,21 @@ func _ready() -> void:
 	reroll_button.pressed.connect(_on_reroll_pressed)
 	next_round_button.pressed.connect(_on_next_round_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
+	quit_button.pressed.connect(_on_quit_pressed)
 	joker_tooltip.hide()
-	current_offers = _roll_offers(NUM_OFFERS)
+	var saved_shop: Dictionary = RunData.get_shop_state()
+	if not saved_shop.is_empty():
+		# Restore offers and reroll count from the previous session.
+		_reroll_count = int(saved_shop.get("reroll_count", 0))
+		var offer_ids: Array = Array(saved_shop.get("offer_ids", []))
+		current_offers = []
+		for oid in offer_ids:
+			current_offers.append(_offer_from_id(str(oid)))
+		# Pad to NUM_OFFERS in case the save is missing entries.
+		while current_offers.size() < NUM_OFFERS:
+			current_offers.append({})
+	else:
+		current_offers = _roll_offers(NUM_OFFERS)
 	_refresh_all()
 
 
@@ -84,6 +102,30 @@ func _card_refs(root: Panel) -> Dictionary:
 		"cost_label": root.get_node("CostLabel") as Label,
 		"buy_button": root.get_node("BuyButton") as Button,
 	}
+
+
+# --- Save / restore ---------------------------------------------------------
+
+# Writes current offers (as IDs) and reroll count into RunData then saves.
+# Call this instead of bare RunData.save_game("shop") anywhere in Shop.
+func _save_shop_state() -> void:
+	var offer_ids: Array = []
+	for offer in current_offers:
+		offer_ids.append(offer.get("id", ""))
+	RunData.set_shop_state(offer_ids, _reroll_count)
+	RunData.save_game("shop")
+
+
+# Looks up a full item/joker dict by id. Returns {} for sold slots (empty id)
+# or any id that no longer exists in the catalog.
+func _offer_from_id(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	var item: Dictionary = Items.by_id(id)
+	if not item.is_empty():
+		return item
+	var joker: Dictionary = Jokers.by_id(id)
+	return joker  # empty dict if not found — treated as a sold slot
 
 
 # --- Pool & weighted random -------------------------------------------------
@@ -145,7 +187,11 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	var lines: Array = []
+	# Shape multiplier entries collected separately so they can be sorted
+	# highest-to-lowest multiplier before display.
+	var shape_entries: Array = []
+	var other_lines: Array = []
+
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
 		var effect: String = item.get("effect", "")
@@ -155,16 +201,29 @@ func _refresh_items_label() -> void:
 			var symbol: String = _shape_symbol(tile_type)
 			var hex: String = _shape_color_hex(tile_type)
 			var mult: float = 1.0 + float(c) * 0.25
-			lines.append("[font_size=22][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult])
+			shape_entries.append({
+				"mult": mult,
+				"text": "[font_size=22][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
+			})
 		elif effect == "cascade_multiplier":
 			var increment: float = float(c) * 0.25
-			lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
+			other_lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
 		else:
-			lines.append(item.get("name", id))
+			other_lines.append(item.get("name", id))
+
+	# Sort shape boosts: highest multiplier on top.
+	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
+
+	var lines: Array = []
+	for entry in shape_entries:
+		lines.append(entry.text)
+	lines.append_array(other_lines)
 
 	var consumables_count: int = RunData.count_consumable("score_burst")
 	if consumables_count > 0:
 		lines.append("[color=#ffdd55]Score Burst[/color] ×%d" % consumables_count)
+	if RunData.pending_banked_swaps > 0:
+		lines.append("[color=#aaddff]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
 	# Jokers intentionally omitted here — the JokerSlots HUD below replaces the
 	# old inline jokers line. Keeping both would be redundant.
@@ -175,15 +234,21 @@ func _refresh_items_label() -> void:
 		items_label.text = "[color=#6677aa]Items:[/color]\n" + "\n".join(lines)
 
 
+func _current_reroll_cost() -> int:
+	return REROLL_BASE_COST + _reroll_count * REROLL_COST_INCREMENT
+
+
 func _refresh_reroll_button() -> void:
-	reroll_button.text = "Reroll (%dg)" % REROLL_COST
-	reroll_button.disabled = RunData.gold < REROLL_COST
+	var cost: int = _current_reroll_cost()
+	reroll_button.text = "Reroll (%dg)" % cost
+	reroll_button.disabled = RunData.gold < cost
 
 
 func _refresh_card(i: int) -> void:
 	var card: Dictionary = cards[i]
 	var offer: Dictionary = current_offers[i]
 	if offer.is_empty():
+		_apply_card_border(card.root, "sold")
 		card.name_label.text = "[center]—[/center]"
 		card.type_label.text = ""
 		card.desc_label.text = "[center]Sold out.[/center]"
@@ -192,16 +257,22 @@ func _refresh_card(i: int) -> void:
 		card.buy_button.disabled = true
 		return
 
+	_apply_card_border(card.root, offer.get("rarity", "common"))
+
 	var is_joker: bool = offer.get("is_joker", false)
 	var effect: String = offer.get("effect", "")
+	var rarity: String = offer.get("rarity", "common")
+	var rarity_hex: String = _rarity_hex(rarity)
+	var rarity_name: String = Jokers.rarity_label(rarity)
+	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
 		var symbol: String = _shape_symbol(tile_type)
 		var hex: String = _shape_color_hex(tile_type)
-		card.name_label.text = "[center][font_size=44][color=%s]%s[/color][/font_size]  [font_size=20]Boost[/font_size][/center]" % [hex, symbol]
+		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Boost[/font_size][/center]%s" % [hex, symbol, rarity_line]
 		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
 	else:
-		card.name_label.text = "[center]%s[/center]" % offer.name
+		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		card.desc_label.text = "[center]%s[/center]" % offer.description
 
 	card.type_label.text = _category_label(offer)
@@ -220,6 +291,42 @@ func _refresh_card(i: int) -> void:
 	else:
 		card.buy_button.text = "Buy"
 		card.buy_button.disabled = false
+
+
+func _rarity_color(rarity: String) -> Color:
+	match rarity:
+		"uncommon": return Color(0.26, 0.60, 0.90, 1)  # blue
+		"rare":     return Color(0.87, 0.70, 0.15, 1)  # gold
+		"sold":     return Color(0.25, 0.27, 0.33, 1)  # dim — sold/empty slot
+	return Color(0.55, 0.57, 0.65, 1)                  # common — muted silver
+
+
+func _rarity_hex(rarity: String) -> String:
+	match rarity:
+		"uncommon": return "#429ae0"
+		"rare":     return "#deb020"
+	return "#8a8fa0"  # common
+
+
+func _apply_card_border(card_root: Panel, rarity: String) -> void:
+	# Duplicate the inherited stylebox so we only affect this card's instance.
+	var base = card_root.get_theme_stylebox("panel")
+	var style: StyleBoxFlat
+	if base is StyleBoxFlat:
+		style = base.duplicate() as StyleBoxFlat
+	else:
+		style = StyleBoxFlat.new()
+		style.bg_color = Color(0.17, 0.19, 0.25, 1)
+		style.corner_radius_top_left     = 4
+		style.corner_radius_top_right    = 4
+		style.corner_radius_bottom_left  = 4
+		style.corner_radius_bottom_right = 4
+	style.border_width_left   = 3
+	style.border_width_right  = 3
+	style.border_width_top    = 3
+	style.border_width_bottom = 3
+	style.border_color = _rarity_color(rarity)
+	card_root.add_theme_stylebox_override("panel", style)
 
 
 func _category_label(offer: Dictionary) -> String:
@@ -266,24 +373,43 @@ func _on_buy_pressed(i: int) -> void:
 	if not RunData.spend_gold(offer.cost):
 		status_label.text = "Not enough gold."
 		return
-	RunData.apply_purchase(offer)
+	var ok: bool = RunData.apply_purchase(offer)
+	if not ok:
+		# Apply failed (e.g. joker slot race, missing id). Refund gold so it's
+		# never silently lost. Error was already logged by apply_purchase.
+		RunData.add_gold(offer.cost)
+		status_label.text = "Purchase failed — gold refunded. Check Output for details."
+		_refresh_all()
+		return
 	current_offers[i] = {}  # mark slot as sold
-	status_label.text = "Purchased: %s" % offer.name
+	status_label.text = "Purchased: %s" % offer.get("name", "item")
+	_save_shop_state()
 	_refresh_all()
 
 
 func _on_reroll_pressed() -> void:
-	if not RunData.spend_gold(REROLL_COST):
+	var cost: int = _current_reroll_cost()
+	if not RunData.spend_gold(cost):
 		status_label.text = "Not enough gold to reroll."
 		return
+	_reroll_count += 1
 	current_offers = _roll_offers(NUM_OFFERS)
 	status_label.text = "Rerolled."
+	_save_shop_state()
 	_refresh_all()
 
 
 func _on_next_round_pressed() -> void:
 	RunData.advance_round()
+	# Save after advancing so the round counter is correct if the player quits
+	# before Main._ready() fires its own save.
+	RunData.save_game("main")
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+func _on_quit_pressed() -> void:
+	_save_shop_state()
+	get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
 
 
 # --- Joker slot HUD ---------------------------------------------------------
@@ -307,10 +433,12 @@ func _refresh_joker_slots() -> void:
 			name_label.text = str(joker.get("name", "?"))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = _joker_slot_tint(joker.get("category", ""))
+			_apply_card_border(slot, joker.get("rarity", "common"))
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
+			_apply_card_border(slot, "sold")
 
 
 func _joker_slot_tint(category: String) -> Color:

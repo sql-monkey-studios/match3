@@ -4,6 +4,19 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] April 20, 2026 (pre-push cleanup) — debug print → push_error, README overhaul
+
+### Board.gd — debug print replaced with push_error
+- The Phase 2/3 stub fallback `print("[Board] super effect not yet implemented")` replaced with `push_error(...)`. All 34 joker effects are now wired so this branch should never fire in normal play; if it does (e.g. a future catalog typo), it surfaces as a visible editor error rather than silent console noise.
+
+### README.md — full rewrite
+- Replaced stale "early prototype" placeholder with a proper project README.
+- Added: how to run the game, a plain-English explanation of the core loop, the shop, jokers, match shapes, and beginner tips.
+- Added: full project file structure with one-line descriptions of every scene, script, and markdown file.
+- Added: explanation of the Claude context file system (CLAUDE_tommy.md, CLAUDE_austin.md, archive files, CHANGELOG.md) so any visitor to the repo understands the collaboration setup.
+
+---
+
 ## [Tommy] April 17, 2026
 
 ### Core match-3 prototype built
@@ -198,3 +211,88 @@ Tommy asked for the joker slot HUD to be visible on the Shop screen so jokers ca
 
 - `scenes/Shop.tscn`: added `JokersHeader` + `JokerSlots` (5 slots, same 60×110 size as Main.tscn) centered at y=128–266, and `JokerTooltip` (hidden, positioned dynamically). Shifted Card1/2/3 from y=180–620 → y=280–720. Shifted RerollButton, NextRoundButton, StatusLabel down by 36px.
 - `scripts/Shop.gd`: added `_joker_tooltip_index`, `@onready` refs for the new nodes, a `_process()` loop for hover detection, and near-verbatim copies of Main.gd's joker HUD functions (`_refresh_joker_slots`, `_joker_slot_tint`, `_update_joker_tooltip`, `_mouse_in_joker_sticky_zone`, `_show_joker_tooltip`, `_resize_joker_tooltip`, `_position_joker_tooltip`, `_hide_joker_tooltip`, `_on_joker_sell_pressed`). Tooltip positioning flipped to prefer BELOW the slot (since slots are near the top) with above as fallback. Dropped the redundant inline "Jokers (N/5): name, name, ..." line from `_refresh_items_label()` since the HUD replaces it. `_on_joker_sell_pressed` calls `_refresh_all()` so buy buttons re-enable when a joker is sold (freeing a slot).
+
+---
+
+## [Tommy] April 20, 2026 — HUD restructure, rarity system, Sweet Glaze, shop persistence, Free Lookahead banking, new-game confirmation
+
+### HUD restructure (right panel)
+- Renamed "Items" right-panel header to "Match Stats"
+- Added `ChipsFormulaLabel` (sage green, left-aligned) showing live formula: `10 chips/tile + N chips` (Streak + Lone Wolf bonuses)
+- Moved Score Burst display + button to the **left panel** under a new "Items" header (`LeftItemsHeaderLabel` + `LeftItemsLabel`)
+- Removed `StreakLabel` from right panel (streak bonus now reflected in formula label)
+- Added `FreeLookaheadButton` to left panel for manually spending banked swaps
+
+### Rarity system — jokers and items
+- **Jokers.gd fully rewritten:** decoupled rarity from activation type. Each joker has an explicit `rarity` field (common / uncommon / rare) with weighted shop odds (common=100, uncommon=30, rare=10). Previously weight derived from cost.
+- **Items.gd updated:** all purchasable items now have a `rarity` field and weight derived from it (same weight constants as jokers).
+- Rarity assignments: Score Burst/shape multipliers → common; Extra Turns/Cascade Bonus/Sweet Glaze → uncommon.
+
+### Rarity color outlines everywhere
+- Shop cards: `StyleBoxFlat` border applied per card based on rarity (silver=common, blue=uncommon, gold=rare). Joker type label simplified to `"Joker — X"` (no rarity prefix — shown separately).
+- Rarity name shown as small colored BBCode text below item/joker name on each shop card.
+- Joker slots in Shop and in-game HUD: same rarity-colored `StyleBoxFlat` border applied when slot is filled.
+
+### Sweet Glaze item (new)
+- Adds +0.05× to the shape multiplier for ALL 6 candy types simultaneously. Effect stored as `"global_boost"` in RunData permanent items; `Board._shape_multiplier()` adds `float(global_count) * 0.05`. Cost: 32g (uncommon). When owned, `_refresh_items_label()` in Main shows all 6 shape types with their boosted values (no new display row needed).
+
+### Shop state persistence
+- `RunData` now stores `_shop_state` dict (offer IDs + reroll count). Saved to `save_data.json` alongside all other run state.
+- `Shop._ready()` restores previous offers and reroll cost from `RunData.get_shop_state()` instead of rolling fresh if a saved state exists.
+- Shop auto-saves state on every reroll and purchase.
+
+### Free Lookahead — manual banking + broader counting
+- All super candy activations (not just Free Lookahead candy itself) now count toward the bank when the joker is owned. Moved counting from `_dispatch_super_effect()` to `_activate_super_candy()`.
+- Bank displayed in left HUD under Items as "Banked Swaps: N".
+- Player manually spends banked swaps via the `FreeLookaheadButton` ("Use Banked Swap (N)" / "Swap Armed!") instead of auto-consuming. `Board.arm_free_swap()` decrements bank and sets `_free_swap_queued`.
+
+### New game confirmation dialog
+- If save exists at round ≥ 2, pressing "New Game" in the Start Menu shows a `ConfirmationDialog`: "You have a run in progress at Round N. Starting a new game will overwrite your save. Are you sure?" with "Yes, Start Over" / "No, Go Back" buttons.
+
+### Files touched
+- Modified: `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/StartMenu.gd`, `scenes/Main.tscn`
+
+---
+
+## [Tommy] April 20, 2026 (even later) — Reckless rename, banked swap fix, "Swaps" terminology, save migration
+
+### Reckless joker (formerly "Free Swap")
+- Joker renamed from "Free Swap" → **"Reckless"** (id: `"reckless"`). Old name implied free swaps; new name reflects the risk of committing a matchless swap.
+- Description updated: "Matchless swaps succeed without reverting instead of being cancelled, but cost 1 extra swap (2 total). A banked swap absorbs the full cost."
+- `RunData.load_game()` now migrates old saves: any `"free_swap"` in joker_slots is replaced with `"reckless"` on load. Tommy's existing save is automatically upgraded.
+
+### Banked swap + Reckless interaction fix
+- Bug: when a banked swap was armed and the player committed a Reckless matchless swap, the banked swap wasn't used and the player was still charged 2 swaps.
+- Fix: `Board._try_swap()` matchless branch now checks `_free_swap_queued` first. If armed, emits `move_refunded(+1)` BEFORE `move_made` (so moves_remaining never briefly dips incorrectly), net cost = 0. If not armed, falls through to the standard 2-swap cost.
+
+### "Swaps" terminology
+- All user-facing "Moves" / "moves" display text updated to "Swaps" / "swaps": HUD counter, round-end win/loss messages, hint bar ("+N swap(s) added", "Reckless — N extra swap(s) spent"), shuffle notice, MovesLabel default text in Main.tscn.
+- "Move Refund" joker → **"Swap Refund"**; "Move Surge" joker → **"Swap Surge"** (ids unchanged; no migration needed).
+
+### CLAUDE_tommy.md restructure
+- Old file was 35,789 tokens (too large to read in one shot). Restructured into a lean ~3,000-token working reference. Full session logs remain in CHANGELOG.md.
+
+### Files touched
+- Modified: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd`, `scripts/Jokers.gd`, `scenes/Main.tscn`, `CLAUDE_tommy.md`
+
+---
+
+## [Tommy] April 20, 2026 (later) — Banked Swap shop item + Free Lookahead buff
+
+### Banked Swap — new shop item
+- Common, 16g, "instant" category. Grants 1 banked swap immediately, added to the player's bank at the start of the next round.
+- Repeats in the shop pool: because item slots are never filtered by ownership (only jokers are), the player can buy as many as they want across rerolls and visits.
+- Shop items label shows "Banked Swaps (pending): N" when any have been purchased but not yet applied.
+- `RunData.pending_banked_swaps` mirrors `pending_bonus_moves`; `Board.add_banked_swaps(n)` is the public deposit method; both consumed at round start in `Main._ready()`.
+
+### Free Lookahead buff
+- Each super candy activation now banks **2** swaps instead of 1 (changed `_free_move_armed_this_swap += 1` → `+= 2` in `_activate_super_candy()`).
+
+### Banked swap HUD/button no longer gated on joker ownership
+- `_refresh_left_items_label()` and `_refresh_free_lookahead_button()` no longer check `_player_has_joker_id("free_lookahead")` — the "Use Banked Swap" button and left-panel count appear for any player who has banked swaps, regardless of how they got them.
+
+### Sold joker eligibility confirmed
+- Already correct: `_combined_pool()` excludes jokers currently in `RunData.joker_slots`. Selling removes the id from that array, so a sold joker is immediately eligible to reappear in the shop pool.
+
+### Files touched
+- Modified: `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`

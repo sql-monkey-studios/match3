@@ -35,7 +35,11 @@ var _joker_tooltip_index: int = -1
 @onready var jokers_header: Label = $UI/JokersHeader
 @onready var joker_slots_root: Control = $UI/JokerSlots
 @onready var hint_label: Label = $UI/HintLabel
+@onready var chips_formula_label: Label = $UI/ChipsFormulaLabel
+@onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
+@onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
+@onready var quit_button: Button = $UI/QuitButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
 @onready var result_label: Label = $UI/ResultOverlay/ResultLabel
 @onready var primary_button: Button = $UI/ResultOverlay/PrimaryButton
@@ -53,11 +57,31 @@ var _joker_tooltip_index: int = -1
 
 func _ready() -> void:
 	# Pull round parameters from persistent run state.
-	target_score = RunData.get_target_score()
+	target_score   = RunData.get_target_score()
 	starting_moves = RunData.get_starting_moves()
-	moves_remaining = starting_moves
-	# Extra Turns bonus only applies once — clear it now that we've read it.
-	RunData.consume_pending_bonus_moves()
+
+	# Consume any saved mid-round state BEFORE connecting signals or refreshing
+	# the UI so that everything sees the restored values from the start.
+	var saved_round: Dictionary = RunData.get_saved_round_state()
+	RunData.clear_saved_round_state()
+
+	if saved_round.is_empty():
+		# Fresh round entry — set moves normally and write the opening checkpoint.
+		moves_remaining = starting_moves
+		# Save BEFORE consuming pending items so a reload at round-start restores
+		# them (same reason pending_bonus_moves is consumed after the save).
+		RunData.save_game("main")
+		RunData.consume_pending_bonus_moves()
+		# Apply banked swaps purchased in the shop (mirrors Extra Turns pattern).
+		board.add_banked_swaps(RunData.pending_banked_swaps)
+		RunData.consume_pending_banked_swaps()
+	else:
+		# Returning mid-round — pending items were already consumed last session
+		# (they are 0 in the mid-round save). Board deserialization restores the
+		# correct _free_move_armed from the saved round snapshot.
+		moves_remaining = int(saved_round.get("moves_remaining", starting_moves))
+		RunData.consume_pending_bonus_moves()
+		RunData.consume_pending_banked_swaps()
 
 	board.score_changed.connect(_on_score_changed)
 	board.move_made.connect(_on_move_made)
@@ -67,11 +91,23 @@ func _ready() -> void:
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
+	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
+	quit_button.pressed.connect(_on_quit_pressed)
 	result_overlay.hide()
 	joker_tooltip.hide()
 	sc_tooltip.hide()
-	_refresh_ui(0)
+
+	if not saved_round.is_empty():
+		# Restore the board grid and score; board already has a fresh grid from
+		# its own _ready() — deserialize() replaces it immediately (tiles are
+		# freed synchronously so there's no visual flash before the first frame).
+		board.deserialize(saved_round)
+		var saved_score: int = int(saved_round.get("score", 0))
+		board.add_score(saved_score)
+		_refresh_ui(saved_score)
+	else:
+		_refresh_ui(0)
 
 
 func _process(_delta: float) -> void:
@@ -83,6 +119,20 @@ func _process(_delta: float) -> void:
 	var current_gold_text: String = "Gold: %d" % RunData.gold
 	if gold_label.text != current_gold_text:
 		gold_label.text = current_gold_text
+	_refresh_free_lookahead_button()
+	# Chips formula: always visible. Shows base chips/tile plus any flat bonuses
+	# from jokers that are currently active (Streak, Lone Wolf, etc.).
+	var bonus: int = 0
+	if _player_has_joker_id("streak"):
+		bonus += board.get_streak_bonus()
+	if _player_has_joker_id("lone_wolf"):
+		var others: int = RunData.joker_slots.size() - 1
+		bonus += max(0, Board.LONE_WOLF_BASE - others * Board.LONE_WOLF_PENALTY)
+	var formula: String = "%d chips/tile" % Board.BASE_SCORE_PER_TILE
+	if bonus > 0:
+		formula += "  +  %d chips" % bonus
+	if chips_formula_label.text != formula:
+		chips_formula_label.text = formula
 
 
 func _on_score_changed(new_score: int) -> void:
@@ -97,11 +147,25 @@ func _on_move_made() -> void:
 	if round_over:
 		return
 	moves_remaining -= 1
-	moves_label.text = "Moves: %d" % moves_remaining
+	moves_label.text = "Swaps: %d" % moves_remaining
 	if pending_win:
 		_end_round(true)
 	elif moves_remaining <= 0:
 		_end_round(false)
+	else:
+		# Round still in progress — snapshot board state so the player can quit
+		# and resume exactly here.
+		_save_mid_round()
+
+
+# Serialize the current board + HUD state into a mid-round save. Called after
+# every resolved swap while the round is live. Overwrites the round-start
+# checkpoint so Continue always restores the most recent board.
+func _save_mid_round() -> void:
+	var round_state: Dictionary = board.serialize()
+	round_state["score"]           = board.score
+	round_state["moves_remaining"] = moves_remaining
+	RunData.save_game("main", round_state)
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,
@@ -112,14 +176,14 @@ func _on_move_refunded(count: int) -> void:
 	if round_over or count == 0:
 		return
 	moves_remaining += count
-	moves_label.text = "Moves: %d" % moves_remaining
-	# Small transient notice. Positive = bonus move (jokers), negative = extra
-	# cost (Free Swap armed + matchless commit).
+	moves_label.text = "Swaps: %d" % moves_remaining
+	# Small transient notice. Positive = bonus swap (jokers), negative = extra
+	# cost (Reckless armed + matchless commit).
 	if count > 0:
-		hint_label.text = "+%d move%s refunded" % [count, "s" if count > 1 else ""]
+		hint_label.text = "+%d swap%s added" % [count, "s" if count > 1 else ""]
 	else:
 		var spent: int = -count
-		hint_label.text = "Free Swap — %d extra move%s spent" % [spent, "s" if spent > 1 else ""]
+		hint_label.text = "Reckless — %d extra swap%s spent" % [spent, "s" if spent > 1 else ""]
 
 
 func _on_score_burst_pressed() -> void:
@@ -130,6 +194,11 @@ func _on_score_burst_pressed() -> void:
 	RunData.consume("score_burst")
 	board.add_score(100)
 	_refresh_score_burst_button()
+	_refresh_left_items_label()
+	# Save immediately so the consumed burst and score change survive a quit
+	# even if the player doesn't make another swap before closing.
+	if not pending_win:
+		_save_mid_round()
 
 
 func _end_round(won: bool) -> void:
@@ -137,6 +206,7 @@ func _end_round(won: bool) -> void:
 	won_this_round = won
 	board.disable()
 	_refresh_score_burst_button()
+	_refresh_free_lookahead_button()
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
 	if won:
@@ -149,7 +219,9 @@ func _end_round(won: bool) -> void:
 		var interest: int = min((gold_before / 50) * 10, 50)
 		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
-		var result_text: String = "Round %d cleared!\n+%d gold (%d moves left)" % [
+		# Save after the gold payout; scene hint "shop" so Continue lands there.
+		RunData.save_game("shop")
+		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
 			RunData.round_number, earned, moves_remaining,
 		]
 		if interest > 0:
@@ -158,10 +230,12 @@ func _end_round(won: bool) -> void:
 		result_label.text = result_text
 		primary_button.text = "Enter Shop"
 	else:
-		result_label.text = "Out of moves!\nRound %d — %d / %d.\nRun ended." % [
+		# Run over — wipe the save so Continue is unavailable on next launch.
+		RunData.delete_save()
+		result_label.text = "Out of swaps!\nRound %d — %d / %d.\nRun ended." % [
 			RunData.round_number, board.score, target_score,
 		]
-		primary_button.text = "Start New Run"
+		primary_button.text = "Return to Menu"
 	result_overlay.show()
 
 
@@ -170,17 +244,28 @@ func _on_primary_pressed() -> void:
 		get_tree().change_scene_to_file("res://scenes/Shop.tscn")
 	else:
 		RunData.start_new_run()
-		get_tree().reload_current_scene()
+		get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
+
+
+func _on_quit_pressed() -> void:
+	# Save mid-round state (if the round is still live) then return to the
+	# start menu. The start menu is a safer landing spot than quitting outright
+	# since the player might want to start a new run immediately.
+	if not round_over:
+		_save_mid_round()
+	get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
 
 
 func _refresh_ui(current_score: int) -> void:
 	round_label.text = "Round %d" % RunData.round_number
 	score_label.text = "Score: %d / %d" % [current_score, target_score]
-	moves_label.text = "Moves: %d" % moves_remaining
+	moves_label.text = "Swaps: %d" % moves_remaining
 	gold_label.text = "Gold: %d" % RunData.gold
 	_refresh_items_label()
+	_refresh_left_items_label()
 	_refresh_joker_slots()
 	_refresh_score_burst_button()
+	_refresh_free_lookahead_button()
 
 
 func _refresh_items_label() -> void:
@@ -188,31 +273,76 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	var lines: Array = []
+	var global_count: int = counts.get("global_boost", 0)
+
+	# Shape multiplier entries: build one entry per tile type that has any boost
+	# (specific or global). Global boost (Sweet Glaze) adds +0.05× to every type
+	# so if owned, all 6 types appear even without a type-specific boost.
+	var shape_entries: Array = []
+	var other_lines: Array = []
+	var shown_types: Dictionary = {}
+
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
 		var effect: String = item.get("effect", "")
 		var c: int = counts[id]
 		if effect == "shape_multiplier":
 			var tile_type: int = item.get("tile_type", -1)
+			shown_types[tile_type] = true
 			var symbol: String = _shape_symbol(tile_type)
 			var hex: String = _shape_color_hex(tile_type)
-			var mult: float = 1.0 + float(c) * 0.25
-			lines.append("[font_size=26][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult])
+			var mult: float = 1.0 + float(c) * 0.25 + float(global_count) * 0.05
+			shape_entries.append({
+				"mult": mult,
+				"text": "[font_size=26][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
+			})
+		elif effect == "global_shape_multiplier":
+			pass  # folded into the per-type entries below; no separate row
 		elif effect == "cascade_multiplier":
 			var increment: float = float(c) * 0.25
-			lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
+			other_lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
 		else:
-			lines.append(item.get("name", id))
+			other_lines.append(item.get("name", id))
 
-	var consumables_count: int = RunData.count_consumable("score_burst")
-	if consumables_count > 0:
-		lines.append("[color=#ffdd55]Score Burst[/color] ×%d" % consumables_count)
+	# If Sweet Glaze is owned, show the remaining types not covered by a specific boost.
+	if global_count > 0:
+		for tile_type in range(6):
+			if shown_types.has(tile_type):
+				continue
+			var symbol: String = _shape_symbol(tile_type)
+			var hex: String = _shape_color_hex(tile_type)
+			var mult: float = 1.0 + float(global_count) * 0.05
+			shape_entries.append({
+				"mult": mult,
+				"text": "[font_size=26][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
+			})
+
+	# Sort shape boosts: highest multiplier on top.
+	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
+
+	var lines: Array = []
+	for entry in shape_entries:
+		lines.append(entry.text)
+	lines.append_array(other_lines)
 
 	if lines.is_empty():
-		items_label.text = "[color=#6677aa]Items:\n(none yet)[/color]"
+		items_label.text = "[color=#6677aa](none yet)[/color]"
 	else:
-		items_label.text = "[color=#6677aa]Items:[/color]\n" + "\n".join(lines)
+		items_label.text = "\n".join(lines)
+
+
+func _refresh_left_items_label() -> void:
+	var lines: Array = []
+	var burst_count: int = RunData.count_consumable("score_burst")
+	if burst_count > 0:
+		lines.append("[color=#ffdd55]Score Burst ×%d[/color]" % burst_count)
+	var banked: int = board.get_free_moves_armed()
+	if banked > 0:
+		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
+	if lines.is_empty():
+		left_items_label.text = "[color=#445566](none yet)[/color]"
+	else:
+		left_items_label.text = "\n".join(lines)
 
 
 # Update each of the 5 joker slot panels to match RunData.joker_slots.
@@ -229,12 +359,37 @@ func _refresh_joker_slots() -> void:
 			var joker: Dictionary = Jokers.by_id(RunData.joker_slots[i])
 			name_label.text = str(joker.get("name", "?"))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
-			# Subtle tint per category so the HUD reads at a glance.
 			slot.modulate = _joker_slot_tint(joker.get("category", ""))
+			_apply_slot_border(slot, joker.get("rarity", "common"))
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
-			slot.modulate = Color(0.55, 0.58, 0.68, 1)  # dim empty slot
+			slot.modulate = Color(0.55, 0.58, 0.68, 1)
+			_apply_slot_border(slot, "sold")
+
+
+func _rarity_color(rarity: String) -> Color:
+	match rarity:
+		"uncommon": return Color(0.26, 0.60, 0.90, 1)
+		"rare":     return Color(0.87, 0.70, 0.15, 1)
+		"sold":     return Color(0.25, 0.27, 0.33, 1)
+	return Color(0.55, 0.57, 0.65, 1)
+
+
+func _apply_slot_border(slot: Panel, rarity: String) -> void:
+	var base = slot.get_theme_stylebox("panel")
+	var style: StyleBoxFlat
+	if base is StyleBoxFlat:
+		style = base.duplicate() as StyleBoxFlat
+	else:
+		style = StyleBoxFlat.new()
+		style.bg_color = Color(0.17, 0.19, 0.25, 1)
+	style.border_width_left   = 2
+	style.border_width_right  = 2
+	style.border_width_top    = 2
+	style.border_width_bottom = 2
+	style.border_color = _rarity_color(rarity)
+	slot.add_theme_stylebox_override("panel", style)
 
 
 func _joker_slot_tint(category: String) -> Color:
@@ -273,7 +428,7 @@ func _shape_color_hex(tile_type: int) -> String:
 
 
 func _on_board_shuffled() -> void:
-	hint_label.text = "No moves available — board shuffled!"
+	hint_label.text = "No swaps available — board shuffled!"
 	await get_tree().create_timer(2.5).timeout
 	hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 
@@ -288,7 +443,32 @@ func _refresh_score_burst_button() -> void:
 		score_burst_button.visible = false
 
 
-# Free Swap button — visible only if the passive joker is owned and the round
+func _refresh_free_lookahead_button() -> void:
+	if round_over:
+		free_lookahead_button.visible = false
+		return
+	var banked: int = board.get_free_moves_armed()
+	var queued: bool = board.is_free_swap_queued()
+	if banked <= 0 and not queued:
+		free_lookahead_button.visible = false
+		return
+	free_lookahead_button.visible = true
+	if queued:
+		free_lookahead_button.text = "Swap Armed!"
+		free_lookahead_button.disabled = true
+	else:
+		free_lookahead_button.text = "Use Banked Swap (%d)" % banked
+		free_lookahead_button.disabled = false
+
+
+func _on_free_lookahead_button_pressed() -> void:
+	if round_over:
+		return
+	board.arm_free_swap()
+	_refresh_left_items_label()
+
+
+# Reckless button — visible only if the passive joker is owned and the round
 func _player_has_joker_id(id: String) -> bool:
 	return RunData.joker_slots.has(id)
 

@@ -43,6 +43,8 @@ const SHAPE_SQUARE: String = "square"
 # --- Phase 2 effect tuning --------------------------------------------------
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
+const LONE_WOLF_BASE: int = 20                 # lone wolf: base chips per match
+const LONE_WOLF_PENALTY: int = 5               # lone wolf: chips lost per other joker owned
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
@@ -53,6 +55,7 @@ const MOVE_REFUND_HIGH_ROLLER: float = 0.20    # high roller: probability per ma
 const SCATTER_COUNT: int = 3                   # scatter: 3 extra random tiles destroyed
 const SCORE_SPIKE_BONUS: int = 75              # score spike: +75 base chips
 const GOLD_VEIN_AMOUNT: int = 50               # gold vein: +50 gold
+const JACKPOT_GOLD_PER_TILE: int = 20          # jackpot: gold per matching tile on board
 const GOLD_CUBE_PER_ROUND: int = 10            # gold cube: round_number × 10 gold
 const SCORE_MIRROR_FACTOR: float = 1.25        # score mirror: multiply accumulated score
 const COMBO_SEED_DEPTH: int = 3                # combo seed: virtual depth bonus
@@ -89,14 +92,18 @@ var _trickle_counter: int = 0
 # is frozen at this value for the rest of the round (Board instance). 0.0 means
 # "not locked" — cascade multiplier computes normally.
 var _round_mult_lock: float = 0.0
-# Free Lookahead (intersection): "After the super candy activates, your NEXT
-# swap costs 0 moves." Implementation uses two flags so the refund fires on the
-# swap AFTER the activating one, not the activating swap itself:
-#   _free_move_armed_this_swap — set during dispatch this swap, promoted to
-#                                _free_move_armed at the end of _try_swap.
-#   _free_move_armed           — consumed on the NEXT successful swap.
-var _free_move_armed: bool = false
-var _free_move_armed_this_swap: bool = false
+# Free Lookahead (intersection joker): when owned, every super candy that
+# activates in a move (including chains) banks one free swap regardless of
+# which effects are attached to the candy. The player manually arms a swap
+# via a HUD button; the next successful swap is then free.
+#   _free_move_armed_this_swap — counts activations this swap; promoted into
+#                                _free_move_armed at end of _try_swap so
+#                                activations on the current swap don't self-consume.
+#   _free_move_armed           — total banked swaps ready to use.
+#   _free_swap_queued          — player has armed one; next successful swap is free.
+var _free_move_armed: int = 0
+var _free_move_armed_this_swap: int = 0
+var _free_swap_queued: bool = false
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -254,14 +261,20 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
 	await _swap_tiles(a, b)
 	if _find_all_matches().is_empty():
-		# Free Swap (passive joker): if owned, commit the matchless swap instead
-		# of reverting. Charges an extra move cost (-1 via move_refunded) on top
-		# of the normal move_made decrement, so the matchless swap costs 2 total.
-		if RunData.joker_slots.has("free_swap"):
-			move_refunded.emit(-FREE_SWAP_EXTRA_COST)
-			# Streak resets: the swap didn't produce a match, so the chain is broken.
+		# Reckless (passive joker): if owned, commit the matchless swap instead
+		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
+		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
+		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
+		# moves_remaining never briefly dips below the true value.
+		if RunData.joker_slots.has("reckless"):
 			_streak_bonus = 0
-			move_made.emit()
+			if _free_swap_queued:
+				_free_swap_queued = false
+				move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
+				move_made.emit()
+			else:
+				move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
+				move_made.emit()        # -1 base → net -2
 			# No cascade to resolve, but run deadlock check in case the board is
 			# now stuck. (The swap only changed positions, not types, so normally
 			# this is fine — but a shuffled board adjacent to an edge case might
@@ -280,19 +293,15 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _player_has_joker("streak"):
 			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP, STREAK_MAX)
 		await _resolve_cascade()
-		# Free Lookahead (intersection super): the next *successful* swap after
-		# the super activates gets refunded. Fires now, after the cascade, so the
-		# HUD shows the refund alongside the swap's own move_made decrement.
-		if _free_move_armed:
-			_free_move_armed = false
+		# Free Lookahead: if the player manually armed a free swap, refund the move.
+		if _free_swap_queued:
+			_free_swap_queued = false
 			move_refunded.emit(1)
-		# Promote any "this swap" arm raised during this cascade into a real arm
-		# so the refund fires on the NEXT swap, not the swap that activated the
-		# super. (Done after the consume-check above so a fresh arm doesn't
-		# self-consume.)
-		if _free_move_armed_this_swap:
-			_free_move_armed_this_swap = false
-			_free_move_armed = true
+		# Promote: activations from this cascade bank free swaps for FUTURE swaps.
+		# Done after the consume-check so fresh banks don't self-consume.
+		if _free_move_armed_this_swap > 0:
+			_free_move_armed += _free_move_armed_this_swap
+			_free_move_armed_this_swap = 0
 		move_made.emit()
 	busy = false
 
@@ -300,6 +309,36 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 # True if the player currently owns a joker with the given id (any slot).
 func _player_has_joker(joker_id: String) -> bool:
 	return RunData.joker_slots.has(joker_id)
+
+
+# Current streak bonus in chips. Main polls this each frame to keep the HUD
+# streak label live without wiring an extra signal through the cascade.
+func get_streak_bonus() -> int:
+	return _streak_bonus
+
+
+# Free Lookahead helpers — polled by Main each frame to drive the HUD button.
+func get_free_moves_armed() -> int:
+	return _free_move_armed
+
+func is_free_swap_queued() -> bool:
+	return _free_swap_queued
+
+# Called by Main when the player presses "Use Banked Swap". Decrements the bank
+# and sets the queued flag so the next successful swap costs 0 moves.
+# Returns false (and does nothing) if the bank is empty or one is already queued.
+func arm_free_swap() -> bool:
+	if _free_move_armed <= 0 or _free_swap_queued:
+		return false
+	_free_move_armed -= 1
+	_free_swap_queued = true
+	return true
+
+
+# Deposit shop-bought banked swaps into the bank. Called by Main at round start
+# when the player purchased one or more Banked Swap items in the shop.
+func add_banked_swaps(n: int) -> void:
+	_free_move_armed += n
 
 
 # Called by Main to freeze the board at round end.
@@ -648,6 +687,21 @@ func _resolve_cascade() -> void:
 			if tile != null and tile.is_super and not activated_cells.has(c):
 				activated_cells[c] = true
 				_activate_super_candy(tile, c, wave)
+		# Chain: effects like Row/Column Clearer can destroy other super candies
+		# via extra_destroys. Keep scanning until no new super candies are found.
+		# dict.keys() captures the current key set, so new destroys added during
+		# _activate_super_candy are picked up on the next iteration of the while.
+		var keep_chaining: bool = true
+		while keep_chaining:
+			keep_chaining = false
+			for c in wave.extra_destroys.keys():
+				if activated_cells.has(c):
+					continue
+				var ct = grid[c.x][c.y]
+				if ct != null and (ct as Tile).is_super:
+					activated_cells[c] = true
+					_activate_super_candy(ct, c, wave)
+					keep_chaining = true  # new destroys may have been added
 		# Merge activation carry-forward state into cascade-scoped vars.
 		if wave.combo_seed_added > 0:
 			combo_seed_bonus += wave.combo_seed_added
@@ -744,6 +798,10 @@ func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 # Effects not yet implemented (Phase 3 shape categories — intersection / 5+,
 # plus Jackpot / Transmute / etc.) print a log and no-op.
 func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
+	# Free Lookahead: bank two free swaps for EVERY super candy activation while
+	# the joker is owned, regardless of what effects this candy carries.
+	if _player_has_joker("free_lookahead"):
+		_free_move_armed_this_swap += 2
 	for eid in tile.effects:
 		_dispatch_super_effect(eid, tile, cell, wave)
 
@@ -805,17 +863,15 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"gilded":
 			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
 		"free_lookahead":
-			# Arm the "this swap" flag. It promotes to _free_move_armed when the
-			# current _try_swap wraps, so the refund hits the NEXT swap — not the
-			# swap that activated the super.
-			_free_move_armed_this_swap = true
+			pass  # counting is handled in _activate_super_candy() so all candy
+			      # types contribute, not just the one carrying this effect.
 		"mult_surge":
 			wave.mult_surge_added += MULT_SURGE_DEPTH
 		# --- 5-in-a-row (Phase 3) ---
 		"move_surge":
 			wave.moves_refunded += MOVE_SURGE_COUNT
 		"jackpot":
-			RunData.add_gold(_count_tiles_of_type(tile.type))
+			RunData.add_gold(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE)
 		"full_cross":
 			_collect_row_destroys(cell.y, wave)
 			_collect_column_destroys(cell.x, wave)
@@ -833,9 +889,9 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			if _round_mult_lock <= 0.0:
 				_round_mult_lock = _cascade_multiplier(int(wave.virtual_depth))
 		_:
-			# Free Swap / Shiny Candy are passives (no super effect dispatch);
+			# Reckless / Shiny Candy are passives (no super effect dispatch);
 			# anything else hitting this branch is a catalog typo.
-			print("[Board] super effect '%s' not yet implemented" % eid)
+			push_error("[Board] super effect '%s' not yet implemented — check Jokers.catalog() for a typo." % eid)
 
 
 # Apply every on-match joker the player owns, once per match group. Jokers that
@@ -859,11 +915,15 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 			var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 			if extra_tiles > 0:
 				wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS
-		# Lucky Refund — 10% per group.
-		if owned.has("lucky_refund") and randf() < MOVE_REFUND_LUCKY:
-			wave.moves_refunded += 1
-		# High Roller — 20% per group.
-		if owned.has("high_roller") and randf() < MOVE_REFUND_HIGH_ROLLER:
+		# Lucky Refund (10%) + High Roller (20%) — additive when both owned.
+		# Combined chance = 30%; always a single roll so the probabilities sum
+		# correctly rather than compounding as two independent events.
+		var refund_chance: float = 0.0
+		if owned.has("lucky_refund"):
+			refund_chance += MOVE_REFUND_LUCKY
+		if owned.has("high_roller"):
+			refund_chance += MOVE_REFUND_HIGH_ROLLER
+		if refund_chance > 0.0 and randf() < refund_chance:
 			wave.moves_refunded += 1
 		# Magnet — converts one random tile to the board's most common color.
 		# Fires once per group; multiple groups in one wave can convert multiple
@@ -876,6 +936,13 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 			while _trickle_counter >= TRICKLE_THRESHOLD:
 				_trickle_counter -= TRICKLE_THRESHOLD
 				wave.moves_refunded += 1
+		# Lone Wolf — +20 base chips per group, minus 5 per OTHER joker owned.
+		# At full capacity (4 others) = +0, so buying more jokers weakens it.
+		if owned.has("lone_wolf"):
+			var others: int = RunData.joker_slots.size() - 1
+			var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
+			if bonus > 0:
+				wave.bonus_chips += bonus
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -1089,14 +1156,13 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 	return int(base_total * _cascade_multiplier(int(wave.virtual_depth)))
 
 
-# Shape multiplier — each copy of the matching shape-boost item adds +0.25×,
-# so: 0 copies = 1×, 1 copy = 1.25×, 2 copies = 1.5×, etc.
+# Shape multiplier — each specific boost adds +0.25×; each Sweet Glaze
+# (global_boost) adds +0.05× to every type on top of that.
 func _shape_multiplier(tile_type: int) -> float:
 	var id: String = Items.shape_multiplier_id_for_type(tile_type)
-	if id == "":
-		return 1.0
-	var count: int = RunData.count_permanent(id)
-	return 1.0 + float(count) * 0.25
+	var count: int = RunData.count_permanent(id) if id != "" else 0
+	var global_count: int = RunData.count_permanent("global_boost")
+	return 1.0 + float(count) * 0.25 + float(global_count) * 0.05
 
 
 # Cascade multiplier — requires at least one Cascade Bonus to do anything.
@@ -1306,6 +1372,86 @@ func _type_in_square(types: Array, x: int, y: int) -> bool:
 					and types[ax + 1][ay + 1] == t:
 				return true
 	return false
+
+
+# --- Serialization (save/load) ----------------------------------------------
+
+# Capture the full board state into a plain dict that can be JSON-encoded.
+# Main calls this after every resolved swap, bundling it into RunData.save_game().
+# Keys are intentionally short to keep the save file compact.
+#
+#   grid[x][y] — null for empty, or { "t": type, "sh": shiny, "su": super,
+#                                      "st": shape_type, "ef": effects }
+#                (sh/su/st/ef omitted when false/empty to save space)
+#   streak / trickle / mult_lock / free_move — board-scoped state vars
+func serialize() -> Dictionary:
+	var grid_data: Array = []
+	for x in range(GRID_WIDTH):
+		var col: Array = []
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				col.append(null)
+			else:
+				var t: Tile = tile as Tile
+				var cell: Dictionary = {"t": t.type}
+				if t.is_shiny:
+					cell["sh"] = true
+				if t.is_super:
+					cell["su"] = true
+					cell["st"] = t.shape_type
+					cell["ef"] = t.effects.duplicate()
+				col.append(cell)
+		grid_data.append(col)
+	return {
+		"grid":      grid_data,
+		"streak":    _streak_bonus,
+		"trickle":   _trickle_counter,
+		"mult_lock": _round_mult_lock,
+		"free_move": _free_move_armed,
+	}
+
+
+# Rebuild the board from a previously serialized dict. All current tiles are
+# freed immediately (not queue_freed) and replaced with new ones matching the
+# saved layout. Called by Main._ready() when loading a mid-round save.
+# Does NOT touch board.score — Main handles that separately via add_score().
+func deserialize(data: Dictionary) -> void:
+	# Immediately free all existing tiles so there's no overlap with the new ones.
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null:
+				grid[x][y].free()
+				grid[x][y] = null
+
+	var grid_data: Array = data.get("grid", [])
+	for x in range(min(grid_data.size(), GRID_WIDTH)):
+		var col = grid_data[x]
+		if not col is Array:
+			continue
+		for y in range(min(col.size(), GRID_HEIGHT)):
+			var cell = col[y]
+			if cell == null or not cell is Dictionary:
+				continue
+			var tile: Node2D = TileScene.instantiate()
+			add_child(tile)
+			tile.set_type(int(cell.get("t", 0)))
+			if cell.get("sh", false):
+				(tile as Tile).set_shiny(true)
+			if cell.get("su", false):
+				(tile as Tile).mark_super(
+					str(cell.get("st", "")),
+					Array(cell.get("ef", []))
+				)
+			tile.position = _grid_to_pos(x, y)
+			grid[x][y] = tile
+
+	# Restore board-scoped state vars.
+	_streak_bonus    = int(data.get("streak", 0))
+	_trickle_counter = int(data.get("trickle", 0))
+	_round_mult_lock = float(data.get("mult_lock", 0.0))
+	# free_move was a bool in older saves; int() of true/false = 1/0, so backwards-compatible.
+	_free_move_armed = int(data.get("free_move", 0))
 
 
 # If no valid move exists, shuffle tile types in-place until one does.
