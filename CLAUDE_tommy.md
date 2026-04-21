@@ -9,6 +9,13 @@ This file is Claude's working reference for Tommy's context, decisions, and game
 - Start of session: read `CLAUDE_tommy.md` and `CLAUDE_austin.md`. Summarize anything Austin has done since Tommy's last session.
 - End of session: append a `[Tommy] Date` entry to `CHANGELOG.md`, then update this file with anything new.
 
+## Git Workflow — ALWAYS follow this
+- **Never commit directly to `main`.** All work happens on a feature branch.
+- **Branch naming:** `feature/short-description` (e.g. `feature/ante-system`, `feature/boss-rounds`)
+- **At the start of every session:** create or check out a feature branch before making any changes.
+- **At the end of every session:** push the branch and open a PR into `main` via GitHub Desktop or `gh pr create`.
+- Main is protected — direct pushes are blocked on GitHub.
+
 ## Who Tommy Is
 - Tommy Kneeland (tkneeland@jahnelgroup.com)
 - Background: ~2 years BI reporting (JasperSoft, SQL, SSMS). First game project — no prior game dev.

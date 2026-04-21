@@ -10,6 +10,13 @@ This file is Claude's working reference for Austin's context, decisions, and gam
 - **End of session:** Append a `[Austin] Date` entry to `CHANGELOG.md`, then update this file with anything new.
 - **Only ever update `CLAUDE_austin.md`** — never edit Tommy's file.
 
+## Git Workflow — ALWAYS follow this
+- **Never commit directly to `main`.** All work happens on a feature branch.
+- **Branch naming:** `feature/short-description` (e.g. `feature/ante-system`, `feature/boss-rounds`)
+- **At the start of every session:** create or check out a feature branch before making any changes.
+- **At the end of every session:** push the branch and open a PR into `main` via `gh pr create`.
+- Main is protected — direct pushes are blocked on GitHub.
+
 ## ⚠️ Token / file-size management — read this before the file grows
 
 This file is currently small. **Keep it that way.** Tommy's context file grew to 35,000+ tokens (too large to read in one shot) because session logs and brainstorm notes accumulated in it. Here's the system to avoid that:
