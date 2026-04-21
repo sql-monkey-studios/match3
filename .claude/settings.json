@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(**)",
+      "Bash(git status)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git pull*)",
+      "Bash(powershell -Command \"Get-ChildItem*\")",
+      "Bash(powershell -Command \"Test-Path*\")",
+      "Bash(powershell -Command \"Get-Item*\")"
+    ]
+  }
+}
