@@ -65,6 +65,26 @@ static func catalog() -> Array:
 		"rarity": "common",
 		"weight": WEIGHT_COMMON,
 	})
+	list.append({
+		"id": "cherry_pick",
+		"name": "Cherry Pick",
+		"description": "Arm it, then click any non-super candy to destroy and score it instantly. Costs no swaps. Can be purchased multiple times.",
+		"cost": 13,
+		"category": "consumable",
+		"effect": "cherry_pick",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "super_cherry_pick",
+		"name": "Super Cherry Pick",
+		"description": "Arm it, then click any candy — including super candies — to destroy it instantly. Clicking a super candy triggers its activation. Costs no swaps.",
+		"cost": 38,
+		"category": "consumable",
+		"effect": "super_cherry_pick",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
 	# Global multiplier — boosts all candy types equally (+0.05× per copy).
 	list.append({
 		"id": "global_boost",

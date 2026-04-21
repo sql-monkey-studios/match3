@@ -26,7 +26,7 @@ This file is Claude's working reference for Tommy's context, decisions, and game
 - **Engine:** Godot 4.6.2, GDScript, VS Code with godot-tools
 - **Viewport:** 1280×800 landscape — board (576×576) centered at (352, 112), left/right HUD panels ~352px each
 - **Save file:** `user://save_data.json` (outside repo, no .gitignore needed)
-- **Git:** GitHub Desktop. Claude cannot run git commands — lock files can appear in `.git/`; remove with `find ... -name "*.lock" | xargs rm`.
+- **Git:** GitHub Desktop or CLI. Claude Code CAN run git commands; Cowork cannot. Lock files may appear in `.git/`; remove with `find ... -name "*.lock" | xargs rm`.
 - **macOS note:** DisplayLink monitors blank the Godot project-creation dialog — create projects on the built-in display.
 
 ---
