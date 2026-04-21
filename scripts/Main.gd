@@ -225,6 +225,7 @@ func _end_round(won: bool) -> void:
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
 	color_progress_label.hide()
+	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
 		var earned: int = moves_remaining * GOLD_PER_LEFTOVER_MOVE
@@ -300,6 +301,7 @@ func _refresh_ui(current_score: int) -> void:
 func _refresh_color_progress_label() -> void:
 	if RunData.win_condition_type != "collect_color":
 		color_progress_label.hide()
+		score_label.show()
 		return
 	var color: int = RunData.win_condition_color
 	var progress: int = RunData.win_condition_color_progress
@@ -309,6 +311,7 @@ func _refresh_color_progress_label() -> void:
 	var done: bool = progress >= target
 	var check: String = " ✓" if done else ""
 	color_progress_label.text = "[color=%s]%s[/color]  %d / %d%s" % [hex, symbol, progress, target, check]
+	score_label.hide()
 	color_progress_label.show()
 
 

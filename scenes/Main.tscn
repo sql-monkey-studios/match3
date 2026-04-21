@@ -46,12 +46,12 @@ text = "Swaps: 20"
 [node name="ColorProgressLabel" type="RichTextLabel" parent="UI"]
 visible = false
 offset_left = 24.0
-offset_top = 163.0
+offset_top = 68.0
 offset_right = 340.0
-offset_bottom = 193.0
+offset_bottom = 116.0
 mouse_filter = 2
 bbcode_enabled = true
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="LeftItemsHeaderLabel" type="Label" parent="UI"]

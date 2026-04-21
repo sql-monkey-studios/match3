@@ -25,8 +25,8 @@ const BASE_TARGET_SCORE: int = 500
 const TARGET_SCORE_PER_ROUND: int = 200
 const STARTING_MOVES: int = 20
 const JOKER_SLOT_LIMIT: int = 5
-const BASE_TARGET_COLOR_TILES: int = 50
-const TARGET_COLOR_TILES_PER_ROUND: int = 15
+const BASE_TARGET_COLOR_TILES: int = 18
+const TARGET_COLOR_TILES_PER_ROUND: int = 0
 
 var gold: int = 0
 var round_number: int = 1
