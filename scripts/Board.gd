@@ -20,6 +20,11 @@ signal super_candy_unhovered
 # Emitted once per cascade wave with the count of scored tiles per type.
 # Main uses this to track color-collection win condition progress.
 signal tiles_scored(type_counts: Dictionary)
+# Emitted after a Cherry Pick action fully resolves (pop + gravity + cascade).
+# Main listens to save mid-round and refresh the HUD.
+signal cherry_pick_used
+# Same purpose as cherry_pick_used but for the Super Cherry Pick item.
+signal super_cherry_pick_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -107,6 +112,11 @@ var _round_mult_lock: float = 0.0
 var _free_move_armed: int = 0
 var _free_move_armed_this_swap: int = 0
 var _free_swap_queued: bool = false
+# Cherry Pick (consumable item): true while the player has armed a cherry pick
+# and is waiting to click a non-super candy. Resets on use or round reload.
+var _cherry_pick_armed: bool = false
+# Super Cherry Pick: same as above but also accepts super candy targets.
+var _super_cherry_pick_armed: bool = false
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -199,6 +209,14 @@ func _input(event: InputEvent) -> void:
 		var local: Vector2 = get_local_mouse_position()
 		var cell: Vector2i = _pos_to_grid(local)
 		if busy:
+			return
+		if _cherry_pick_armed:
+			if _in_bounds(cell):
+				_handle_cherry_pick_click(cell)
+			return
+		if _super_cherry_pick_armed:
+			if _in_bounds(cell):
+				_handle_super_cherry_pick_click(cell)
 			return
 		if not _in_bounds(cell):
 			return
@@ -342,6 +360,167 @@ func arm_free_swap() -> bool:
 # when the player purchased one or more Banked Swap items in the shop.
 func add_banked_swaps(n: int) -> void:
 	_free_move_armed += n
+
+
+# Cherry Pick helpers — polled by Main to drive the HUD button.
+func is_cherry_pick_armed() -> bool:
+	return _cherry_pick_armed
+
+
+# Called by Main when the player presses the Cherry Pick button. Arms the next
+# board click to destroy a non-super candy. Clears any pending tile selection
+# so the armed click isn't accidentally treated as a swap start. Returns false
+# if no charges remain or one is already armed.
+func arm_cherry_pick() -> bool:
+	if RunData.count_consumable("cherry_pick") <= 0 or _cherry_pick_armed:
+		return false
+	if selected != Vector2i(-1, -1):
+		_set_highlight(selected, false)
+		selected = Vector2i(-1, -1)
+	_super_cherry_pick_armed = false
+	_cherry_pick_armed = true
+	return true
+
+
+# Handle a click while cherry pick is armed. Ignores null cells and super
+# candies (stays armed). On a valid regular candy: consumes the charge,
+# scores and pops the tile, then runs the standard cascade.
+func _handle_cherry_pick_click(cell: Vector2i) -> void:
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return
+	if (tile as Tile).is_super:
+		return
+	_cherry_pick_armed = false
+	RunData.consume("cherry_pick")
+	busy = true
+	await _execute_cherry_pick(cell)
+	busy = false
+
+
+# Score and destroy a single tile without spending a swap, then run gravity +
+# cascade so the board settles normally. Emits cherry_pick_used when done.
+func _execute_cherry_pick(cell: Vector2i) -> void:
+	var tile := grid[cell.x][cell.y] as Tile
+	var tile_type: int = tile.type
+	var gained: int = int(BASE_SCORE_PER_TILE * _shape_multiplier(tile_type))
+	if _player_has_joker("shiny_candy") and tile.is_shiny:
+		RunData.add_gold(SHINY_GOLD_PER_TILE)
+	await _pop_matches([cell], {})
+	score += gained
+	score_changed.emit(score)
+	tiles_scored.emit({tile_type: 1})
+	await _apply_gravity("down")
+	await _refill("down")
+	await _resolve_cascade()
+	cherry_pick_used.emit()
+
+
+# Super Cherry Pick helpers.
+func is_super_cherry_pick_armed() -> bool:
+	return _super_cherry_pick_armed
+
+
+func arm_super_cherry_pick() -> bool:
+	if RunData.count_consumable("super_cherry_pick") <= 0 or _super_cherry_pick_armed:
+		return false
+	if selected != Vector2i(-1, -1):
+		_set_highlight(selected, false)
+		selected = Vector2i(-1, -1)
+	_cherry_pick_armed = false
+	_super_cherry_pick_armed = true
+	return true
+
+
+# Handle a click while super cherry pick is armed. Works on both regular and
+# super candies. Regular candies behave identically to Cherry Pick (reuses
+# _execute_cherry_pick which emits cherry_pick_used — Main's handler refreshes
+# both buttons). Super candies trigger their full activation.
+func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return
+	_super_cherry_pick_armed = false
+	RunData.consume("super_cherry_pick")
+	busy = true
+	if (tile as Tile).is_super:
+		await _execute_super_candy_cherry_pick(cell)
+	else:
+		await _execute_cherry_pick(cell)
+	busy = false
+
+
+# Activate a super candy via targeted pick: fire its effects, score all
+# affected tiles, pop them, then run gravity + cascade normally.
+func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
+	var tile := grid[cell.x][cell.y] as Tile
+	var wave: Dictionary = {
+		"cascade_depth": 0,
+		"virtual_depth": 0,
+		"bonus_chips": 0,
+		"extra_destroys": {},
+		"void_destroys": {},
+		"moves_refunded": 0,
+		"combo_seed_added": 0,
+		"mult_surge_added": 0,
+		"freeze_frame_armed": false,
+		"skip_gravity": false,
+		"gravity_flipped": false,
+		"transmutes": [],
+	}
+	_activate_super_candy(tile, cell, wave)
+	# Chain: extra_destroys that hit other super candies activate them too.
+	var activated: Dictionary = {cell: true}
+	var keep_chaining: bool = true
+	while keep_chaining:
+		keep_chaining = false
+		for c in wave.extra_destroys.keys():
+			if activated.has(c):
+				continue
+			var ct = grid[c.x][c.y]
+			if ct != null and (ct as Tile).is_super:
+				activated[c] = true
+				_activate_super_candy(ct, c, wave)
+				keep_chaining = true
+	# Promote Free Lookahead banks earned during this activation.
+	if _free_move_armed_this_swap > 0:
+		_free_move_armed += _free_move_armed_this_swap
+		_free_move_armed_this_swap = 0
+	# Apply transmutes before scoring so converted tiles score under new color.
+	for tm in wave.transmutes:
+		_apply_transmute_now(int(tm.from_type), int(tm.to_type))
+	# Build score/pop sets.
+	var score_cells: Array = [cell]
+	var seen: Dictionary = {cell: true}
+	for e in wave.extra_destroys.keys():
+		if not seen.has(e):
+			seen[e] = true
+			score_cells.append(e)
+	var pop_cells: Array = score_cells.duplicate()
+	for v in wave.void_destroys.keys():
+		if not seen.has(v):
+			seen[v] = true
+			pop_cells.append(v)
+	# Emit for color-collection win condition tracking.
+	var type_counts: Dictionary = {}
+	for sc in score_cells:
+		var st = grid[sc.x][sc.y]
+		if st != null:
+			type_counts[(st as Tile).type] = type_counts.get((st as Tile).type, 0) + 1
+	if not type_counts.is_empty():
+		tiles_scored.emit(type_counts)
+	var gained: int = _score_wave(score_cells, wave)
+	score += gained
+	score_changed.emit(score)
+	if wave.moves_refunded > 0:
+		move_refunded.emit(wave.moves_refunded)
+	await _pop_matches(pop_cells, {})
+	if not wave.skip_gravity:
+		var gdir: String = "right" if wave.gravity_flipped else "down"
+		await _apply_gravity(gdir)
+		await _refill(gdir)
+	await _resolve_cascade()
+	super_cherry_pick_used.emit()
 
 
 # Called by Main to freeze the board at round end.

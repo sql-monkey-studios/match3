@@ -40,6 +40,8 @@ var _joker_tooltip_index: int = -1
 @onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
+@onready var cherry_pick_button: Button = $UI/CherryPickButton
+@onready var super_cherry_pick_button: Button = $UI/SuperCherryPickButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
 @onready var result_label: Label = $UI/ResultOverlay/ResultLabel
@@ -90,9 +92,13 @@ func _ready() -> void:
 	board.super_candy_hovered.connect(_on_super_candy_hovered)
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	board.tiles_scored.connect(_on_tiles_scored)
+	board.cherry_pick_used.connect(_on_cherry_pick_used)
+	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
+	cherry_pick_button.pressed.connect(_on_cherry_pick_button_pressed)
+	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	result_overlay.hide()
@@ -222,6 +228,8 @@ func _end_round(won: bool) -> void:
 	board.disable()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()
+	_refresh_cherry_pick_button()
+	_refresh_super_cherry_pick_button()
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
 	color_progress_label.hide()
@@ -233,6 +241,13 @@ func _end_round(won: bool) -> void:
 		var interest: int = min((gold_before / 50) * 10, 50)
 		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
+		# Carry unused banked swaps into the next round. The queued flag means
+		# one was armed but not used — include it in the carry-over count.
+		var leftover_banked: int = board.get_free_moves_armed()
+		if board.is_free_swap_queued():
+			leftover_banked += 1
+		if leftover_banked > 0:
+			RunData.pending_banked_swaps += leftover_banked
 		RunData.save_game("shop")
 		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
 			RunData.round_number, earned, moves_remaining,
@@ -296,6 +311,8 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_joker_slots()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()
+	_refresh_cherry_pick_button()
+	_refresh_super_cherry_pick_button()
 
 
 func _refresh_color_progress_label() -> void:
@@ -383,6 +400,12 @@ func _refresh_left_items_label() -> void:
 	var burst_count: int = RunData.count_consumable("score_burst")
 	if burst_count > 0:
 		lines.append("[color=#ffdd55]Score Burst ×%d[/color]" % burst_count)
+	var cherry_count: int = RunData.count_consumable("cherry_pick")
+	if cherry_count > 0:
+		lines.append("[color=#ff9977]Cherry Pick ×%d[/color]" % cherry_count)
+	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
+	if super_cherry_count > 0:
+		lines.append("[color=#ff5533]Super Cherry Pick ×%d[/color]" % super_cherry_count)
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
@@ -513,6 +536,73 @@ func _on_free_lookahead_button_pressed() -> void:
 		return
 	board.arm_free_swap()
 	_refresh_left_items_label()
+
+
+func _refresh_cherry_pick_button() -> void:
+	var count: int = RunData.count_consumable("cherry_pick")
+	if count > 0 and not round_over:
+		cherry_pick_button.visible = true
+		if board.is_cherry_pick_armed():
+			cherry_pick_button.text = "Cherry Pick Armed!"
+			cherry_pick_button.disabled = true
+		else:
+			cherry_pick_button.text = "Cherry Pick (%d)" % count
+			cherry_pick_button.disabled = false
+	else:
+		cherry_pick_button.visible = false
+
+
+func _on_cherry_pick_button_pressed() -> void:
+	if round_over:
+		return
+	board.arm_cherry_pick()
+	_refresh_cherry_pick_button()
+
+
+func _on_cherry_pick_used() -> void:
+	_refresh_cherry_pick_button()
+	_refresh_super_cherry_pick_button()
+	_refresh_left_items_label()
+	if round_over:
+		return
+	if pending_win:
+		_end_round(true)
+	else:
+		_save_mid_round()
+
+
+func _refresh_super_cherry_pick_button() -> void:
+	var count: int = RunData.count_consumable("super_cherry_pick")
+	if count > 0 and not round_over:
+		super_cherry_pick_button.visible = true
+		if board.is_super_cherry_pick_armed():
+			super_cherry_pick_button.text = "Super Cherry Pick Armed!"
+			super_cherry_pick_button.disabled = true
+		else:
+			super_cherry_pick_button.text = "Super Cherry Pick (%d)" % count
+			super_cherry_pick_button.disabled = false
+	else:
+		super_cherry_pick_button.visible = false
+
+
+func _on_super_cherry_pick_button_pressed() -> void:
+	if round_over:
+		return
+	board.arm_super_cherry_pick()
+	_refresh_super_cherry_pick_button()
+	_refresh_cherry_pick_button()
+
+
+func _on_super_cherry_pick_used() -> void:
+	_refresh_super_cherry_pick_button()
+	_refresh_cherry_pick_button()
+	_refresh_left_items_label()
+	if round_over:
+		return
+	if pending_win:
+		_end_round(true)
+	else:
+		_save_mid_round()
 
 
 # Reckless button — visible only if the passive joker is owned and the round

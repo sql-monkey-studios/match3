@@ -222,6 +222,12 @@ func _refresh_items_label() -> void:
 	var consumables_count: int = RunData.count_consumable("score_burst")
 	if consumables_count > 0:
 		lines.append("[color=#ffdd55]Score Burst[/color] ×%d" % consumables_count)
+	var cherry_count: int = RunData.count_consumable("cherry_pick")
+	if cherry_count > 0:
+		lines.append("[color=#ff9977]Cherry Pick[/color] ×%d" % cherry_count)
+	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
+	if super_cherry_count > 0:
+		lines.append("[color=#ff5533]Super Cherry Pick[/color] ×%d" % super_cherry_count)
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=#aaddff]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 

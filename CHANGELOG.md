@@ -4,6 +4,13 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] April 20, 2026 — Cherry Pick + Super Cherry Pick shop items
+
+- Added **Cherry Pick** (uncommon, 13g, consumable): arm it, then click any non-super candy to destroy and score it instantly at no swap cost. Stackable; each purchase adds one charge.
+- Added **Super Cherry Pick** (rare, 38g, consumable): same as Cherry Pick but also works on super candies — clicking one triggers its full activation (effects, chains, scoring).
+
+---
+
 ## [Austin] April 20, 2026 — Alternate win condition: collect X tiles of random color
 
 ### New feature: collect_color win condition
