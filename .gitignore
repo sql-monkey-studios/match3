@@ -32,3 +32,6 @@ Thumbs.db
 
 # Log files
 *.log
+
+# Personal Claude instructions (user-specific)
+CLAUDE.md
