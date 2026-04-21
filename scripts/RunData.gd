@@ -25,6 +25,8 @@ const BASE_TARGET_SCORE: int = 500
 const TARGET_SCORE_PER_ROUND: int = 200
 const STARTING_MOVES: int = 20
 const JOKER_SLOT_LIMIT: int = 5
+const BASE_TARGET_COLOR_TILES: int = 50
+const TARGET_COLOR_TILES_PER_ROUND: int = 15
 
 var gold: int = 0
 var round_number: int = 1
@@ -33,6 +35,14 @@ var consumables: Array = []
 var pending_bonus_moves: int = 0
 var pending_banked_swaps: int = 0
 var joker_slots: Array = []
+
+# Win condition for the current round.
+#   "score"         — reach target_score (default)
+#   "collect_color" — collect win_condition_color_target tiles of win_condition_color
+var win_condition_type: String = "score"
+var win_condition_color: int = -1            # tile type 0–5; -1 means not applicable
+var win_condition_color_target: int = 0
+var win_condition_color_progress: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
 # save; cleared by advance_round() so a fresh shop is rolled each new round.
 var _shop_state: Dictionary = {}
@@ -53,11 +63,31 @@ func start_new_run() -> void:
 	pending_banked_swaps = 0
 	joker_slots.clear()
 	_shop_state = {}
+	win_condition_type = "score"
+	win_condition_color = -1
+	win_condition_color_target = 0
+	win_condition_color_progress = 0
 
 
 func advance_round() -> void:
 	round_number += 1
 	_shop_state = {}  # clear so the next shop rolls fresh offers
+
+
+# Roll a win condition for the upcoming round. Called by Main at fresh round
+# start (not when restoring a mid-round save). 50/50 between score and
+# color-collection; the color and target are stored so the HUD and win-check
+# logic can read them without re-rolling.
+func roll_win_condition() -> void:
+	win_condition_color_progress = 0
+	if randf() < 0.5:
+		win_condition_type = "collect_color"
+		win_condition_color = randi() % 6
+		win_condition_color_target = BASE_TARGET_COLOR_TILES + (round_number - 1) * TARGET_COLOR_TILES_PER_ROUND
+	else:
+		win_condition_type = "score"
+		win_condition_color = -1
+		win_condition_color_target = 0
 
 
 # --- Derived values ---------------------------------------------------------
@@ -310,6 +340,10 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"joker_slots": joker_slots.duplicate(),
 		"round_state": round_state,
 		"shop_state": _shop_state.duplicate(),
+		"win_condition_type": win_condition_type,
+		"win_condition_color": win_condition_color,
+		"win_condition_color_target": win_condition_color_target,
+		"win_condition_color_progress": win_condition_color_progress,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -348,6 +382,10 @@ func load_game() -> String:
 	for i in range(joker_slots.size()):
 		if joker_slots[i] == "free_swap":
 			joker_slots[i] = "reckless"
+	win_condition_type          = str(data.get("win_condition_type", "score"))
+	win_condition_color         = int(data.get("win_condition_color", -1))
+	win_condition_color_target  = int(data.get("win_condition_color_target", 0))
+	win_condition_color_progress = int(data.get("win_condition_color_progress", 0))
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
 	var ss = data.get("shop_state", {})

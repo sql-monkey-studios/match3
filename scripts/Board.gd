@@ -17,6 +17,9 @@ signal move_refunded(count: int)
 # Main listens and positions a floating tooltip near the tile, clamped to screen.
 signal super_candy_hovered(tile: Tile, tile_global_position: Vector2)
 signal super_candy_unhovered
+# Emitted once per cascade wave with the count of scored tiles per type.
+# Main uses this to track color-collection win condition progress.
+signal tiles_scored(type_counts: Dictionary)
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -738,6 +741,15 @@ func _resolve_cascade() -> void:
 			if not seen.has(v):
 				seen[v] = true
 				pop_cells.append(v)
+		# Count tile types in score_cells (post-transmute) and emit for
+		# color-collection win condition tracking in Main.
+		var _type_counts: Dictionary = {}
+		for _sc in score_cells:
+			var _st = grid[_sc.x][_sc.y]
+			if _st != null:
+				_type_counts[(_st as Tile).type] = _type_counts.get((_st as Tile).type, 0) + 1
+		if not _type_counts.is_empty():
+			tiles_scored.emit(_type_counts)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave)
 		score += gained

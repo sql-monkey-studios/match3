@@ -37,6 +37,7 @@ var _joker_tooltip_index: int = -1
 @onready var hint_label: Label = $UI/HintLabel
 @onready var chips_formula_label: Label = $UI/ChipsFormulaLabel
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
+@onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
 @onready var quit_button: Button = $UI/QuitButton
@@ -66,13 +67,12 @@ func _ready() -> void:
 	RunData.clear_saved_round_state()
 
 	if saved_round.is_empty():
-		# Fresh round entry — set moves normally and write the opening checkpoint.
+		# Fresh round entry — roll the win condition before saving so the save
+		# records it from the start (matching the condition the player sees).
+		RunData.roll_win_condition()
 		moves_remaining = starting_moves
-		# Save BEFORE consuming pending items so a reload at round-start restores
-		# them (same reason pending_bonus_moves is consumed after the save).
 		RunData.save_game("main")
 		RunData.consume_pending_bonus_moves()
-		# Apply banked swaps purchased in the shop (mirrors Extra Turns pattern).
 		board.add_banked_swaps(RunData.pending_banked_swaps)
 		RunData.consume_pending_banked_swaps()
 	else:
@@ -89,6 +89,7 @@ func _ready() -> void:
 	board.board_shuffled.connect(_on_board_shuffled)
 	board.super_candy_hovered.connect(_on_super_candy_hovered)
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
+	board.tiles_scored.connect(_on_tiles_scored)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -136,10 +137,24 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
-	score_label.text = "Score: %d / %d" % [new_score, target_score]
-	# Don't end the round mid-cascade — set a flag and wait for move_made,
-	# which fires only after all animations and cascades have fully resolved.
-	if not round_over and not pending_win and new_score >= target_score:
+	if RunData.win_condition_type == "score":
+		score_label.text = "Score: %d / %d" % [new_score, target_score]
+		if not round_over and not pending_win and new_score >= target_score:
+			pending_win = true
+	else:
+		score_label.text = "Score: %d" % new_score
+
+
+func _on_tiles_scored(type_counts: Dictionary) -> void:
+	if round_over or RunData.win_condition_type != "collect_color":
+		return
+	var color: int = RunData.win_condition_color
+	var gained: int = type_counts.get(color, 0)
+	if gained <= 0:
+		return
+	RunData.win_condition_color_progress += gained
+	_refresh_color_progress_label()
+	if not pending_win and RunData.win_condition_color_progress >= RunData.win_condition_color_target:
 		pending_win = true
 
 
@@ -209,17 +224,14 @@ func _end_round(won: bool) -> void:
 	_refresh_free_lookahead_button()
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
+	color_progress_label.hide()
 	if won:
-		# Snapshot gold BEFORE the move payout — interest is on what you banked
-		# going into this round, not on gold you just earned.
 		var gold_before: int = RunData.gold
 		var earned: int = moves_remaining * GOLD_PER_LEFTOVER_MOVE
 		RunData.add_gold(earned)
-		# Interest: +10g per 50g held (pre-payout), capped at 50g total.
 		var interest: int = min((gold_before / 50) * 10, 50)
 		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
-		# Save after the gold payout; scene hint "shop" so Continue lands there.
 		RunData.save_game("shop")
 		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
 			RunData.round_number, earned, moves_remaining,
@@ -227,14 +239,27 @@ func _end_round(won: bool) -> void:
 		if interest > 0:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
+		if RunData.win_condition_type == "collect_color":
+			var sym: String = _shape_symbol(RunData.win_condition_color)
+			result_text = "Round %d cleared!\nCollected %d %s\n" % [
+				RunData.round_number, RunData.win_condition_color_progress, sym,
+			] + result_text.substr(result_text.find("\n") + 1)
 		result_label.text = result_text
 		primary_button.text = "Enter Shop"
 	else:
-		# Run over — wipe the save so Continue is unavailable on next launch.
 		RunData.delete_save()
-		result_label.text = "Out of swaps!\nRound %d — %d / %d.\nRun ended." % [
-			RunData.round_number, board.score, target_score,
-		]
+		if RunData.win_condition_type == "collect_color":
+			var sym: String = _shape_symbol(RunData.win_condition_color)
+			result_label.text = "Out of swaps!\nCollected %d / %d %s\nRound %d — Run ended." % [
+				RunData.win_condition_color_progress,
+				RunData.win_condition_color_target,
+				sym,
+				RunData.round_number,
+			]
+		else:
+			result_label.text = "Out of swaps!\nRound %d — %d / %d.\nRun ended." % [
+				RunData.round_number, board.score, target_score,
+			]
 		primary_button.text = "Return to Menu"
 	result_overlay.show()
 
@@ -258,14 +283,33 @@ func _on_quit_pressed() -> void:
 
 func _refresh_ui(current_score: int) -> void:
 	round_label.text = "Round %d" % RunData.round_number
-	score_label.text = "Score: %d / %d" % [current_score, target_score]
+	if RunData.win_condition_type == "score":
+		score_label.text = "Score: %d / %d" % [current_score, target_score]
+	else:
+		score_label.text = "Score: %d" % current_score
 	moves_label.text = "Swaps: %d" % moves_remaining
 	gold_label.text = "Gold: %d" % RunData.gold
+	_refresh_color_progress_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_refresh_joker_slots()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()
+
+
+func _refresh_color_progress_label() -> void:
+	if RunData.win_condition_type != "collect_color":
+		color_progress_label.hide()
+		return
+	var color: int = RunData.win_condition_color
+	var progress: int = RunData.win_condition_color_progress
+	var target: int = RunData.win_condition_color_target
+	var symbol: String = _shape_symbol(color)
+	var hex: String = _shape_color_hex(color)
+	var done: bool = progress >= target
+	var check: String = " ✓" if done else ""
+	color_progress_label.text = "[color=%s]%s[/color]  %d / %d%s" % [hex, symbol, progress, target, check]
+	color_progress_label.show()
 
 
 func _refresh_items_label() -> void:
