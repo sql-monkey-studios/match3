@@ -13,8 +13,8 @@ This file is Claude's working reference for Austin's context, decisions, and gam
 ## Git Workflow — ALWAYS follow this
 - **Never commit directly to `main`.** All work happens on a feature branch.
 - **Branch naming:** `feature/short-description` (e.g. `feature/ante-system`, `feature/boss-rounds`)
-- **At the start of every session:** create or check out a feature branch before making any changes.
-- **At the end of every session:** push the branch and open a PR into `main` via `gh pr create`.
+- **At the start of every session:** work only in the branch already checked out — never create a new worktree or branch unless the user explicitly asks. Creating worktrees breaks GitHub Desktop and causes branch conflicts.
+- **At the end of every session:** push the branch and open a PR into `main` via `gh pr create`. `gh` CLI is installed at `C:/Program Files/GitHub CLI/gh.exe`.
 - Main is protected — direct pushes are blocked on GitHub.
 
 ## ⚠️ Token / file-size management — read this before the file grows
@@ -79,12 +79,13 @@ Everything below was built by Tommy. Austin is joining with the game already ful
 - **HUD:** left panel (Round, Score, Swaps, Items + banked swap button), right panel (Match Stats, chips formula, Gold, joker slots)
 - **Shop joker HUD:** joker slots visible in shop for selling without re-entering a round
 - **Deadlock detection:** auto-shuffles board if no valid swaps exist
+- **Alternate win conditions:** each round 50/50 rolls score-based or collect_color (match 18 tiles of a random candy type); progress label replaces score label in collect_color rounds; full save/load support
 
 ## In Progress / Pending
 - Playtest + balance pass on full system
 - Ante system + vouchers (Tommy has a plan — see CLAUDE_tommy.md Future Plans)
 - Boss rounds
-- Goal variety (currently only "reach target score")
+- Goal variety — **collect_color is wired (PR #4)**; target scaling (currently flat 18) to be tuned; more condition types TBD
 
 ---
 

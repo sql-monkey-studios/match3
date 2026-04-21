@@ -4,6 +4,26 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] April 20, 2026 — Alternate win condition: collect X tiles of random color
+
+### New feature: collect_color win condition
+Each round now randomly (50/50) rolls one of two win conditions:
+- **Score** — reach the target score as before
+- **Collect Color** — collect 18 tiles of a randomly chosen candy color
+
+When collect_color is active, the score label is replaced by a colored symbol + progress counter (e.g. `● 0 / 18`) in the same font/position. The target is flat 18 tiles for all rounds for now — scaling to be tuned in a future session.
+
+### Technical changes
+- **RunData.gd** — `win_condition_type`, `win_condition_color`, `win_condition_color_target`, `win_condition_color_progress` fields; `roll_win_condition()` called at fresh round start; full save/load persistence
+- **Board.gd** — new `tiles_scored(type_counts)` signal emitted each cascade wave with a per-type tile count
+- **Main.gd** — `_on_tiles_scored()` handler tracks color progress and sets `pending_win`; `_refresh_color_progress_label()` swaps the score label for the color progress label in collect_color rounds; result overlay text is condition-appropriate
+- **Main.tscn** — `ColorProgressLabel` RichTextLabel added at the same position as ScoreLabel
+
+### Git workflow fix
+Discovered that Claude was creating git worktrees for each session, which breaks GitHub Desktop and causes branch conflicts. Documented the fix in memory: Claude should only work in the branch already checked out at session start, never create new worktrees.
+
+---
+
 ## [Austin] April 20, 2026 — Claude Code project config + tooling setup
 
 ### No game code changed this session — infrastructure only.
