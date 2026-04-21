@@ -4,6 +4,24 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] April 20, 2026 — Claude Code project config + tooling setup
+
+### No game code changed this session — infrastructure only.
+
+### Claude Code optimizations added
+Three new files committed to `.claude/`:
+- **`.claude/settings.json`** — permissions allowlist for common read/git/PowerShell ops. Reduces "allow this?" prompts during normal dev work.
+- **`.claude/rules/gdscript.md`** — lazy-loads into context automatically when Claude touches any `.gd` file. Contains the core architecture rules (RunData as source of truth, signal ordering, scoring formula, Godot 4 patterns) so they don't need to live in the main context files.
+- **`.claude/commands/new-feature.md`** — `/new-feature` slash command. Use it when adding a joker, shop item, or mechanic — it walks through spec → approve → implement → verify with the correct file targets already baked in.
+
+### Godot MCP attempted, not viable on business account
+Tried to hook Claude up to Godot directly via `@coding-solo/godot-mcp` (would have let Claude launch the game, read logs, inspect scenes). Company policy on the Jahnel Claude account blocks custom MCPs. Workaround: paste Godot's Output panel logs into the chat for troubleshooting. MCP setup was fully reverted — no leftover config.
+
+### GitHub CLI installed
+`gh` CLI installed via winget and authenticated (`agage-JG`). Future PRs can be created directly from Claude Code sessions without needing GitHub Desktop or the browser.
+
+---
+
 ## [Tommy] April 20, 2026 (pre-push cleanup) — debug print → push_error, README overhaul
 
 ### Board.gd — debug print replaced with push_error

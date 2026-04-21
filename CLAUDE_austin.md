@@ -1,5 +1,5 @@
 # Claude Context — Austin
-**Last updated:** April 20, 2026 (by Tommy's Claude — Austin hasn't started yet)
+**Last updated:** April 20, 2026 — First Austin session: Claude Code project config, gh CLI setup, Godot MCP investigation.
 
 This file is Claude's working reference for Austin's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_austin_archive.md.
 
@@ -50,13 +50,9 @@ If the file ever exceeds ~20,000 characters, Claude should proactively restructu
 - **Engine:** Godot 4.6.2, GDScript, VS Code with godot-tools
 - **Viewport:** 1280×800 landscape — board (576×576) centered at (352, 112), left/right HUD panels ~352px each
 - **Save file:** `user://save_data.json` (outside repo, no .gitignore needed)
-- **Git:** GitHub Desktop. Claude cannot run git commands — lock files can appear in `.git/`; remove manually with `find ... -name "*.lock" | xargs rm`.
-
----
-
-## ⚠️ First session — joker system briefing
-
-Tommy has built a full joker system while Austin was away. Before doing anything else, Claude should walk Austin through **every joker** in the game — name, effect, price, tier. Don't summarize — give the full catalog so Austin has real context. Then ask for his input: are there jokers he'd cut, rename, rebalance, or add? Any tiers that feel over/underpowered? His fresh eyes are valuable here. Once this briefing is done, remove this note.
+- **Git:** GitHub Desktop + `gh` CLI (installed, authenticated as `agage-JG`). Claude can now create PRs directly. Lock files can appear in `.git/`; remove manually with `find ... -name "*.lock" | xargs rm`.
+- **Claude config:** `.claude/settings.json` (permissions allowlist), `.claude/rules/gdscript.md` (auto-loads on .gd edits), `.claude/commands/new-feature.md` (use `/new-feature` to add jokers/items/mechanics).
+- **Godot MCP:** Not available on the Jahnel business Claude account (company policy blocks custom MCPs). For log-based debugging, paste Godot's Output panel into the chat.
 
 ---
 
