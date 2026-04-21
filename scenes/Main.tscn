@@ -43,6 +43,17 @@ theme_override_colors/font_color = Color(0.75, 0.9, 0.75, 1)
 theme_override_font_sizes/font_size = 24
 text = "Swaps: 20"
 
+[node name="ColorProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
 [node name="LeftItemsHeaderLabel" type="Label" parent="UI"]
 offset_left = 24.0
 offset_top = 178.0
