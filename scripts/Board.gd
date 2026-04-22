@@ -1134,6 +1134,9 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 			var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
 			if bonus > 0:
 				wave.bonus_chips += bonus
+		# Stonks — gain +1 sell value per match group (carries over between rounds).
+		if owned.has("stonks"):
+			RunData.stonks_value += 1
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------

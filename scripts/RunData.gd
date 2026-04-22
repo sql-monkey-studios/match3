@@ -43,6 +43,8 @@ var win_condition_type: String = "score"
 var win_condition_color: int = -1            # tile type 0–5; -1 means not applicable
 var win_condition_color_target: int = 0
 var win_condition_color_progress: int = 0
+# Stonks joker — accumulated sell value, grows by 1 per match group.
+var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
 # save; cleared by advance_round() so a fresh shop is rolled each new round.
 var _shop_state: Dictionary = {}
@@ -67,6 +69,7 @@ func start_new_run() -> void:
 	win_condition_color = -1
 	win_condition_color_target = 0
 	win_condition_color_progress = 0
+	stonks_value = 0
 
 
 func advance_round() -> void:
@@ -242,6 +245,14 @@ func remove_joker_at(index: int) -> bool:
 	return true
 
 
+# Returns the current sell price for a joker. For most jokers this is the
+# static catalog value; for Stonks it's the accumulated stonks_value.
+func get_joker_sell_price(joker_id: String) -> int:
+	if joker_id == "stonks":
+		return stonks_value
+	return int(Jokers.by_id(joker_id).get("sell_price", 0))
+
+
 # Sell the joker at the given slot index. Refunds its sell_price to gold
 # and clears the slot. Returns the gold refunded, or 0 on failure.
 # Selling is legal mid-round — caller (Main) just needs to refresh the HUD.
@@ -249,8 +260,7 @@ func sell_joker_at(index: int) -> int:
 	if index < 0 or index >= joker_slots.size():
 		return 0
 	var jid: String = joker_slots[index]
-	var joker: Dictionary = Jokers.by_id(jid)
-	var refund: int = int(joker.get("sell_price", 0))
+	var refund: int = get_joker_sell_price(jid)
 	joker_slots.remove_at(index)
 	add_gold(refund)
 	return refund
@@ -344,6 +354,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"win_condition_color": win_condition_color,
 		"win_condition_color_target": win_condition_color_target,
 		"win_condition_color_progress": win_condition_color_progress,
+		"stonks_value": stonks_value,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -386,6 +397,7 @@ func load_game() -> String:
 	win_condition_color         = int(data.get("win_condition_color", -1))
 	win_condition_color_target  = int(data.get("win_condition_color_target", 0))
 	win_condition_color_progress = int(data.get("win_condition_color_progress", 0))
+	stonks_value = int(data.get("stonks_value", 0))
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
 	var ss = data.get("shop_state", {})
