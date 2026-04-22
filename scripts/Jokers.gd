@@ -113,6 +113,13 @@ static func catalog() -> Array:
 	list.append(_make("reckless",       "Reckless",         "Matchless swaps succeed without reverting instead of being cancelled, but cost 1 extra swap (2 total). A banked swap absorbs the full cost.",
 			100, "passive", "uncommon"))
 
+	# --- Investment ---------------------------------------------------------
+	var stonks: Dictionary = _make("stonks", "Stonks",
+			"Gains +1 sell value after every match group. Carries over between rounds. Starts worthless.",
+			30, "on_match", "common")
+	stonks.sell_price = 0
+	list.append(stonks)
+
 	return list
 
 

@@ -520,7 +520,7 @@ func _show_joker_tooltip(slot_index: int) -> void:
 	joker_tooltip_name.text = str(joker.get("name", "?"))
 	joker_tooltip_category.text = Jokers.category_tag(joker.get("category", ""))
 	joker_tooltip_desc.text = str(joker.get("description", ""))
-	joker_sell_button.text = "Sell (%dg)" % int(joker.get("sell_price", 0))
+	joker_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
 	_joker_tooltip_index = slot_index
 	_resize_joker_tooltip()
 	_position_joker_tooltip(slot_index)
