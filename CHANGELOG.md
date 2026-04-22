@@ -4,6 +4,14 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] April 22, 2026 — Stonks joker
+
+- Added **Stonks** (common, 30g, on_match): an investment joker with 0g starting sell value that gains +1g sell value after every match group. Sell value carries over between rounds and is shown live on the sell button tooltip.
+- `RunData.get_joker_sell_price()` added as a dynamic sell price helper — returns `stonks_value` for Stonks, static catalog value for all other jokers. Used by `sell_joker_at()`, Main.gd, and Shop.gd sell buttons.
+- `stonks_value` persisted in save/load, reset on new run.
+
+---
+
 ## [Tommy] April 20, 2026 — Cherry Pick + Super Cherry Pick shop items
 
 - Added **Cherry Pick** (uncommon, 13g, consumable): arm it, then click any non-super candy to destroy and score it instantly at no swap cost. Stackable; each purchase adds one charge.
