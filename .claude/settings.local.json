@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git push *)",
+      "Bash(git checkout *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash('/c/Program Files/GitHub CLI/gh.exe' pr create --title 'Add Stonks joker' --body ' *)"
+    ]
+  }
+}

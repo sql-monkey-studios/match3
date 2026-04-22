@@ -1,5 +1,5 @@
 # Claude Context — Austin
-**Last updated:** April 22, 2026 — Stonks joker + alternate win condition work.
+**Last updated:** April 22, 2026 — Stonks joker, debug menu.
 
 This file is Claude's working reference for Austin's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_austin_archive.md.
 
@@ -87,7 +87,7 @@ Everything below was built by Tommy. Austin is joining with the game already ful
 - Ante system + vouchers (Tommy has a plan — see CLAUDE_tommy.md Future Plans)
 - Boss rounds
 - Goal variety — collect_color wired (PR #4); more condition types TBD
-- New big feature (Austin — branch TBD, session April 22)
+- **Debug menu** (Austin, PR #8): accessible from Start Menu, Shop, and mid-game. Gold/round/joker/item editor. `RunData.DEBUG_MENU_ENABLED` const gates all entry points.
 
 ---
 

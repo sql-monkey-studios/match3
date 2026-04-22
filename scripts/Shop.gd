@@ -39,6 +39,7 @@ var _joker_tooltip_index: int = -1
 @onready var reroll_button: Button = $RerollButton
 @onready var next_round_button: Button = $NextRoundButton
 @onready var quit_button: Button = $QuitButton
+@onready var debug_menu_button: Button = $DebugMenuButton
 
 # Joker HUD (mirrors Main.tscn so the player can inspect / sell jokers while
 # shopping — same functionality you'd expect from Balatro).
@@ -68,6 +69,8 @@ func _ready() -> void:
 	next_round_button.pressed.connect(_on_next_round_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
+	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	joker_tooltip.hide()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	if not saved_shop.is_empty():
@@ -411,6 +414,12 @@ func _on_next_round_pressed() -> void:
 	# before Main._ready() fires its own save.
 	RunData.save_game("main")
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+func _on_debug_menu_pressed() -> void:
+	_save_shop_state()
+	DebugMenu.caller = "shop"
+	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
 
 
 func _on_quit_pressed() -> void:

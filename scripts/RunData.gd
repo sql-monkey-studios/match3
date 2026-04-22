@@ -21,6 +21,8 @@ extends Node
 # Item catalog lives in scripts/Items.gd. Joker catalog lives in
 # scripts/Jokers.gd. Only IDs are stored here.
 
+const DEBUG_MENU_ENABLED: bool = true
+
 const BASE_TARGET_SCORE: int = 500
 const TARGET_SCORE_PER_ROUND: int = 200
 const STARTING_MOVES: int = 20
@@ -409,6 +411,10 @@ func load_game() -> String:
 # same state from being applied twice if _ready() is somehow called again.
 func get_saved_round_state() -> Dictionary:
 	return _saved_round_state
+
+
+func set_saved_round_state(state: Dictionary) -> void:
+	_saved_round_state = state
 
 
 func clear_saved_round_state() -> void:

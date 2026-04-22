@@ -4,6 +4,26 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] April 22, 2026 — Debug menu
+
+A full debug menu accessible from the Start Menu, Shop, and mid-game (beneath "Save & Quit to Menu"). Controlled by `RunData.DEBUG_MENU_ENABLED: bool` — set to `false` to hide all entry points for release builds.
+
+### Features
+- **Gold editor** — SpinBox to set gold to any value; applied immediately on Set or on any navigation action.
+- **Round selector** — SpinBox to set round number; from mid-game, Set Round instantly restarts the round. From Start Menu/Shop, applied on Start Game/Go to Shop.
+- **Joker picker** — full alphabetical list of all jokers with Add buttons (disabled when owned or slots full) and a Clear All button. Slot count shown in header.
+- **Item picker** — full alphabetical list of all items with stackable Add buttons. Permanent and consumable items show a live `×N` count; instant items (Extra Turns, Banked Swap) fire immediately as normal.
+- **Go to Shop** — jumps straight to the shop with current debug settings applied.
+- **Restart Round / Start Game** — applies all spinbox values and starts a fresh round.
+- **Close** — returns to whichever scene opened the menu (Main restores the live board state).
+
+### Technical
+- `scenes/DebugMenu.tscn` + `scripts/DebugMenu.gd` — UI built entirely in code. `static var caller` tracks the entry point ("main", "shop", "start_menu").
+- `RunData.set_saved_round_state()` added so Main can snapshot the live board before navigating to the debug menu and restore it on Close.
+- `RunData.DEBUG_MENU_ENABLED` const gates all button visibility across all three scenes.
+
+---
+
 ## [Austin] April 22, 2026 — Stonks joker
 
 - Added **Stonks** (common, 30g, on_match): an investment joker with 0g starting sell value that gains +1g sell value after every match group. Sell value carries over between rounds and is shown live on the sell button tooltip.
