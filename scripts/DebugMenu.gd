@@ -1,0 +1,387 @@
+extends Control
+class_name DebugMenu
+
+# Debug menu — accessible from the Start Menu and from Main (mid-round).
+# Lets the developer freely set gold, round number, and joker loadout.
+# Changes apply immediately to RunData so they persist when returning to Main.
+#
+# caller — set by whatever scene opens this menu before changing scene.
+#   "main"        → Close returns to Main (restoring the live board from
+#                   RunData._saved_round_state). Restart Round reloads Main fresh.
+#   "start_menu"  → Close returns to Start Menu. Start Game goes to Main fresh.
+
+static var caller: String = "start_menu"
+
+var _gold_spinbox: SpinBox
+var _round_spinbox: SpinBox
+var _joker_rows: Array = []   # [{id, button}]
+var _item_count_labels: Dictionary = {}  # item_id -> Label
+var _joker_count_label: Label
+var _status_label: Label
+
+
+func _ready() -> void:
+	anchor_right  = 1.0
+	anchor_bottom = 1.0
+
+	# Background
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.12, 0.13, 0.18, 1)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+	# Scrollable full-screen layout
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+
+	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", 0)
+	scroll.add_child(outer)
+
+	# Centered content wrapper
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(820, 0)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	# --- Title ------------------------------------------------------------------
+	var title := Label.new()
+	title.text = "Debug Menu"
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	var context_label := Label.new()
+	context_label.text = "(opened from %s)" % ("game" if caller == "main" else "start menu")
+	context_label.add_theme_font_size_override("font_size", 14)
+	context_label.add_theme_color_override("font_color", Color(0.50, 0.53, 0.65, 1))
+	context_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(context_label)
+
+	vbox.add_child(_separator())
+
+	# --- Gold -------------------------------------------------------------------
+	var gold_row := HBoxContainer.new()
+	gold_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(gold_row)
+
+	var gold_lbl := Label.new()
+	gold_lbl.text = "Gold:"
+	gold_lbl.custom_minimum_size = Vector2(100, 0)
+	gold_lbl.add_theme_font_size_override("font_size", 18)
+	gold_row.add_child(gold_lbl)
+
+	_gold_spinbox = SpinBox.new()
+	_gold_spinbox.min_value = 0
+	_gold_spinbox.max_value = 9999
+	_gold_spinbox.step = 1
+	_gold_spinbox.value = RunData.gold
+	_gold_spinbox.custom_minimum_size = Vector2(160, 0)
+	gold_row.add_child(_gold_spinbox)
+
+	var gold_btn := Button.new()
+	gold_btn.text = "Set Gold"
+	gold_btn.pressed.connect(_on_set_gold)
+	gold_row.add_child(gold_btn)
+
+	# --- Round ------------------------------------------------------------------
+	var round_row := HBoxContainer.new()
+	round_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(round_row)
+
+	var round_lbl := Label.new()
+	round_lbl.text = "Round:"
+	round_lbl.custom_minimum_size = Vector2(100, 0)
+	round_lbl.add_theme_font_size_override("font_size", 18)
+	round_row.add_child(round_lbl)
+
+	_round_spinbox = SpinBox.new()
+	_round_spinbox.min_value = 1
+	_round_spinbox.max_value = 99
+	_round_spinbox.step = 1
+	_round_spinbox.value = RunData.round_number
+	_round_spinbox.custom_minimum_size = Vector2(160, 0)
+	round_row.add_child(_round_spinbox)
+
+	var round_btn := Button.new()
+	round_btn.text = "Set Round"
+	round_btn.pressed.connect(_on_set_round)
+	round_row.add_child(round_btn)
+
+	vbox.add_child(_separator())
+
+	# --- Jokers -----------------------------------------------------------------
+	var joker_header_row := HBoxContainer.new()
+	vbox.add_child(joker_header_row)
+
+	_joker_count_label = Label.new()
+	_joker_count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_joker_count_label.add_theme_font_size_override("font_size", 18)
+	_joker_count_label.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
+	joker_header_row.add_child(_joker_count_label)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "Clear All"
+	clear_btn.add_theme_color_override("font_color", Color(0.85, 0.50, 0.50, 1))
+	clear_btn.pressed.connect(_on_clear_jokers)
+	joker_header_row.add_child(clear_btn)
+
+	# Joker scroll list
+	var joker_scroll := ScrollContainer.new()
+	joker_scroll.custom_minimum_size = Vector2(0, 300)
+	joker_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(joker_scroll)
+
+	var joker_vbox := VBoxContainer.new()
+	joker_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	joker_vbox.add_theme_constant_override("separation", 5)
+	joker_scroll.add_child(joker_vbox)
+
+	var sorted_jokers: Array = Jokers.catalog()
+	sorted_jokers.sort_custom(func(a, b): return a.name < b.name)
+	for joker in sorted_jokers:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		joker_vbox.add_child(row)
+
+		var name_lbl := Label.new()
+		name_lbl.text = "%s" % joker.name
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		row.add_child(name_lbl)
+
+		var rarity_lbl := Label.new()
+		rarity_lbl.text = Jokers.rarity_label(joker.rarity)
+		rarity_lbl.custom_minimum_size = Vector2(80, 0)
+		rarity_lbl.add_theme_font_size_override("font_size", 13)
+		rarity_lbl.add_theme_color_override("font_color", _rarity_color(joker.rarity))
+		row.add_child(rarity_lbl)
+
+		var cat_lbl := Label.new()
+		cat_lbl.text = Jokers.category_tag(joker.category)
+		cat_lbl.custom_minimum_size = Vector2(130, 0)
+		cat_lbl.add_theme_font_size_override("font_size", 13)
+		cat_lbl.add_theme_color_override("font_color", Color(0.60, 0.65, 0.75, 1))
+		row.add_child(cat_lbl)
+
+		var add_btn := Button.new()
+		add_btn.custom_minimum_size = Vector2(68, 0)
+		add_btn.pressed.connect(_on_add_joker.bind(joker.id))
+		row.add_child(add_btn)
+
+		_joker_rows.append({"id": joker.id, "button": add_btn})
+
+	vbox.add_child(_separator())
+
+	# --- Items ------------------------------------------------------------------
+	var items_header := Label.new()
+	items_header.text = "Items (stackable)"
+	items_header.add_theme_font_size_override("font_size", 18)
+	items_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
+	vbox.add_child(items_header)
+
+	var item_scroll := ScrollContainer.new()
+	item_scroll.custom_minimum_size = Vector2(0, 220)
+	item_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(item_scroll)
+
+	var item_vbox := VBoxContainer.new()
+	item_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item_vbox.add_theme_constant_override("separation", 5)
+	item_scroll.add_child(item_vbox)
+
+	var sorted_items: Array = Items.catalog()
+	sorted_items.sort_custom(func(a, b): return a.name < b.name)
+	for item in sorted_items:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		item_vbox.add_child(row)
+
+		var name_lbl := Label.new()
+		name_lbl.text = item.name
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		row.add_child(name_lbl)
+
+		var cat_lbl := Label.new()
+		cat_lbl.text = item.category
+		cat_lbl.custom_minimum_size = Vector2(100, 0)
+		cat_lbl.add_theme_font_size_override("font_size", 13)
+		cat_lbl.add_theme_color_override("font_color", Color(0.60, 0.65, 0.75, 1))
+		row.add_child(cat_lbl)
+
+		var count_lbl := Label.new()
+		count_lbl.custom_minimum_size = Vector2(48, 0)
+		count_lbl.add_theme_font_size_override("font_size", 13)
+		count_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.70, 1))
+		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(count_lbl)
+		_item_count_labels[item.id] = count_lbl
+
+		var add_btn := Button.new()
+		add_btn.text = "Add"
+		add_btn.custom_minimum_size = Vector2(68, 0)
+		add_btn.pressed.connect(_on_add_item.bind(item.id))
+		row.add_child(add_btn)
+
+	vbox.add_child(_separator())
+
+	# --- Status feedback --------------------------------------------------------
+	_status_label = Label.new()
+	_status_label.add_theme_color_override("font_color", Color(0.60, 0.85, 0.60, 1))
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.add_theme_font_size_override("font_size", 15)
+	vbox.add_child(_status_label)
+
+	# --- Action buttons ---------------------------------------------------------
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 16)
+	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(action_row)
+
+	var action_btn := Button.new()
+	action_btn.text = "Restart Round" if caller == "main" else "Start Game"
+	# From the shop we still say "Start Game" — same behaviour, fresh round.
+	action_btn.custom_minimum_size = Vector2(180, 46)
+	action_btn.add_theme_font_size_override("font_size", 18)
+	action_btn.pressed.connect(_on_action_pressed)
+	action_row.add_child(action_btn)
+
+	var shop_btn := Button.new()
+	shop_btn.text = "Go to Shop"
+	shop_btn.custom_minimum_size = Vector2(180, 46)
+	shop_btn.add_theme_font_size_override("font_size", 18)
+	shop_btn.add_theme_color_override("font_color", Color(0.65, 0.75, 0.95, 1))
+	shop_btn.pressed.connect(_on_go_to_shop)
+	action_row.add_child(shop_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(180, 46)
+	close_btn.add_theme_font_size_override("font_size", 18)
+	close_btn.add_theme_color_override("font_color", Color(0.65, 0.55, 0.55, 1))
+	close_btn.pressed.connect(_on_close)
+	action_row.add_child(close_btn)
+
+	_refresh_joker_buttons()
+	_refresh_item_counts()
+
+
+# --- Handlers ---------------------------------------------------------------
+
+func _on_set_gold() -> void:
+	RunData.gold = int(_gold_spinbox.value)
+	_set_status("Gold set to %dg." % RunData.gold)
+
+
+func _on_set_round() -> void:
+	RunData.gold = int(_gold_spinbox.value)
+	RunData.round_number = int(_round_spinbox.value)
+	RunData.clear_saved_round_state()
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+func _on_add_joker(joker_id: String) -> void:
+	if RunData.add_joker(joker_id):
+		_set_status("Added %s." % Jokers.by_id(joker_id).get("name", joker_id))
+		_refresh_joker_buttons()
+	else:
+		_set_status("Slots full — sell a joker first.")
+
+
+func _on_add_item(item_id: String) -> void:
+	var item: Dictionary = Items.by_id(item_id)
+	RunData.apply_purchase(item)
+	_set_status("Added %s." % item.get("name", item_id))
+	_refresh_item_counts()
+
+
+func _on_clear_jokers() -> void:
+	RunData.joker_slots.clear()
+	_set_status("All jokers cleared.")
+	_refresh_joker_buttons()
+
+
+func _on_action_pressed() -> void:
+	# Apply current spinbox values so the player doesn't have to click Set first.
+	RunData.gold = int(_gold_spinbox.value)
+	RunData.round_number = int(_round_spinbox.value)
+	# Discard any saved mid-round board so Main starts a fresh round.
+	RunData.clear_saved_round_state()
+	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+func _on_go_to_shop() -> void:
+	RunData.gold = int(_gold_spinbox.value)
+	RunData.round_number = int(_round_spinbox.value)
+	get_tree().change_scene_to_file("res://scenes/Shop.tscn")
+
+
+func _on_close() -> void:
+	match caller:
+		"main":       get_tree().change_scene_to_file("res://scenes/Main.tscn")
+		"shop":       get_tree().change_scene_to_file("res://scenes/Shop.tscn")
+		_:            get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
+
+
+# --- Helpers ----------------------------------------------------------------
+
+func _refresh_item_counts() -> void:
+	for item_id in _item_count_labels:
+		var lbl: Label = _item_count_labels[item_id]
+		var item: Dictionary = Items.by_id(item_id)
+		var count: int
+		match item.get("category", ""):
+			"permanent":  count = RunData.count_permanent(item_id)
+			"consumable": count = RunData.count_consumable(item_id)
+			_:            count = 0
+		lbl.text = "×%d" % count if count > 0 else ""
+
+
+func _refresh_joker_buttons() -> void:
+	var slots_full: bool = not RunData.has_joker_slot_available()
+	_joker_count_label.text = "Jokers (%d / %d)" % [
+		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT
+	]
+	for entry in _joker_rows:
+		var btn: Button = entry.button
+		var owned: bool = RunData.joker_slots.has(entry.id)
+		btn.disabled = owned or slots_full
+		if owned:
+			btn.text = "Owned"
+		elif slots_full:
+			btn.text = "Full"
+		else:
+			btn.text = "Add"
+
+
+func _set_status(msg: String) -> void:
+	_status_label.text = msg
+
+
+func _separator() -> HSeparator:
+	return HSeparator.new()
+
+
+func _rarity_color(rarity: String) -> Color:
+	match rarity:
+		"uncommon": return Color(0.45, 0.65, 0.95, 1)
+		"rare":     return Color(0.95, 0.80, 0.30, 1)
+	return Color(0.70, 0.72, 0.78, 1)

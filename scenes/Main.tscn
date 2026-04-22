@@ -340,6 +340,15 @@ theme_override_colors/font_color = Color(0.70, 0.60, 0.60, 1)
 theme_override_font_sizes/font_size = 16
 text = "Save & Quit to Menu"
 
+[node name="DebugMenuButton" type="Button" parent="UI"]
+offset_left = 940.0
+offset_top = 740.0
+offset_right = 1256.0
+offset_bottom = 782.0
+theme_override_colors/font_color = Color(0.55, 0.80, 0.65, 1)
+theme_override_font_sizes/font_size = 16
+text = "Debug Menu"
+
 
 ; --- Bottom hint ---
 

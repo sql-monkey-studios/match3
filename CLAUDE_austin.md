@@ -1,5 +1,5 @@
 # Claude Context — Austin
-**Last updated:** April 20, 2026 — First Austin session: Claude Code project config, gh CLI setup, Godot MCP investigation.
+**Last updated:** April 22, 2026 — Stonks joker, debug menu.
 
 This file is Claude's working reference for Austin's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_austin_archive.md.
 
@@ -74,7 +74,8 @@ Everything below was built by Tommy. Austin is joining with the game already ful
 - **Shop:** 3 weighted-random offers per visit, reroll escalates (5g, 7g, 9g...), jokers + items in one pool
 - **Save/load:** full mid-round save after every swap. Start Menu has Continue (Round N) / New Game (with confirmation dialog at round ≥ 2)
 - **Item catalog:** Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers, Sweet Glaze, Banked Swap
-- **Joker system:** all 34 jokers fully wired (see CLAUDE_tommy.md for full catalog)
+- **Joker system:** 34 original jokers + Stonks fully wired (see CLAUDE_tommy.md for catalog)
+- **Stonks joker** (Austin, PR #7): common, 30g, on_match. Gains +1g sell value per match group; carries over between rounds. Dynamic sell price via `RunData.get_joker_sell_price()`.
 - **Rarity system:** common/uncommon/rare with weights (100/30/10); rarity-colored outlines on shop cards + joker slots
 - **HUD:** left panel (Round, Score, Swaps, Items + banked swap button), right panel (Match Stats, chips formula, Gold, joker slots)
 - **Shop joker HUD:** joker slots visible in shop for selling without re-entering a round
@@ -85,7 +86,8 @@ Everything below was built by Tommy. Austin is joining with the game already ful
 - Playtest + balance pass on full system
 - Ante system + vouchers (Tommy has a plan — see CLAUDE_tommy.md Future Plans)
 - Boss rounds
-- Goal variety — **collect_color is wired (PR #4)**; target scaling (currently flat 18) to be tuned; more condition types TBD
+- Goal variety — collect_color wired (PR #4); more condition types TBD
+- **Debug menu** (Austin, PR #8): accessible from Start Menu, Shop, and mid-game. Gold/round/joker/item editor. `RunData.DEBUG_MENU_ENABLED` const gates all entry points.
 
 ---
 

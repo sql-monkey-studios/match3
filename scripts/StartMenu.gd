@@ -76,6 +76,16 @@ func _ready() -> void:
 	_continue_button.pressed.connect(_on_continue_pressed)
 	vbox.add_child(_continue_button)
 
+	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
+	var debug_btn := Button.new()
+	debug_btn.text = "Debug Menu"
+	debug_btn.custom_minimum_size = Vector2(420, 46)
+	debug_btn.add_theme_font_size_override("font_size", 18)
+	debug_btn.add_theme_color_override("font_color", Color(0.55, 0.80, 0.65, 1))
+	debug_btn.pressed.connect(_on_debug_menu_pressed)
+	debug_btn.visible = RunData.DEBUG_MENU_ENABLED
+	vbox.add_child(debug_btn)
+
 	# Thin separator before the quit button
 	var sep := HSeparator.new()
 	sep.add_theme_constant_override("separation", 8)
@@ -116,6 +126,11 @@ func _refresh_continue_button() -> void:
 	else:
 		_continue_button.disabled = true
 		_continue_button.text = "Continue  (no save)"
+
+
+func _on_debug_menu_pressed() -> void:
+	DebugMenu.caller = "start_menu"
+	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
 
 
 func _on_new_game_pressed() -> void:

@@ -43,6 +43,7 @@ var _joker_tooltip_index: int = -1
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
 @onready var super_cherry_pick_button: Button = $UI/SuperCherryPickButton
 @onready var quit_button: Button = $UI/QuitButton
+@onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
 @onready var result_label: Label = $UI/ResultOverlay/ResultLabel
 @onready var primary_button: Button = $UI/ResultOverlay/PrimaryButton
@@ -101,6 +102,8 @@ func _ready() -> void:
 	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
+	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	result_overlay.hide()
 	joker_tooltip.hide()
 	sc_tooltip.hide()
@@ -286,6 +289,17 @@ func _on_primary_pressed() -> void:
 	else:
 		RunData.start_new_run()
 		get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
+
+
+func _on_debug_menu_pressed() -> void:
+	DebugMenu.caller = "main"
+	if not round_over:
+		var round_state: Dictionary = board.serialize()
+		round_state["score"]           = board.score
+		round_state["moves_remaining"] = moves_remaining
+		RunData.set_saved_round_state(round_state)
+		RunData.save_game("main", round_state)
+	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
 
 
 func _on_quit_pressed() -> void:

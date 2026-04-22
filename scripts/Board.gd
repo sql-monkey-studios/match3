@@ -1055,7 +1055,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
 		"free_lookahead":
 			pass  # counting is handled in _activate_super_candy() so all candy
-			      # types contribute, not just the one carrying this effect.
+				  # types contribute, not just the one carrying this effect.
 		"mult_surge":
 			wave.mult_surge_added += MULT_SURGE_DEPTH
 		# --- 5-in-a-row (Phase 3) ---
