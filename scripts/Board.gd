@@ -567,7 +567,8 @@ func _handle_barrel_roll_click(cell: Vector2i) -> void:
 
 # Rotate the 3×3 grid centered on `center` by 90° clockwise in-place.
 # Formula: offset (dx, dy) → new offset (-dy, dx).
-# Near board edges some tiles may have no valid destination and are discarded;
+# Each tile sweeps along a circular arc around the center point.
+# Near board edges some tiles may have no valid destination and are freed;
 # gravity + refill + cascade run after to settle any resulting gaps.
 func _execute_barrel_roll(center: Vector2i) -> void:
 	var snapshot: Dictionary = {}
@@ -578,18 +579,51 @@ func _execute_barrel_roll(center: Vector2i) -> void:
 				snapshot[Vector2i(dx, dy)] = grid[src.x][src.y]
 	for offset: Vector2i in snapshot.keys():
 		grid[center.x + offset.x][center.y + offset.y] = null
+
+	var center_pos: Vector2 = _grid_to_pos(center.x, center.y)
+	var tween := create_tween().set_parallel(true)
+	var any_animated: bool = false
+
 	for offset: Vector2i in snapshot.keys():
 		var tile = snapshot[offset]
 		var rotated := Vector2i(-offset.y, offset.x)
 		var dst := Vector2i(center.x + rotated.x, center.y + rotated.y)
-		if _in_bounds(dst):
-			grid[dst.x][dst.y] = tile
+		if not _in_bounds(dst):
 			if tile != null:
-				tile.position = _grid_to_pos(dst.x, dst.y)
+				tile.queue_free()
+			continue
+		grid[dst.x][dst.y] = tile
+		if tile == null:
+			continue
+		# 90° CW in screen coords (Y-down) = +PI/2 radians.
+		# Center tile (r ≈ 0) has no arc to sweep; snap it directly.
+		var r: float = (tile.position - center_pos).length()
+		if r < 1.0:
+			tile.position = _grid_to_pos(dst.x, dst.y)
+			continue
+		var a0: float = atan2(tile.position.y - center_pos.y, tile.position.x - center_pos.x)
+		var a1: float = a0 + PI / 2.0
+		tween.tween_method(
+			_barrel_roll_arc.bind(tile, center_pos, r, a0, a1),
+			0.0, 1.0, FALL_TIME
+		)
+		any_animated = true
+
+	if any_animated:
+		await tween.finished
+	else:
+		tween.kill()
 	await _apply_gravity("down")
 	await _refill("down")
 	await _resolve_cascade()
 	barrel_roll_used.emit()
+
+
+# Moves `tile` along a circular arc of radius `r` around `center_pos`,
+# sweeping from angle `a0` to `a1` as t goes 0→1.
+func _barrel_roll_arc(t: float, tile: Node2D, center_pos: Vector2, r: float, a0: float, a1: float) -> void:
+	var angle: float = lerp(a0, a1, t)
+	tile.position = center_pos + Vector2(cos(angle) * r, sin(angle) * r)
 
 
 # Called by Main to freeze the board at round end.
