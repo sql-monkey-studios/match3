@@ -47,6 +47,11 @@ static func catalog() -> Array:
 	list.append(_make("lone_wolf",      "Lone Wolf",        "+20 base chips per match. −5 for each other joker you own. (At full capacity: +0)",
 			45,  "on_match", "uncommon"))
 
+	list.append(_make("portfolio",      "Portfolio",        "Every match earns base chips equal to 1/10th of the total sell value of your other owned jokers.",
+			90,  "on_match", "rare"))
+	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
+			120, "on_match", "rare"))
+
 	# --- 4-in-a-row (super candy effects) ----------------------------------
 	list.append(_make("scatter",        "Scatter",          "When the super candy activates, destroys 3 additional random tiles (scored like matches).",
 			50,  "shape_4", "common"))
@@ -77,6 +82,9 @@ static func catalog() -> Array:
 	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is.",
 			120, "shape_intersection", "rare"))
 
+	list.append(_make("barnstormer",    "Barnstormer",      "When the super candy activates, adds 1 Barrel Roll to your inventory.",
+			120, "shape_intersection", "rare"))
+
 	# --- 5-in-a-row super candy effects ------------------------------------
 	list.append(_make("move_surge",     "Swap Surge",       "When the super candy activates, restores 3 swaps.",
 			100, "shape_5", "uncommon"))
@@ -92,6 +100,9 @@ static func catalog() -> Array:
 			135, "shape_5", "rare"))
 	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, freezes your cascade multiplier at its current value for the rest of the round.",
 			160, "shape_5", "rare"))
+
+	list.append(_make("pinata",         "Pinata",           "When the super candy activates, adds 1 random common item to your inventory.",
+			130, "shape_5", "rare"))
 
 	# --- Square (2×2) super candy effects ----------------------------------
 	list.append(_make("void",           "Void",             "When the super candy activates, removes all tiles of the least common color currently on the board.",

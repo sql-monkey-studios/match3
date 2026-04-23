@@ -97,6 +97,16 @@ static func catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	# Shape multipliers — one per tile type. Stacks additively (+0.25× per copy).
+	list.append({
+		"id": "barrel_roll",
+		"name": "Barrel Roll",
+		"description": "Arm it, then click any candy to rotate a 3×3 grid centered on it 90° clockwise. Costs no swaps.",
+		"cost": 40,
+		"category": "consumable",
+		"effect": "barrel_roll",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Circle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   0))
 	list.append(_shape_mult("mult_square",   "Square Boost",   "Square matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   1))
 	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Triangle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 2))
@@ -118,6 +128,17 @@ static func _shape_mult(id: String, name: String, description: String, tile_type
 		"rarity": "common",
 		"weight": WEIGHT_COMMON,
 	}
+
+
+static func get_random_common() -> Dictionary:
+	var commons: Array = []
+	for item in catalog():
+		if item.get("rarity", "") == "common":
+			commons.append(item)
+	if commons.is_empty():
+		return {}
+	commons.shuffle()
+	return commons[0]
 
 
 static func by_id(id: String) -> Dictionary:

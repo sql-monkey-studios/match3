@@ -331,6 +331,15 @@ offset_bottom = 588.0
 theme_override_font_sizes/font_size = 16
 text = "Super Cherry Pick"
 
+[node name="BarrelRollButton" type="Button" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 596.0
+offset_right = 304.0
+offset_bottom = 636.0
+theme_override_font_sizes/font_size = 16
+text = "Barrel Roll"
+
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0
 offset_top = 694.0
