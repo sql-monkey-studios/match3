@@ -82,6 +82,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
+const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
@@ -1328,6 +1329,19 @@ func _grant_shiny_gold(score_cells: Array) -> void:
 		RunData.add_gold(total)
 
 
+# Patience is Key (passive): count super candies currently sitting idle on the
+# board. Called at score time — before activation — so it captures all supers
+# the player has been leaving unactivated.
+func count_super_candies() -> int:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_super:
+				n += 1
+	return n
+
+
 # Compute the score for a single wave:
 #   base = Σ (BASE_SCORE_PER_TILE × shape_multiplier) over score_cells
 #   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
@@ -1347,7 +1361,10 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 	# tile caught in an Area Bomb pays out too).
 	if _player_has_joker("shiny_candy"):
 		_grant_shiny_gold(score_cells)
-	return int(base_total * _cascade_multiplier(int(wave.virtual_depth)))
+	var mult: float = _cascade_multiplier(int(wave.virtual_depth))
+	if _player_has_joker("patience_is_key"):
+		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER
+	return int(base_total * mult)
 
 
 # Shape multiplier — each specific boost adds +0.25×; each Sweet Glaze

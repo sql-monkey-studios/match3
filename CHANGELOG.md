@@ -4,6 +4,21 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] April 22, 2026 — New jokers: Stonks + Patience is Key
+
+### Stonks (common, 30g, on_match)
+Investment joker — starts with 0g sell value and gains +1g per match group, carrying over between rounds. Sell button shows the live accumulated value.
+
+### Patience is Key (rare, 130g, passive)
+Each unactivated super candy on the board adds +0.25× to the cascade multiplier when scoring. Rewards building up super candies before triggering them. Hovering the joker mid-round shows the live count and current bonus (e.g. "3 super candies → +0.75×"). In the shop, the static description is shown.
+
+### Technical
+- `RunData.get_joker_sell_price()` added for dynamic sell prices; used by `sell_joker_at()`, Main.gd, and Shop.gd.
+- `Board.count_super_candies()` public helper scans the grid for idle super tiles.
+- `Board.PATIENCE_MULT_PER_SUPER = 0.25` const; bonus applied in `_score_wave()` on top of the cascade multiplier.
+
+---
+
 ## [Austin] April 22, 2026 — Debug menu
 
 A full debug menu accessible from the Start Menu, Shop, and mid-game (beneath "Save & Quit to Menu"). Controlled by `RunData.DEBUG_MENU_ENABLED: bool` — set to `false` to hide all entry points for release builds.
