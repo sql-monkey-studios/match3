@@ -18,6 +18,8 @@ var _joker_rows: Array = []   # [{id, button}]
 var _item_count_labels: Dictionary = {}  # item_id -> Label
 var _joker_count_label: Label
 var _status_label: Label
+var _tooltip_panel: Panel
+var _tooltip_label: Label
 
 
 func _ready() -> void:
@@ -165,8 +167,9 @@ func _ready() -> void:
 		name_lbl.text = "%s" % joker.name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.add_theme_font_size_override("font_size", 15)
-		name_lbl.tooltip_text = joker.description
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+		name_lbl.mouse_entered.connect(_show_tooltip.bind(joker.description))
+		name_lbl.mouse_exited.connect(_hide_tooltip)
 		row.add_child(name_lbl)
 
 		var rarity_lbl := Label.new()
@@ -220,8 +223,9 @@ func _ready() -> void:
 		name_lbl.text = item.name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.add_theme_font_size_override("font_size", 15)
-		name_lbl.tooltip_text = item.description
-		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+		name_lbl.mouse_entered.connect(_show_tooltip.bind(item.description))
+		name_lbl.mouse_exited.connect(_hide_tooltip)
 		row.add_child(name_lbl)
 
 		var cat_lbl := Label.new()
@@ -286,6 +290,26 @@ func _ready() -> void:
 
 	_refresh_joker_buttons()
 	_refresh_item_counts()
+
+	# Floating tooltip panel — added last so it renders on top of everything.
+	_tooltip_panel = Panel.new()
+	_tooltip_panel.visible = false
+	_tooltip_panel.custom_minimum_size = Vector2(280, 0)
+	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tooltip_panel)
+
+	var tip_margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		tip_margin.add_theme_constant_override("margin_" + side, 8)
+	tip_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_panel.add_child(tip_margin)
+
+	_tooltip_label = Label.new()
+	_tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tooltip_label.add_theme_font_size_override("font_size", 13)
+	_tooltip_label.add_theme_color_override("font_color", Color(0.88, 0.88, 0.92, 1))
+	_tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_margin.add_child(_tooltip_label)
 
 
 # --- Handlers ---------------------------------------------------------------
@@ -374,6 +398,17 @@ func _refresh_joker_buttons() -> void:
 			btn.text = "Full"
 		else:
 			btn.text = "Add"
+
+
+func _show_tooltip(description: String) -> void:
+	_tooltip_label.text = description
+	var mouse: Vector2 = get_global_mouse_position()
+	_tooltip_panel.global_position = mouse + Vector2(14, 6)
+	_tooltip_panel.visible = true
+
+
+func _hide_tooltip() -> void:
+	_tooltip_panel.visible = false
 
 
 func _set_status(msg: String) -> void:
