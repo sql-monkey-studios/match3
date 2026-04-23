@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 23, 2026 — Token optimization: archived joker catalog, future plans, architectural notes; trimmed save migration from mechanics ref.
+**Last updated:** April 23, 2026 — New jokers (Portfolio, Grizzled, Piñata, Barnstormer), Barrel Roll item, debug menu tooltips, token optimization pass.
 
 This file is Claude's working reference for Tommy's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_tommy_archive.md.
 
@@ -52,18 +52,17 @@ This file is Claude's working reference for Tommy's context, decisions, and game
 ## Current State
 
 **In progress / just completed:**
-- [x] Banked Swap shop item (common, 16g, repeatable instant)
-- [x] Free Lookahead buff: each super candy activation banks **2** swaps (was 1)
-- [x] Joker renamed: "Free Swap" → **"Reckless"** (id: `"reckless"`)
-- [x] Save migration: `load_game()` replaces `"free_swap"` → `"reckless"` in loaded joker_slots
-- [x] Reckless + banked swap interaction: armed banked swap absorbs the full cost of a Reckless matchless commit (0 net swaps)
-- [x] Terminology: all user-facing "Moves" / "moves" display text → "Swaps" / "swaps" (Main.gd, Main.tscn)
+- [x] Portfolio, Grizzled, Piñata, Barnstormer jokers (PR #10)
+- [x] Barrel Roll item — consumable, 40g, rotates 3×3 grid 90° CW (PR #10)
+- [x] Debug menu hover tooltips for joker/item names (PR #11)
+- [x] Token optimization: context files trimmed, memory system initialized
 
 **Pending:**
-- Playtest + balance pass (full system: jokers, rarity, Free Lookahead banking, Sweet Glaze, shop persistence)
+- Playtest + balance pass (all jokers including new batch, Barrel Roll feel/price)
+- Unnamed rare item: click a candy → convert to supercandy from rightmost joker (deferred — needs shop gate logic)
 - Ante system + vouchers (do not build until joker system is stable)
 - Boss rounds / special blind modifiers
-- Goal variety (currently only "reach target score")
+- Goal variety (currently score or collect_color)
 
 ---
 

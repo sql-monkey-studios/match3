@@ -384,3 +384,31 @@ Tommy asked for the joker slot HUD to be visible on the Shop screen so jokers ca
 
 ### Files touched
 - Modified: `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`
+
+---
+
+## [Tommy] April 23, 2026 — Token optimization + new jokers/items session
+
+### Token optimization pass
+- Trimmed `CLAUDE_tommy.md` from 181 → 125 lines (~30% smaller). Joker catalog (34 entries), Future Plans, and Architectural Notes for Austin moved to `CLAUDE_tommy_archive.md`. Completed save-migration note removed from mechanics reference.
+- Created persistent memory system: `user_tommy.md` (Tommy's profile) and `feedback_model_selection.md` (proactive model suggestions). MEMORY.md index initialized.
+- Model switched to Sonnet 4.6 for implementation work (was Haiku).
+
+### Stale branch cleanup
+- Deleted local branches: `feature/git-workflow-standards`, `feature/pop-candy-item`
+- Deleted remote branches: `claude/alt-win-conditions`, `claude/upbeat-heisenberg-c167e1`, `feature/git-workflow-standards`, `feature/more-jokers`
+
+### New jokers — PR #10
+- **Portfolio** (on_match, rare, 90g): every match earns base chips = 1/10th of the total sell value of other owned jokers.
+- **Grizzled** (on_match, rare, 120g): xMult — multiplies cascade multiplier by (1.0 + √round/8), rounded to nearest 0.1, capped at ×2.0.
+- **Piñata** (shape_5, rare, 130g): super candy activation gives 1 random common item. Banked Swap variant activates immediately via `Board.add_banked_swaps(1)`.
+- **Barnstormer** (shape_intersection, rare, 120g): super candy activation adds 1 Barrel Roll to inventory.
+
+### New item — PR #10
+- **Barrel Roll** (consumable, uncommon, 40g): arm it, click any candy — rotates a 3×3 grid centered on that candy 90° clockwise. Costs no swaps. Shows in HUD items list and has its own button.
+
+### Debug menu tooltips — PR #11
+- Hovering over a joker or item name in the debug menu now shows its description as a Godot built-in tooltip. `mouse_filter = MOUSE_FILTER_PASS` set on name labels to enable hover events.
+
+### Files touched
+- Modified: `scripts/Board.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Main.gd`, `scripts/DebugMenu.gd`, `scenes/Main.tscn`, `CLAUDE_tommy.md`, `CLAUDE_tommy_archive.md`
