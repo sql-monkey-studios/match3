@@ -165,6 +165,8 @@ func _ready() -> void:
 		name_lbl.text = "%s" % joker.name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.tooltip_text = joker.description
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(name_lbl)
 
 		var rarity_lbl := Label.new()
@@ -218,6 +220,8 @@ func _ready() -> void:
 		name_lbl.text = item.name
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.add_theme_font_size_override("font_size", 15)
+		name_lbl.tooltip_text = item.description
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		row.add_child(name_lbl)
 
 		var cat_lbl := Label.new()
