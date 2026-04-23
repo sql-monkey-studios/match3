@@ -412,3 +412,12 @@ Tommy asked for the joker slot HUD to be visible on the Shop screen so jokers ca
 
 ### Files touched
 - Modified: `scripts/Board.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Main.gd`, `scripts/DebugMenu.gd`, `scenes/Main.tscn`, `CLAUDE_tommy.md`, `CLAUDE_tommy_archive.md`
+
+### Barrel Roll animation — PR #12
+Barrel Roll now animates tiles along circular arcs (90° CW rotation) matching the existing fall animation timing (`FALL_TIME`). Uses `tween_method` + `_barrel_roll_arc()` helper. Arc math: in Godot's Y-down space, 90° CW = +PI/2 radians; tile at offset (dx,dy) rotates to (-dy,dx). Center tile (r < 1px) snaps to destination. After animation completes, standard gravity + refill + cascade resolve fires.
+
+### Debug menu tooltips (custom floating panel) — PR #13 + fix PR #14
+- Replaced Godot's built-in `tooltip_text` (unreliable inside nested ScrollContainers) with a custom floating `PanelContainer` driven by `mouse_entered` / `mouse_exited` signals on each name label.
+- Labels set `MOUSE_FILTER_STOP` to capture hover events inside the scroll area.
+- Initial fix (PR #13) used `Panel` with `custom_minimum_size = Vector2(280, 0)` — rendered at near-zero width (1 char/line) because `Panel` is not a layout container and ignores `custom_minimum_size` when anchored to a plain `Control`.
+- Final fix (PR #14): switched to `PanelContainer`, which respects `custom_minimum_size` as a layout container. Tooltip now renders at correct width with proper word-wrap.

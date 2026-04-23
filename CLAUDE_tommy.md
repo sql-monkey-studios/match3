@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 23, 2026 — New jokers (Portfolio, Grizzled, Piñata, Barnstormer), Barrel Roll item, debug menu tooltips, token optimization pass.
+**Last updated:** April 23, 2026 — Barrel Roll arc animation, debug tooltip Panel→PanelContainer fix (PRs #12–14).
 
 This file is Claude's working reference for Tommy's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_tommy_archive.md.
 
@@ -55,6 +55,8 @@ This file is Claude's working reference for Tommy's context, decisions, and game
 - [x] Portfolio, Grizzled, Piñata, Barnstormer jokers (PR #10)
 - [x] Barrel Roll item — consumable, 40g, rotates 3×3 grid 90° CW (PR #10)
 - [x] Debug menu hover tooltips for joker/item names (PR #11)
+- [x] Barrel Roll arc animation — tiles sweep along circular paths 90° CW (PR #12)
+- [x] Debug tooltip custom floating PanelContainer — Panel→PanelContainer fix (PR #13 + #14)
 - [x] Token optimization: context files trimmed, memory system initialized
 
 **Pending:**
