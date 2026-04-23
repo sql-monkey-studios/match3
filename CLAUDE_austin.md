@@ -1,5 +1,5 @@
 # Claude Context — Austin
-**Last updated:** April 22, 2026 — Stonks joker, debug menu.
+**Last updated:** April 22, 2026 — Stonks, Patience is Key jokers, debug menu.
 
 This file is Claude's working reference for Austin's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_austin_archive.md.
 
@@ -76,6 +76,7 @@ Everything below was built by Tommy. Austin is joining with the game already ful
 - **Item catalog:** Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers, Sweet Glaze, Banked Swap
 - **Joker system:** 34 original jokers + Stonks fully wired (see CLAUDE_tommy.md for catalog)
 - **Stonks joker** (Austin, PR #7): common, 30g, on_match. Gains +1g sell value per match group; carries over between rounds. Dynamic sell price via `RunData.get_joker_sell_price()`.
+- **Patience is Key joker** (Austin, PR #9): rare, 130g, passive. Each idle super candy on the board adds +0.25× to cascade multiplier at score time. Hover tooltip shows live count + bonus mid-round.
 - **Rarity system:** common/uncommon/rare with weights (100/30/10); rarity-colored outlines on shop cards + joker slots
 - **HUD:** left panel (Round, Score, Swaps, Items + banked swap button), right panel (Match Stats, chips formula, Gold, joker slots)
 - **Shop joker HUD:** joker slots visible in shop for selling without re-entering a round

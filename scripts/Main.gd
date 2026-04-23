@@ -697,7 +697,12 @@ func _show_joker_tooltip(slot_index: int) -> void:
 	var joker: Dictionary = Jokers.by_id(jid)
 	joker_tooltip_name.text = str(joker.get("name", "?"))
 	joker_tooltip_category.text = Jokers.category_tag(joker.get("category", ""))
-	joker_tooltip_desc.text = str(joker.get("description", ""))
+	var desc: String = str(joker.get("description", ""))
+	if jid == "patience_is_key":
+		var supers: int = board.count_super_candies()
+		var bonus: float = float(supers) * Board.PATIENCE_MULT_PER_SUPER
+		desc += "\n\nCurrent: %d super candies on board → +%.2f×" % [supers, bonus]
+	joker_tooltip_desc.text = desc
 	joker_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
 	_joker_tooltip_index = slot_index
 	_resize_joker_tooltip()
