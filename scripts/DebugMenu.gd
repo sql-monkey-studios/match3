@@ -18,7 +18,7 @@ var _joker_rows: Array = []   # [{id, button}]
 var _item_count_labels: Dictionary = {}  # item_id -> Label
 var _joker_count_label: Label
 var _status_label: Label
-var _tooltip_panel: Panel
+var _tooltip_panel: PanelContainer
 var _tooltip_label: Label
 
 
@@ -292,7 +292,7 @@ func _ready() -> void:
 	_refresh_item_counts()
 
 	# Floating tooltip panel — added last so it renders on top of everything.
-	_tooltip_panel = Panel.new()
+	_tooltip_panel = PanelContainer.new()
 	_tooltip_panel.visible = false
 	_tooltip_panel.custom_minimum_size = Vector2(280, 0)
 	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
