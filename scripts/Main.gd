@@ -42,6 +42,7 @@ var _joker_tooltip_index: int = -1
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
 @onready var super_cherry_pick_button: Button = $UI/SuperCherryPickButton
+@onready var barrel_roll_button: Button = $UI/BarrelRollButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -95,11 +96,13 @@ func _ready() -> void:
 	board.tiles_scored.connect(_on_tiles_scored)
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
 	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
+	board.barrel_roll_used.connect(_on_barrel_roll_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
 	cherry_pick_button.pressed.connect(_on_cherry_pick_button_pressed)
 	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
+	barrel_roll_button.pressed.connect(_on_barrel_roll_button_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
@@ -327,6 +330,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_free_lookahead_button()
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
+	_refresh_barrel_roll_button()
 
 
 func _refresh_color_progress_label() -> void:
@@ -420,6 +424,9 @@ func _refresh_left_items_label() -> void:
 	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
 	if super_cherry_count > 0:
 		lines.append("[color=#ff5533]Super Cherry Pick ×%d[/color]" % super_cherry_count)
+	var barrel_roll_count: int = RunData.count_consumable("barrel_roll")
+	if barrel_roll_count > 0:
+		lines.append("[color=#88ddbb]Barrel Roll ×%d[/color]" % barrel_roll_count)
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
@@ -610,6 +617,40 @@ func _on_super_cherry_pick_button_pressed() -> void:
 func _on_super_cherry_pick_used() -> void:
 	_refresh_super_cherry_pick_button()
 	_refresh_cherry_pick_button()
+	_refresh_left_items_label()
+	if round_over:
+		return
+	if pending_win:
+		_end_round(true)
+	else:
+		_save_mid_round()
+
+
+func _refresh_barrel_roll_button() -> void:
+	var count: int = RunData.count_consumable("barrel_roll")
+	if count > 0 and not round_over:
+		barrel_roll_button.visible = true
+		if board.is_barrel_roll_armed():
+			barrel_roll_button.text = "Barrel Roll Armed!"
+			barrel_roll_button.disabled = true
+		else:
+			barrel_roll_button.text = "Barrel Roll (%d)" % count
+			barrel_roll_button.disabled = false
+	else:
+		barrel_roll_button.visible = false
+
+
+func _on_barrel_roll_button_pressed() -> void:
+	if round_over:
+		return
+	board.arm_barrel_roll()
+	_refresh_barrel_roll_button()
+
+
+func _on_barrel_roll_used() -> void:
+	_refresh_barrel_roll_button()
+	_refresh_cherry_pick_button()
+	_refresh_super_cherry_pick_button()
 	_refresh_left_items_label()
 	if round_over:
 		return

@@ -25,6 +25,8 @@ signal tiles_scored(type_counts: Dictionary)
 signal cherry_pick_used
 # Same purpose as cherry_pick_used but for the Super Cherry Pick item.
 signal super_cherry_pick_used
+# Emitted after a Barrel Roll action fully resolves.
+signal barrel_roll_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -83,6 +85,8 @@ const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly 
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
+const GRIZZLED_MULT_CAP: float = 2.0           # grizzled: max cascade mult factor (hit ~round 64)
+const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker sell total / this
 
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
@@ -118,6 +122,9 @@ var _free_swap_queued: bool = false
 var _cherry_pick_armed: bool = false
 # Super Cherry Pick: same as above but also accepts super candy targets.
 var _super_cherry_pick_armed: bool = false
+# Barrel Roll (consumable item): true while the player has armed a barrel roll
+# and is waiting to click a candy to rotate the 3×3 grid around.
+var _barrel_roll_armed: bool = false
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -218,6 +225,10 @@ func _input(event: InputEvent) -> void:
 		if _super_cherry_pick_armed:
 			if _in_bounds(cell):
 				_handle_super_cherry_pick_click(cell)
+			return
+		if _barrel_roll_armed:
+			if _in_bounds(cell):
+				_handle_barrel_roll_click(cell)
 			return
 		if not _in_bounds(cell):
 			return
@@ -379,6 +390,7 @@ func arm_cherry_pick() -> bool:
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
 	_super_cherry_pick_armed = false
+	_barrel_roll_armed = false
 	_cherry_pick_armed = true
 	return true
 
@@ -429,6 +441,7 @@ func arm_super_cherry_pick() -> bool:
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
 	_cherry_pick_armed = false
+	_barrel_roll_armed = false
 	_super_cherry_pick_armed = true
 	return true
 
@@ -522,6 +535,61 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		await _refill(gdir)
 	await _resolve_cascade()
 	super_cherry_pick_used.emit()
+
+
+# Barrel Roll helpers.
+func is_barrel_roll_armed() -> bool:
+	return _barrel_roll_armed
+
+
+func arm_barrel_roll() -> bool:
+	if RunData.count_consumable("barrel_roll") <= 0 or _barrel_roll_armed:
+		return false
+	if selected != Vector2i(-1, -1):
+		_set_highlight(selected, false)
+		selected = Vector2i(-1, -1)
+	_cherry_pick_armed = false
+	_super_cherry_pick_armed = false
+	_barrel_roll_armed = true
+	return true
+
+
+func _handle_barrel_roll_click(cell: Vector2i) -> void:
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return
+	_barrel_roll_armed = false
+	RunData.consume("barrel_roll")
+	busy = true
+	await _execute_barrel_roll(cell)
+	busy = false
+
+
+# Rotate the 3×3 grid centered on `center` by 90° clockwise in-place.
+# Formula: offset (dx, dy) → new offset (-dy, dx).
+# Near board edges some tiles may have no valid destination and are discarded;
+# gravity + refill + cascade run after to settle any resulting gaps.
+func _execute_barrel_roll(center: Vector2i) -> void:
+	var snapshot: Dictionary = {}
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var src := Vector2i(center.x + dx, center.y + dy)
+			if _in_bounds(src):
+				snapshot[Vector2i(dx, dy)] = grid[src.x][src.y]
+	for offset: Vector2i in snapshot.keys():
+		grid[center.x + offset.x][center.y + offset.y] = null
+	for offset: Vector2i in snapshot.keys():
+		var tile = snapshot[offset]
+		var rotated := Vector2i(-offset.y, offset.x)
+		var dst := Vector2i(center.x + rotated.x, center.y + rotated.y)
+		if _in_bounds(dst):
+			grid[dst.x][dst.y] = tile
+			if tile != null:
+				tile.position = _grid_to_pos(dst.x, dst.y)
+	await _apply_gravity("down")
+	await _refill("down")
+	await _resolve_cascade()
+	barrel_roll_used.emit()
 
 
 # Called by Main to freeze the board at round end.
@@ -1059,6 +1127,8 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				  # types contribute, not just the one carrying this effect.
 		"mult_surge":
 			wave.mult_surge_added += MULT_SURGE_DEPTH
+		"barnstormer":
+			RunData.consumables.append("barrel_roll")
 		# --- 5-in-a-row (Phase 3) ---
 		"move_surge":
 			wave.moves_refunded += MOVE_SURGE_COUNT
@@ -1080,6 +1150,13 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# cascade this round uses the same frozen mult regardless of depth.
 			if _round_mult_lock <= 0.0:
 				_round_mult_lock = _cascade_multiplier(int(wave.virtual_depth))
+		"pinata":
+			var common_item: Dictionary = Items.get_random_common()
+			if not common_item.is_empty():
+				if common_item.id == "banked_swap":
+					add_banked_swaps(1)
+				else:
+					RunData.apply_purchase(common_item)
 		_:
 			# Reckless / Shiny Candy are passives (no super effect dispatch);
 			# anything else hitting this branch is a catalog typo.
@@ -1098,6 +1175,12 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 		owned[j.id] = true
 	if owned.is_empty():
 		return
+	# Grizzled — xMult: fires once per wave (not per group), multiplies cascade mult.
+	if owned.has("grizzled"):
+		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
+		factor = floor(factor * 10.0) / 10.0
+		factor = min(factor, GRIZZLED_MULT_CAP)
+		wave["grizzled_mult"] = factor
 	for group in groups:
 		# Penny — +1 gold per match group.
 		if owned.has("penny"):
@@ -1138,6 +1221,13 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 		# Stonks — gain +1 sell value per match group (carries over between rounds).
 		if owned.has("stonks"):
 			RunData.stonks_value += 1
+		# Portfolio — chips per group = 1/10th of total sell value of other jokers.
+		if owned.has("portfolio"):
+			var sell_total: int = 0
+			for jid in RunData.joker_slots:
+				if jid != "portfolio":
+					sell_total += RunData.get_joker_sell_price(jid)
+			wave.bonus_chips += sell_total / PORTFOLIO_CHIPS_DIVISOR
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -1364,6 +1454,7 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 	var mult: float = _cascade_multiplier(int(wave.virtual_depth))
 	if _player_has_joker("patience_is_key"):
 		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER
+	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
 
 
