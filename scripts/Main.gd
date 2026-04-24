@@ -141,7 +141,7 @@ func _process(_delta: float) -> void:
 	if _player_has_joker_id("lone_wolf"):
 		var others: int = RunData.joker_slots.size() - 1
 		bonus += max(0, Board.LONE_WOLF_BASE - others * Board.LONE_WOLF_PENALTY)
-	var formula: String = "%d chips/tile" % Board.BASE_SCORE_PER_TILE
+	var formula: String = "%d chips/tile" % BoardScorer.BASE_SCORE_PER_TILE
 	if bonus > 0:
 		formula += "  +  %d chips" % bonus
 	if chips_formula_label.text != formula:

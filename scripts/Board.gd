@@ -40,15 +40,11 @@ const REFILL_TIME: float = 0.25
 
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
-const BASE_SCORE_PER_TILE: int = 10
-
-# Shape categories — strings match Jokers.gd category names where applicable.
-# Used in shape_groups returned by _classify_match_shapes().
-const SHAPE_3: String = "3"
-const SHAPE_4: String = "4"
-const SHAPE_5: String = "5+"
-const SHAPE_INTERSECTION: String = "intersection"
-const SHAPE_SQUARE: String = "square"
+# Shape category constants live in BoardMatcher (SHAPE_3, SHAPE_4, SHAPE_5,
+# SHAPE_INTERSECTION, SHAPE_SQUARE) — this file references them as
+# BoardMatcher.SHAPE_* when needed.
+# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, shape_multiplier,
+# cascade_multiplier).
 
 # --- Phase 2 effect tuning --------------------------------------------------
 # On-match joker numbers.
@@ -117,14 +113,10 @@ var _round_mult_lock: float = 0.0
 var _free_move_armed: int = 0
 var _free_move_armed_this_swap: int = 0
 var _free_swap_queued: bool = false
-# Cherry Pick (consumable item): true while the player has armed a cherry pick
-# and is waiting to click a non-super candy. Resets on use or round reload.
-var _cherry_pick_armed: bool = false
-# Super Cherry Pick: same as above but also accepts super candy targets.
-var _super_cherry_pick_armed: bool = false
-# Barrel Roll (consumable item): true while the player has armed a barrel roll
-# and is waiting to click a candy to rotate the 3×3 grid around.
-var _barrel_roll_armed: bool = false
+# Which consumable (if any) is waiting for a board click. Mutually exclusive
+# by design — arming one clears the other two. Values: "" | "cherry_pick" |
+# "super_cherry_pick" | "barrel_roll".
+var _armed_consumable: String = ""
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -218,17 +210,12 @@ func _input(event: InputEvent) -> void:
 		var cell: Vector2i = _pos_to_grid(local)
 		if busy:
 			return
-		if _cherry_pick_armed:
+		if _armed_consumable != "":
 			if _in_bounds(cell):
-				_handle_cherry_pick_click(cell)
-			return
-		if _super_cherry_pick_armed:
-			if _in_bounds(cell):
-				_handle_super_cherry_pick_click(cell)
-			return
-		if _barrel_roll_armed:
-			if _in_bounds(cell):
-				_handle_barrel_roll_click(cell)
+				match _armed_consumable:
+					"cherry_pick":       _handle_cherry_pick_click(cell)
+					"super_cherry_pick": _handle_super_cherry_pick_click(cell)
+					"barrel_roll":       _handle_barrel_roll_click(cell)
 			return
 		if not _in_bounds(cell):
 			return
@@ -293,7 +280,7 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
 	await _swap_tiles(a, b)
-	if _find_all_matches().is_empty():
+	if BoardMatcher.find_all_matches(grid, RunData.has_joker_for_shape("shape_square")).is_empty():
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
@@ -378,7 +365,7 @@ func add_banked_swaps(n: int) -> void:
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.
 func is_cherry_pick_armed() -> bool:
-	return _cherry_pick_armed
+	return _armed_consumable == "cherry_pick"
 
 
 # Called by Main when the player presses the Cherry Pick button. Arms the next
@@ -386,14 +373,20 @@ func is_cherry_pick_armed() -> bool:
 # so the armed click isn't accidentally treated as a swap start. Returns false
 # if no charges remain or one is already armed.
 func arm_cherry_pick() -> bool:
-	if RunData.count_consumable("cherry_pick") <= 0 or _cherry_pick_armed:
+	return _arm_consumable("cherry_pick")
+
+
+# Shared helper for arm_cherry_pick / arm_super_cherry_pick / arm_barrel_roll.
+# Returns false if the player has no charges of that consumable or if it's
+# already armed. Clears any in-progress tile selection and overwrites any
+# other armed consumable (they're mutually exclusive).
+func _arm_consumable(kind: String) -> bool:
+	if RunData.count_consumable(kind) <= 0 or _armed_consumable == kind:
 		return false
 	if selected != Vector2i(-1, -1):
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
-	_super_cherry_pick_armed = false
-	_barrel_roll_armed = false
-	_cherry_pick_armed = true
+	_armed_consumable = kind
 	return true
 
 
@@ -406,7 +399,7 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 		return
 	if (tile as Tile).is_super:
 		return
-	_cherry_pick_armed = false
+	_armed_consumable = ""
 	RunData.consume("cherry_pick")
 	busy = true
 	await _execute_cherry_pick(cell)
@@ -418,7 +411,7 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 func _execute_cherry_pick(cell: Vector2i) -> void:
 	var tile := grid[cell.x][cell.y] as Tile
 	var tile_type: int = tile.type
-	var gained: int = int(BASE_SCORE_PER_TILE * _shape_multiplier(tile_type))
+	var gained: int = int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(tile_type))
 	if _player_has_joker("shiny_candy") and tile.is_shiny:
 		RunData.add_gold(SHINY_GOLD_PER_TILE)
 	await _pop_matches([cell], {})
@@ -433,19 +426,11 @@ func _execute_cherry_pick(cell: Vector2i) -> void:
 
 # Super Cherry Pick helpers.
 func is_super_cherry_pick_armed() -> bool:
-	return _super_cherry_pick_armed
+	return _armed_consumable == "super_cherry_pick"
 
 
 func arm_super_cherry_pick() -> bool:
-	if RunData.count_consumable("super_cherry_pick") <= 0 or _super_cherry_pick_armed:
-		return false
-	if selected != Vector2i(-1, -1):
-		_set_highlight(selected, false)
-		selected = Vector2i(-1, -1)
-	_cherry_pick_armed = false
-	_barrel_roll_armed = false
-	_super_cherry_pick_armed = true
-	return true
+	return _arm_consumable("super_cherry_pick")
 
 
 # Handle a click while super cherry pick is armed. Works on both regular and
@@ -456,7 +441,7 @@ func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 	var tile = grid[cell.x][cell.y]
 	if tile == null:
 		return
-	_super_cherry_pick_armed = false
+	_armed_consumable = ""
 	RunData.consume("super_cherry_pick")
 	busy = true
 	if (tile as Tile).is_super:
@@ -541,26 +526,18 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 
 # Barrel Roll helpers.
 func is_barrel_roll_armed() -> bool:
-	return _barrel_roll_armed
+	return _armed_consumable == "barrel_roll"
 
 
 func arm_barrel_roll() -> bool:
-	if RunData.count_consumable("barrel_roll") <= 0 or _barrel_roll_armed:
-		return false
-	if selected != Vector2i(-1, -1):
-		_set_highlight(selected, false)
-		selected = Vector2i(-1, -1)
-	_cherry_pick_armed = false
-	_super_cherry_pick_armed = false
-	_barrel_roll_armed = true
-	return true
+	return _arm_consumable("barrel_roll")
 
 
 func _handle_barrel_roll_click(cell: Vector2i) -> void:
 	var tile = grid[cell.x][cell.y]
 	if tile == null:
 		return
-	_barrel_roll_armed = false
+	_armed_consumable = ""
 	RunData.consume("barrel_roll")
 	busy = true
 	await _execute_barrel_roll(cell)
@@ -657,260 +634,6 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 	await tween.finished
 
 
-# --- Match detection --------------------------------------------------------
-
-# Returns the deduplicated flat list of Vector2i cells currently in any match
-# on the board. Used by swap validation (empty = invalid swap) and by
-# _resolve_cascade as the primary "what pops this wave?" source.
-#
-# Includes square (2×2) matches ONLY if the player owns a Square joker —
-# per the game design, squares don't exist as matches without that joker.
-func _find_all_matches() -> Array:
-	var matched: Dictionary = {}
-	_collect_line_matches(matched)
-	if RunData.has_joker_for_shape("shape_square"):
-		_collect_square_matches(matched)
-	return matched.keys()
-
-
-# Fills the given dict with all cells that are part of a horizontal or
-# vertical run of length 3+.
-func _collect_line_matches(matched: Dictionary) -> void:
-	# Horizontal runs.
-	for y in range(GRID_HEIGHT):
-		var run_start: int = 0
-		for x in range(1, GRID_WIDTH + 1):
-			var end_run: bool = x == GRID_WIDTH \
-					or grid[x][y] == null \
-					or grid[run_start][y] == null \
-					or grid[x][y].type != grid[run_start][y].type
-			if end_run:
-				if x - run_start >= 3 and grid[run_start][y] != null:
-					for k in range(run_start, x):
-						matched[Vector2i(k, y)] = true
-				run_start = x
-	# Vertical runs.
-	for x in range(GRID_WIDTH):
-		var run_start: int = 0
-		for y in range(1, GRID_HEIGHT + 1):
-			var end_run: bool = y == GRID_HEIGHT \
-					or grid[x][y] == null \
-					or grid[x][run_start] == null \
-					or grid[x][y].type != grid[x][run_start].type
-			if end_run:
-				if y - run_start >= 3 and grid[x][run_start] != null:
-					for k in range(run_start, y):
-						matched[Vector2i(x, k)] = true
-				run_start = y
-
-
-# Fills the given dict with the cells of every 2×2 same-type cluster.
-# Gated by caller on Square joker ownership — this helper doesn't check.
-func _collect_square_matches(matched: Dictionary) -> void:
-	for x in range(GRID_WIDTH - 1):
-		for y in range(GRID_HEIGHT - 1):
-			var a = grid[x][y]
-			if a == null:
-				continue
-			var b = grid[x + 1][y]
-			var c = grid[x][y + 1]
-			var d = grid[x + 1][y + 1]
-			if b == null or c == null or d == null:
-				continue
-			if a.type == b.type and a.type == c.type and a.type == d.type:
-				matched[Vector2i(x,     y)]     = true
-				matched[Vector2i(x + 1, y)]     = true
-				matched[Vector2i(x,     y + 1)] = true
-				matched[Vector2i(x + 1, y + 1)] = true
-
-
-# Classify the current board's matches into shape groups. Each group is a
-# dict describing one "shape instance" that can spawn a super candy:
-#
-#   {
-#     "shape":  SHAPE_3 | SHAPE_4 | SHAPE_5 | SHAPE_INTERSECTION | SHAPE_SQUARE
-#     "cells":  Array of Vector2i (the tiles in this specific shape)
-#     "type":   int (tile type/color of the shape)
-#     "anchor": Vector2i (cell where a super candy would spawn)
-#   }
-#
-# Line runs are grouped into intersections (via union-find) when their cells
-# overlap — the spec treats any shared cell between an H run and a V run as
-# an intersection match, regardless of individual run lengths.
-func _classify_match_shapes() -> Array:
-	# Collect raw line runs (length >= 3) with orientation tag.
-	var h_runs: Array = []
-	for y in range(GRID_HEIGHT):
-		var run_start: int = 0
-		for x in range(1, GRID_WIDTH + 1):
-			var end_run: bool = x == GRID_WIDTH \
-					or grid[x][y] == null \
-					or grid[run_start][y] == null \
-					or grid[x][y].type != grid[run_start][y].type
-			if end_run:
-				if x - run_start >= 3 and grid[run_start][y] != null:
-					var cells: Array = []
-					for k in range(run_start, x):
-						cells.append(Vector2i(k, y))
-					h_runs.append({"cells": cells, "type": grid[run_start][y].type, "orientation": "H"})
-				run_start = x
-	var v_runs: Array = []
-	for x in range(GRID_WIDTH):
-		var run_start: int = 0
-		for y in range(1, GRID_HEIGHT + 1):
-			var end_run: bool = y == GRID_HEIGHT \
-					or grid[x][y] == null \
-					or grid[x][run_start] == null \
-					or grid[x][y].type != grid[x][run_start].type
-			if end_run:
-				if y - run_start >= 3 and grid[x][run_start] != null:
-					var cells: Array = []
-					for k in range(run_start, y):
-						cells.append(Vector2i(x, k))
-					v_runs.append({"cells": cells, "type": grid[x][run_start].type, "orientation": "V"})
-				run_start = y
-
-	# Union-find over all runs. Two runs belong to the same component if they
-	# share a cell (only H<->V can share cells; H<->H and V<->V can't).
-	var all_runs: Array = h_runs + v_runs
-	var parent: Array = []
-	for i in range(all_runs.size()):
-		parent.append(i)
-	var cell_to_run: Dictionary = {}   # Vector2i -> int (run index)
-	for i in range(all_runs.size()):
-		for c in all_runs[i].cells:
-			if cell_to_run.has(c):
-				_dsu_union(parent, cell_to_run[c], i)
-			else:
-				cell_to_run[c] = i
-
-	# Group runs by root.
-	var components: Dictionary = {}    # root -> {cells: Dict, type: int, has_h: bool, has_v: bool, junctions: Array}
-	for i in range(all_runs.size()):
-		var root: int = _dsu_find(parent, i)
-		if not components.has(root):
-			components[root] = {
-				"cells": {}, "type": all_runs[i].type,
-				"has_h": false, "has_v": false,
-				"h_cells": {}, "v_cells": {},
-			}
-		for c in all_runs[i].cells:
-			components[root].cells[c] = true
-			if all_runs[i].orientation == "H":
-				components[root].h_cells[c] = true
-			else:
-				components[root].v_cells[c] = true
-		if all_runs[i].orientation == "H":
-			components[root].has_h = true
-		else:
-			components[root].has_v = true
-
-	# Build shape groups from components + independent square matches.
-	var groups: Array = []
-	for root in components.keys():
-		var comp: Dictionary = components[root]
-		var cells: Array = comp.cells.keys()
-		var ttype: int = comp.type
-		var shape: String
-		var anchor: Vector2i
-		if comp.has_h and comp.has_v:
-			# Intersection — anchor at a junction cell (shared by both orientations).
-			shape = SHAPE_INTERSECTION
-			anchor = _first_shared_cell(comp.h_cells, comp.v_cells)
-		else:
-			var n: int = cells.size()
-			if n >= 5:
-				shape = SHAPE_5
-			elif n == 4:
-				shape = SHAPE_4
-			else:
-				shape = SHAPE_3
-			anchor = _middle_cell(cells, comp.has_h)
-		groups.append({"shape": shape, "cells": cells, "type": ttype, "anchor": anchor})
-
-	# Square groups — only relevant if the player owns a Square joker.
-	# Overlapping 2×2 clusters are collapsed: once a cell is claimed by a
-	# square group, further 2×2s sharing that cell are skipped.
-	if RunData.has_joker_for_shape("shape_square"):
-		var claimed: Dictionary = {}
-		for x in range(GRID_WIDTH - 1):
-			for y in range(GRID_HEIGHT - 1):
-				var a = grid[x][y]
-				if a == null:
-					continue
-				var b = grid[x + 1][y]
-				var c = grid[x][y + 1]
-				var d = grid[x + 1][y + 1]
-				if b == null or c == null or d == null:
-					continue
-				if a.type != b.type or a.type != c.type or a.type != d.type:
-					continue
-				var sq_cells: Array = [
-					Vector2i(x, y), Vector2i(x + 1, y),
-					Vector2i(x, y + 1), Vector2i(x + 1, y + 1),
-				]
-				var skip: bool = false
-				for sc in sq_cells:
-					if claimed.has(sc):
-						skip = true
-						break
-				if skip:
-					continue
-				for sc in sq_cells:
-					claimed[sc] = true
-				groups.append({
-					"shape": SHAPE_SQUARE,
-					"cells": sq_cells,
-					"type": a.type,
-					"anchor": Vector2i(x + 1, y + 1),   # bottom-right of the cluster
-				})
-	return groups
-
-
-func _dsu_find(parent: Array, i: int) -> int:
-	while parent[i] != i:
-		parent[i] = parent[parent[i]]  # path compression
-		i = parent[i]
-	return i
-
-
-func _dsu_union(parent: Array, a: int, b: int) -> void:
-	var ra: int = _dsu_find(parent, a)
-	var rb: int = _dsu_find(parent, b)
-	if ra != rb:
-		parent[ra] = rb
-
-
-func _first_shared_cell(a_cells: Dictionary, b_cells: Dictionary) -> Vector2i:
-	for k in a_cells.keys():
-		if b_cells.has(k):
-			return k
-	# Shouldn't happen when called on a confirmed intersection component.
-	return Vector2i(-1, -1)
-
-
-func _middle_cell(cells: Array, horizontal: bool) -> Vector2i:
-	# Pick a roughly-central cell of a line run for super candy anchoring.
-	var sorted: Array = cells.duplicate()
-	if horizontal:
-		sorted.sort_custom(func(p, q): return p.x < q.x)
-	else:
-		sorted.sort_custom(func(p, q): return p.y < q.y)
-	return sorted[sorted.size() / 2]
-
-
-# Maps shape -> joker category (the category name in Jokers.gd).
-# SHAPE_3 is intentionally absent: "on_match" jokers fire every match but
-# don't spawn super candies, so 3-in-a-rows never gain a candy.
-func _shape_to_joker_category(shape: String) -> String:
-	match shape:
-		SHAPE_4:            return "shape_4"
-		SHAPE_5:            return "shape_5"
-		SHAPE_INTERSECTION: return "shape_intersection"
-		SHAPE_SQUARE:       return "shape_square"
-	return ""
-
-
 # --- Cascade resolution -----------------------------------------------------
 
 func _resolve_cascade() -> void:
@@ -937,12 +660,13 @@ func _resolve_cascade() -> void:
 	var mult_surge_bonus: int = 0
 	var gravity_frozen: bool = false
 	var gravity_direction: String = "down"
+	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
 	while true:
-		var matches: Array = _find_all_matches()
+		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
 		if matches.is_empty():
 			break
 		# Classify shapes BEFORE popping so super candy anchors can survive.
-		var groups: Array = _classify_match_shapes()
+		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
@@ -1066,7 +790,7 @@ func _resolve_cascade() -> void:
 func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 	var plan: Dictionary = {}
 	for g in groups:
-		var category: String = _shape_to_joker_category(g.shape)
+		var category: String = BoardMatcher.shape_to_joker_category(g.shape)
 		if category == "":
 			continue
 		if not RunData.has_joker_for_shape(category):
@@ -1185,7 +909,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# then scores at the locked value, and every subsequent wave /
 			# cascade this round uses the same frozen mult regardless of depth.
 			if _round_mult_lock <= 0.0:
-				_round_mult_lock = _cascade_multiplier(int(wave.virtual_depth))
+				_round_mult_lock = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
 		"pinata":
 			var common_item: Dictionary = Items.get_random_common()
 			if not common_item.is_empty():
@@ -1485,47 +1209,18 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
-		base_total += BASE_SCORE_PER_TILE * _shape_multiplier(tile.type)
+		base_total += BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(tile.type)
 	base_total += float(wave.bonus_chips)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
 	if _player_has_joker("shiny_candy"):
 		_grant_shiny_gold(score_cells)
-	var mult: float = _cascade_multiplier(int(wave.virtual_depth))
+	var mult: float = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
 	if _player_has_joker("patience_is_key"):
 		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER
 	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
-
-
-# Shape multiplier — each specific boost adds +0.25×; each Sweet Glaze
-# (global_boost) adds +0.05× to every type on top of that.
-func _shape_multiplier(tile_type: int) -> float:
-	var id: String = Items.shape_multiplier_id_for_type(tile_type)
-	var count: int = RunData.count_permanent(id) if id != "" else 0
-	var global_count: int = RunData.count_permanent("global_boost")
-	return 1.0 + float(count) * 0.25 + float(global_count) * 0.05
-
-
-# Cascade multiplier — requires at least one Cascade Bonus to do anything.
-# Formula: 1 + 0.25 × stacks × cascade_depth   (cascade_depth is 0-based)
-#   depth 0           → 1×              (first match, never bonused)
-#   1 stack, depth 1  → 1.25×
-#   1 stack, depth 2  → 1.5×
-#   2 stacks, depth 1 → 1.5×
-#
-# If Multiplier Lock (5+) has fired this round, the locked value overrides the
-# dynamic formula for every subsequent wave this round.
-func _cascade_multiplier(cascade_depth: int) -> float:
-	if _round_mult_lock > 0.0:
-		return _round_mult_lock
-	if cascade_depth == 0:
-		return 1.0
-	var stacks: int = RunData.count_permanent("cascade_bonus")
-	if stacks == 0:
-		return 1.0
-	return 1.0 + 0.25 * float(stacks) * float(cascade_depth)
 
 
 # Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
@@ -1621,101 +1316,6 @@ func _refill(direction: String = "down") -> void:
 
 # --- Deadlock detection & shuffle -------------------------------------------
 
-# Returns true if at least one swap on the board would produce a match.
-# Checks every tile against its right and bottom neighbor by simulating the
-# swap in-place on the type array (no nodes moved) and testing for a run of 3
-# (or a 2×2 square if the player owns a Square joker).
-func _has_valid_move() -> bool:
-	# Build a flat type grid for cheap simulation.
-	var types: Array = []
-	for x in range(GRID_WIDTH):
-		var col: Array = []
-		for y in range(GRID_HEIGHT):
-			col.append(grid[x][y].type if grid[x][y] != null else -1)
-		types.append(col)
-	var check_squares: bool = RunData.has_joker_for_shape("shape_square")
-
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			# Test swap with right neighbor.
-			if x + 1 < GRID_WIDTH:
-				if _swap_creates_match(types, x, y, x + 1, y, check_squares):
-					return true
-			# Test swap with bottom neighbor.
-			if y + 1 < GRID_HEIGHT:
-				if _swap_creates_match(types, x, y, x, y + 1, check_squares):
-					return true
-	return false
-
-
-# Simulates swapping two cells in the type grid and checks if either cell is
-# part of a run of 3+ (or 2×2 square if check_squares) after the swap.
-# Restores the grid before returning.
-func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int, check_squares: bool) -> bool:
-	var tmp: int = types[ax][ay]
-	types[ax][ay] = types[bx][by]
-	types[bx][by] = tmp
-	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by)
-	if not result and check_squares:
-		result = _type_in_square(types, ax, ay) or _type_in_square(types, bx, by)
-	# Restore.
-	types[bx][by] = types[ax][ay]
-	types[ax][ay] = tmp
-	return result
-
-
-# Returns true if the cell at (x,y) is part of a horizontal or vertical run
-# of 3+ in the given type grid.
-func _type_in_match(types: Array, x: int, y: int) -> bool:
-	var t: int = types[x][y]
-	if t < 0:
-		return false
-	# Horizontal run through (x, y).
-	var run: int = 1
-	var i: int = x - 1
-	while i >= 0 and types[i][y] == t:
-		run += 1
-		i -= 1
-	i = x + 1
-	while i < GRID_WIDTH and types[i][y] == t:
-		run += 1
-		i += 1
-	if run >= 3:
-		return true
-	# Vertical run through (x, y).
-	run = 1
-	var j: int = y - 1
-	while j >= 0 and types[x][j] == t:
-		run += 1
-		j -= 1
-	j = y + 1
-	while j < GRID_HEIGHT and types[x][j] == t:
-		run += 1
-		j += 1
-	return run >= 3
-
-
-# Returns true if (x,y) is part of any 2×2 same-type cluster.
-# Only used when the player owns a Square joker — otherwise squares don't
-# exist as matches per the game design.
-func _type_in_square(types: Array, x: int, y: int) -> bool:
-	var t: int = types[x][y]
-	if t < 0:
-		return false
-	# Check all 4 possible 2×2 squares that could contain (x,y).
-	for dx in [-1, 0]:
-		for dy in [-1, 0]:
-			var ax: int = x + dx
-			var ay: int = y + dy
-			if ax < 0 or ay < 0 or ax + 1 >= GRID_WIDTH or ay + 1 >= GRID_HEIGHT:
-				continue
-			if types[ax][ay]     == t \
-					and types[ax + 1][ay]     == t \
-					and types[ax][ay + 1]     == t \
-					and types[ax + 1][ay + 1] == t:
-				return true
-	return false
-
 
 # --- Serialization (save/load) ----------------------------------------------
 
@@ -1800,7 +1400,8 @@ func deserialize(data: Dictionary) -> void:
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock() -> void:
-	if _has_valid_move():
+	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	if BoardMatcher.has_valid_move(grid, include_squares):
 		return
 	# Collect all tile nodes in a flat list, shuffle their types.
 	var tiles: Array = []
@@ -1815,12 +1416,12 @@ func _resolve_deadlock() -> void:
 	# guaranteed. Prevents a soft-lock where the player can't move.
 	var max_attempts: int = 100
 	var attempt: int = 0
-	while not _has_valid_move() and attempt < max_attempts:
+	while not BoardMatcher.has_valid_move(grid, include_squares) and attempt < max_attempts:
 		tiles.shuffle()
 		for i in range(tiles.size()):
 			tiles[i].set_type(randi() % NUM_TYPES)
 		attempt += 1
-	if not _has_valid_move():
+	if not BoardMatcher.has_valid_move(grid, include_squares):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
 		_seed_guaranteed_match()
 	board_shuffled.emit()
