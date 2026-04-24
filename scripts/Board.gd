@@ -371,6 +371,8 @@ func arm_free_swap() -> bool:
 # Deposit shop-bought banked swaps into the bank. Called by Main at round start
 # when the player purchased one or more Banked Swap items in the shop.
 func add_banked_swaps(n: int) -> void:
+	if n <= 0:
+		return
 	_free_move_armed += n
 
 
@@ -496,10 +498,10 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 				activated[c] = true
 				_activate_super_candy(ct, c, wave)
 				keep_chaining = true
-	# Promote Free Lookahead banks earned during this activation.
-	if _free_move_armed_this_swap > 0:
-		_free_move_armed += _free_move_armed_this_swap
-		_free_move_armed_this_swap = 0
+	# Free Lookahead banks are promoted once at the end of _try_swap (see the
+	# comment on _free_move_armed_this_swap), not per-wave — a mid-cascade
+	# promotion would duplicate that work since nothing between waves reads
+	# _free_move_armed.
 	# Apply transmutes before scoring so converted tiles score under new color.
 	for tm in wave.transmutes:
 		_apply_transmute_now(int(tm.from_type), int(tm.to_type))
@@ -1197,10 +1199,9 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			push_error("[Board] super effect '%s' not yet implemented — check Jokers.catalog() for a typo." % eid)
 
 
-# Apply every on-match joker the player owns, once per match group. Jokers that
-# don't stack with themselves (no duplicate rolls) live in the "on_match"
-# category; RunData's joker_slots already holds one copy max since shop filters
-# out owned jokers.
+# Apply every on-match joker the player owns. Per-wave effects fire once for
+# the whole cascade wave; per-group effects fire once for each matched group.
+# New on-match jokers belong in one of the two helpers below.
 func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 	if RunData.joker_slots.is_empty():
 		return
@@ -1209,59 +1210,65 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 		owned[j.id] = true
 	if owned.is_empty():
 		return
-	# Grizzled — xMult: fires once per wave (not per group), multiplies cascade mult.
+	_apply_on_match_per_wave(owned, wave)
+	for group in groups:
+		_apply_on_match_per_group(owned, group, wave)
+
+
+# Effects that fire once per cascade wave regardless of group count.
+func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
+	# Grizzled — multiplies cascade mult by (1 + sqrt(round)/8), capped at ×2.
 	if owned.has("grizzled"):
 		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
 		factor = floor(factor * 10.0) / 10.0
 		factor = min(factor, GRIZZLED_MULT_CAP)
 		wave["grizzled_mult"] = factor
-	for group in groups:
-		# Penny — +1 gold per match group.
-		if owned.has("penny"):
-			RunData.add_gold(PENNY_PER_MATCH)
-		# Oversize — +15 chips per tile beyond the base 3.
-		if owned.has("oversize"):
-			var extra_tiles: int = max(0, int(group.cells.size()) - 3)
-			if extra_tiles > 0:
-				wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS
-		# Lucky Refund (10%) + High Roller (20%) — additive when both owned.
-		# Combined chance = 30%; always a single roll so the probabilities sum
-		# correctly rather than compounding as two independent events.
-		var refund_chance: float = 0.0
-		if owned.has("lucky_refund"):
-			refund_chance += MOVE_REFUND_LUCKY
-		if owned.has("high_roller"):
-			refund_chance += MOVE_REFUND_HIGH_ROLLER
-		if refund_chance > 0.0 and randf() < refund_chance:
+
+
+# Effects that fire once per matched group within the wave.
+func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dictionary) -> void:
+	# Penny — +1 gold per match group.
+	if owned.has("penny"):
+		RunData.add_gold(PENNY_PER_MATCH)
+	# Oversize — +15 chips per tile beyond the base 3.
+	if owned.has("oversize"):
+		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
+		if extra_tiles > 0:
+			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS
+	# Lucky Refund (10%) + High Roller (20%) — combined into one roll so the
+	# probabilities add (30% total) rather than compounding as two events.
+	var refund_chance: float = 0.0
+	if owned.has("lucky_refund"):
+		refund_chance += MOVE_REFUND_LUCKY
+	if owned.has("high_roller"):
+		refund_chance += MOVE_REFUND_HIGH_ROLLER
+	if refund_chance > 0.0 and randf() < refund_chance:
+		wave.moves_refunded += 1
+	# Magnet — converts one random tile to the board's most common color.
+	if owned.has("magnet"):
+		_apply_magnet()
+	# Trickle — rolling counter, +1 move per TRICKLE_THRESHOLD groups.
+	if owned.has("trickle"):
+		_trickle_counter += 1
+		while _trickle_counter >= TRICKLE_THRESHOLD:
+			_trickle_counter -= TRICKLE_THRESHOLD
 			wave.moves_refunded += 1
-		# Magnet — converts one random tile to the board's most common color.
-		# Fires once per group; multiple groups in one wave can convert multiple
-		# tiles. No animation right now, just set_type.
-		if owned.has("magnet"):
-			_apply_magnet()
-		# Trickle — rolling counter, +1 move per TRICKLE_THRESHOLD groups.
-		if owned.has("trickle"):
-			_trickle_counter += 1
-			while _trickle_counter >= TRICKLE_THRESHOLD:
-				_trickle_counter -= TRICKLE_THRESHOLD
-				wave.moves_refunded += 1
-		# Lone Wolf — +20 base chips per group, minus 5 per OTHER joker owned.
-		# At full capacity (4 others) = +0, so buying more jokers weakens it.
-		if owned.has("lone_wolf"):
-			var others: int = RunData.joker_slots.size() - 1
-			var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
-			if bonus > 0:
-				wave.bonus_chips += bonus
-		# Stonks — gain +1 sell value per match group (carries over between rounds).
-		if owned.has("stonks"):
-			RunData.stonks_value += 1
-		# Portfolio — chips per group = 1/10th of total sell value of other jokers.
-		if owned.has("portfolio"):
-			var sell_total: int = 0
-			for jid in RunData.joker_slots:
-				if jid != "portfolio":
-					sell_total += RunData.get_joker_sell_price(jid)
-			wave.bonus_chips += sell_total / PORTFOLIO_CHIPS_DIVISOR
+	# Lone Wolf — +20 chips per group, −5 per other joker owned.
+	if owned.has("lone_wolf"):
+		var others: int = RunData.joker_slots.size() - 1
+		var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
+		if bonus > 0:
+			wave.bonus_chips += bonus
+	# Stonks — +1 sell value per match group (carries over between rounds).
+	if owned.has("stonks"):
+		RunData.stonks_value += 1
+	# Portfolio — chips = 1/10th of total sell value of other jokers.
+	if owned.has("portfolio"):
+		var sell_total: int = 0
+		for jid in RunData.joker_slots:
+			if jid != "portfolio":
+				sell_total += RunData.get_joker_sell_price(jid)
+		wave.bonus_chips += sell_total / PORTFOLIO_CHIPS_DIVISOR
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -1801,8 +1808,11 @@ func _resolve_deadlock() -> void:
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null:
 				tiles.append(grid[x][y])
-	# Keep shuffling until a valid move exists (guaranteed to terminate
-	# quickly — with 6 colors on a 64-cell board, valid moves are common).
+	# Shuffle types until a valid move exists. Normally terminates within a few
+	# attempts — with 6 colors on a 64-cell board, valid swaps are common. If
+	# max_attempts is exhausted (pathological RNG), fall through to a forced
+	# seed: place three same-type tiles in a known row so a valid move is
+	# guaranteed. Prevents a soft-lock where the player can't move.
 	var max_attempts: int = 100
 	var attempt: int = 0
 	while not _has_valid_move() and attempt < max_attempts:
@@ -1810,4 +1820,22 @@ func _resolve_deadlock() -> void:
 		for i in range(tiles.size()):
 			tiles[i].set_type(randi() % NUM_TYPES)
 		attempt += 1
+	if not _has_valid_move():
+		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
+		_seed_guaranteed_match()
 	board_shuffled.emit()
+
+
+# Forces a valid swap by placing a specific 4-tile pattern in the top-left:
+# two same-type tiles at (0,0) and (1,0), and a third at (2,1). Swapping
+# (2,1) with (2,0) forms a horizontal 3-match. Called only when randomized
+# shuffle attempts exhaust — guaranteed to make the board solvable.
+func _seed_guaranteed_match() -> void:
+	var t: int = randi() % NUM_TYPES
+	# Pick a different type for the adjacent cells so the seed doesn't create
+	# an immediate 3-in-a-row (which would resolve before the player moves).
+	var other: int = (t + 1) % NUM_TYPES
+	grid[0][0].set_type(t)
+	grid[1][0].set_type(t)
+	grid[2][0].set_type(other)
+	grid[2][1].set_type(t)
