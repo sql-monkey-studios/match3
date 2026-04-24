@@ -201,8 +201,8 @@ func _refresh_items_label() -> void:
 		var c: int = counts[id]
 		if effect == "shape_multiplier":
 			var tile_type: int = item.get("tile_type", -1)
-			var symbol: String = _shape_symbol(tile_type)
-			var hex: String = _shape_color_hex(tile_type)
+			var symbol: String = GameUI.shape_symbol(tile_type)
+			var hex: String = GameUI.shape_color_hex(tile_type)
 			var mult: float = 1.0 + float(c) * 0.25
 			shape_entries.append({
 				"mult": mult,
@@ -276,8 +276,8 @@ func _refresh_card(i: int) -> void:
 	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
-		var symbol: String = _shape_symbol(tile_type)
-		var hex: String = _shape_color_hex(tile_type)
+		var symbol: String = GameUI.shape_symbol(tile_type)
+		var hex: String = GameUI.shape_color_hex(tile_type)
 		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Boost[/font_size][/center]%s" % [hex, symbol, rarity_line]
 		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
 	else:
@@ -302,12 +302,6 @@ func _refresh_card(i: int) -> void:
 		card.buy_button.disabled = false
 
 
-func _rarity_color(rarity: String) -> Color:
-	match rarity:
-		"uncommon": return Color(0.26, 0.60, 0.90, 1)  # blue
-		"rare":     return Color(0.87, 0.70, 0.15, 1)  # gold
-		"sold":     return Color(0.25, 0.27, 0.33, 1)  # dim — sold/empty slot
-	return Color(0.55, 0.57, 0.65, 1)                  # common — muted silver
 
 
 func _rarity_hex(rarity: String) -> String:
@@ -334,7 +328,7 @@ func _apply_card_border(card_root: Panel, rarity: String) -> void:
 	style.border_width_right  = 3
 	style.border_width_top    = 3
 	style.border_width_bottom = 3
-	style.border_color = _rarity_color(rarity)
+	style.border_color = GameUI.rarity_color(rarity)
 	card_root.add_theme_stylebox_override("panel", style)
 
 
@@ -348,26 +342,6 @@ func _category_label(offer: Dictionary) -> String:
 	return offer.get("category", "")
 
 
-func _shape_symbol(tile_type: int) -> String:
-	match tile_type:
-		0: return "●"
-		1: return "■"
-		2: return "▲"
-		3: return "◆"
-		4: return "✚"
-		5: return "⬢"
-	return "?"
-
-
-func _shape_color_hex(tile_type: int) -> String:
-	match tile_type:
-		0: return "#3387e6"
-		1: return "#f2991a"
-		2: return "#e13399"
-		3: return "#33e0e0"
-		4: return "#f2e633"
-		5: return "#e0e0e0"
-	return "#ffffff"
 
 
 # --- Actions ----------------------------------------------------------------

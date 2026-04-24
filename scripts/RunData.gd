@@ -384,17 +384,27 @@ func load_game() -> String:
 	var data = json.get_data()
 	if not data is Dictionary:
 		return ""
-	gold                 = int(data.get("gold", 0))
-	round_number         = int(data.get("round_number", 1))
+	gold                 = max(0, int(data.get("gold", 0)))
+	round_number         = max(1, int(data.get("round_number", 1)))
 	permanent_items      = Array(data.get("permanent_items", []))
 	consumables          = Array(data.get("consumables", []))
-	pending_bonus_moves  = int(data.get("pending_bonus_moves", 0))
-	pending_banked_swaps = int(data.get("pending_banked_swaps", 0))
+	pending_bonus_moves  = max(0, int(data.get("pending_bonus_moves", 0)))
+	pending_banked_swaps = max(0, int(data.get("pending_banked_swaps", 0)))
 	joker_slots          = Array(data.get("joker_slots", []))
 	# Migration: rename legacy joker id "free_swap" → "reckless".
 	for i in range(joker_slots.size()):
 		if joker_slots[i] == "free_swap":
 			joker_slots[i] = "reckless"
+	# Prune any joker IDs no longer in the catalog (e.g. removed between versions).
+	# Silent demotion to category "99" would otherwise mask data loss.
+	var pruned: Array = []
+	for jid in joker_slots:
+		if Jokers.by_id(jid).is_empty():
+			pruned.append(jid)
+	if not pruned.is_empty():
+		push_warning("[RunData] Dropping unknown joker IDs from save: " + str(pruned))
+		joker_slots = joker_slots.filter(func(jid: String) -> bool:
+			return not Jokers.by_id(jid).is_empty())
 	win_condition_type          = str(data.get("win_condition_type", "score"))
 	win_condition_color         = int(data.get("win_condition_color", -1))
 	win_condition_color_target  = int(data.get("win_condition_color_target", 0))

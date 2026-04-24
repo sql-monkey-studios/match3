@@ -262,7 +262,7 @@ func _end_round(won: bool) -> void:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
 		if RunData.win_condition_type == "collect_color":
-			var sym: String = _shape_symbol(RunData.win_condition_color)
+			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
 			result_text = "Round %d cleared!\nCollected %d %s\n" % [
 				RunData.round_number, RunData.win_condition_color_progress, sym,
 			] + result_text.substr(result_text.find("\n") + 1)
@@ -271,7 +271,7 @@ func _end_round(won: bool) -> void:
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == "collect_color":
-			var sym: String = _shape_symbol(RunData.win_condition_color)
+			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
 			result_label.text = "Out of swaps!\nCollected %d / %d %s\nRound %d — Run ended." % [
 				RunData.win_condition_color_progress,
 				RunData.win_condition_color_target,
@@ -341,8 +341,8 @@ func _refresh_color_progress_label() -> void:
 	var color: int = RunData.win_condition_color
 	var progress: int = RunData.win_condition_color_progress
 	var target: int = RunData.win_condition_color_target
-	var symbol: String = _shape_symbol(color)
-	var hex: String = _shape_color_hex(color)
+	var symbol: String = GameUI.shape_symbol(color)
+	var hex: String = GameUI.shape_color_hex(color)
 	var done: bool = progress >= target
 	var check: String = " ✓" if done else ""
 	color_progress_label.text = "[color=%s]%s[/color]  %d / %d%s" % [hex, symbol, progress, target, check]
@@ -371,8 +371,8 @@ func _refresh_items_label() -> void:
 		if effect == "shape_multiplier":
 			var tile_type: int = item.get("tile_type", -1)
 			shown_types[tile_type] = true
-			var symbol: String = _shape_symbol(tile_type)
-			var hex: String = _shape_color_hex(tile_type)
+			var symbol: String = GameUI.shape_symbol(tile_type)
+			var hex: String = GameUI.shape_color_hex(tile_type)
 			var mult: float = 1.0 + float(c) * 0.25 + float(global_count) * 0.05
 			shape_entries.append({
 				"mult": mult,
@@ -391,8 +391,8 @@ func _refresh_items_label() -> void:
 		for tile_type in range(6):
 			if shown_types.has(tile_type):
 				continue
-			var symbol: String = _shape_symbol(tile_type)
-			var hex: String = _shape_color_hex(tile_type)
+			var symbol: String = GameUI.shape_symbol(tile_type)
+			var hex: String = GameUI.shape_color_hex(tile_type)
 			var mult: float = 1.0 + float(global_count) * 0.05
 			shape_entries.append({
 				"mult": mult,
@@ -459,14 +459,6 @@ func _refresh_joker_slots() -> void:
 			_apply_slot_border(slot, "sold")
 
 
-func _rarity_color(rarity: String) -> Color:
-	match rarity:
-		"uncommon": return Color(0.26, 0.60, 0.90, 1)
-		"rare":     return Color(0.87, 0.70, 0.15, 1)
-		"sold":     return Color(0.25, 0.27, 0.33, 1)
-	return Color(0.55, 0.57, 0.65, 1)
-
-
 func _apply_slot_border(slot: Panel, rarity: String) -> void:
 	var base = slot.get_theme_stylebox("panel")
 	var style: StyleBoxFlat
@@ -479,7 +471,7 @@ func _apply_slot_border(slot: Panel, rarity: String) -> void:
 	style.border_width_right  = 2
 	style.border_width_top    = 2
 	style.border_width_bottom = 2
-	style.border_color = _rarity_color(rarity)
+	style.border_color = GameUI.rarity_color(rarity)
 	slot.add_theme_stylebox_override("panel", style)
 
 
@@ -494,28 +486,6 @@ func _joker_slot_tint(category: String) -> Color:
 	return Color(1, 1, 1, 1)
 
 
-# Unicode symbols matching each tile shape (types 0–5).
-func _shape_symbol(tile_type: int) -> String:
-	match tile_type:
-		0: return "●"
-		1: return "■"
-		2: return "▲"
-		3: return "◆"
-		4: return "✚"
-		5: return "⬢"
-	return "?"
-
-
-# Hex colors matching each tile type, for BBCode coloring of the symbols.
-func _shape_color_hex(tile_type: int) -> String:
-	match tile_type:
-		0: return "#3387e6"  # blue   — circle
-		1: return "#f2991a"  # orange — square
-		2: return "#e13399"  # magenta — triangle
-		3: return "#33e0e0"  # cyan   — diamond
-		4: return "#f2e633"  # yellow — cross
-		5: return "#e0e0e0"  # grey   — hexagon
-	return "#ffffff"
 
 
 func _on_board_shuffled() -> void:
@@ -559,18 +529,40 @@ func _on_free_lookahead_button_pressed() -> void:
 	_refresh_left_items_label()
 
 
-func _refresh_cherry_pick_button() -> void:
-	var count: int = RunData.count_consumable("cherry_pick")
+# Generic refresh for any "arm then click" consumable button.
+# is_armed_check: a Callable returning bool (e.g. board.is_cherry_pick_armed).
+func _refresh_armed_consumable_button(
+	button: Button,
+	item_id: String,
+	display_name: String,
+	is_armed_check: Callable,
+) -> void:
+	var count: int = RunData.count_consumable(item_id)
 	if count > 0 and not round_over:
-		cherry_pick_button.visible = true
-		if board.is_cherry_pick_armed():
-			cherry_pick_button.text = "Cherry Pick Armed!"
-			cherry_pick_button.disabled = true
+		button.visible = true
+		if is_armed_check.call():
+			button.text = display_name + " Armed!"
+			button.disabled = true
 		else:
-			cherry_pick_button.text = "Cherry Pick (%d)" % count
-			cherry_pick_button.disabled = false
+			button.text = "%s (%d)" % [display_name, count]
+			button.disabled = false
 	else:
-		cherry_pick_button.visible = false
+		button.visible = false
+
+
+func _refresh_cherry_pick_button() -> void:
+	_refresh_armed_consumable_button(
+		cherry_pick_button, "cherry_pick", "Cherry Pick", board.is_cherry_pick_armed)
+
+
+func _refresh_super_cherry_pick_button() -> void:
+	_refresh_armed_consumable_button(
+		super_cherry_pick_button, "super_cherry_pick", "Super Cherry Pick", board.is_super_cherry_pick_armed)
+
+
+func _refresh_barrel_roll_button() -> void:
+	_refresh_armed_consumable_button(
+		barrel_roll_button, "barrel_roll", "Barrel Roll", board.is_barrel_roll_armed)
 
 
 func _on_cherry_pick_button_pressed() -> void:
@@ -578,32 +570,6 @@ func _on_cherry_pick_button_pressed() -> void:
 		return
 	board.arm_cherry_pick()
 	_refresh_cherry_pick_button()
-
-
-func _on_cherry_pick_used() -> void:
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_left_items_label()
-	if round_over:
-		return
-	if pending_win:
-		_end_round(true)
-	else:
-		_save_mid_round()
-
-
-func _refresh_super_cherry_pick_button() -> void:
-	var count: int = RunData.count_consumable("super_cherry_pick")
-	if count > 0 and not round_over:
-		super_cherry_pick_button.visible = true
-		if board.is_super_cherry_pick_armed():
-			super_cherry_pick_button.text = "Super Cherry Pick Armed!"
-			super_cherry_pick_button.disabled = true
-		else:
-			super_cherry_pick_button.text = "Super Cherry Pick (%d)" % count
-			super_cherry_pick_button.disabled = false
-	else:
-		super_cherry_pick_button.visible = false
 
 
 func _on_super_cherry_pick_button_pressed() -> void:
@@ -614,32 +580,6 @@ func _on_super_cherry_pick_button_pressed() -> void:
 	_refresh_cherry_pick_button()
 
 
-func _on_super_cherry_pick_used() -> void:
-	_refresh_super_cherry_pick_button()
-	_refresh_cherry_pick_button()
-	_refresh_left_items_label()
-	if round_over:
-		return
-	if pending_win:
-		_end_round(true)
-	else:
-		_save_mid_round()
-
-
-func _refresh_barrel_roll_button() -> void:
-	var count: int = RunData.count_consumable("barrel_roll")
-	if count > 0 and not round_over:
-		barrel_roll_button.visible = true
-		if board.is_barrel_roll_armed():
-			barrel_roll_button.text = "Barrel Roll Armed!"
-			barrel_roll_button.disabled = true
-		else:
-			barrel_roll_button.text = "Barrel Roll (%d)" % count
-			barrel_roll_button.disabled = false
-	else:
-		barrel_roll_button.visible = false
-
-
 func _on_barrel_roll_button_pressed() -> void:
 	if round_over:
 		return
@@ -647,10 +587,13 @@ func _on_barrel_roll_button_pressed() -> void:
 	_refresh_barrel_roll_button()
 
 
-func _on_barrel_roll_used() -> void:
-	_refresh_barrel_roll_button()
+# All three "armed consumable used" signals share identical post-use logic:
+# refresh every armed-consumable button, refresh the items label, then
+# save or end the round.
+func _on_consumable_used() -> void:
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
+	_refresh_barrel_roll_button()
 	_refresh_left_items_label()
 	if round_over:
 		return
@@ -658,6 +601,18 @@ func _on_barrel_roll_used() -> void:
 		_end_round(true)
 	else:
 		_save_mid_round()
+
+
+func _on_cherry_pick_used() -> void:
+	_on_consumable_used()
+
+
+func _on_super_cherry_pick_used() -> void:
+	_on_consumable_used()
+
+
+func _on_barrel_roll_used() -> void:
+	_on_consumable_used()
 
 
 # Reckless button — visible only if the passive joker is owned and the round
