@@ -39,6 +39,25 @@ A full debug menu accessible from the Start Menu, Shop, and mid-game (beneath "S
 
 ---
 
+## [Tommy] April 24, 2026 — Simplify Pass 2: Board.gd decomposition
+
+Board.gd was a 1841-line god object. Pass 2 extracted two focused modules and tightened consumable state.
+
+### New files
+- **BoardMatcher.gd** (338 lines) — all match detection as pure static functions. `find_all_matches`, `classify_match_shapes`, `has_valid_move`, `shape_to_joker_category`. `include_squares` is now an explicit param (no internal RunData access). SHAPE_* constants live here.
+- **BoardScorer.gd** (38 lines) — `shape_multiplier`, `cascade_multiplier`, `BASE_SCORE_PER_TILE`. Pure formulas; RunData is read but never written.
+
+### Board.gd changes
+- Removed all match detection (−253 lines): `_find_all_matches`, `_classify_match_shapes`, `_dsu_*`, helpers, `_has_valid_move`, `_swap_creates_match`, `_type_in_match`, `_type_in_square`. All callers updated to `BoardMatcher.*`.
+- Removed `_shape_multiplier` and `_cascade_multiplier` — replaced with `BoardScorer.*` calls. `BASE_SCORE_PER_TILE` moved to BoardScorer; Main.gd updated.
+- Consolidated 3 parallel armed-consumable bools (`_cherry_pick_armed`, `_super_cherry_pick_armed`, `_barrel_roll_armed`) into one `_armed_consumable: String`. Shared `_arm_consumable(kind)` helper eliminates the three duplicate arm methods. Public API (`is_cherry_pick_armed` etc.) unchanged.
+- Net: Board.gd 1841 → 1442 lines (−399).
+
+### Skipped
+- JokerHooks.gd extraction: the on-match dispatch already centralizes 9 joker IDs in 2 helpers; extracting to a static module would force `board._trickle_counter` and `board._apply_magnet()` back-references — worse coupling, not better.
+
+---
+
 ## [Austin] April 22, 2026 — Stonks joker
 
 - Added **Stonks** (common, 30g, on_match): an investment joker with 0g starting sell value that gains +1g sell value after every match group. Sell value carries over between rounds and is shown live on the sell button tooltip.

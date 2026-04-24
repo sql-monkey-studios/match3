@@ -1,5 +1,5 @@
 # Claude Context — Tommy
-**Last updated:** April 23, 2026 — Barrel Roll arc animation, debug tooltip Panel→PanelContainer fix (PRs #12–14).
+**Last updated:** April 24, 2026 — Simplify Pass 2: extract BoardMatcher + BoardScorer, consolidate armed consumable state (PR #16).
 
 This file is Claude's working reference for Tommy's context, decisions, and game state. Keep it lean — full session logs live in CHANGELOG.md and CLAUDE_tommy_archive.md.
 
@@ -58,6 +58,8 @@ This file is Claude's working reference for Tommy's context, decisions, and game
 - [x] Barrel Roll arc animation — tiles sweep along circular paths 90° CW (PR #12)
 - [x] Debug tooltip custom floating PanelContainer — Panel→PanelContainer fix (PR #13 + #14)
 - [x] Token optimization: context files trimmed, memory system initialized
+- [x] Simplify Pass 1: bug fixes, shared GameUI helpers, consumable button consolidation (PR #15)
+- [x] Simplify Pass 2: extract BoardMatcher.gd (match detection), BoardScorer.gd (scoring formulas), consolidate 3 armed-consumable bools → 1 string + shared _arm_consumable() (PR #16)
 
 **Pending:**
 - Playtest + balance pass (all jokers including new batch, Barrel Roll feel/price)
@@ -76,7 +78,7 @@ wave_base = Σ (BASE_SCORE_PER_TILE × shape_multiplier(tile.type)) over scored 
 wave_base += bonus_chips  (Streak, Oversize, Score Spike, etc.)
 wave_total = int(wave_base × cascade_multiplier(virtual_depth))
 ```
-- `BASE_SCORE_PER_TILE = 10` — const in Board.gd. Future voucher idea: +1 per copy.
+- `BASE_SCORE_PER_TILE = 10` — const in BoardScorer.gd (moved from Board.gd in Pass 2). Future voucher idea: +1 per copy.
 - `shape_multiplier(type)` = 1 + 0.25 × (shape_boost copies) + 0.05 × (Sweet Glaze copies)
 - `cascade_multiplier(depth)` = 1 + 0.25 × (Cascade Bonus stacks) × depth (depth 0 = 1×, never penalized)
 - Mult Lock snapshots the multiplier mid-cascade and applies it for all subsequent scoring in that round.
