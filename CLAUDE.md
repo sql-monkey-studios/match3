@@ -31,7 +31,7 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - Item catalog: Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers, Sweet Glaze, Banked Swap
 - Joker system: 35 jokers fully wired (see `Jokers.gd`)
 - Rarity: common/uncommon/rare (weights 100/30/10), rarity-colored outlines
-- Win conditions: 50/50 roll per round — score goal OR collect_color (18 tiles of a random type)
+- Win conditions: 25% each per round — score goal, collect_color (18 tiles of random type), cotton_candy (destroy all candy tiles), jelly (clear 12 jelly cells)
 - Debug menu: gated by `RunData.DEBUG_MENU_ENABLED`
 - Deadlock detection, Barrel Roll arc animation, BoardMatcher/BoardScorer extracted
 
@@ -40,7 +40,8 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - Unnamed rare item: click candy → convert to supercandy from rightmost joker (needs shop gate logic)
 - Ante system + vouchers — **do not build until joker system is stable**
 - Boss rounds / special blind modifiers
-- More win condition types (obstacles, jelly tiles, multi-goal choice)
+- More win condition types (obstacles, multi-goal choice)
+- See `FUTURE_IDEAS.md` for full brainstorm backlog
 
 ## Non-Obvious Mechanics
 
