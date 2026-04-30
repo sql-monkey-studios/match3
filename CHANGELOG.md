@@ -4,6 +4,30 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] April 30, 2026 — Cotton candy win condition + animations
+
+New third win condition type alongside Score and Collect Color. Destroy N cotton candy obstacle tiles to win the round.
+
+### Gameplay
+- Cotton candy tiles spawn randomly (8 per round, tunable) at round start; visually distinct soft pink with pulsing halo + rotating swirl animation
+- Cannot be swapped by the player; clicking them as source or destination silently rejects the move
+- Destroyed via adjacency: any cotton candy tile neighboring a cleared match cell is destroyed and refilled normally
+- Adjacency destruction applies across all cascade waves, deduped per wave
+- HUD shows "Candy X / Y" progress label (replaces score label in this mode)
+- Win/lose overlays updated with candy progress text
+
+### Technical
+- `BoardMatcher._is_matchable()` helper — cotton candy tiles treated as obstacles, never appear in match groups, break adjacency runs
+- `Board.spawn_cotton_candy_tiles()` public method — called at fresh round start (not on deserialized mid-round saves)
+- `Board._destroy_adjacent_cotton_candy()` — N/S/E/W neighbor detection, pops destroyed tiles with animation, emits `cotton_candy_destroyed` signal
+- `RunData.cotton_candy_target` and `cotton_candy_destroyed` state vars; both serialized/deserialized for save/continue
+- `Tile._draw_cotton_candy()` animated: pulsing outer halo (2 Hz) + rotating swirl (1 rev per ~5s) for visibility
+
+### Playtest Results
+All 11 items verified: spawn count, swap rejection, match detection, adjacency destruction across cascades, win/lose triggers, HUD label, save/continue, animations all work as designed.
+
+---
+
 ## [Austin] April 22, 2026 — New jokers: Stonks + Patience is Key
 
 ### Stonks (common, 30g, on_match)
