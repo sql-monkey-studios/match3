@@ -27,6 +27,9 @@ signal cherry_pick_used
 signal super_cherry_pick_used
 # Emitted after a Barrel Roll action fully resolves.
 signal barrel_roll_used
+# Emitted once per cascade wave with the count of cotton candy tiles destroyed
+# by adjacency that wave. Main listens to track "cotton_candy" win condition progress.
+signal cotton_candy_destroyed(count: int)
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -265,6 +268,10 @@ func _handle_click(cell: Vector2i) -> void:
 		return
 	var from: Vector2i = selected
 	selected = Vector2i(-1, -1)
+	var _ta = grid[from.x][from.y]
+	var _tb = grid[cell.x][cell.y]
+	if (_ta != null and (_ta as Tile).is_cotton_candy) or (_tb != null and (_tb as Tile).is_cotton_candy):
+		return
 	_try_swap(from, cell)
 
 
@@ -361,6 +368,41 @@ func add_banked_swaps(n: int) -> void:
 	if n <= 0:
 		return
 	_free_move_armed += n
+
+
+# Place cotton candy tiles for the "cotton_candy" win condition. Called by Main
+# at round start ONLY on the fresh-grid path — NOT when restoring a mid-round save
+# (deserialize handles that case in item 10). Cotton candy positions are chosen
+# randomly from filled cells; a deadlock-safe reshuffle of non-cotton tiles follows.
+func spawn_cotton_candy_tiles() -> void:
+	if RunData.win_condition_type != "cotton_candy":
+		return
+	var count: int = RunData.cotton_candy_target
+	var all_cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null:
+				all_cells.append(Vector2i(x, y))
+	all_cells.shuffle()
+	for i in range(mini(count, all_cells.size())):
+		(grid[all_cells[i].x][all_cells[i].y] as Tile).set_cotton_candy(true)
+	# Deadlock check: reshuffle only non-cotton tiles to preserve candy positions.
+	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	if BoardMatcher.has_valid_move(grid, include_squares):
+		return
+	var normal_tiles: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and not (tile as Tile).is_cotton_candy:
+				normal_tiles.append(tile)
+	var attempts: int = 0
+	while not BoardMatcher.has_valid_move(grid, include_squares) and attempts < 100:
+		for t in normal_tiles:
+			(t as Tile).set_type(randi() % NUM_TYPES)
+		attempts += 1
+	if not BoardMatcher.has_valid_move(grid, include_squares):
+		_seed_guaranteed_match()
 
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.
@@ -767,6 +809,10 @@ func _resolve_cascade() -> void:
 			move_refunded.emit(wave.moves_refunded)
 		# Pop everything except super candy anchors (those are promoted below).
 		await _pop_matches(pop_cells, spawn_plan)
+		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
+		var _cc_count: int = await _destroy_adjacent_cotton_candy(pop_cells)
+		if _cc_count > 0:
+			cotton_candy_destroyed.emit(_cc_count)
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -1170,6 +1216,33 @@ func _count_tiles_of_type(t: int) -> int:
 	return n
 
 
+# Cotton candy adjacency destruction: after a match wave, any cotton candy tile
+# that is an N/S/E/W neighbor of a cleared cell is destroyed and refilled
+# normally. Deduped so a tile adjacent to multiple cleared cells only counts once.
+# Emits cotton_candy_destroyed; caller should also emit from Board if count > 0.
+func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
+	var to_destroy: Dictionary = {}
+	var offsets: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	for c in cleared_cells:
+		for off in offsets:
+			var nc: Vector2i = c + off
+			if not _in_bounds(nc) or to_destroy.has(nc):
+				continue
+			var tile = grid[nc.x][nc.y]
+			if tile != null and (tile as Tile).is_cotton_candy:
+				to_destroy[nc] = true
+	if to_destroy.is_empty():
+		return 0
+	var tween: Tween = create_tween().set_parallel(true)
+	for c in to_destroy.keys():
+		var tile: Node2D = grid[c.x][c.y]
+		grid[c.x][c.y] = null
+		tween.tween_property(tile, "scale", Vector2.ZERO, POP_TIME)
+		tween.tween_callback(tile.queue_free).set_delay(POP_TIME)
+	await tween.finished
+	return to_destroy.size()
+
+
 # Shiny Candy (passive): for each cell about to be scored, if the tile at that
 # cell is shiny, grant SHINY_GOLD_PER_TILE. Gold is added directly to RunData
 # (not routed through `wave.bonus_chips` since the description says gold, not
@@ -1324,8 +1397,9 @@ func _refill(direction: String = "down") -> void:
 # Keys are intentionally short to keep the save file compact.
 #
 #   grid[x][y] — null for empty, or { "t": type, "sh": shiny, "su": super,
-#                                      "st": shape_type, "ef": effects }
-#                (sh/su/st/ef omitted when false/empty to save space)
+#                                      "st": shape_type, "ef": effects,
+#                                      "cc": cotton_candy }
+#                (sh/su/st/ef/cc omitted when false/empty to save space)
 #   streak / trickle / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
 	var grid_data: Array = []
@@ -1344,6 +1418,8 @@ func serialize() -> Dictionary:
 					cell["su"] = true
 					cell["st"] = t.shape_type
 					cell["ef"] = t.effects.duplicate()
+				if t.is_cotton_candy:
+					cell["cc"] = true
 				col.append(cell)
 		grid_data.append(col)
 	return {
@@ -1386,6 +1462,8 @@ func deserialize(data: Dictionary) -> void:
 					str(cell.get("st", "")),
 					Array(cell.get("ef", []))
 				)
+			if cell.get("cc", false):
+				(tile as Tile).set_cotton_candy(true)
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 

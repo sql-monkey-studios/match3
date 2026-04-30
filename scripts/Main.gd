@@ -38,6 +38,7 @@ var _joker_tooltip_index: int = -1
 @onready var chips_formula_label: Label = $UI/ChipsFormulaLabel
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
 @onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
+@onready var cotton_candy_progress_label: RichTextLabel = $UI/CottonCandyProgressLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
@@ -94,6 +95,7 @@ func _ready() -> void:
 	board.super_candy_hovered.connect(_on_super_candy_hovered)
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	board.tiles_scored.connect(_on_tiles_scored)
+	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
 	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
 	board.barrel_roll_used.connect(_on_barrel_roll_used)
@@ -121,6 +123,7 @@ func _ready() -> void:
 		_refresh_ui(saved_score)
 	else:
 		_refresh_ui(0)
+		board.spawn_cotton_candy_tiles()
 
 
 func _process(_delta: float) -> void:
@@ -167,6 +170,15 @@ func _on_tiles_scored(type_counts: Dictionary) -> void:
 	RunData.win_condition_color_progress += gained
 	_refresh_color_progress_label()
 	if not pending_win and RunData.win_condition_color_progress >= RunData.win_condition_color_target:
+		pending_win = true
+
+
+func _on_cotton_candy_destroyed(count: int) -> void:
+	if round_over or RunData.win_condition_type != "cotton_candy":
+		return
+	RunData.cotton_candy_destroyed += count
+	_refresh_cotton_candy_label()
+	if not pending_win and RunData.cotton_candy_destroyed >= RunData.cotton_candy_target:
 		pending_win = true
 
 
@@ -239,6 +251,7 @@ func _end_round(won: bool) -> void:
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
 	color_progress_label.hide()
+	cotton_candy_progress_label.hide()
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
@@ -266,6 +279,10 @@ func _end_round(won: bool) -> void:
 			result_text = "Round %d cleared!\nCollected %d %s\n" % [
 				RunData.round_number, RunData.win_condition_color_progress, sym,
 			] + result_text.substr(result_text.find("\n") + 1)
+		elif RunData.win_condition_type == "cotton_candy":
+			result_text = "Round %d cleared!\nDestroyed %d cotton candy\n" % [
+				RunData.round_number, RunData.cotton_candy_destroyed,
+			] + result_text.substr(result_text.find("\n") + 1)
 		result_label.text = result_text
 		primary_button.text = "Enter Shop"
 	else:
@@ -276,6 +293,12 @@ func _end_round(won: bool) -> void:
 				RunData.win_condition_color_progress,
 				RunData.win_condition_color_target,
 				sym,
+				RunData.round_number,
+			]
+		elif RunData.win_condition_type == "cotton_candy":
+			result_label.text = "Out of swaps!\nDestroyed %d / %d cotton candy\nRound %d — Run ended." % [
+				RunData.cotton_candy_destroyed,
+				RunData.cotton_candy_target,
 				RunData.round_number,
 			]
 		else:
@@ -323,6 +346,7 @@ func _refresh_ui(current_score: int) -> void:
 	moves_label.text = "Swaps: %d" % moves_remaining
 	gold_label.text = "Gold: %d" % RunData.gold
 	_refresh_color_progress_label()
+	_refresh_cotton_candy_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_refresh_joker_slots()
@@ -331,6 +355,20 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
+
+
+func _refresh_cotton_candy_label() -> void:
+	if RunData.win_condition_type != "cotton_candy":
+		cotton_candy_progress_label.hide()
+		score_label.show()
+		return
+	var progress: int = RunData.cotton_candy_destroyed
+	var target: int = RunData.cotton_candy_target
+	var done: bool = progress >= target
+	var check: String = " ✓" if done else ""
+	cotton_candy_progress_label.text = "[color=#ff99cc]Candy[/color]  %d / %d%s" % [progress, target, check]
+	score_label.hide()
+	cotton_candy_progress_label.show()
 
 
 func _refresh_color_progress_label() -> void:
