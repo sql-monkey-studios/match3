@@ -35,7 +35,7 @@ Before writing any code, output a spec:
 4. If it needs a Board hook, add to `Board._resolve_cascade()` or scoring pipeline
 
 ### For a Mechanic:
-Read `CLAUDE_tommy.md` architecture notes before touching anything. Changes to Board.gd cascade widely.
+Read `CLAUDE.md` architecture notes before touching anything. Changes to Board.gd cascade widely.
 
 ## Step 4 — Verify
 - Does it follow the RunData-as-source-of-truth rule?

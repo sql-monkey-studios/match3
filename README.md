@@ -66,19 +66,18 @@ match3/
 │   └── Jokers.gd        # Static catalog of every joker
 ├── project.godot        # Godot project config (autoloads, viewport, main scene)
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work
-├── CLAUDE_tommy.md      # Tommy's Claude context file (see below)
-├── CLAUDE_tommy_archive.md  # Tommy's archived session notes
-├── CLAUDE_austin.md     # Austin's Claude context file (see below)
-├── CLAUDE_austin_archive.md # Austin's archived session notes
+├── CHANGELOG_ARCHIVE.md # Older session entries (load on demand)
+├── CLAUDE.md            # Shared Claude context file for both collaborators
+├── FUTURE_IDEAS.md      # Brainstorm backlog (boss ideas, new mechanics, etc.)
 └── README.md            # This file
 ```
 
 ## Claude context files
 
-This project uses [Claude Cowork](https://anthropic.com) as a coding assistant. Each collaborator has a context file that Claude reads at the start of every session to get up to speed — think of them as a persistent memory for the AI.
+This project uses [Claude Cowork](https://anthropic.com) as a coding assistant. Context is stored in a small set of files Claude reads at session start.
 
-**`CLAUDE_tommy.md` / `CLAUDE_austin.md`** — the active working files. Each contains: who the person is, what's currently built, what's in progress, non-obvious mechanics and architecture notes, and future plans. These are kept lean (under ~5,000 tokens) so they don't waste context budget. Claude only ever edits the file belonging to whoever it's currently working with.
+**`CLAUDE.md`** — shared context file for both collaborators. Contains stack/team info, session protocol, git workflow, architecture rules, scoring formula, and non-obvious mechanics. Kept lean to minimize token usage. Per-developer identity lives in a gitignored `.claude/me.md` on each machine.
 
-**`CLAUDE_tommy_archive.md` / `CLAUDE_austin_archive.md`** — overflow storage. When the active context files get too large, stale notes (old session logs, completed checklists, superseded brainstorms) are moved here. Rarely read — only when something specific from the past needs to be recovered.
+**`CHANGELOG.md`** — a running log of recent sessions, written by Claude at the end of each work session. Human-readable, written so either collaborator can scan it to catch up on what the other person has been working on. Only the most recent few entries are kept here; older entries are archived to `CHANGELOG_ARCHIVE.md` and loaded only on demand.
 
-**`CHANGELOG.md`** — a running log of every session, written by Claude at the end of each work session. Human-readable, written so either collaborator can scan it to catch up on what the other person has been working on. This is also rarely loaded into Claude's full context — only the recent tail is read to check for updates.
+**`FUTURE_IDEAS.md`** — brainstorm backlog. New ideas, boss concepts, and roadmap items live here so they don't bloat CLAUDE.md.

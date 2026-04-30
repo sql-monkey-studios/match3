@@ -1,0 +1,388 @@
+# Match3 Changelog — Archive
+
+Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most recent ~5 sessions live in CHANGELOG.md; everything before lives here.
+
+---
+
+## [Austin] April 22, 2026 — Stonks joker
+
+- Added **Stonks** (common, 30g, on_match): an investment joker with 0g starting sell value that gains +1g sell value after every match group. Sell value carries over between rounds and is shown live on the sell button tooltip.
+- `RunData.get_joker_sell_price()` added as a dynamic sell price helper — returns `stonks_value` for Stonks, static catalog value for all other jokers. Used by `sell_joker_at()`, Main.gd, and Shop.gd sell buttons.
+- `stonks_value` persisted in save/load, reset on new run.
+
+---
+
+## [Tommy] April 20, 2026 — Cherry Pick + Super Cherry Pick shop items
+
+- Added **Cherry Pick** (uncommon, 13g, consumable): arm it, then click any non-super candy to destroy and score it instantly at no swap cost. Stackable; each purchase adds one charge.
+- Added **Super Cherry Pick** (rare, 38g, consumable): same as Cherry Pick but also works on super candies — clicking one triggers its full activation (effects, chains, scoring).
+
+---
+
+## [Austin] April 20, 2026 — Alternate win condition: collect X tiles of random color
+
+### New feature: collect_color win condition
+Each round now randomly (50/50) rolls one of two win conditions:
+- **Score** — reach the target score as before
+- **Collect Color** — collect 18 tiles of a randomly chosen candy color
+
+When collect_color is active, the score label is replaced by a colored symbol + progress counter (e.g. `● 0 / 18`) in the same font/position. The target is flat 18 tiles for all rounds for now — scaling to be tuned in a future session.
+
+### Technical changes
+- **RunData.gd** — `win_condition_type`, `win_condition_color`, `win_condition_color_target`, `win_condition_color_progress` fields; `roll_win_condition()` called at fresh round start; full save/load persistence
+- **Board.gd** — new `tiles_scored(type_counts)` signal emitted each cascade wave with a per-type tile count
+- **Main.gd** — `_on_tiles_scored()` handler tracks color progress and sets `pending_win`; `_refresh_color_progress_label()` swaps the score label for the color progress label in collect_color rounds; result overlay text is condition-appropriate
+- **Main.tscn** — `ColorProgressLabel` RichTextLabel added at the same position as ScoreLabel
+
+### Git workflow fix
+Discovered that Claude was creating git worktrees for each session, which breaks GitHub Desktop and causes branch conflicts. Documented the fix in memory: Claude should only work in the branch already checked out at session start, never create new worktrees.
+
+---
+
+## [Austin] April 20, 2026 — Claude Code project config + tooling setup
+
+### No game code changed this session — infrastructure only.
+
+### Claude Code optimizations added
+Three new files committed to `.claude/`:
+- **`.claude/settings.json`** — permissions allowlist for common read/git/PowerShell ops. Reduces "allow this?" prompts during normal dev work.
+- **`.claude/rules/gdscript.md`** — lazy-loads into context automatically when Claude touches any `.gd` file. Contains the core architecture rules (RunData as source of truth, signal ordering, scoring formula, Godot 4 patterns) so they don't need to live in the main context files.
+- **`.claude/commands/new-feature.md`** — `/new-feature` slash command. Use it when adding a joker, shop item, or mechanic — it walks through spec → approve → implement → verify with the correct file targets already baked in.
+
+### Godot MCP attempted, not viable on business account
+Tried to hook Claude up to Godot directly via `@coding-solo/godot-mcp` (would have let Claude launch the game, read logs, inspect scenes). Company policy on the Jahnel Claude account blocks custom MCPs. Workaround: paste Godot's Output panel logs into the chat for troubleshooting. MCP setup was fully reverted — no leftover config.
+
+### GitHub CLI installed
+`gh` CLI installed via winget and authenticated (`agage-JG`). Future PRs can be created directly from Claude Code sessions without needing GitHub Desktop or the browser.
+
+---
+
+## [Tommy] April 20, 2026 (pre-push cleanup) — debug print → push_error, README overhaul
+
+### Board.gd — debug print replaced with push_error
+- The Phase 2/3 stub fallback `print("[Board] super effect not yet implemented")` replaced with `push_error(...)`. All 34 joker effects are now wired so this branch should never fire in normal play; if it does (e.g. a future catalog typo), it surfaces as a visible editor error rather than silent console noise.
+
+### README.md — full rewrite
+- Replaced stale "early prototype" placeholder with a proper project README.
+- Added: how to run the game, a plain-English explanation of the core loop, the shop, jokers, match shapes, and beginner tips.
+- Added: full project file structure with one-line descriptions of every scene, script, and markdown file.
+- Added: explanation of the Claude context file system (CLAUDE_tommy.md, CLAUDE_austin.md, archive files, CHANGELOG.md) so any visitor to the repo understands the collaboration setup.
+
+---
+
+## [Tommy] April 17, 2026
+
+### Core match-3 prototype built
+- Full 8×8 grid with 6 tile types, click-to-swap, match detection (3, 4, 5+ runs), gravity, refill, and cascade scoring
+
+### Round structure added
+- Target score (500) and moves counter (20) — win by hitting the score, lose by running out of moves
+- Board locks on round end, result overlay shows win/lose message, Play Again button restarts
+
+### Gold payout added
+- Earn 10 gold per leftover move on a win — shown in result overlay and tracked in HUD
+- No gold on a loss
+
+### Colorblind-friendly tile shapes
+- Replaced flat ColorRects with custom-drawn shapes: circle, square, triangle, diamond, cross, hexagon
+- Each type has a distinct shape AND color (blue, orange, magenta, cyan, yellow, light grey)
+
+### Landscape layout (1280×800)
+- Viewport expanded to 1280×800 with stretch scaling enabled
+- Board centered, left panel for score/moves, right panel for gold — room for future HUD elements on both sides
+
+### Game design brainstorm documented
+- Full ideas doc added to CLAUDE_tommy.md: currency system, match-shape powerups, shop items, level goals, scoring, boss levels, visuals, audio
+
+---
+
+## [Tommy] April 18, 2026 — Polish, balance, and QoL pass
+
+### Balance changes
+- Extra Turns price: 40g → 70g (above the 50g value of 5 leftover moves — makes it a real decision)
+- Cascade Bonus price: 30g → 50g
+- Cascade multiplier formula: +0.5×/stack/depth → +0.25×/stack/depth (smoother scaling)
+- Shape boost multiplier: +1× per copy → +0.25× per copy (same curve)
+- Starting moves: 30 → 20 (minimum score with all moves = 600, above the 500 target)
+
+### Shape icons everywhere
+- Tiles are now drawn shapes (circle, square, triangle, diamond, cross, hexagon) with colorblind-friendly palette — replaced flat ColorRects
+- In-game HUD items panel: shape boosts now display as large colored unicode icons (●◆▲ etc.) with multiplier, instead of text names
+- Shop cards: shape boost cards show a large colored icon as the card name; descriptions reference the icon inline
+- All icons use BBCode in RichTextLabel nodes — easy to swap for real art later via [img] tags
+
+### Bug fixes / QoL
+- Win popup now waits for all cascade animations to fully resolve before appearing
+- Deadlock detection added: after every cascade, checks if any valid swap exists; if not, auto-shuffles tile types and flashes "No moves — board shuffled!" in the hint bar
+- Item descriptions updated to reflect correct multiplier values (+0.25× not +1×)
+- Viewport: 1280×800 landscape with stretch scaling — game scales with window size
+
+### Shared changelog system added
+- `CHANGELOG.md` created for cross-collaborator session summaries
+- Both CLAUDE_tommy.md and CLAUDE_austin.md updated with session protocol to read and write the changelog each session
+
+---
+
+## [Tommy] April 17, 2026 (later) — Shop system built
+
+### RunData singleton
+- New `scripts/RunData.gd` autoloaded as `RunData` — holds gold, round number, owned items, consumables, pending bonus moves across scene changes
+- Target score scales +200 per round (round 1 = 500, round 2 = 700, ...); starting moves stays at 20 unless Extra Turns buys +5 for the next round
+
+### Shop scene
+- New `scenes/Shop.tscn` + `scripts/Shop.gd` — 3 random items from the Items catalog, 5-gold reroll, "Start Round N+1" button
+- Visited between rounds; "Enter Shop" button on the win overlay navigates there
+- Loss now offers "Start New Run" which wipes RunData and reloads Main
+
+### Item catalog
+- New `scripts/Items.gd` — static catalog of every shop item. Four launch effects live:
+  - **Extra Turns** (40g, instant): +5 starting moves for the next round
+  - **Cascade Bonus** (30g, permanent, stacks): cascades in one turn scale score (depth 1 = 1×, 2 = 1.5×, 3 = 2×, ... per stack)
+  - **Score Burst** (15g, consumable): in-round button adds +100 score
+  - **Shape Boost ×6** (25g each, permanent, stacks): +1× per copy when matching that tile type
+
+### Board scoring hooks
+- `Board._resolve_cascade()` now tracks 0-based cascade depth and runs every match wave through shape + cascade multipliers from RunData
+- Added `Board.add_score(amount)` public method so Score Burst can add score without faking a match
+
+### Main HUD updated
+- New `RoundLabel` (left), `ItemsLabel` (right, lists owned permanents), `ScoreBurstButton` (right, only visible when owned + round live)
+- Gold now lives in RunData, not a local var
+
+### Files touched
+- Added: `scripts/RunData.gd`, `scripts/Items.gd`, `scripts/Shop.gd`, `scenes/Shop.tscn`
+- Modified: `scripts/Main.gd`, `scripts/Board.gd`, `scenes/Main.tscn`, `project.godot` (autoload registration)
+
+---
+
+## [Tommy] April 18, 2026 (later) — Joker system Phase 1 (architecture only)
+
+Claude (Opus 4.7) built the joker system foundation. **Phase 1 is code-complete but unplaytested — effects are deliberately stubbed.** Phases 2 and 3 (wiring the 34 effects) are blocked on Tommy's playtest approval so we don't build on a shaky architecture.
+
+### What's in
+- **`scripts/Jokers.gd`** — static catalog of all 34 jokers from the spec. Fields: id, name, description, cost, sell_price (50% floored), category, effect, weight (inversely proportional to cost), is_joker flag. Categories: on_match (7), shape_4 (6), shape_intersection (7), shape_5 (7), shape_square (6), passive (2).
+- **Match-shape detection** — `Board._classify_match_shapes()` uses union-find over horizontal/vertical runs to classify each match component as 3-only / 4 / 5+ / Intersection (T/L/+) / Square (2×2). 2×2 squares are *invisible* to the match system unless a Square joker is owned (per spec).
+- **Super candy system** — a tile marked with `is_super=true` survives the match it was spawned from and sits on the board with a pulsing gold ring (Tile.gd `_draw_super_glow()`). Any 3+ match that includes it *activates* it on the next cascade pass. Activation is stubbed — prints to console.
+- **Joker slots in RunData** — 5 slots, `add_joker`/`remove_joker_at`/`sell_joker_at` (refund=50% floor), `has_joker_for_shape`/`get_jokers_for_shape`/`get_jokers_for_category` hooks for Board.
+- **Shop integration** — Jokers and Items share one weighted random pool (weight = 1000/cost). Shop cards badge "Joker — 4-in-a-row" etc. Buy disables to "Slots full" when jokers available but slots full. Items also got `weight` field for unified weighting.
+- **HUD joker slots (right panel)** — 5 mini cards, tinted by category. Hover → floating tooltip with name/category/description + Sell button. Mid-round selling allowed per spec. Sticky-hover rule prevents flicker between slot and tooltip.
+- **Super candy tooltip** — floating Panel (mouse_filter=IGNORE) appears next to the hovered super candy, lists all joker effects attached, clamps to viewport, flips left if it would clip right.
+
+### What's out (deliberately)
+- Joker **effects** are not wired. Activating a super candy prints `[super candy] activating shape=X effects=[...]` and that's it. No score/gold/move changes from joker effects.
+- Free Swap / Shiny Candy — catalog entries only.
+
+### Why stop here
+Phase 1 is about making sure the architecture feels right (shop balance, HUD ergonomics, super candy visibility + hover UX, spawn/activate flow). Rewiring these layers once 34 effects depend on them would be painful. Playtest checklist is at the bottom of CLAUDE_tommy.md.
+
+### Files touched
+- Added: `scripts/Jokers.gd`
+- Modified: `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Tile.gd`, `scripts/Board.gd`, `scripts/Shop.gd`, `scenes/Main.tscn`, `scripts/Main.gd`
+
+---
+
+## [Tommy] April 18, 2026 (even later) — Phase 1 playtest fixes
+
+Three small UX fixes from Tommy's first playtest.
+
+- **Shop excludes owned jokers.** `Shop._combined_pool()` now skips any joker id already sitting in a slot — no more offers you can't use.
+- **Joker tooltip is sticky across the gap.** Moving the mouse from the slot up to the tooltip used to hide it mid-traversal (because of an 8px dead zone between slot and tooltip). Added a bridge rect covering the gap on the shared horizontal strip, plus 6px forgiveness padding, so the sell path is seamless.
+- **Tooltips scale to their text.** Both joker and super candy tooltips now resize to fit content instead of using fixed scene dimensions. Long stacked descriptions (multiple effects on one super candy) render fully — no scrollbar.
+
+Files touched: `scripts/Shop.gd`, `scripts/Main.gd`.
+
+---
+
+## [Tommy] April 18, 2026 (end of day) — Joker system Phase 2 (19 effects wired)
+
+Claude (Opus 4.7) wired 19 of the remaining 32 joker effects across three categories. Phase 2 is code-complete and ready for playtest; Phase 3 (Intersection + 5-in-a-row + Free Swap + Shiny Candy) is still blocked.
+
+### Scoring pipeline refactored
+Each cascade iteration now builds a `wave` context dict that carries `bonus_chips`, `extra_destroys` (scored pops), `void_destroys` (unscored pops), `moves_refunded`, `virtual_depth`, and `skip_gravity` between the dispatcher layer and scoring/popping. `_resolve_cascade()`, `_score_wave()`, `_activate_super_candy()`, `_dispatch_super_effect()`, and `_dispatch_on_match_effects()` all share this context. Freeze Frame and Combo Seed carry forward across waves within one cascade via locals on `_resolve_cascade`.
+
+### New Board signal: `move_refunded(count)`
+Main listens and bumps `moves_remaining`. Fires before `move_made`, so refunds offset the current swap's move cost naturally.
+
+### Cross-cascade Board state
+- `_streak_bonus` (+2 per successful swap, cap 10, reset on failed swap)
+- `_trickle_counter` (rolls over every 10 match groups → +1 move)
+
+### Effects wired (tuning constants all at top of Board.gd)
+- **On-every-match (per match group):** Penny (+1g), Oversize (+15 chips / tile beyond 3), Lucky Refund (10%), High Roller (20%), Streak (+2/swap cap +10), Magnet (recolor 1 tile → most common), Trickle (+1 move / 10 groups).
+- **4-in-a-row supers:** Row Clearer, Column Clearer, Scatter (3 random, scored), Score Spike (+75 chips), Move Refund (+1), Gold Vein (+50g).
+- **Square supers:** Gold Cube (round×10g), Interest Spike (double-dips), Score Mirror (×1.25 snapshot), Combo Seed (+3 virtual depth, persists), Freeze Frame (pause gravity+refill for rest of cascade), Void (remove least-common color, NOT scored).
+
+### Phase 3 stubs
+Unimplemented effect ids print `[Board] super effect 'X' not yet implemented` and no-op. Phase 3 covers Intersection (7), 5-in-a-row (7), Free Swap, Shiny Candy.
+
+### Files touched
+- Modified: `scripts/Board.gd` (pipeline refactor + 19 effect handlers, ~300 new lines), `scripts/Main.gd` (`_on_move_refunded` handler + signal connection)
+- No scene changes
+
+### Playtest checklist
+Full per-effect test steps in CLAUDE_tommy.md — covers each joker individually plus stacking combos and edge cases (refund at 0 moves, Score Mirror near target score, Freeze Frame mid-cascade, Void on a single-color board).
+
+---
+
+## [Tommy] April 19, 2026 — Joker system Phase 3 (all 34 jokers wired) + starting-board fix
+
+Claude (Opus 4.7) wired the final 14 super effects + both passive jokers, plus a small bug fix Tommy flagged from his Phase 2 playtest.
+
+### Bug fix — Square joker starting board
+`Board._random_type_avoid_match()` now also avoids 2×2 same-color clusters when a Square joker is owned. Previously the starting board could contain a pre-existing 2×2 square (a valid match once the joker is equipped), giving the player a free match on turn 1.
+
+### Intersection super effects (7)
+Transmute (recolor all tiles of one color → another), Area Bomb (3×3 destroy), Gravity Flip (gravity → right for the rest of the cascade), Color Sweep (5×5 same-color destroy), Gilded (+25% current gold as chips), Free Lookahead (the swap AFTER activation is refunded — activating swap pays normally; implemented via a two-flag promotion, `_free_move_armed_this_swap` → `_free_move_armed`), Multiplier Surge (+1 virtual depth, persists across cascade).
+
+### 5-in-a-row super effects (7)
+Move Surge (+3 moves), Jackpot (+gold = on-board tiles matching super's color), Full Cross (row AND column clear), Score Nuke (+200 chips), Demolisher (5×5 destroy), Color Bomb (destroy all of super's color on the board), Multiplier Lock (freeze cascade mult at snapshot value for the rest of the round).
+
+### Passive jokers (2)
+**Shiny Candy** — `Tile.is_shiny` + small gold sparkle overlay + 12% spawn chance on init/refill when joker owned; +5g per scored shiny tile (covers matches AND extra_destroys, excludes void_destroys). **Free Swap** — HUD button on the right panel; arming commits the next matchless swap instead of reverting, at a cost of 2 moves (via `move_refunded.emit(-1)` alongside the normal `move_made.emit()`). Arm flag persists across successful swaps; consumed only on matchless commit.
+
+### Architecture additions
+- New Board cross-round state: `_round_mult_lock`, `_free_move_armed` + `_free_move_armed_this_swap` (two-flag promotion), `_free_swap_armed`.
+- New cascade-scoped state: `mult_surge_bonus`, `gravity_direction`.
+- New `wave` dict keys: `mult_surge_added`, `gravity_flipped`, `transmutes[]`.
+- Gravity + refill take a `direction: String` param — supports "down" (default) and "right" for Gravity Flip.
+- `_cascade_multiplier()` returns `_round_mult_lock` if set, overriding the dynamic formula for the rest of the round.
+- `move_refunded` signal now carries negative counts (used by Free Swap for extra-cost). `Main._on_move_refunded` branches on sign.
+- `Main._process` polls `RunData.gold` each frame to refresh the HUD (cheaper than a `gold_changed` signal through RunData given how many effects touch gold).
+
+### Files touched
+- Modified: `scripts/Board.gd` (P3 constants, state, 14 super effect cases, 6 helpers, directional gravity/refill, mult lock override, shiny gold, starting-board fix), `scripts/Tile.gd` (shiny state + sparkle drawing), `scripts/Main.gd` (Free Swap button wiring, negative-refund hint, gold poll), `scenes/Main.tscn` (FreeSwapButton)
+- No new files
+
+### Playtest checklist
+27-step checklist in CLAUDE_tommy.md — one test per new effect + passives, plus stacking combos (Mult Lock + Mult Surge + Combo Seed, Area Bomb + Shiny, Free Lookahead + Free Swap) and edge cases (single-color transmute, Free Swap armed at round end, Shiny Candy sold mid-round).
+
+---
+
+## [Tommy] April 19, 2026 (later) — Shop-side joker HUD
+
+Tommy asked for the joker slot HUD to be visible on the Shop screen so jokers can be sold / inspected without going back into a round (matches Balatro's always-visible joker row).
+
+- `scenes/Shop.tscn`: added `JokersHeader` + `JokerSlots` (5 slots, same 60×110 size as Main.tscn) centered at y=128–266, and `JokerTooltip` (hidden, positioned dynamically). Shifted Card1/2/3 from y=180–620 → y=280–720. Shifted RerollButton, NextRoundButton, StatusLabel down by 36px.
+- `scripts/Shop.gd`: added `_joker_tooltip_index`, `@onready` refs for the new nodes, a `_process()` loop for hover detection, and near-verbatim copies of Main.gd's joker HUD functions (`_refresh_joker_slots`, `_joker_slot_tint`, `_update_joker_tooltip`, `_mouse_in_joker_sticky_zone`, `_show_joker_tooltip`, `_resize_joker_tooltip`, `_position_joker_tooltip`, `_hide_joker_tooltip`, `_on_joker_sell_pressed`). Tooltip positioning flipped to prefer BELOW the slot (since slots are near the top) with above as fallback. Dropped the redundant inline "Jokers (N/5): name, name, ..." line from `_refresh_items_label()` since the HUD replaces it. `_on_joker_sell_pressed` calls `_refresh_all()` so buy buttons re-enable when a joker is sold (freeing a slot).
+
+---
+
+## [Tommy] April 20, 2026 — HUD restructure, rarity system, Sweet Glaze, shop persistence, Free Lookahead banking, new-game confirmation
+
+### HUD restructure (right panel)
+- Renamed "Items" right-panel header to "Match Stats"
+- Added `ChipsFormulaLabel` (sage green, left-aligned) showing live formula: `10 chips/tile + N chips` (Streak + Lone Wolf bonuses)
+- Moved Score Burst display + button to the **left panel** under a new "Items" header (`LeftItemsHeaderLabel` + `LeftItemsLabel`)
+- Removed `StreakLabel` from right panel (streak bonus now reflected in formula label)
+- Added `FreeLookaheadButton` to left panel for manually spending banked swaps
+
+### Rarity system — jokers and items
+- **Jokers.gd fully rewritten:** decoupled rarity from activation type. Each joker has an explicit `rarity` field (common / uncommon / rare) with weighted shop odds (common=100, uncommon=30, rare=10). Previously weight derived from cost.
+- **Items.gd updated:** all purchasable items now have a `rarity` field and weight derived from it (same weight constants as jokers).
+- Rarity assignments: Score Burst/shape multipliers → common; Extra Turns/Cascade Bonus/Sweet Glaze → uncommon.
+
+### Rarity color outlines everywhere
+- Shop cards: `StyleBoxFlat` border applied per card based on rarity (silver=common, blue=uncommon, gold=rare). Joker type label simplified to `"Joker — X"` (no rarity prefix — shown separately).
+- Rarity name shown as small colored BBCode text below item/joker name on each shop card.
+- Joker slots in Shop and in-game HUD: same rarity-colored `StyleBoxFlat` border applied when slot is filled.
+
+### Sweet Glaze item (new)
+- Adds +0.05× to the shape multiplier for ALL 6 candy types simultaneously. Effect stored as `"global_boost"` in RunData permanent items; `Board._shape_multiplier()` adds `float(global_count) * 0.05`. Cost: 32g (uncommon). When owned, `_refresh_items_label()` in Main shows all 6 shape types with their boosted values (no new display row needed).
+
+### Shop state persistence
+- `RunData` now stores `_shop_state` dict (offer IDs + reroll count). Saved to `save_data.json` alongside all other run state.
+- `Shop._ready()` restores previous offers and reroll cost from `RunData.get_shop_state()` instead of rolling fresh if a saved state exists.
+- Shop auto-saves state on every reroll and purchase.
+
+### Free Lookahead — manual banking + broader counting
+- All super candy activations (not just Free Lookahead candy itself) now count toward the bank when the joker is owned. Moved counting from `_dispatch_super_effect()` to `_activate_super_candy()`.
+- Bank displayed in left HUD under Items as "Banked Swaps: N".
+- Player manually spends banked swaps via the `FreeLookaheadButton` ("Use Banked Swap (N)" / "Swap Armed!") instead of auto-consuming. `Board.arm_free_swap()` decrements bank and sets `_free_swap_queued`.
+
+### New game confirmation dialog
+- If save exists at round ≥ 2, pressing "New Game" in the Start Menu shows a `ConfirmationDialog`: "You have a run in progress at Round N. Starting a new game will overwrite your save. Are you sure?" with "Yes, Start Over" / "No, Go Back" buttons.
+
+### Files touched
+- Modified: `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/StartMenu.gd`, `scenes/Main.tscn`
+
+---
+
+## [Tommy] April 20, 2026 (even later) — Reckless rename, banked swap fix, "Swaps" terminology, save migration
+
+### Reckless joker (formerly "Free Swap")
+- Joker renamed from "Free Swap" → **"Reckless"** (id: `"reckless"`). Old name implied free swaps; new name reflects the risk of committing a matchless swap.
+- Description updated: "Matchless swaps succeed without reverting instead of being cancelled, but cost 1 extra swap (2 total). A banked swap absorbs the full cost."
+- `RunData.load_game()` now migrates old saves: any `"free_swap"` in joker_slots is replaced with `"reckless"` on load. Tommy's existing save is automatically upgraded.
+
+### Banked swap + Reckless interaction fix
+- Bug: when a banked swap was armed and the player committed a Reckless matchless swap, the banked swap wasn't used and the player was still charged 2 swaps.
+- Fix: `Board._try_swap()` matchless branch now checks `_free_swap_queued` first. If armed, emits `move_refunded(+1)` BEFORE `move_made` (so moves_remaining never briefly dips incorrectly), net cost = 0. If not armed, falls through to the standard 2-swap cost.
+
+### "Swaps" terminology
+- All user-facing "Moves" / "moves" display text updated to "Swaps" / "swaps": HUD counter, round-end win/loss messages, hint bar ("+N swap(s) added", "Reckless — N extra swap(s) spent"), shuffle notice, MovesLabel default text in Main.tscn.
+- "Move Refund" joker → **"Swap Refund"**; "Move Surge" joker → **"Swap Surge"** (ids unchanged; no migration needed).
+
+### CLAUDE_tommy.md restructure
+- Old file was 35,789 tokens (too large to read in one shot). Restructured into a lean ~3,000-token working reference. Full session logs remain in CHANGELOG.md.
+
+### Files touched
+- Modified: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd`, `scripts/Jokers.gd`, `scenes/Main.tscn`, `CLAUDE_tommy.md`
+
+---
+
+## [Tommy] April 20, 2026 (later) — Banked Swap shop item + Free Lookahead buff
+
+### Banked Swap — new shop item
+- Common, 16g, "instant" category. Grants 1 banked swap immediately, added to the player's bank at the start of the next round.
+- Repeats in the shop pool: because item slots are never filtered by ownership (only jokers are), the player can buy as many as they want across rerolls and visits.
+- Shop items label shows "Banked Swaps (pending): N" when any have been purchased but not yet applied.
+- `RunData.pending_banked_swaps` mirrors `pending_bonus_moves`; `Board.add_banked_swaps(n)` is the public deposit method; both consumed at round start in `Main._ready()`.
+
+### Free Lookahead buff
+- Each super candy activation now banks **2** swaps instead of 1 (changed `_free_move_armed_this_swap += 1` → `+= 2` in `_activate_super_candy()`).
+
+### Banked swap HUD/button no longer gated on joker ownership
+- `_refresh_left_items_label()` and `_refresh_free_lookahead_button()` no longer check `_player_has_joker_id("free_lookahead")` — the "Use Banked Swap" button and left-panel count appear for any player who has banked swaps, regardless of how they got them.
+
+### Sold joker eligibility confirmed
+- Already correct: `_combined_pool()` excludes jokers currently in `RunData.joker_slots`. Selling removes the id from that array, so a sold joker is immediately eligible to reappear in the shop pool.
+
+### Files touched
+- Modified: `scripts/Items.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`
+
+---
+
+## [Tommy] April 23, 2026 — Token optimization + new jokers/items session
+
+### Token optimization pass
+- Trimmed `CLAUDE_tommy.md` from 181 → 125 lines (~30% smaller). Joker catalog (34 entries), Future Plans, and Architectural Notes for Austin moved to `CLAUDE_tommy_archive.md`. Completed save-migration note removed from mechanics reference.
+- Created persistent memory system: `user_tommy.md` (Tommy's profile) and `feedback_model_selection.md` (proactive model suggestions). MEMORY.md index initialized.
+- Model switched to Sonnet 4.6 for implementation work (was Haiku).
+
+### Stale branch cleanup
+- Deleted local branches: `feature/git-workflow-standards`, `feature/pop-candy-item`
+- Deleted remote branches: `claude/alt-win-conditions`, `claude/upbeat-heisenberg-c167e1`, `feature/git-workflow-standards`, `feature/more-jokers`
+
+### New jokers — PR #10
+- **Portfolio** (on_match, rare, 90g): every match earns base chips = 1/10th of the total sell value of other owned jokers.
+- **Grizzled** (on_match, rare, 120g): xMult — multiplies cascade multiplier by (1.0 + √round/8), rounded to nearest 0.1, capped at ×2.0.
+- **Piñata** (shape_5, rare, 130g): super candy activation gives 1 random common item. Banked Swap variant activates immediately via `Board.add_banked_swaps(1)`.
+- **Barnstormer** (shape_intersection, rare, 120g): super candy activation adds 1 Barrel Roll to inventory.
+
+### New item — PR #10
+- **Barrel Roll** (consumable, uncommon, 40g): arm it, click any candy — rotates a 3×3 grid centered on that candy 90° clockwise. Costs no swaps. Shows in HUD items list and has its own button.
+
+### Debug menu tooltips — PR #11
+- Hovering over a joker or item name in the debug menu now shows its description as a Godot built-in tooltip. `mouse_filter = MOUSE_FILTER_PASS` set on name labels to enable hover events.
+
+### Files touched
+- Modified: `scripts/Board.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Main.gd`, `scripts/DebugMenu.gd`, `scenes/Main.tscn`, `CLAUDE_tommy.md`, `CLAUDE_tommy_archive.md`
+
+### Barrel Roll animation — PR #12
+Barrel Roll now animates tiles along circular arcs (90° CW rotation) matching the existing fall animation timing (`FALL_TIME`). Uses `tween_method` + `_barrel_roll_arc()` helper. Arc math: in Godot's Y-down space, 90° CW = +PI/2 radians; tile at offset (dx,dy) rotates to (-dy,dx). Center tile (r < 1px) snaps to destination. After animation completes, standard gravity + refill + cascade resolve fires.
+
+### Debug menu tooltips (custom floating panel) — PR #13 + fix PR #14
+- Replaced Godot's built-in `tooltip_text` (unreliable inside nested ScrollContainers) with a custom floating `PanelContainer` driven by `mouse_entered` / `mouse_exited` signals on each name label.
+- Labels set `MOUSE_FILTER_STOP` to capture hover events inside the scroll area.
+- Initial fix (PR #13) used `Panel` with `custom_minimum_size = Vector2(280, 0)` — rendered at near-zero width (1 char/line) because `Panel` is not a layout container and ignores `custom_minimum_size` when anchored to a plain `Control`.
+- Final fix (PR #14): switched to `PanelContainer`, which respects `custom_minimum_size` as a layout container. Tooltip now renders at correct width with proper word-wrap.
