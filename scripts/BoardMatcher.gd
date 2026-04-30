@@ -41,11 +41,11 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 		var run_start: int = 0
 		for x in range(1, w + 1):
 			var end_run: bool = x == w \
-					or grid[x][y] == null \
-					or grid[run_start][y] == null \
+					or not _is_matchable(grid[x][y]) \
+					or not _is_matchable(grid[run_start][y]) \
 					or grid[x][y].type != grid[run_start][y].type
 			if end_run:
-				if x - run_start >= 3 and grid[run_start][y] != null:
+				if x - run_start >= 3 and _is_matchable(grid[run_start][y]):
 					var cells: Array = []
 					for k in range(run_start, x):
 						cells.append(Vector2i(k, y))
@@ -56,11 +56,11 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 		var run_start: int = 0
 		for y in range(1, h + 1):
 			var end_run: bool = y == h \
-					or grid[x][y] == null \
-					or grid[x][run_start] == null \
+					or not _is_matchable(grid[x][y]) \
+					or not _is_matchable(grid[x][run_start]) \
 					or grid[x][y].type != grid[x][run_start].type
 			if end_run:
-				if y - run_start >= 3 and grid[x][run_start] != null:
+				if y - run_start >= 3 and _is_matchable(grid[x][run_start]):
 					var cells: Array = []
 					for k in range(run_start, y):
 						cells.append(Vector2i(x, k))
@@ -131,12 +131,12 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 		for x in range(w - 1):
 			for y in range(h - 1):
 				var a = grid[x][y]
-				if a == null:
+				if not _is_matchable(a):
 					continue
 				var b = grid[x + 1][y]
 				var c = grid[x][y + 1]
 				var d = grid[x + 1][y + 1]
-				if b == null or c == null or d == null:
+				if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
 					continue
 				if a.type != b.type or a.type != c.type or a.type != d.type:
 					continue
@@ -171,14 +171,16 @@ static func has_valid_move(grid: Array, include_squares: bool) -> bool:
 	for x in range(w):
 		var col: Array = []
 		for y in range(h):
-			col.append(grid[x][y].type if grid[x][y] != null else -1)
+			col.append(grid[x][y].type if _is_matchable(grid[x][y]) else -1)
 		types.append(col)
 	for x in range(w):
 		for y in range(h):
-			if x + 1 < w:
+			if types[x][y] < 0:
+				continue  # obstacle or empty — not swappable
+			if x + 1 < w and types[x + 1][y] >= 0:
 				if _swap_creates_match(types, x, y, x + 1, y, include_squares):
 					return true
-			if y + 1 < h:
+			if y + 1 < h and types[x][y + 1] >= 0:
 				if _swap_creates_match(types, x, y, x, y + 1, include_squares):
 					return true
 	return false
@@ -197,6 +199,14 @@ static func shape_to_joker_category(shape: String) -> String:
 
 # --- Internal helpers -------------------------------------------------------
 
+# True when a tile exists and is eligible for match detection.
+# Cotton candy tiles break adjacency runs and never appear in match groups.
+static func _is_matchable(tile) -> bool:
+	if tile == null:
+		return false
+	return not (tile as Tile).is_cotton_candy
+
+
 static func _collect_line_matches(grid: Array, matched: Dictionary) -> void:
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
@@ -204,11 +214,11 @@ static func _collect_line_matches(grid: Array, matched: Dictionary) -> void:
 		var run_start: int = 0
 		for x in range(1, w + 1):
 			var end_run: bool = x == w \
-					or grid[x][y] == null \
-					or grid[run_start][y] == null \
+					or not _is_matchable(grid[x][y]) \
+					or not _is_matchable(grid[run_start][y]) \
 					or grid[x][y].type != grid[run_start][y].type
 			if end_run:
-				if x - run_start >= 3 and grid[run_start][y] != null:
+				if x - run_start >= 3 and _is_matchable(grid[run_start][y]):
 					for k in range(run_start, x):
 						matched[Vector2i(k, y)] = true
 				run_start = x
@@ -216,11 +226,11 @@ static func _collect_line_matches(grid: Array, matched: Dictionary) -> void:
 		var run_start: int = 0
 		for y in range(1, h + 1):
 			var end_run: bool = y == h \
-					or grid[x][y] == null \
-					or grid[x][run_start] == null \
+					or not _is_matchable(grid[x][y]) \
+					or not _is_matchable(grid[x][run_start]) \
 					or grid[x][y].type != grid[x][run_start].type
 			if end_run:
-				if y - run_start >= 3 and grid[x][run_start] != null:
+				if y - run_start >= 3 and _is_matchable(grid[x][run_start]):
 					for k in range(run_start, y):
 						matched[Vector2i(x, k)] = true
 				run_start = y
@@ -232,12 +242,12 @@ static func _collect_square_matches(grid: Array, matched: Dictionary) -> void:
 	for x in range(w - 1):
 		for y in range(h - 1):
 			var a = grid[x][y]
-			if a == null:
+			if not _is_matchable(a):
 				continue
 			var b = grid[x + 1][y]
 			var c = grid[x][y + 1]
 			var d = grid[x + 1][y + 1]
-			if b == null or c == null or d == null:
+			if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
 				continue
 			if a.type == b.type and a.type == c.type and a.type == d.type:
 				matched[Vector2i(x,     y)]     = true

@@ -35,6 +35,22 @@ var effects: Array = []         # joker ids attached to this super candy
 # match detection or shape classification.
 var is_shiny: bool = false
 
+# --- Cotton candy state -----------------------------------------------------
+# Cotton candy tiles are obstacles that cannot be matched directly. They are
+# destroyed when an adjacent match clears a neighboring cell. Used by the
+# "cotton_candy" win condition — destroy a target count per round.
+# When true, normal shape rendering is suppressed and swaps involving this
+# tile are rejected by Board.
+var is_cotton_candy: bool = false
+
+
+func set_cotton_candy(on: bool) -> void:
+	if is_cotton_candy == on:
+		return
+	is_cotton_candy = on
+	set_process(is_super or is_shiny or is_cotton_candy)
+	queue_redraw()
+
 
 func set_type(t: int) -> void:
 	type = t
@@ -73,16 +89,18 @@ func set_shiny(s: bool) -> void:
 
 
 func _ready() -> void:
-	# Only super or shiny tiles need per-frame redraw (for glow/sparkle pulse).
-	set_process(is_super or is_shiny)
+	set_process(is_super or is_shiny or is_cotton_candy)
 
 
 func _process(_delta: float) -> void:
-	if is_super or is_shiny:
+	if is_super or is_shiny or is_cotton_candy:
 		queue_redraw()
 
 
 func _draw() -> void:
+	if is_cotton_candy:
+		_draw_cotton_candy()
+		return
 	if is_super:
 		_draw_super_glow()
 	var c: Color = COLORS[type]
@@ -167,3 +185,34 @@ func _draw_hexagon(c: Color) -> void:
 		var angle: float = deg_to_rad(60.0 * i - 30.0)
 		pts.append(Vector2(cos(angle), sin(angle)) * HALF)
 	draw_colored_polygon(pts, c)
+
+
+# --- Cotton candy visual ----------------------------------------------------
+# Animated obstacle tile. Pulsing pink halo ring makes it read as "special"
+# at a glance; the slowly rotating swirl gives the spun-sugar identity.
+func _draw_cotton_candy() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 2.0)
+
+	# Pulsing halo — two concentric arcs so it has soft depth.
+	var halo_r: float = HALF * (1.06 + 0.04 * pulse)
+	draw_arc(Vector2.ZERO, halo_r * 1.12, 0.0, TAU, 32,
+			Color(1.0, 0.70, 0.88, 0.18 + 0.12 * pulse), 6.0, true)
+	draw_arc(Vector2.ZERO, halo_r, 0.0, TAU, 32,
+			Color(1.0, 0.80, 0.92, 0.55 + 0.25 * pulse), 2.5, true)
+
+	# Rounded rect body.
+	var pink: Color = Color(1.0, 0.62, 0.78)
+	var r: float = HALF * 0.82
+	var cr: float = HALF * 0.25
+	draw_rect(Rect2(-(r - cr), -r, (r - cr) * 2.0, r * 2.0), pink)
+	draw_rect(Rect2(-r, -(r - cr), r * 2.0, (r - cr) * 2.0), pink)
+	for sx: int in [-1, 1]:
+		for sy: int in [-1, 1]:
+			draw_circle(Vector2(sx * (r - cr), sy * (r - cr)), cr, pink)
+
+	# Rotating swirl — one full revolution every ~5 s, 200° arc so it reads
+	# as a sweep rather than a full ring, distinguishing it from the halo.
+	var a0: float = fmod(t * 1.25, TAU)
+	draw_arc(Vector2.ZERO, HALF * 0.32, a0, a0 + deg_to_rad(200), 14,
+			Color(1.0, 0.92, 0.97, 0.75), 3.0, true)
