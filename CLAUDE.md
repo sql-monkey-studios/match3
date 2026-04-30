@@ -12,6 +12,7 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 ## Session Protocol
 - **Start:** Check `CHANGELOG.md` for what your partner did since your last session.
 - **End:** Append a `[Name] Date` entry to `CHANGELOG.md`.
+- **New ideas:** Add brainstormed features or boss ideas to `FUTURE_IDEAS.md`.
 
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
@@ -22,25 +23,12 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 
 ## Current State
 
-**Complete:**
-- Round structure: target score (500 + 200×round), 20 starting swaps, win/lose, board lock
-- Gold: 10g/leftover swap, interest (+10g per 50g banked, capped 50g/round)
-- RunData singleton: single source of truth across all scenes
-- Shop: 3 weighted-random offers, escalating reroll (5g→7g→9g...), jokers + items pooled
-- Save/load: mid-round save after every swap; Continue / New Game on Start Menu
-- Item catalog: Extra Turns, Cascade Bonus, Score Burst, 6 Shape Multipliers, Sweet Glaze, Banked Swap
-- Joker system: 35 jokers fully wired (see `Jokers.gd`)
-- Rarity: common/uncommon/rare (weights 100/30/10), rarity-colored outlines
-- Win conditions: 25% each per round — score goal, collect_color (18 tiles of random type), cotton_candy (destroy all candy tiles), jelly (clear 12 jelly cells)
-- Debug menu: gated by `RunData.DEBUG_MENU_ENABLED`
-- Deadlock detection, Barrel Roll arc animation, BoardMatcher/BoardScorer extracted
+**Complete:** Round structure, gold/interest, RunData singleton, shop (weighted offers + escalating reroll), save/load, 35 jokers, items catalog, rarity system, debug menu, deadlock detection, BoardMatcher/BoardScorer, Barrel Roll animation. Four win conditions (25% each): score, collect_color, cotton_candy, jelly.
 
 **Pending:**
 - Playtest + balance pass (all jokers, Barrel Roll feel/price)
-- Unnamed rare item: click candy → convert to supercandy from rightmost joker (needs shop gate logic)
 - Ante system + vouchers — **do not build until joker system is stable**
 - Boss rounds / special blind modifiers
-- More win condition types (obstacles, multi-goal choice)
 - See `FUTURE_IDEAS.md` for full brainstorm backlog
 
 ## Non-Obvious Mechanics

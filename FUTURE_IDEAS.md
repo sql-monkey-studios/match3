@@ -83,6 +83,9 @@ Powerups tied to specific match shapes — must be purchased and slotted. Strong
 - **T-shape:** Bomb that destroys a 3×3 grid area
 - Player starts with none; can swap them out in shop for a price
 
+### Supercandy Converter (Unnamed Rare Item)
+A one-time-use rare item. When armed, the next candy the player clicks converts into a supercandy that inherits the ability of the player's rightmost supercandy-creating joker. Cannot be purchased or armed if the player owns no supercandy-creating jokers. High purchase cost. Needs shop gate logic to enforce the joker ownership requirement.
+
 ### Virus Tile
 Turns all tiles adjacent to it into copies of a specified color (or directly clones a nearby tile's type/powerup).
 
