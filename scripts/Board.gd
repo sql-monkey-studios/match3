@@ -30,6 +30,9 @@ signal barrel_roll_used
 # Emitted once per cascade wave with the count of cotton candy tiles destroyed
 # by adjacency that wave. Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
+# Emitted once per cascade wave with the count of jelly layers cleared (one per
+# jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
+signal jelly_layer_destroyed(count: int)
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -89,6 +92,8 @@ const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker 
 
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
+# Parallel int grid: jelly_grid[x][y] -> layer count (0 = no jelly).
+var jelly_grid: Array = []
 var selected: Vector2i = Vector2i(-1, -1)
 var busy: bool = false
 var score: int = 0
@@ -129,17 +134,26 @@ var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
 func _ready() -> void:
 	randomize()
 	_init_grid()
+	var jelly_layer := JellyLayer.new()
+	jelly_layer.name = "JellyLayer"
+	jelly_layer.board = self
+	jelly_layer.z_index = -1
+	add_child(jelly_layer)
 
 
 # --- Grid setup -------------------------------------------------------------
 
 func _init_grid() -> void:
 	grid.clear()
+	jelly_grid.clear()
 	for x in range(GRID_WIDTH):
 		var col: Array = []
+		var jelly_col: Array = []
 		for y in range(GRID_HEIGHT):
 			col.append(null)
+			jelly_col.append(0)
 		grid.append(col)
+		jelly_grid.append(jelly_col)
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			_spawn_tile_at(x, y, _random_type_avoid_match(x, y))
@@ -403,6 +417,24 @@ func spawn_cotton_candy_tiles() -> void:
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		_seed_guaranteed_match()
+
+
+# Place jelly under cells for the "jelly" win condition. Called by Main at round
+# start on the fresh-grid path only — deserialize restores jelly_grid on reload.
+func spawn_jelly_tiles() -> void:
+	if RunData.win_condition_type != "jelly":
+		return
+	var count: int = RunData.jelly_target
+	var all_cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			all_cells.append(Vector2i(x, y))
+	all_cells.shuffle()
+	for i in range(mini(count, all_cells.size())):
+		var cell: Vector2i = all_cells[i]
+		jelly_grid[cell.x][cell.y] = RunData.JELLY_LAYERS_DEFAULT
+	if has_node("JellyLayer"):
+		$JellyLayer.queue_redraw()
 
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.
@@ -813,6 +845,12 @@ func _resolve_cascade() -> void:
 		var _cc_count: int = await _destroy_adjacent_cotton_candy(pop_cells)
 		if _cc_count > 0:
 			cotton_candy_destroyed.emit(_cc_count)
+		# Jelly: decrement layers under each popped cell this wave.
+		var _jelly_count: int = _damage_jelly_at(pop_cells)
+		if _jelly_count > 0:
+			jelly_layer_destroyed.emit(_jelly_count)
+			if has_node("JellyLayer"):
+				$JellyLayer.queue_redraw()
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -1243,6 +1281,17 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 	return to_destroy.size()
 
 
+# Decrement jelly layer count for each cell in the cleared set. Returns the
+# number of cells where at least one layer was removed (i.e. jelly_grid was > 0).
+func _damage_jelly_at(cleared_cells: Array) -> int:
+	var count: int = 0
+	for c in cleared_cells:
+		if jelly_grid[c.x][c.y] > 0:
+			jelly_grid[c.x][c.y] = max(0, jelly_grid[c.x][c.y] - 1)
+			count += 1
+	return count
+
+
 # Shiny Candy (passive): for each cell about to be scored, if the tile at that
 # cell is shiny, grant SHINY_GOLD_PER_TILE. Gold is added directly to RunData
 # (not routed through `wave.bonus_chips` since the description says gold, not
@@ -1422,8 +1471,13 @@ func serialize() -> Dictionary:
 					cell["cc"] = true
 				col.append(cell)
 		grid_data.append(col)
+	var jelly_flat: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			jelly_flat.append(jelly_grid[x][y])
 	return {
 		"grid":      grid_data,
+		"jelly":     jelly_flat,
 		"streak":    _streak_bonus,
 		"trickle":   _trickle_counter,
 		"mult_lock": _round_mult_lock,
@@ -1466,6 +1520,18 @@ func deserialize(data: Dictionary) -> void:
 				(tile as Tile).set_cotton_candy(true)
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
+
+	# Restore jelly grid from flattened 1D array (column-major: x outer, y inner).
+	var jelly_flat: Array = Array(data.get("jelly", []))
+	jelly_grid.clear()
+	for x in range(GRID_WIDTH):
+		var jelly_col: Array = []
+		for y in range(GRID_HEIGHT):
+			var idx: int = x * GRID_HEIGHT + y
+			jelly_col.append(int(jelly_flat[idx]) if idx < jelly_flat.size() else 0)
+		jelly_grid.append(jelly_col)
+	if has_node("JellyLayer"):
+		$JellyLayer.queue_redraw()
 
 	# Restore board-scoped state vars.
 	_streak_bonus    = int(data.get("streak", 0))

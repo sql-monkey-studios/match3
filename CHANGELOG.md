@@ -4,6 +4,28 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] April 30, 2026 — Jelly win condition
+
+New fourth win condition. Score N tiles that sit on jelly-covered cells to clear the jelly and win the round.
+
+### Gameplay
+- Jelly is a positional ground layer (`jelly_grid: Array` parallel to `grid`) — survives gravity/refill, not tied to tile identity
+- 12 cells receive jelly at round start (`BASE_JELLY_COUNT`); each cell starts with 1 layer (`JELLY_LAYERS_DEFAULT`)
+- A jelly layer is removed when a tile **on that cell** is scored in a match (vs. cotton candy which requires adjacency)
+- Multi-layer support built in: deeper layers render darker in the overlay
+- Win condition rolled as 25% each: score / collect_color / cotton_candy / jelly
+
+### Technical
+- `RunData`: `jelly_target`, `jelly_destroyed`, constants; 4-way `roll_win_condition()`; save/load
+- `Board`: `jelly_grid` initialized in `_init_grid()`; `signal jelly_layer_destroyed`; `spawn_jelly_tiles()`; `_damage_jelly_at()` called after `_pop_matches` each wave
+- `JellyLayer.gd`: new Node2D script added as a child of Board in `_ready()`, draws translucent blue rects over jelly cells via `_draw()`
+- `Main.gd`: `_on_jelly_layer_destroyed()` handler; `_refresh_jelly_label()`; result overlay text branches; `spawn_jelly_tiles()` on fresh round
+- `Main.tscn`: `JellyProgressLabel` RichTextLabel node (clone of cotton candy label)
+- `Board.serialize/deserialize`: `jelly_grid` flattened to 1D int array and restored on load
+- `DebugMenu`: "Force Win Condition" section with buttons for all 4 types
+
+---
+
 ## [Tommy] April 30, 2026 — Cotton candy win condition + animations
 
 New third win condition type alongside Score and Collect Color. Destroy N cotton candy obstacle tiles to win the round.
