@@ -24,6 +24,9 @@ New fourth win condition. Score N tiles that sit on jelly-covered cells to clear
 - `Board.serialize/deserialize`: `jelly_grid` flattened to 1D int array and restored on load
 - `DebugMenu`: "Force Win Condition" section with buttons for all 4 types
 
+### Bug fix
+- Progress label overlap: `_refresh_color_progress_label`, `_refresh_cotton_candy_label`, and `_refresh_jelly_label` each called `score_label.show()` unconditionally when their type wasn't active, causing the score label to bleed through on top of the progress label. Now each only shows `score_label` when `win_condition_type == "score"`.
+
 ---
 
 ## [Tommy] April 30, 2026 — Cotton candy win condition + animations
