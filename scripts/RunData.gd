@@ -30,6 +30,8 @@ const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
 const TARGET_COLOR_TILES_PER_ROUND: int = 0
 const BASE_COTTON_CANDY_COUNT: int = 8
+const BASE_JELLY_COUNT: int = 12
+const JELLY_LAYERS_DEFAULT: int = 1
 
 var gold: int = 0
 var round_number: int = 1
@@ -49,6 +51,8 @@ var win_condition_color_target: int = 0
 var win_condition_color_progress: int = 0
 var cotton_candy_target: int = 0
 var cotton_candy_destroyed: int = 0
+var jelly_target: int = 0
+var jelly_destroyed: int = 0
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -77,6 +81,8 @@ func start_new_run() -> void:
 	win_condition_color_progress = 0
 	cotton_candy_target = 0
 	cotton_candy_destroyed = 0
+	jelly_target = 0
+	jelly_destroyed = 0
 	stonks_value = 0
 
 
@@ -92,22 +98,32 @@ func advance_round() -> void:
 func roll_win_condition() -> void:
 	win_condition_color_progress = 0
 	cotton_candy_destroyed = 0
+	jelly_destroyed = 0
 	var roll: float = randf()
-	if roll < 0.333:
+	if roll < 0.25:
 		win_condition_type = "collect_color"
 		win_condition_color = randi() % 6
 		win_condition_color_target = BASE_TARGET_COLOR_TILES + (round_number - 1) * TARGET_COLOR_TILES_PER_ROUND
 		cotton_candy_target = 0
-	elif roll < 0.667:
+		jelly_target = 0
+	elif roll < 0.50:
 		win_condition_type = "cotton_candy"
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = BASE_COTTON_CANDY_COUNT
+		jelly_target = 0
+	elif roll < 0.75:
+		win_condition_type = "jelly"
+		win_condition_color = -1
+		win_condition_color_target = 0
+		cotton_candy_target = 0
+		jelly_target = BASE_JELLY_COUNT
 	else:
 		win_condition_type = "score"
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = 0
+		jelly_target = 0
 
 
 # --- Derived values ---------------------------------------------------------
@@ -373,6 +389,8 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"win_condition_color_progress": win_condition_color_progress,
 		"cotton_candy_target": cotton_candy_target,
 		"cotton_candy_destroyed": cotton_candy_destroyed,
+		"jelly_target": jelly_target,
+		"jelly_destroyed": jelly_destroyed,
 		"stonks_value": stonks_value,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -428,6 +446,8 @@ func load_game() -> String:
 	win_condition_color_progress = int(data.get("win_condition_color_progress", 0))
 	cotton_candy_target    = int(data.get("cotton_candy_target", 0))
 	cotton_candy_destroyed = int(data.get("cotton_candy_destroyed", 0))
+	jelly_target    = int(data.get("jelly_target", 0))
+	jelly_destroyed = int(data.get("jelly_destroyed", 0))
 	stonks_value = int(data.get("stonks_value", 0))
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}

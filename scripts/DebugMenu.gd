@@ -251,6 +251,27 @@ func _ready() -> void:
 
 	vbox.add_child(_separator())
 
+	# --- Win Condition ----------------------------------------------------------
+	var wc_header := Label.new()
+	wc_header.text = "Force Win Condition (applies on next Restart Round)"
+	wc_header.add_theme_font_size_override("font_size", 18)
+	wc_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
+	vbox.add_child(wc_header)
+
+	var wc_row := HBoxContainer.new()
+	wc_row.add_theme_constant_override("separation", 12)
+	wc_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(wc_row)
+
+	for wc in [["Score", "score"], ["Collect Color", "collect_color"], ["Cotton Candy", "cotton_candy"], ["Jelly", "jelly"]]:
+		var btn := Button.new()
+		btn.text = wc[0]
+		btn.custom_minimum_size = Vector2(140, 0)
+		btn.pressed.connect(_on_force_win_condition.bind(wc[1]))
+		wc_row.add_child(btn)
+
+	vbox.add_child(_separator())
+
 	# --- Status feedback --------------------------------------------------------
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", Color(0.60, 0.85, 0.60, 1))
@@ -413,6 +434,44 @@ func _hide_tooltip() -> void:
 
 func _set_status(msg: String) -> void:
 	_status_label.text = msg
+
+
+func _on_force_win_condition(wc_type: String) -> void:
+	RunData.win_condition_type = wc_type
+	match wc_type:
+		"collect_color":
+			RunData.win_condition_color = randi() % 6
+			RunData.win_condition_color_target = RunData.BASE_TARGET_COLOR_TILES
+			RunData.win_condition_color_progress = 0
+			RunData.cotton_candy_target = 0
+			RunData.cotton_candy_destroyed = 0
+			RunData.jelly_target = 0
+			RunData.jelly_destroyed = 0
+		"cotton_candy":
+			RunData.win_condition_color = -1
+			RunData.win_condition_color_target = 0
+			RunData.win_condition_color_progress = 0
+			RunData.cotton_candy_target = RunData.BASE_COTTON_CANDY_COUNT
+			RunData.cotton_candy_destroyed = 0
+			RunData.jelly_target = 0
+			RunData.jelly_destroyed = 0
+		"jelly":
+			RunData.win_condition_color = -1
+			RunData.win_condition_color_target = 0
+			RunData.win_condition_color_progress = 0
+			RunData.cotton_candy_target = 0
+			RunData.cotton_candy_destroyed = 0
+			RunData.jelly_target = RunData.BASE_JELLY_COUNT
+			RunData.jelly_destroyed = 0
+		_:  # "score"
+			RunData.win_condition_color = -1
+			RunData.win_condition_color_target = 0
+			RunData.win_condition_color_progress = 0
+			RunData.cotton_candy_target = 0
+			RunData.cotton_candy_destroyed = 0
+			RunData.jelly_target = 0
+			RunData.jelly_destroyed = 0
+	_set_status("Win condition set to '%s'. Use Restart Round to apply." % wc_type)
 
 
 func _separator() -> HSeparator:
