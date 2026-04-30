@@ -39,3 +39,4 @@ Thumbs.db
 # Claude Code agent worktrees (local sandbox directories, regenerated each session)
 .claude/worktrees/
 .claude/settings.local.json
+.claude/design_notes.md
