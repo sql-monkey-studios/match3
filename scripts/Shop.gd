@@ -487,15 +487,17 @@ func _on_quit_pressed() -> void:
 # sticky zone, tooltip positioning, sell-for-gold) stays identical between
 # the two scenes.
 
-# Update each of the 5 joker slot panels to match RunData.joker_slots.
+# Update joker slot panels to match RunData.joker_slots.
 # Filled slots show the joker name + short category tag; empty slots show "—".
+# All slots stay on one row at full 60px width, centered within the container.
 func _refresh_joker_slots() -> void:
 	var effective_limit: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
 	jokers_header.text = "Jokers (%d/%d)" % [RunData.joker_slots.size(), effective_limit]
+	# Center the group: container is 316px wide, slots are 60px with 4px gaps.
+	var total_w: float = effective_limit * 60.0 + (effective_limit - 1) * 4.0
+	var start_x: float = (316.0 - total_w) / 2.0
 	for i in range(effective_limit):
-		var slot: Panel = joker_slots_root.get_node_or_null("Slot%d" % (i + 1)) as Panel
-		if slot == null:
-			break
+		var slot: Panel = _ensure_joker_slot(i, start_x)
 		var name_label: Label = slot.get_node("NameLabel") as Label
 		var cat_label: Label = slot.get_node("CategoryLabel") as Label
 		if i < RunData.joker_slots.size():
@@ -509,6 +511,24 @@ func _refresh_joker_slots() -> void:
 			cat_label.text = ""
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
 			_apply_card_border(slot, "sold")
+
+
+func _ensure_joker_slot(index: int, start_x: float) -> Panel:
+	var slot_name: String = "Slot%d" % (index + 1)
+	var slot: Panel = joker_slots_root.get_node_or_null(slot_name) as Panel
+	if slot == null:
+		var template: Panel = joker_slots_root.get_node("Slot1") as Panel
+		slot = template.duplicate() as Panel
+		slot.name = slot_name
+		joker_slots_root.add_child(slot)
+	var x: float = start_x + index * 64.0
+	slot.offset_left = x
+	slot.offset_right = x + 60.0
+	slot.offset_top = 0.0
+	slot.offset_bottom = 110.0
+	(slot.get_node("NameLabel") as Label).offset_right = 58.0
+	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
+	return slot
 
 
 func _joker_slot_tint(category: String) -> Color:
@@ -556,7 +576,9 @@ func _mouse_in_joker_sticky_zone(mouse_pos: Vector2) -> bool:
 		return false
 	if _joker_tooltip_index < 0 or _joker_tooltip_index >= RunData.joker_slots.size():
 		return false
-	var slot: Control = joker_slots_root.get_node("Slot%d" % (_joker_tooltip_index + 1)) as Control
+	var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (_joker_tooltip_index + 1)) as Control
+	if slot == null:
+		return false
 	var slot_rect: Rect2 = slot.get_global_rect()
 	var tooltip_rect: Rect2 = joker_tooltip.get_global_rect()
 	var pad: float = 6.0
@@ -625,7 +647,9 @@ func _resize_joker_tooltip() -> void:
 func _position_joker_tooltip(slot_index: int) -> void:
 	# Shop joker strip sits near the top of the screen, so prefer placing the
 	# tooltip BELOW the slot. Falls back to above if it would clip the bottom.
-	var slot: Control = joker_slots_root.get_node("Slot%d" % (slot_index + 1)) as Control
+	var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (slot_index + 1)) as Control
+	if slot == null:
+		return
 	var slot_rect: Rect2 = slot.get_global_rect()
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	var tooltip_size: Vector2 = joker_tooltip.size
