@@ -471,6 +471,25 @@ bbcode_enabled = true
 theme_override_font_sizes/font_size = 12
 text = ""
 
+; --- Boss banner (shown at boss round start, dismissed on first swap) ---
+
+[node name="BossBanner" type="Panel" parent="UI"]
+visible = false
+offset_left = 400.0
+offset_top = 220.0
+offset_right = 880.0
+offset_bottom = 380.0
+
+[node name="BossBannerLabel" type="RichTextLabel" parent="UI/BossBanner"]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 464.0
+offset_bottom = 148.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 20
+text = ""
+
 ; --- Result overlay (centered on board) ---
 
 [node name="ResultOverlay" type="Panel" parent="UI"]

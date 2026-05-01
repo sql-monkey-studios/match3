@@ -45,6 +45,7 @@ var joker_slots: Array = []
 var current_boss_id: String = ""
 var purchased_vouchers: Array = []
 var bonus_joker_slots: int = 0
+var blackout_color: int = -1   # -1 = none; set by Main at boss round start
 
 # Win condition for the current round.
 #   "score"         — reach target_score (default)
@@ -83,6 +84,7 @@ func start_new_run() -> void:
 	current_boss_id = ""
 	purchased_vouchers.clear()
 	bonus_joker_slots = 0
+	blackout_color = -1
 	win_condition_type = "score"
 	win_condition_color = -1
 	win_condition_color_target = 0
@@ -97,6 +99,7 @@ func start_new_run() -> void:
 func advance_round() -> void:
 	round_number += 1
 	_shop_state = {}
+	blackout_color = -1
 	if is_boss_round():
 		_roll_boss()
 	else:
@@ -443,6 +446,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"current_boss_id": current_boss_id,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
 		"bonus_joker_slots": bonus_joker_slots,
+		"blackout_color": blackout_color,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -503,6 +507,7 @@ func load_game() -> String:
 	current_boss_id   = str(data.get("current_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))
 	bonus_joker_slots = int(data.get("bonus_joker_slots", 0))
+	blackout_color    = int(data.get("blackout_color", -1))
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
 	var ss = data.get("shop_state", {})

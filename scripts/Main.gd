@@ -52,6 +52,8 @@ var _joker_tooltip_index: int = -1
 @onready var result_overlay: Panel = $UI/ResultOverlay
 @onready var result_label: Label = $UI/ResultOverlay/ResultLabel
 @onready var primary_button: Button = $UI/ResultOverlay/PrimaryButton
+@onready var boss_banner: Panel = $UI/BossBanner
+@onready var boss_banner_label: RichTextLabel = $UI/BossBanner/BossBannerLabel
 
 @onready var joker_tooltip: Panel = $UI/JokerTooltip
 @onready var joker_tooltip_name: Label = $UI/JokerTooltip/TooltipName
@@ -79,6 +81,7 @@ func _ready() -> void:
 		# records it from the start (matching the condition the player sees).
 		RunData.roll_win_condition()
 		moves_remaining = starting_moves
+		_apply_boss_modifiers()
 		RunData.save_game("main")
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
@@ -116,6 +119,7 @@ func _ready() -> void:
 	result_overlay.hide()
 	joker_tooltip.hide()
 	sc_tooltip.hide()
+	boss_banner.hide()
 
 	if not saved_round.is_empty():
 		# Restore the board grid and score; board already has a fresh grid from
@@ -129,6 +133,8 @@ func _ready() -> void:
 		_refresh_ui(0)
 		board.spawn_cotton_candy_tiles()
 		board.spawn_jelly_tiles()
+		if RunData.is_boss_round():
+			_show_boss_banner()
 
 
 func _process(_delta: float) -> void:
@@ -199,8 +205,13 @@ func _on_jelly_layer_destroyed(count: int) -> void:
 func _on_move_made() -> void:
 	if round_over:
 		return
+	boss_banner.hide()
 	moves_remaining -= 1
 	moves_label.text = "Swaps: %d" % moves_remaining
+	if RunData.current_boss_id == "gold_drain" and RunData.gold > 0:
+		var drain: int = min(5, RunData.gold)
+		RunData.gold -= drain
+		hint_label.text = "Gold Drain — -%dg" % drain
 	if pending_win:
 		_end_round(true)
 	elif moves_remaining <= 0:
@@ -264,6 +275,7 @@ func _end_round(won: bool) -> void:
 	_refresh_super_cherry_pick_button()
 	_hide_joker_tooltip()
 	_on_super_candy_unhovered()
+	boss_banner.hide()
 	color_progress_label.hide()
 	cotton_candy_progress_label.hide()
 	jelly_progress_label.hide()
@@ -303,6 +315,7 @@ func _end_round(won: bool) -> void:
 			result_text = "Round %d cleared!\nCleared %d jelly cells\n" % [
 				RunData.round_number, RunData.jelly_destroyed,
 			] + result_text.substr(result_text.find("\n") + 1)
+		primary_button.text = "Enter Shop"
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
@@ -320,8 +333,6 @@ func _end_round(won: bool) -> void:
 					primary_button.position.y,
 				)
 			result_label.text = "★ YOU WIN! ★\nAnte 8 cleared!\n\n" + result_text
-		else:
-			primary_button.text = "Enter Shop"
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == "collect_color":
@@ -389,7 +400,12 @@ func _on_quit_pressed() -> void:
 
 
 func _refresh_ui(current_score: int) -> void:
-	round_label.text = "Round %d" % RunData.round_number
+	var ante: int = RunData.get_ante()
+	var round_in_ante: int = RunData.get_round_in_ante()
+	if RunData.is_boss_round():
+		round_label.text = "Ante %d · BOSS" % ante
+	else:
+		round_label.text = "Ante %d · Round %d/3" % [ante, round_in_ante]
 	if RunData.win_condition_type == "score":
 		score_label.text = "Score: %d / %d" % [current_score, target_score]
 	else:
@@ -547,7 +563,7 @@ func _refresh_left_items_label() -> void:
 # Filled slots show the joker name + short category tag; empty slots show "—".
 func _refresh_joker_slots() -> void:
 	jokers_header.text = "Jokers (%d/%d)" % [
-		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT,
+		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots,
 	]
 	for i in range(RunData.JOKER_SLOT_LIMIT):
 		var slot: Panel = joker_slots_root.get_node("Slot%d" % (i + 1)) as Panel
@@ -725,6 +741,31 @@ func _on_barrel_roll_used() -> void:
 # Reckless button — visible only if the passive joker is owned and the round
 func _player_has_joker_id(id: String) -> bool:
 	return RunData.joker_slots.has(id)
+
+
+# --- Boss modifiers ---------------------------------------------------------
+
+func _apply_boss_modifiers() -> void:
+	match RunData.current_boss_id:
+		"tight_deadline":
+			moves_remaining = 12
+		"blackout":
+			RunData.blackout_color = randi() % 6
+
+
+func _show_boss_banner() -> void:
+	var boss: Dictionary = Bosses.by_id(RunData.current_boss_id)
+	if boss.is_empty():
+		return
+	var color_note: String = ""
+	if RunData.current_boss_id == "blackout" and RunData.blackout_color >= 0:
+		var sym: String = GameUI.shape_symbol(RunData.blackout_color)
+		var hex: String = GameUI.shape_color_hex(RunData.blackout_color)
+		color_note = "\n[color=%s]%s[/color] cannot be matched this round." % [hex, sym]
+	boss_banner_label.text = "[center][color=#ff6655]⚠ BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
+		boss.get("name", ""), boss.get("description", ""), color_note,
+	]
+	boss_banner.show()
 
 
 # --- Joker tooltip & selling ------------------------------------------------
