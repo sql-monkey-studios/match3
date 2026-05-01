@@ -181,6 +181,8 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
 			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
 		forbidden[grid[x - 1][y - 1].type] = true
+	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+		forbidden[RunData.blackout_color] = true
 	var t: int = randi() % NUM_TYPES
 	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
 	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
@@ -862,6 +864,7 @@ func _resolve_cascade() -> void:
 		if not wave.skip_gravity:
 			await _apply_gravity(gravity_direction)
 			await _pop_blackout_bottom_row()
+			await _apply_gravity(gravity_direction)
 			await _refill(gravity_direction)
 		cascade_depth += 1
 	# After cascade settles, check for deadlock and shuffle if needed.
@@ -1415,6 +1418,9 @@ func _refill(direction: String = "down") -> void:
 			if grid[x][y] != null:
 				continue
 			var t: int = randi() % NUM_TYPES
+			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+				while t == RunData.blackout_color:
+					t = randi() % NUM_TYPES
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
