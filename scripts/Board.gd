@@ -863,8 +863,8 @@ func _resolve_cascade() -> void:
 		# Flip (intersection); resets to "down" once the cascade ends.
 		if not wave.skip_gravity:
 			await _apply_gravity(gravity_direction)
-			await _pop_blackout_bottom_row()
-			await _apply_gravity(gravity_direction)
+			while await _pop_blackout_bottom_row():
+				await _apply_gravity(gravity_direction)
 			await _refill(gravity_direction)
 		cascade_depth += 1
 	# After cascade settles, check for deadlock and shuffle if needed.
@@ -1551,9 +1551,9 @@ func deserialize(data: Dictionary) -> void:
 # Score and pop any blackout-colored tiles that have settled on the bottom row.
 # Called after each gravity pass. Blackout tiles can't be matched, so this is
 # their only path out — they fall until they hit the floor and score there.
-func _pop_blackout_bottom_row() -> void:
+func _pop_blackout_bottom_row() -> bool:
 	if RunData.blackout_color < 0:
-		return
+		return false
 	var bottom_y: int = GRID_HEIGHT - 1
 	var pop_cells: Array = []
 	for x in range(GRID_WIDTH):
@@ -1562,7 +1562,7 @@ func _pop_blackout_bottom_row() -> void:
 				and not (tile as Tile).is_cotton_candy:
 			pop_cells.append(Vector2i(x, bottom_y))
 	if pop_cells.is_empty():
-		return
+		return false
 	var type_counts: Dictionary = {}
 	for c in pop_cells:
 		var t = grid[c.x][c.y]
@@ -1581,6 +1581,7 @@ func _pop_blackout_bottom_row() -> void:
 	score += gained
 	score_changed.emit(score)
 	await _pop_matches(pop_cells, {})
+	return true
 
 
 # If no valid move exists, shuffle tile types in-place until one does.
