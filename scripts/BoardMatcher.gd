@@ -200,11 +200,16 @@ static func shape_to_joker_category(shape: String) -> String:
 # --- Internal helpers -------------------------------------------------------
 
 # True when a tile exists and is eligible for match detection.
-# Cotton candy tiles break adjacency runs and never appear in match groups.
+# Cotton candy tiles and the active blackout color are never part of match groups.
 static func _is_matchable(tile) -> bool:
 	if tile == null:
 		return false
-	return not (tile as Tile).is_cotton_candy
+	var t: Tile = tile as Tile
+	if t.is_cotton_candy:
+		return false
+	if RunData.blackout_color >= 0 and t.type == RunData.blackout_color:
+		return false
+	return true
 
 
 static func _collect_line_matches(grid: Array, matched: Dictionary) -> void:

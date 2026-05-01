@@ -272,6 +272,79 @@ func _ready() -> void:
 
 	vbox.add_child(_separator())
 
+	# --- Boss / Ante shortcuts ---------------------------------------------------
+	var boss_header := Label.new()
+	boss_header.text = "Boss / Ante"
+	boss_header.add_theme_font_size_override("font_size", 18)
+	boss_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
+	vbox.add_child(boss_header)
+
+	var boss_row := HBoxContainer.new()
+	boss_row.add_theme_constant_override("separation", 12)
+	boss_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(boss_row)
+
+	for boss in Bosses.catalog():
+		var btn := Button.new()
+		btn.text = "Set Boss: %s" % boss.name
+		btn.custom_minimum_size = Vector2(200, 0)
+		btn.add_theme_color_override("font_color", Color(0.95, 0.60, 0.60, 1))
+		btn.pressed.connect(func():
+			RunData.current_boss_id = boss.id
+			_set_status("Boss set to '%s'." % boss.name)
+		)
+		boss_row.add_child(btn)
+
+	var clear_boss_btn := Button.new()
+	clear_boss_btn.text = "Clear Boss"
+	clear_boss_btn.pressed.connect(func():
+		RunData.current_boss_id = ""
+		_set_status("Boss cleared.")
+	)
+	boss_row.add_child(clear_boss_btn)
+
+	vbox.add_child(_separator())
+
+	# --- Vouchers ---------------------------------------------------------------
+	var voucher_header_row := HBoxContainer.new()
+	vbox.add_child(voucher_header_row)
+
+	var voucher_hdr := Label.new()
+	voucher_hdr.text = "Vouchers"
+	voucher_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	voucher_hdr.add_theme_font_size_override("font_size", 18)
+	voucher_hdr.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
+	voucher_header_row.add_child(voucher_hdr)
+
+	var clear_vouchers_btn := Button.new()
+	clear_vouchers_btn.text = "Clear All"
+	clear_vouchers_btn.add_theme_color_override("font_color", Color(0.85, 0.50, 0.50, 1))
+	clear_vouchers_btn.pressed.connect(func():
+		RunData.purchased_vouchers.clear()
+		RunData.bonus_joker_slots = 0
+		_set_status("All vouchers cleared.")
+		_refresh_joker_buttons()
+	)
+	voucher_header_row.add_child(clear_vouchers_btn)
+
+	var voucher_row := HBoxContainer.new()
+	voucher_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(voucher_row)
+
+	for voucher in Vouchers.catalog():
+		var btn := Button.new()
+		btn.text = voucher.name
+		btn.custom_minimum_size = Vector2(200, 0)
+		btn.add_theme_color_override("font_color", Color(0.95, 0.80, 0.40, 1))
+		btn.pressed.connect(func():
+			RunData.apply_purchase(voucher)
+			_set_status("Granted voucher: %s." % voucher.name)
+			_refresh_joker_buttons()
+		)
+		voucher_row.add_child(btn)
+
+	vbox.add_child(_separator())
+
 	# --- Status feedback --------------------------------------------------------
 	_status_label = Label.new()
 	_status_label.add_theme_color_override("font_color", Color(0.60, 0.85, 0.60, 1))
@@ -407,7 +480,7 @@ func _refresh_item_counts() -> void:
 func _refresh_joker_buttons() -> void:
 	var slots_full: bool = not RunData.has_joker_slot_available()
 	_joker_count_label.text = "Jokers (%d / %d)" % [
-		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT
+		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots,
 	]
 	for entry in _joker_rows:
 		var btn: Button = entry.button

@@ -26,6 +26,9 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - **RunData is the single source of truth.** Never hold gold/items/jokers/round state in Main, Shop, or Board — always read/write RunData.
 - **Board resets each round** (scene reload). All cross-round state lives in RunData only.
 - **Items and Jokers use static catalog pattern.** New item = append to `Items.catalog()` + handler in `RunData.apply_purchase()`. New joker = append to `Jokers.catalog()` + case in `Board._dispatch_super_effect()` or `Board._dispatch_on_match_effects()`.
+- **Bosses and Vouchers follow the same static catalog pattern** — `Bosses.catalog()` / `Bosses.by_id()` in `Bosses.gd`, `Vouchers.catalog()` / `Vouchers.available()` in `Vouchers.gd`. Both `extends RefCounted` with `class_name`.
+- **Ante system:** `ROUNDS_PER_ANTE = 3` (2 normal + 1 boss). `round_number` is the absolute counter — ante/round-in-ante are pure computed helpers (`get_ante()`, `get_round_in_ante()`, `is_boss_round()`). Score targets use `ANTE_BASE_TARGETS[ante-1]` × per-round multipliers `[0.8, 1.0, 1.25]`. Beating ante 8 boss triggers a win screen; player can continue into endless mode (targets extrapolate via `pow(1.75, ante - 8)`).
+- **Boss modifiers** are set on `RunData.current_boss_id` by `_roll_boss()` and applied in `Main._apply_boss_modifiers()` at round start. Clear in `Main._ready()`, not in `advance_round()` — avoids off-by-one with save/load. Vouchers purchased after boss rounds persist in `RunData.purchased_vouchers`.
 
 ## Scoring Formula
 ```
@@ -45,3 +48,7 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth))
 **Free Lookahead:** Two-flag system — `_free_move_armed_this_swap` accumulates during a swap, promotes to `_free_move_armed` at END of `_try_swap`. Do not collapse — a swap would consume the bank it just created.
 
 **HUD terminology:** Display says "Swaps". Internal vars still say "moves" — only display strings use "Swaps".
+
+**Blackout boss:** `RunData.blackout_color` is set to a random candy type. Those tiles are excluded from match detection (`BoardMatcher._is_matchable`) and cannot form matches. When they reach the bottom row during gravity, `Board._pop_blackout_bottom_row()` scores and removes them (mini-wave pattern). Tiles already on the bottom row at round start won't auto-pop until the first cascade — v1 limitation.
+
+**Gold drain boss at 0g:** If the player is broke, the swap still goes through (no gold deducted). Never block a swap due to gold drain — that would softlock the run.

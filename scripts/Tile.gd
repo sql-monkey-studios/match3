@@ -113,6 +113,8 @@ func _draw() -> void:
 		5: _draw_hexagon(c)
 	if is_shiny:
 		_draw_shiny_sparkle()
+	if RunData.blackout_color >= 0 and type == RunData.blackout_color:
+		_draw_blackout_overlay()
 
 
 # --- Super candy visual -----------------------------------------------------
@@ -185,6 +187,16 @@ func _draw_hexagon(c: Color) -> void:
 		var angle: float = deg_to_rad(60.0 * i - 30.0)
 		pts.append(Vector2(cos(angle), sin(angle)) * HALF)
 	draw_colored_polygon(pts, c)
+
+
+# --- Blackout overlay -------------------------------------------------------
+# Dark semi-transparent fill + X marks this color as unmatchable this round.
+func _draw_blackout_overlay() -> void:
+	draw_rect(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), Color(0.0, 0.0, 0.0, 0.42))
+	var col := Color(0.12, 0.12, 0.18, 0.88)
+	var arm := HALF * 0.72
+	draw_line(Vector2(-arm, -arm), Vector2(arm, arm), col, 3.5, true)
+	draw_line(Vector2(arm, -arm), Vector2(-arm, arm), col, 3.5, true)
 
 
 # --- Cotton candy visual ----------------------------------------------------

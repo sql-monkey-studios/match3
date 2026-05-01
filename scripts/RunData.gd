@@ -23,14 +23,16 @@ extends Node
 
 const DEBUG_MENU_ENABLED: bool = true
 
-const BASE_TARGET_SCORE: int = 500
-const TARGET_SCORE_PER_ROUND: int = 200
+const ROUNDS_PER_ANTE: int = 3
+const ANTE_BASE_TARGETS: Array = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]
 const STARTING_MOVES: int = 20
 const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
-const TARGET_COLOR_TILES_PER_ROUND: int = 0
+const TARGET_COLOR_TILES_PER_ANTE: int = 3
 const BASE_COTTON_CANDY_COUNT: int = 8
+const COTTON_CANDY_PER_ANTE: int = 1
 const BASE_JELLY_COUNT: int = 12
+const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
 
 var gold: int = 0
@@ -40,6 +42,10 @@ var consumables: Array = []
 var pending_bonus_moves: int = 0
 var pending_banked_swaps: int = 0
 var joker_slots: Array = []
+var current_boss_id: String = ""
+var purchased_vouchers: Array = []
+var bonus_joker_slots: int = 0
+var blackout_color: int = -1   # -1 = none; set by Main at boss round start
 
 # Win condition for the current round.
 #   "score"         — reach target_score (default)
@@ -75,6 +81,10 @@ func start_new_run() -> void:
 	pending_banked_swaps = 0
 	joker_slots.clear()
 	_shop_state = {}
+	current_boss_id = ""
+	purchased_vouchers.clear()
+	bonus_joker_slots = 0
+	blackout_color = -1
 	win_condition_type = "score"
 	win_condition_color = -1
 	win_condition_color_target = 0
@@ -88,7 +98,20 @@ func start_new_run() -> void:
 
 func advance_round() -> void:
 	round_number += 1
-	_shop_state = {}  # clear so the next shop rolls fresh offers
+	_shop_state = {}
+	blackout_color = -1
+	if is_boss_round():
+		_roll_boss()
+	else:
+		current_boss_id = ""
+
+
+func _roll_boss() -> void:
+	var catalog: Array = Bosses.catalog()
+	if catalog.is_empty():
+		current_boss_id = ""
+		return
+	current_boss_id = catalog[randi() % catalog.size()].get("id", "")
 
 
 # Roll a win condition for the upcoming round. Called by Main at fresh round
@@ -100,24 +123,25 @@ func roll_win_condition() -> void:
 	cotton_candy_destroyed = 0
 	jelly_destroyed = 0
 	var roll: float = randf()
+	var ante: int = get_ante()
 	if roll < 0.25:
 		win_condition_type = "collect_color"
 		win_condition_color = randi() % 6
-		win_condition_color_target = BASE_TARGET_COLOR_TILES + (round_number - 1) * TARGET_COLOR_TILES_PER_ROUND
+		win_condition_color_target = BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE
 		cotton_candy_target = 0
 		jelly_target = 0
 	elif roll < 0.50:
 		win_condition_type = "cotton_candy"
 		win_condition_color = -1
 		win_condition_color_target = 0
-		cotton_candy_target = BASE_COTTON_CANDY_COUNT
+		cotton_candy_target = BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE
 		jelly_target = 0
 	elif roll < 0.75:
 		win_condition_type = "jelly"
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = 0
-		jelly_target = BASE_JELLY_COUNT
+		jelly_target = BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE
 	else:
 		win_condition_type = "score"
 		win_condition_color = -1
@@ -128,8 +152,27 @@ func roll_win_condition() -> void:
 
 # --- Derived values ---------------------------------------------------------
 
+func get_ante() -> int:
+	return (round_number - 1) / ROUNDS_PER_ANTE + 1
+
+
+func get_round_in_ante() -> int:
+	return (round_number - 1) % ROUNDS_PER_ANTE + 1
+
+
+func is_boss_round() -> bool:
+	return get_round_in_ante() == ROUNDS_PER_ANTE
+
+
 func get_target_score() -> int:
-	return BASE_TARGET_SCORE + (round_number - 1) * TARGET_SCORE_PER_ROUND
+	var ante: int = get_ante()
+	var base: int
+	if ante <= ANTE_BASE_TARGETS.size():
+		base = ANTE_BASE_TARGETS[ante - 1]
+	else:
+		base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
+	var round_mults: Array = [0.8, 1.0, 1.25]
+	return int(float(base) * round_mults[get_round_in_ante() - 1])
 
 
 func get_starting_moves() -> int:
@@ -224,6 +267,10 @@ func apply_purchase(item: Dictionary) -> bool:
 			consumables.append(item_id)
 		"permanent":
 			permanent_items.append(item_id)
+		"voucher":
+			purchased_vouchers.append(item_id)
+			if item_id == "extra_joker_slot":
+				bonus_joker_slots += 1
 	return true
 
 
@@ -231,7 +278,7 @@ func apply_purchase(item: Dictionary) -> bool:
 
 # Is there room for another joker in the player's slots?
 func has_joker_slot_available() -> bool:
-	return joker_slots.size() < JOKER_SLOT_LIMIT
+	return joker_slots.size() < JOKER_SLOT_LIMIT + bonus_joker_slots
 
 
 # Append a joker to the slots, then re-sort by category so the HUD reads
@@ -243,7 +290,7 @@ func add_joker(joker_id: String) -> bool:
 		return false
 	if not has_joker_slot_available():
 		push_error("[RunData] add_joker: no slot available for '%s' (slots: %d/%d)." % [
-			joker_id, joker_slots.size(), JOKER_SLOT_LIMIT,
+			joker_id, joker_slots.size(), JOKER_SLOT_LIMIT + bonus_joker_slots,
 		])
 		return false
 	joker_slots.append(joker_id)
@@ -363,8 +410,12 @@ func peek_save_round() -> int:
 # scene_hint  — "main" or "shop": tells the start menu which scene to load.
 # round_state — optional dict from Board.serialize() + score + moves_remaining.
 #               Empty dict (default) means no mid-round state (shop / round start).
-func set_shop_state(offer_ids: Array, reroll_count: int) -> void:
-	_shop_state = {"offer_ids": offer_ids.duplicate(), "reroll_count": reroll_count}
+func set_shop_state(offer_ids: Array, reroll_count: int, voucher_offer_id: String = "") -> void:
+	_shop_state = {
+		"offer_ids": offer_ids.duplicate(),
+		"reroll_count": reroll_count,
+		"voucher_offer_id": voucher_offer_id,
+	}
 
 
 func get_shop_state() -> Dictionary:
@@ -392,6 +443,10 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"jelly_target": jelly_target,
 		"jelly_destroyed": jelly_destroyed,
 		"stonks_value": stonks_value,
+		"current_boss_id": current_boss_id,
+		"purchased_vouchers": purchased_vouchers.duplicate(),
+		"bonus_joker_slots": bonus_joker_slots,
+		"blackout_color": blackout_color,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -448,7 +503,11 @@ func load_game() -> String:
 	cotton_candy_destroyed = int(data.get("cotton_candy_destroyed", 0))
 	jelly_target    = int(data.get("jelly_target", 0))
 	jelly_destroyed = int(data.get("jelly_destroyed", 0))
-	stonks_value = int(data.get("stonks_value", 0))
+	stonks_value      = int(data.get("stonks_value", 0))
+	current_boss_id   = str(data.get("current_boss_id", ""))
+	purchased_vouchers = Array(data.get("purchased_vouchers", []))
+	bonus_joker_slots = int(data.get("bonus_joker_slots", 0))
+	blackout_color    = int(data.get("blackout_color", -1))
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
 	var ss = data.get("shop_state", {})

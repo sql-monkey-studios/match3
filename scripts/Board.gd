@@ -181,6 +181,8 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
 			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
 		forbidden[grid[x - 1][y - 1].type] = true
+	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+		forbidden[RunData.blackout_color] = true
 	var t: int = randi() % NUM_TYPES
 	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
 	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
@@ -861,6 +863,8 @@ func _resolve_cascade() -> void:
 		# Flip (intersection); resets to "down" once the cascade ends.
 		if not wave.skip_gravity:
 			await _apply_gravity(gravity_direction)
+			await _pop_blackout_bottom_row()
+			await _apply_gravity(gravity_direction)
 			await _refill(gravity_direction)
 		cascade_depth += 1
 	# After cascade settles, check for deadlock and shuffle if needed.
@@ -1414,6 +1418,9 @@ func _refill(direction: String = "down") -> void:
 			if grid[x][y] != null:
 				continue
 			var t: int = randi() % NUM_TYPES
+			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+				while t == RunData.blackout_color:
+					t = randi() % NUM_TYPES
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
@@ -1539,6 +1546,41 @@ func deserialize(data: Dictionary) -> void:
 	_round_mult_lock = float(data.get("mult_lock", 0.0))
 	# free_move was a bool in older saves; int() of true/false = 1/0, so backwards-compatible.
 	_free_move_armed = int(data.get("free_move", 0))
+
+
+# Score and pop any blackout-colored tiles that have settled on the bottom row.
+# Called after each gravity pass. Blackout tiles can't be matched, so this is
+# their only path out — they fall until they hit the floor and score there.
+func _pop_blackout_bottom_row() -> void:
+	if RunData.blackout_color < 0:
+		return
+	var bottom_y: int = GRID_HEIGHT - 1
+	var pop_cells: Array = []
+	for x in range(GRID_WIDTH):
+		var tile = grid[x][bottom_y]
+		if tile != null and (tile as Tile).type == RunData.blackout_color \
+				and not (tile as Tile).is_cotton_candy:
+			pop_cells.append(Vector2i(x, bottom_y))
+	if pop_cells.is_empty():
+		return
+	var type_counts: Dictionary = {}
+	for c in pop_cells:
+		var t = grid[c.x][c.y]
+		if t != null:
+			type_counts[(t as Tile).type] = type_counts.get((t as Tile).type, 0) + 1
+	if not type_counts.is_empty():
+		tiles_scored.emit(type_counts)
+	var mini_wave: Dictionary = {
+		"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0,
+		"extra_destroys": {}, "void_destroys": {}, "moves_refunded": 0,
+		"combo_seed_added": 0, "mult_surge_added": 0,
+		"freeze_frame_armed": false, "skip_gravity": false,
+		"gravity_flipped": false, "transmutes": [],
+	}
+	var gained: int = _score_wave(pop_cells, mini_wave)
+	score += gained
+	score_changed.emit(score)
+	await _pop_matches(pop_cells, {})
 
 
 # If no valid move exists, shuffle tile types in-place until one does.
