@@ -4,6 +4,19 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 1, 2026 — /wrapup slash command
+
+New `/wrapup` slash command added to `.claude/commands/wrapup.md` — available to both of us automatically (no setup needed after pulling).
+
+Run `/wrapup` at the end of any session to:
+- Check for uncommitted changes and clean up merged branches (local + remote)
+- Verify CHANGELOG.md has a session entry, archive old entries if the file gets too long
+- Cross-reference FUTURE_IDEAS.md against the codebase to find implemented ideas to remove
+- Spot-check CLAUDE.md for stale architecture notes
+- Output a clean summary report
+
+---
+
 ## [Tommy + Austin] April 30, 2026 — Ante system merge, blackout fix, joker slot crash fix
 
 ### Merged
@@ -89,60 +102,6 @@ New third win condition type alongside Score and Collect Color. Destroy N cotton
 
 ### Playtest Results
 All 11 items verified: spawn count, swap rejection, match detection, adjacency destruction across cascades, win/lose triggers, HUD label, save/continue, animations all work as designed.
-
----
-
-## [Austin] April 22, 2026 — New jokers: Stonks + Patience is Key
-
-### Stonks (common, 30g, on_match)
-Investment joker — starts with 0g sell value and gains +1g per match group, carrying over between rounds. Sell button shows the live accumulated value.
-
-### Patience is Key (rare, 130g, passive)
-Each unactivated super candy on the board adds +0.25× to the cascade multiplier when scoring. Rewards building up super candies before triggering them. Hovering the joker mid-round shows the live count and current bonus (e.g. "3 super candies → +0.75×"). In the shop, the static description is shown.
-
-### Technical
-- `RunData.get_joker_sell_price()` added for dynamic sell prices; used by `sell_joker_at()`, Main.gd, and Shop.gd.
-- `Board.count_super_candies()` public helper scans the grid for idle super tiles.
-- `Board.PATIENCE_MULT_PER_SUPER = 0.25` const; bonus applied in `_score_wave()` on top of the cascade multiplier.
-
----
-
-## [Austin] April 22, 2026 — Debug menu
-
-A full debug menu accessible from the Start Menu, Shop, and mid-game (beneath "Save & Quit to Menu"). Controlled by `RunData.DEBUG_MENU_ENABLED: bool` — set to `false` to hide all entry points for release builds.
-
-### Features
-- **Gold editor** — SpinBox to set gold to any value; applied immediately on Set or on any navigation action.
-- **Round selector** — SpinBox to set round number; from mid-game, Set Round instantly restarts the round. From Start Menu/Shop, applied on Start Game/Go to Shop.
-- **Joker picker** — full alphabetical list of all jokers with Add buttons (disabled when owned or slots full) and a Clear All button. Slot count shown in header.
-- **Item picker** — full alphabetical list of all items with stackable Add buttons. Permanent and consumable items show a live `×N` count; instant items (Extra Turns, Banked Swap) fire immediately as normal.
-- **Go to Shop** — jumps straight to the shop with current debug settings applied.
-- **Restart Round / Start Game** — applies all spinbox values and starts a fresh round.
-- **Close** — returns to whichever scene opened the menu (Main restores the live board state).
-
-### Technical
-- `scenes/DebugMenu.tscn` + `scripts/DebugMenu.gd` — UI built entirely in code. `static var caller` tracks the entry point ("main", "shop", "start_menu").
-- `RunData.set_saved_round_state()` added so Main can snapshot the live board before navigating to the debug menu and restore it on Close.
-- `RunData.DEBUG_MENU_ENABLED` const gates all button visibility across all three scenes.
-
----
-
-## [Tommy] April 24, 2026 — Simplify Pass 2: Board.gd decomposition
-
-Board.gd was a 1841-line god object. Pass 2 extracted two focused modules and tightened consumable state.
-
-### New files
-- **BoardMatcher.gd** (338 lines) — all match detection as pure static functions. `find_all_matches`, `classify_match_shapes`, `has_valid_move`, `shape_to_joker_category`. `include_squares` is now an explicit param (no internal RunData access). SHAPE_* constants live here.
-- **BoardScorer.gd** (38 lines) — `shape_multiplier`, `cascade_multiplier`, `BASE_SCORE_PER_TILE`. Pure formulas; RunData is read but never written.
-
-### Board.gd changes
-- Removed all match detection (−253 lines): `_find_all_matches`, `_classify_match_shapes`, `_dsu_*`, helpers, `_has_valid_move`, `_swap_creates_match`, `_type_in_match`, `_type_in_square`. All callers updated to `BoardMatcher.*`.
-- Removed `_shape_multiplier` and `_cascade_multiplier` — replaced with `BoardScorer.*` calls. `BASE_SCORE_PER_TILE` moved to BoardScorer; Main.gd updated.
-- Consolidated 3 parallel armed-consumable bools (`_cherry_pick_armed`, `_super_cherry_pick_armed`, `_barrel_roll_armed`) into one `_armed_consumable: String`. Shared `_arm_consumable(kind)` helper eliminates the three duplicate arm methods. Public API (`is_cherry_pick_armed` etc.) unchanged.
-- Net: Board.gd 1841 → 1442 lines (−399).
-
-### Skipped
-- JokerHooks.gd extraction: the on-match dispatch already centralizes 9 joker IDs in 2 helpers; extracting to a static module would force `board._trickle_counter` and `board._apply_magnet()` back-references — worse coupling, not better.
 
 ---
 

@@ -10,9 +10,6 @@ Candies that count as any color. Should not spawn naturally — only introduced 
 ### Multi-Goal Choice
 Player gets 2–3 choices of which goal to pursue each round. As rounds progress, choices decrease. Boss blinds always give exactly 1 option (no choice).
 
-### Obstacles
-Tile-blocking pieces on the board (general category, details TBD).
-
 ---
 
 ## Joker Ideas
@@ -88,9 +85,6 @@ Each candy color has a base chip/score value. Players can purchase upgrades to i
 
 ### Low-Turn Multiplier
 A powerup/joker that increases score multiplier (or per-candy score) based on how few turns remain. Encourages efficiency.
-
-### Cascade Multiplier
-If the player triggers a large cascade, a small multiplier kicks in mid-cascade. Rewards chaining.
 
 ---
 

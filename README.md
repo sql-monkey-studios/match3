@@ -54,16 +54,23 @@ match3/
 │   ├── Shop.tscn        # Between-round shop
 │   ├── StartMenu.tscn   # Title screen / continue / new game
 │   ├── Board.tscn       # Match-3 board node
-│   └── Tile.tscn        # Individual candy tile node
+│   ├── Tile.tscn        # Individual candy tile node
+│   └── DebugMenu.tscn   # Debug menu UI (gated by DEBUG_MENU_ENABLED)
 ├── scripts/             # GDScript files (.gd)
 │   ├── Main.gd          # Gameplay scene controller (HUD, round state, signals)
-│   ├── Board.gd         # All match logic (swap, detect, cascade, scoring, joker effects)
+│   ├── Board.gd         # Swap logic, cascade pipeline, joker effect dispatch
+│   ├── BoardMatcher.gd  # Pure static match detection (find_all_matches, classify shapes)
+│   ├── BoardScorer.gd   # Pure scoring formulas (shape_multiplier, cascade_multiplier)
+│   ├── JellyLayer.gd    # Draws jelly overlay on board cells
 │   ├── Tile.gd          # Tile appearance, super candy glow, shiny sparkle
 │   ├── Shop.gd          # Shop scene controller (offers, rerolls, purchases)
 │   ├── StartMenu.gd     # Start menu controller
-│   ├── RunData.gd       # Autoload singleton — all persistent run state (gold, items, jokers, round number)
+│   ├── DebugMenu.gd     # Debug menu controller (gold/round/joker/item overrides)
+│   ├── RunData.gd       # Autoload singleton — all persistent run state (gold, items, jokers, round, ante)
 │   ├── Items.gd         # Static catalog of every purchasable item
-│   └── Jokers.gd        # Static catalog of every joker
+│   ├── Jokers.gd        # Static catalog of every joker
+│   ├── Bosses.gd        # Static catalog of boss modifiers (gold_drain, tight_deadline, blackout)
+│   └── Vouchers.gd      # Static catalog of vouchers (extra_joker_slot, half_price_rerolls, raised_interest_cap)
 ├── project.godot        # Godot project config (autoloads, viewport, main scene)
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work
 ├── CHANGELOG_ARCHIVE.md # Older session entries (load on demand)
