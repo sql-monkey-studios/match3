@@ -19,6 +19,8 @@ var moves_remaining: int = 0
 var round_over: bool = false
 var won_this_round: bool = false
 var pending_win: bool = false
+var _is_run_win: bool = false  # true when ante 8 boss is cleared
+var _keep_going_button: Button = null
 
 # Which joker slot's tooltip is currently showing (or -1 for none). Also
 # doubles as a "hide cooldown guard" — _process keeps the tooltip up while
@@ -302,7 +304,24 @@ func _end_round(won: bool) -> void:
 				RunData.round_number, RunData.jelly_destroyed,
 			] + result_text.substr(result_text.find("\n") + 1)
 		result_label.text = result_text
-		primary_button.text = "Enter Shop"
+		if RunData.get_ante() == 8 and RunData.is_boss_round():
+			_is_run_win = true
+			primary_button.text = "End Run"
+			if _keep_going_button == null:
+				_keep_going_button = Button.new()
+				_keep_going_button.text = "Keep Going"
+				_keep_going_button.add_theme_font_size_override("font_size", 20)
+				_keep_going_button.add_theme_color_override("font_color", Color(0.65, 0.95, 0.65, 1))
+				_keep_going_button.pressed.connect(_on_keep_going_pressed)
+				result_overlay.add_child(_keep_going_button)
+				_keep_going_button.size = Vector2(200, 48)
+				_keep_going_button.position = Vector2(
+					primary_button.position.x + primary_button.size.x + 16,
+					primary_button.position.y,
+				)
+			result_label.text = "★ YOU WIN! ★\nAnte 8 cleared!\n\n" + result_text
+		else:
+			primary_button.text = "Enter Shop"
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == "collect_color":
@@ -334,11 +353,19 @@ func _end_round(won: bool) -> void:
 
 
 func _on_primary_pressed() -> void:
-	if won_this_round:
+	if _is_run_win:
+		RunData.delete_save()
+		RunData.start_new_run()
+		get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
+	elif won_this_round:
 		get_tree().change_scene_to_file("res://scenes/Shop.tscn")
 	else:
 		RunData.start_new_run()
 		get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
+
+
+func _on_keep_going_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/Shop.tscn")
 
 
 func _on_debug_menu_pressed() -> void:

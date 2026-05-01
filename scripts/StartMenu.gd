@@ -122,7 +122,12 @@ func _refresh_continue_button() -> void:
 	if RunData.has_save():
 		var round_num: int = RunData.peek_save_round()
 		_continue_button.disabled = false
-		_continue_button.text = "Continue  (Round %d)" % round_num if round_num > 0 else "Continue Run"
+		if round_num > 0:
+			var ante: int = (round_num - 1) / RunData.ROUNDS_PER_ANTE + 1
+			var ria: int = (round_num - 1) % RunData.ROUNDS_PER_ANTE + 1
+			_continue_button.text = "Continue  (Ante %d · Round %d)" % [ante, ria]
+		else:
+			_continue_button.text = "Continue Run"
 	else:
 		_continue_button.disabled = true
 		_continue_button.text = "Continue  (no save)"
@@ -142,13 +147,15 @@ func _on_new_game_pressed() -> void:
 
 
 func _show_new_game_confirm(round_num: int) -> void:
+	var ante: int = (round_num - 1) / RunData.ROUNDS_PER_ANTE + 1
+	var ria: int = (round_num - 1) % RunData.ROUNDS_PER_ANTE + 1
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Start New Game?"
 	dialog.dialog_text = (
-		"You have a run in progress at Round %d.\n" +
+		"You have a run in progress at Ante %d · Round %d.\n" +
 		"Starting a new game will overwrite your save.\n\n" +
 		"Are you sure?"
-	) % round_num
+	) % [ante, ria]
 	dialog.ok_button_text = "Yes, Start Over"
 	dialog.cancel_button_text = "No, Go Back"
 	add_child(dialog)
