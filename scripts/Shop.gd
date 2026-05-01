@@ -26,6 +26,10 @@ var current_offers: Array = []
 # Tracks how many times the player has rerolled this shop visit.
 # Resets to 0 on _ready (each new shop visit). Cost = BASE + count * INCREMENT.
 var _reroll_count: int = 0
+# Voucher offered after a boss round win. {} if not a boss shop or already taken.
+var current_voucher_offer: Dictionary = {}
+# Whether this shop is a post-boss shop (drives voucher card visibility + layout).
+var _is_boss_shop: bool = false
 
 # Which joker slot's tooltip is currently showing (or -1). Same sticky-zone
 # pattern as Main.gd: the tooltip stays up while the mouse is in the slot rect,
@@ -57,14 +61,18 @@ var _joker_tooltip_index: int = -1
 	_card_refs($Card2),
 	_card_refs($Card3),
 ]
+@onready var voucher_card_panel: Panel = $VoucherCard
+var _voucher_card: Dictionary = {}  # populated after ready
 
 
 func _ready() -> void:
 	randomize()
+	_voucher_card = _card_refs(voucher_card_panel)
 	for i in range(cards.size()):
 		# bind(i) produces a Callable that pre-supplies the index, so we don't
 		# have to worry about lambda-capture semantics in a loop.
 		cards[i].buy_button.pressed.connect(_on_buy_pressed.bind(i))
+	_voucher_card.buy_button.pressed.connect(_on_voucher_buy_pressed)
 	reroll_button.pressed.connect(_on_reroll_pressed)
 	next_round_button.pressed.connect(_on_next_round_pressed)
 	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
@@ -72,19 +80,27 @@ func _ready() -> void:
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	joker_tooltip.hide()
+	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	if not saved_shop.is_empty():
-		# Restore offers and reroll count from the previous session.
 		_reroll_count = int(saved_shop.get("reroll_count", 0))
 		var offer_ids: Array = Array(saved_shop.get("offer_ids", []))
 		current_offers = []
 		for oid in offer_ids:
 			current_offers.append(_offer_from_id(str(oid)))
-		# Pad to NUM_OFFERS in case the save is missing entries.
 		while current_offers.size() < NUM_OFFERS:
 			current_offers.append({})
+		var vid: String = str(saved_shop.get("voucher_offer_id", ""))
+		current_voucher_offer = _voucher_from_id(vid)
 	else:
 		current_offers = _roll_offers(NUM_OFFERS)
+		if _is_boss_shop:
+			var available: Array = Vouchers.available(RunData.purchased_vouchers)
+			if not available.is_empty():
+				available.shuffle()
+				current_voucher_offer = available[0]
+	if _is_boss_shop:
+		_apply_boss_layout()
 	_refresh_all()
 
 
@@ -115,8 +131,28 @@ func _save_shop_state() -> void:
 	var offer_ids: Array = []
 	for offer in current_offers:
 		offer_ids.append(offer.get("id", ""))
-	RunData.set_shop_state(offer_ids, _reroll_count)
+	RunData.set_shop_state(offer_ids, _reroll_count, current_voucher_offer.get("id", ""))
 	RunData.save_game("shop")
+
+
+func _voucher_from_id(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	return Vouchers.by_id(id)
+
+
+# Shifts the 3 item cards left to make room for the VoucherCard on the right.
+# Boss shop layout: cards at x=50, 340, 630 (280px wide) + VoucherCard at 920.
+func _apply_boss_layout() -> void:
+	var new_lefts: Array = [50.0, 340.0, 630.0]
+	for i in range(cards.size()):
+		var panel: Panel = cards[i].root
+		var w: float = panel.offset_right - panel.offset_left
+		panel.offset_left = new_lefts[i]
+		panel.offset_right = new_lefts[i] + w
+	voucher_card_panel.offset_left = 920.0
+	voucher_card_panel.offset_right = 1200.0
+	voucher_card_panel.show()
 
 
 # Looks up a full item/joker dict by id. Returns {} for sold slots (empty id)
@@ -174,15 +210,24 @@ func _roll_offers(n: int) -> Array:
 
 func _refresh_all() -> void:
 	gold_label.text = "Gold: %d" % RunData.gold
-	subtitle.text = "Round %d complete. Prepare for Round %d." % [
-		RunData.round_number, RunData.round_number + 1,
-	]
+	var ante: int = RunData.get_ante()
+	var ria: int = RunData.get_round_in_ante()
+	if _is_boss_shop:
+		subtitle.text = "Ante %d · Round %d/%d (Boss) cleared! Choose a voucher, then prepare for the next ante." % [
+			ante, ria, RunData.ROUNDS_PER_ANTE,
+		]
+	else:
+		subtitle.text = "Ante %d · Round %d/%d complete. Prepare for Round %d." % [
+			ante, ria, RunData.ROUNDS_PER_ANTE, ria + 1,
+		]
 	_refresh_items_label()
 	_refresh_joker_slots()
 	_refresh_reroll_button()
 	next_round_button.text = "Start Round %d" % (RunData.round_number + 1)
 	for i in range(cards.size()):
 		_refresh_card(i)
+	if _is_boss_shop:
+		_refresh_voucher_card()
 
 
 func _refresh_items_label() -> void:
@@ -244,7 +289,10 @@ func _refresh_items_label() -> void:
 
 
 func _current_reroll_cost() -> int:
-	return REROLL_BASE_COST + _reroll_count * REROLL_COST_INCREMENT
+	var base: int = REROLL_BASE_COST + _reroll_count * REROLL_COST_INCREMENT
+	if RunData.purchased_vouchers.has("half_price_rerolls"):
+		return max(1, base / 2)
+	return base
 
 
 func _refresh_reroll_button() -> void:
@@ -332,6 +380,25 @@ func _apply_card_border(card_root: Panel, rarity: String) -> void:
 	card_root.add_theme_stylebox_override("panel", style)
 
 
+func _refresh_voucher_card() -> void:
+	if current_voucher_offer.is_empty():
+		_apply_card_border(voucher_card_panel, "sold")
+		_voucher_card.name_label.text = "[center]—[/center]"
+		_voucher_card.type_label.text = ""
+		_voucher_card.desc_label.text = "[center]Already taken.[/center]"
+		_voucher_card.cost_label.text = ""
+		_voucher_card.buy_button.text = "Taken"
+		_voucher_card.buy_button.disabled = true
+		return
+	_apply_card_border(voucher_card_panel, "rare")
+	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
+	_voucher_card.type_label.text = "Voucher"
+	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
+	_voucher_card.cost_label.text = "Free"
+	_voucher_card.buy_button.text = "Take"
+	_voucher_card.buy_button.disabled = false
+
+
 func _category_label(offer: Dictionary) -> String:
 	if offer.get("is_joker", false):
 		return "Joker — %s" % Jokers.category_tag(offer.get("category", ""))
@@ -366,6 +433,19 @@ func _on_buy_pressed(i: int) -> void:
 		return
 	current_offers[i] = {}  # mark slot as sold
 	status_label.text = "Purchased: %s" % offer.get("name", "item")
+	_save_shop_state()
+	_refresh_all()
+
+
+func _on_voucher_buy_pressed() -> void:
+	if current_voucher_offer.is_empty():
+		return
+	var ok: bool = RunData.apply_purchase(current_voucher_offer)
+	if not ok:
+		status_label.text = "Voucher failed — check Output."
+		return
+	status_label.text = "Voucher taken: %s" % current_voucher_offer.get("name", "")
+	current_voucher_offer = {}
 	_save_shop_state()
 	_refresh_all()
 
@@ -410,11 +490,12 @@ func _on_quit_pressed() -> void:
 # Update each of the 5 joker slot panels to match RunData.joker_slots.
 # Filled slots show the joker name + short category tag; empty slots show "—".
 func _refresh_joker_slots() -> void:
-	jokers_header.text = "Jokers (%d/%d)" % [
-		RunData.joker_slots.size(), RunData.JOKER_SLOT_LIMIT,
-	]
-	for i in range(RunData.JOKER_SLOT_LIMIT):
-		var slot: Panel = joker_slots_root.get_node("Slot%d" % (i + 1)) as Panel
+	var effective_limit: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
+	jokers_header.text = "Jokers (%d/%d)" % [RunData.joker_slots.size(), effective_limit]
+	for i in range(effective_limit):
+		var slot: Panel = joker_slots_root.get_node_or_null("Slot%d" % (i + 1)) as Panel
+		if slot == null:
+			break
 		var name_label: Label = slot.get_node("NameLabel") as Label
 		var cat_label: Label = slot.get_node("CategoryLabel") as Label
 		if i < RunData.joker_slots.size():
@@ -450,7 +531,9 @@ func _update_joker_tooltip() -> void:
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
 	var hovered_slot: int = -1
 	for i in range(RunData.joker_slots.size()):
-		var slot: Control = joker_slots_root.get_node("Slot%d" % (i + 1)) as Control
+		var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (i + 1)) as Control
+		if slot == null:
+			break
 		if slot.get_global_rect().has_point(mouse_pos):
 			hovered_slot = i
 			break

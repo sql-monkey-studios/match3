@@ -4,6 +4,33 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] April 30, 2026 — Ante system data layer (Stream A)
+
+Laid the data foundation for the full Balatro-style ante system. Austin's Stream B (boss effects + HUD) hooks directly into these contracts.
+
+### Architecture
+- `RunData`: `current_boss_id`, `purchased_vouchers`, `bonus_joker_slots`; computed helpers `get_ante()`, `get_round_in_ante()`, `is_boss_round()`
+- `advance_round()` now calls `_roll_boss()` whenever the next round is a boss round (round 3 of each ante); clears `current_boss_id` otherwise
+- Score targets replaced with ante-based brackets (`ANTE_BASE_TARGETS`): round 1 ×0.8, round 2 ×1.0, boss round ×1.25; endless scaling via ×1.75/ante beyond ante 8
+- Obstacle counts now scale with ante: color tiles +3/ante, cotton candy +1/ante, jelly +2/ante
+- Win-at-ante-8 hook: `is_boss_round()` on round 24 will trigger — Main needs to check this (Austin's work)
+
+### New Files
+- `scripts/Bosses.gd`: static catalog — `gold_drain`, `tight_deadline`, `blackout`
+- `scripts/Vouchers.gd`: static catalog — `extra_joker_slot`, `half_price_rerolls`, `raised_interest_cap`; `available()` helper filters already-purchased
+
+### Shop changes
+- Post-boss shop shows a `VoucherCard` (added to `Shop.tscn`) and repositions the 3 item cards to a 4-column layout
+- Voucher is free, 1 per boss win, non-repeating across the run
+- Reroll cost respects `half_price_rerolls` voucher
+- Subtitle now shows "Ante X · Round Y/3"
+- Joker slots header reflects `bonus_joker_slots` (extra_joker_slot voucher)
+
+### Main
+- Interest cap raised to 100g when `raised_interest_cap` voucher is active
+
+---
+
 ## [Tommy] April 30, 2026 — Jelly win condition
 
 New fourth win condition. Score N tiles that sit on jelly-covered cells to clear the jelly and win the round.
