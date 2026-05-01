@@ -22,23 +22,7 @@ When the player's single move directly causes two separate matches simultaneousl
 
 ---
 
-## Vouchers (Unlock After Boss Rounds — New Item Appears in Shop Each Time)
-
-### Extra Joker Slot
-Adds one additional joker slot to the player's inventory.
-
-### Half-Price Rerolls
-All shop re-rolls cost half (round up). Stacks additively with other reroll-cost modifiers if any exist.
-
-### Raised Interest Cap
-Increases the interest gold cap from 50g to 100g per round.
-
----
-
 ## Boss Round Ideas (Balatro Boss Blind Inspired)
-
-### Candy Type Blackout
-One or more candy types will not spawn during the round, limiting color availability and disrupting builds.
 
 ### Smaller / Alternate-Shaped Board
 Board shrinks (e.g., 6×6) or changes shape (circular grid, triangle, etc.) to reduce room for maneuver.
@@ -54,9 +38,6 @@ Gravity direction changes every turn — tiles fall from a different direction e
 
 ### Wave Mechanic
 Tiles do not naturally fall to repopulate after matches. Player must clear enough tiles in a single cascade to trigger a fresh wave. Wave threshold increases each wave.
-
-### Gold-Per-Move Cost
-Every swap costs the player 5 gold in addition to a turn (amount scales with game progression). If the player runs out of gold, they lose the round immediately. Forces resource management under pressure.
 
 ### Gravity-After-Every-Match
 After each non-cascade match, gravity shifts to a random direction. Any player ability that controls gravity takes priority over this effect.
@@ -121,12 +102,6 @@ Tiles have a chance to spawn with a coin inside. Collecting that tile gathers th
 
 ## Systems to Build Later
 
-### Ante System + Vouchers
-Difficulty/risk modifier system (deferred until joker system is stable).
-
-### Boss Rounds / Special Blind Modifiers
-Rounds with custom rules, modifiers, or escalating difficulty (see Boss Round Ideas above).
-
 ### More Match Shapes
 Current: 3-in-a-row, 4-in-a-row (T/+), 5-in-a-row, intersection (5-point), 2×2 square.
 Explore: L-shapes, zigzags, or other formations.
@@ -137,9 +112,6 @@ Explore: L-shapes, zigzags, or other formations.
 
 ### Playtest Round
 Full playtest pass of all 35 jokers + all items. Barrel Roll feel/price tuning.
-
-### Per-Round Scaling
-Currently jelly_target and cotton_candy_target are fixed. Could scale by round_number like collect_color does.
 
 ---
 
