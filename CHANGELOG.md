@@ -4,6 +4,18 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy + Austin] April 30, 2026 — Ante system merge, blackout fix, joker slot crash fix
+
+### Merged
+- **PR #19** — Full ante system (Stream A + B): bosses, vouchers, HUD ante display, blackout mechanic, win screen, endless mode
+- **PR #20** — Blackout boss: immediate bottom-row scoring. `_pop_blackout_bottom_row` now loops with gravity until the bottom row is fully clear before refill, so chains of settling blackout tiles score right away instead of waiting for the next cascade
+- **PR #21** (Austin) — Fixed hard crash and missing UI for 6th+ joker slots unlocked via `extra_joker_slot` voucher. Both `Main.gd` and `Shop.gd` now dynamically create missing slots via `_ensure_joker_slot()`; game screen wraps extras to a second row, shop keeps a single centered row
+
+### Ideas added
+- **Negative Jokers** added to `FUTURE_IDEAS.md` — rare shop modifier that lets a joker skip the slot limit at increased cost (Balatro-inspired)
+
+---
+
 ## [Tommy] April 30, 2026 — Ante system data layer (Stream A)
 
 Laid the data foundation for the full Balatro-style ante system. Austin's Stream B (boss effects + HUD) hooks directly into these contracts.
