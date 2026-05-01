@@ -17,6 +17,9 @@ Tile-blocking pieces on the board (general category, details TBD).
 
 ## Joker Ideas
 
+### Negative Jokers
+Rare chance for any joker in the shop to spawn with a "Negative" modifier (inspired by Balatro). A Negative joker does not count against the player's joker slot limit, allowing them to hold it for free. Trade-off: Negative jokers cost significantly more to purchase. The modifier should be visually distinct on the joker card in the shop.
+
 ### Dual-Match Joker
 When the player's single move directly causes two separate matches simultaneously (not via cascade — must be a direct result of the initial swap), trigger something powerful. The natural rarity of this event (two disconnected matches from one swap) justifies a strong reward.
 
