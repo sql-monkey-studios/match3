@@ -483,12 +483,21 @@ offset_bottom = 380.0
 [node name="BossBannerLabel" type="RichTextLabel" parent="UI/BossBanner"]
 offset_left = 16.0
 offset_top = 12.0
-offset_right = 464.0
+offset_right = 436.0
 offset_bottom = 148.0
 mouse_filter = 2
 bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 20
 text = ""
+
+[node name="CloseButton" type="Button" parent="UI/BossBanner"]
+offset_left = 444.0
+offset_top = 6.0
+offset_right = 472.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.75, 0.65, 0.65, 1)
+theme_override_font_sizes/font_size = 16
+text = "✕"
 
 ; --- Result overlay (centered on board) ---
 

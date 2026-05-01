@@ -54,6 +54,7 @@ var _joker_tooltip_index: int = -1
 @onready var primary_button: Button = $UI/ResultOverlay/PrimaryButton
 @onready var boss_banner: Panel = $UI/BossBanner
 @onready var boss_banner_label: RichTextLabel = $UI/BossBanner/BossBannerLabel
+@onready var boss_banner_close: Button = $UI/BossBanner/CloseButton
 
 @onready var joker_tooltip: Panel = $UI/JokerTooltip
 @onready var joker_tooltip_name: Label = $UI/JokerTooltip/TooltipName
@@ -120,6 +121,7 @@ func _ready() -> void:
 	joker_tooltip.hide()
 	sc_tooltip.hide()
 	boss_banner.hide()
+	boss_banner_close.pressed.connect(boss_banner.hide)
 
 	if not saved_round.is_empty():
 		# Restore the board grid and score; board already has a fresh grid from
