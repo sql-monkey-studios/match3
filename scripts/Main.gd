@@ -15,7 +15,12 @@ const GOLD_PER_LEFTOVER_MOVE: int = 10
 
 var target_score: int = 0
 var starting_moves: int = 0
-var moves_remaining: int = 0
+# Setter mirrors the value to RunData so Board (and BoardScorer) can read it
+# during cascade scoring — needed for Last Stand and any future move-aware joker.
+var moves_remaining: int = 0:
+	set(value):
+		moves_remaining = value
+		RunData.current_moves_remaining = value
 var round_over: bool = false
 var _moves_since_bomb_spawn: int = 0
 var won_this_round: bool = false
@@ -634,11 +639,17 @@ func _refresh_joker_slots() -> void:
 		var name_label: Label = slot.get_node("NameLabel") as Label
 		var cat_label: Label = slot.get_node("CategoryLabel") as Label
 		if i < RunData.joker_slots.size():
-			var joker: Dictionary = Jokers.by_id(RunData.joker_slots[i])
-			name_label.text = str(joker.get("name", "?"))
+			var jid: String = RunData.joker_slots[i]
+			var joker: Dictionary = Jokers.by_id(jid)
+			var negative: bool = RunData.is_joker_negative(jid)
+			var raw_name: String = str(joker.get("name", "?"))
+			name_label.text = ("★ " + raw_name) if negative else raw_name
+			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = _joker_slot_tint(joker.get("category", ""))
 			_apply_slot_border(slot, joker.get("rarity", "common"))
+			if negative:
+				_paint_negative_slot_border(slot)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
@@ -682,6 +693,17 @@ func _apply_slot_border(slot: Panel, rarity: String) -> void:
 	style.border_width_top    = 2
 	style.border_width_bottom = 2
 	style.border_color = GameUI.rarity_color(rarity)
+	slot.add_theme_stylebox_override("panel", style)
+
+
+# Override the standard slot border with a magenta hue to mark negative jokers.
+# Run AFTER _apply_slot_border so it wins.
+func _paint_negative_slot_border(slot: Panel) -> void:
+	var base = slot.get_theme_stylebox("panel")
+	if not (base is StyleBoxFlat):
+		return
+	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
+	style.border_color = Color("#c87df0")
 	slot.add_theme_stylebox_override("panel", style)
 
 
@@ -938,13 +960,23 @@ func _mouse_in_joker_sticky_zone(mouse_pos: Vector2) -> bool:
 func _show_joker_tooltip(slot_index: int) -> void:
 	var jid: String = RunData.joker_slots[slot_index]
 	var joker: Dictionary = Jokers.by_id(jid)
-	joker_tooltip_name.text = str(joker.get("name", "?"))
-	joker_tooltip_category.text = Jokers.category_tag(joker.get("category", ""))
+	var negative: bool = RunData.is_joker_negative(jid)
+	joker_tooltip_name.text = ("★ " + str(joker.get("name", "?"))) if negative else str(joker.get("name", "?"))
+	joker_tooltip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
+			else Jokers.category_tag(joker.get("category", ""))
 	var desc: String = str(joker.get("description", ""))
 	if jid == "patience_is_key":
 		var supers: int = board.count_super_candies()
 		var bonus: float = float(supers) * Board.PATIENCE_MULT_PER_SUPER
 		desc += "\n\nCurrent: %d super candies on board → +%.2f×" % [supers, bonus]
+	if jid == "last_stand":
+		var deficit: int = max(0, Board.LAST_STAND_THRESHOLD - moves_remaining)
+		var bonus: float = float(deficit) * Board.LAST_STAND_PER_MOVE
+		desc += "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
+			moves_remaining, "" if moves_remaining == 1 else "s", bonus,
+		]
+	if negative:
+		desc += "\n\nNegative — does not count against your joker slot limit."
 	joker_tooltip_desc.text = desc
 	joker_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
 	_joker_tooltip_index = slot_index

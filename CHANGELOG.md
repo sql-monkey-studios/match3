@@ -4,6 +4,33 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 6, 2026 — Four new jokers + Negative modifier system
+
+Filled out the joker catalog with three quick wins from the FUTURE_IDEAS backlog plus two brand-new movement jokers, and shipped the Negative-modifier system Balatro-style.
+
+### New jokers
+- **Last Stand** (passive, uncommon, 110g) — adds +0.10× to the cascade multiplier per swap remaining below 5 (max +0.50× at 0). Reads `RunData.current_moves_remaining`; respects Mult Lock freeze.
+- **Dual Match** (on_match, rare, 120g) — when a single swap directly creates 2+ separate match groups (cascade_depth==0), grants +250 base chips and refunds 1 swap.
+- **Diagonal Hop** (passive, rare, 140g) — unlocks 1-step diagonal swaps. Matchless diagonals revert as normal unless Reckless is owned.
+- **Long Reach** (passive, rare, 140g) — unlocks 2-step straight-line swaps (horizontal or vertical). Synergizes with Diagonal Hop: owning both also unlocks 2-step diagonal swaps. Reckless still works the same way.
+
+### Negative joker modifier
+- 8% offer-time roll on any joker in the shop; 2× cost (and 2× sell price). Magenta NEGATIVE badge on shop card + ★-prefix and magenta border in slot HUD.
+- **Pattern (matches Balatro):** purchasing bumps `RunData.bonus_joker_slots += 1`, so the slot count check passes naturally and the slot row grows. Selling decrements (clamped at 0). All the existing slot-limit math just works — no special-case branches needed once the slot-grant pattern was right.
+- Persisted: `joker_modifiers` dict in main save, `offer_modifiers` array in shop_state so a saved/reloaded shop preserves which cards rolled negative.
+
+### UI polish
+- Joker slot `NameLabel` font now dynamically picks 10/9/8pt based on longest single word in the joker name, so "Barnstormer" no longer bleeds into the rarity border. Helper lives in `Jokers.slot_font_size_for(name)`; both Main and Shop slot renderers call it.
+
+### Workflow
+- Added Step 5 "Check for synergies (mandatory)" to `.claude/commands/new-feature.md` and a one-liner to CLAUDE.md. Going forward Claude scans the catalog for plausible interactions before reporting a new joker/item done. Triggered by Tommy noticing the Diagonal Hop / Long Reach combo himself instead of Claude proposing it.
+
+### Technical
+- `RunData.current_moves_remaining` mirrors `Main.moves_remaining` via a property setter so Board can read it during scoring.
+- `Board._is_legal_swap_distance(delta)` centralizes swap legality; replaces the inline adjacency check.
+
+---
+
 ## [Austin] May 5, 2026 — Minefield boss
 
 New `bomb_tiles` boss ("Minefield") added as a fourth boss type.

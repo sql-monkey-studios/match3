@@ -35,6 +35,11 @@ const BASE_JELLY_COUNT: int = 12
 const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
 
+# Negative joker modifier — rare offer-time roll on a joker in the shop.
+# Negative jokers cost more, but don't count against the slot limit.
+const NEGATIVE_OFFER_CHANCE: float = 0.08
+const NEGATIVE_COST_MULT: float = 2.0
+
 var gold: int = 0
 var round_number: int = 1
 var permanent_items: Array = []
@@ -42,10 +47,17 @@ var consumables: Array = []
 var pending_bonus_moves: int = 0
 var pending_banked_swaps: int = 0
 var joker_slots: Array = []
+# Per-joker modifier flags, keyed by joker_id. Currently only "is_negative".
+# Empty by default. Pruned when a joker is sold/removed.
+var joker_modifiers: Dictionary = {}
 var current_boss_id: String = ""
 var purchased_vouchers: Array = []
 var bonus_joker_slots: int = 0
 var blackout_color: int = -1   # -1 = none; set by Main at boss round start
+# Live mirror of Main.moves_remaining so Board (and BoardScorer) can read it
+# during scoring. Main writes it any time moves_remaining changes; default 0
+# in non-Main contexts is harmless because passive jokers gate their own checks.
+var current_moves_remaining: int = 0
 
 # Win condition for the current round.
 #   "score"         — reach target_score (default)
@@ -82,11 +94,13 @@ func start_new_run() -> void:
 	pending_bonus_moves = 0
 	pending_banked_swaps = 0
 	joker_slots.clear()
+	joker_modifiers.clear()
 	_shop_state = {}
 	current_boss_id = ""
 	purchased_vouchers.clear()
 	bonus_joker_slots = 0
 	blackout_color = -1
+	current_moves_remaining = 0
 	win_condition_type = "score"
 	win_condition_color = -1
 	win_condition_color_target = 0
@@ -253,8 +267,19 @@ func apply_purchase(item: Dictionary) -> bool:
 		if item_id.is_empty():
 			push_error("[RunData] apply_purchase: joker dict missing 'id': " + str(item))
 			return false
-		var ok: bool = add_joker(item_id)
+		var modifier: Dictionary = {}
+		var is_negative: bool = item.get("is_negative", false)
+		if is_negative:
+			modifier["is_negative"] = true
+			# Negative jokers grant their own slot — bumping bonus_joker_slots
+			# is what makes them "free": the slot-count check below now passes,
+			# and HUDs that iterate JOKER_SLOT_LIMIT + bonus_joker_slots render
+			# the extra panel. Sell rolls this back in sell_joker_at().
+			bonus_joker_slots += 1
+		var ok: bool = add_joker(item_id, modifier)
 		if not ok:
+			if is_negative:
+				bonus_joker_slots = max(0, bonus_joker_slots - 1)
 			push_error("[RunData] apply_purchase: add_joker('%s') returned false." % item_id)
 		return ok
 	var category: String = item.get("category", "")
@@ -281,6 +306,10 @@ func apply_purchase(item: Dictionary) -> bool:
 
 # --- Jokers -----------------------------------------------------------------
 
+func is_joker_negative(joker_id: String) -> bool:
+	return bool(joker_modifiers.get(joker_id, {}).get("is_negative", false))
+
+
 # Is there room for another joker in the player's slots?
 func has_joker_slot_available() -> bool:
 	return joker_slots.size() < JOKER_SLOT_LIMIT + bonus_joker_slots
@@ -289,7 +318,11 @@ func has_joker_slot_available() -> bool:
 # Append a joker to the slots, then re-sort by category so the HUD reads
 # consistently (passive → on_match → shape categories).
 # Shop is expected to check has_joker_slot_available() before calling.
-func add_joker(joker_id: String) -> bool:
+# `modifier` is an optional dict of per-joker flags (e.g. {"is_negative": true}).
+# Negative jokers are NOT special-cased here — the caller (apply_purchase) is
+# responsible for granting +1 bonus_joker_slot before calling so the slot check
+# passes naturally, and for refunding the slot on sell/remove.
+func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
 	if joker_id.is_empty():
 		push_error("[RunData] add_joker: received empty joker id — skipping.")
 		return false
@@ -298,6 +331,8 @@ func add_joker(joker_id: String) -> bool:
 			joker_id, joker_slots.size(), JOKER_SLOT_LIMIT + bonus_joker_slots,
 		])
 		return false
+	if not modifier.is_empty():
+		joker_modifiers[joker_id] = modifier.duplicate()
 	joker_slots.append(joker_id)
 	_sort_joker_slots()
 	return true
@@ -326,7 +361,12 @@ func _sort_joker_slots() -> void:
 func remove_joker_at(index: int) -> bool:
 	if index < 0 or index >= joker_slots.size():
 		return false
+	var jid: String = joker_slots[index]
+	var was_negative: bool = is_joker_negative(jid)
 	joker_slots.remove_at(index)
+	joker_modifiers.erase(jid)
+	if was_negative:
+		bonus_joker_slots = max(0, bonus_joker_slots - 1)
 	return true
 
 
@@ -335,7 +375,10 @@ func remove_joker_at(index: int) -> bool:
 func get_joker_sell_price(joker_id: String) -> int:
 	if joker_id == "stonks":
 		return stonks_value
-	return int(Jokers.by_id(joker_id).get("sell_price", 0))
+	var base: int = int(Jokers.by_id(joker_id).get("sell_price", 0))
+	if is_joker_negative(joker_id):
+		base = int(round(float(base) * NEGATIVE_COST_MULT))
+	return base
 
 
 # Sell the joker at the given slot index. Refunds its sell_price to gold
@@ -345,8 +388,14 @@ func sell_joker_at(index: int) -> int:
 	if index < 0 or index >= joker_slots.size():
 		return 0
 	var jid: String = joker_slots[index]
+	var was_negative: bool = is_joker_negative(jid)
 	var refund: int = get_joker_sell_price(jid)
 	joker_slots.remove_at(index)
+	joker_modifiers.erase(jid)
+	if was_negative:
+		# Negative joker grants its own slot on purchase — selling it gives the
+		# slot back. Match-paired with apply_purchase's bonus_joker_slots += 1.
+		bonus_joker_slots = max(0, bonus_joker_slots - 1)
 	add_gold(refund)
 	return refund
 
@@ -415,9 +464,10 @@ func peek_save_round() -> int:
 # scene_hint  — "main" or "shop": tells the start menu which scene to load.
 # round_state — optional dict from Board.serialize() + score + moves_remaining.
 #               Empty dict (default) means no mid-round state (shop / round start).
-func set_shop_state(offer_ids: Array, reroll_count: int, voucher_offer_id: String = "") -> void:
+func set_shop_state(offer_ids: Array, reroll_count: int, voucher_offer_id: String = "", offer_modifiers: Array = []) -> void:
 	_shop_state = {
 		"offer_ids": offer_ids.duplicate(),
+		"offer_modifiers": offer_modifiers.duplicate(true),
 		"reroll_count": reroll_count,
 		"voucher_offer_id": voucher_offer_id,
 	}
@@ -437,6 +487,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"pending_bonus_moves": pending_bonus_moves,
 		"pending_banked_swaps": pending_banked_swaps,
 		"joker_slots": joker_slots.duplicate(),
+		"joker_modifiers": joker_modifiers.duplicate(true),
 		"round_state": round_state,
 		"shop_state": _shop_state.duplicate(),
 		"win_condition_type": win_condition_type,
@@ -502,6 +553,12 @@ func load_game() -> String:
 		push_warning("[RunData] Dropping unknown joker IDs from save: " + str(pruned))
 		joker_slots = joker_slots.filter(func(jid: String) -> bool:
 			return not Jokers.by_id(jid).is_empty())
+	var jm = data.get("joker_modifiers", {})
+	joker_modifiers = jm if jm is Dictionary else {}
+	# Drop any modifier entries whose joker is no longer in joker_slots.
+	for key in joker_modifiers.keys():
+		if not joker_slots.has(key):
+			joker_modifiers.erase(key)
 	win_condition_type          = str(data.get("win_condition_type", "score"))
 	win_condition_color         = int(data.get("win_condition_color", -1))
 	win_condition_color_target  = int(data.get("win_condition_color_target", 0))

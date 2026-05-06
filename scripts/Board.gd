@@ -99,6 +99,11 @@ const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = 2.0           # grizzled: max cascade mult factor (hit ~round 64)
 const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker sell total / this
+const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
+const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
+# Dual Match (on_match): triggers when a single swap creates 2+ separate match groups directly.
+const DUAL_MATCH_BONUS_CHIPS: int = 250
+const DUAL_MATCH_REFUND_MOVES: int = 1
 
 # 2D array: grid[x][y] -> Tile or null.
 var grid: Array = []
@@ -289,9 +294,9 @@ func _handle_click(cell: Vector2i) -> void:
 		selected = Vector2i(-1, -1)
 		return
 	var delta: Vector2i = cell - selected
-	var is_adjacent: bool = abs(delta.x) + abs(delta.y) == 1
+	var legal_swap: bool = _is_legal_swap_distance(delta)
 	_set_highlight(selected, false)
-	if not is_adjacent:
+	if not legal_swap:
 		# Treat the new click as a fresh selection.
 		selected = cell
 		_set_highlight(selected, true)
@@ -303,6 +308,31 @@ func _handle_click(cell: Vector2i) -> void:
 	if (_ta != null and (_ta as Tile).is_cotton_candy) or (_tb != null and (_tb as Tile).is_cotton_candy):
 		return
 	_try_swap(from, cell)
+
+
+# Returns true if the player is allowed to attempt a swap covering this delta
+# given their owned passive jokers. Standard adjacency is always legal; jokers
+# unlock additional patterns. The "must result in a match" rule is enforced by
+# _try_swap's existing matchless-revert path, which Reckless overrides — so the
+# Reckless synergy with these new jokers comes for free.
+func _is_legal_swap_distance(delta: Vector2i) -> bool:
+	var dx: int = abs(delta.x)
+	var dy: int = abs(delta.y)
+	# Normal cardinal adjacency.
+	if dx + dy == 1:
+		return true
+	# Diagonal Hop: 1-step diagonal.
+	if dx == 1 and dy == 1 and RunData.joker_slots.has("diagonal_hop"):
+		return true
+	var has_long: bool = RunData.joker_slots.has("long_reach")
+	var has_diag: bool = RunData.joker_slots.has("diagonal_hop")
+	# Long Reach: 2-step straight line.
+	if has_long and ((dx == 2 and dy == 0) or (dx == 0 and dy == 2)):
+		return true
+	# Synergy: owning BOTH unlocks 2-step diagonal swaps.
+	if has_long and has_diag and dx == 2 and dy == 2:
+		return true
+	return false
 
 
 func _set_highlight(cell: Vector2i, on: bool) -> void:
@@ -1053,6 +1083,12 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 		owned[j.id] = true
 	if owned.is_empty():
 		return
+	# Dual Match: fires only on the wave directly caused by the player's swap
+	# (cascade_depth == 0) when 2+ separate match groups exist. Cascade-driven
+	# multi-group waves don't qualify — must be a direct dual-match swap.
+	if owned.has("dual_match") and int(wave.cascade_depth) == 0 and groups.size() >= 2:
+		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS
+		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES
 	_apply_on_match_per_wave(owned, wave)
 	for group in groups:
 		_apply_on_match_per_group(owned, group, wave)
@@ -1376,6 +1412,13 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 	var mult: float = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
 	if _player_has_joker("patience_is_key"):
 		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER
+	if _player_has_joker("last_stand"):
+		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
+		# rest of the round; Last Stand respects the freeze and adds nothing.
+		if _round_mult_lock <= 0.0:
+			var deficit: int = max(0, LAST_STAND_THRESHOLD - RunData.current_moves_remaining)
+			if deficit > 0:
+				mult += float(deficit) * LAST_STAND_PER_MOVE
 	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
 

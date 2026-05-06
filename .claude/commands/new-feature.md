@@ -42,3 +42,19 @@ Read `CLAUDE.md` architecture notes before touching anything. Changes to Board.g
 - Does it handle the round-reset correctly (Board resets, RunData persists)?
 - If it touches signals: is `move_refunded` emitted BEFORE `move_made`?
 - Add a one-line entry to CHANGELOG.md under today's date
+
+## Step 5 — Check for synergies (mandatory)
+Before reporting done, scan the existing catalog for jokers/items that could
+interact with the new effect — both supportive (combos) and conflicting
+(double-firing, ordering hazards, mutual exclusion). For each plausible
+synergy:
+
+- Trace the code path with both owned and confirm the behavior is correct.
+- If it works, mention it in the joker/item description so players discover it.
+- If it doesn't work or the right behavior is unclear, **stop and ask Tommy**
+  rather than guessing. Don't ship a silent edge case.
+
+Common interaction surfaces to check: Reckless (matchless commits), Free
+Lookahead / banked swaps, Mult Lock (freezes cascade mult), Stonks (sell
+value), boss modifiers (Blackout, Gold Drain, Minefield), and any joker in
+the same category as the new one.
