@@ -85,12 +85,16 @@ func _ready() -> void:
 	RunData.clear_saved_round_state()
 
 	if saved_round.is_empty():
-		# Fresh round entry — roll the win condition before saving so the save
-		# records it from the start (matching the condition the player sees).
+		# Fresh round entry — roll the win condition first. The save_game()
+		# call is deferred until AFTER every fresh-entry side-effect (boss
+		# bombs, banked swaps, cotton candy, jelly tiles) has run; see the
+		# _save_mid_round() at the end of the fresh-entry branch below.
+		# Saving here would persist `pending_banked_swaps > 0` and an empty
+		# round_state, so a quit-before-first-move would re-apply every
+		# side-effect on reload (double bombs, double bank).
 		RunData.roll_win_condition()
 		moves_remaining = starting_moves
 		_apply_boss_modifiers()
-		RunData.save_game("main")
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
 		RunData.consume_pending_banked_swaps()
@@ -146,6 +150,10 @@ func _ready() -> void:
 		board.spawn_jelly_tiles()
 		if RunData.is_boss_round():
 			_show_boss_banner()
+		# Snapshot the freshly-set-up round so a quit before the first swap
+		# reloads into the SAME round (same bombs, banks, cotton-candy/jelly
+		# layout) instead of re-running every spawn from scratch.
+		_save_mid_round()
 
 
 func _process(_delta: float) -> void:

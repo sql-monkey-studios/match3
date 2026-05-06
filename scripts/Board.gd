@@ -136,6 +136,12 @@ var _round_mult_lock: float = 0.0
 var _free_move_armed: int = 0
 var _free_move_armed_this_swap: int = 0
 var _free_swap_queued: bool = false
+# True from the moment a player swap commits to a cascade until move_made fires.
+# Last Stand reads moves_remaining DURING this cascade — but the swap that
+# triggered it hasn't been deducted yet, so we subtract 1 to reflect the real
+# post-swap count. False during consumable cascades (Cherry Pick, Barrel Roll),
+# which don't consume a swap and so should read moves_remaining as-is.
+var _swap_in_progress: bool = false
 # Which consumable (if any) is waiting for a board click. Mutually exclusive
 # by design — arming one clears the other two. Values: "" | "cherry_pick" |
 # "super_cherry_pick" | "barrel_roll".
@@ -362,6 +368,15 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			await _check_bomb_defuses()
 			await _apply_gravity("down")
 			await _refill("down")
+			# Matchless commit — break the streak (consistent with Reckless and
+			# the revert path). A banked swap, if armed, absorbs the cost so the
+			# defuse is free; emit refund BEFORE move_made so moves_remaining
+			# never briefly dips below the true value (same invariant as
+			# Reckless's banked-swap branch).
+			_streak_bonus = 0
+			if _free_swap_queued:
+				_free_swap_queued = false
+				move_refunded.emit(1)
 			move_made.emit()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
@@ -394,7 +409,9 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# the joker mid-run effectively pauses accumulation.
 		if _player_has_joker("streak"):
 			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP, STREAK_MAX)
+		_swap_in_progress = true
 		await _resolve_cascade()
+		_swap_in_progress = false
 		# Free Lookahead: if the player manually armed a free swap, refund the move.
 		if _free_swap_queued:
 			_free_swap_queued = false
@@ -1416,7 +1433,12 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
 		# rest of the round; Last Stand respects the freeze and adds nothing.
 		if _round_mult_lock <= 0.0:
-			var deficit: int = max(0, LAST_STAND_THRESHOLD - RunData.current_moves_remaining)
+			# moves_remaining hasn't been decremented yet for the swap that
+			# triggered this cascade — subtract 1 so the bonus reflects what
+			# the player will have AFTER this swap. Consumable cascades don't
+			# consume a swap, so they read the unadjusted value.
+			var effective: int = RunData.current_moves_remaining - (1 if _swap_in_progress else 0)
+			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
 			if deficit > 0:
 				mult += float(deficit) * LAST_STAND_PER_MOVE
 	mult *= wave.get("grizzled_mult", 1.0)

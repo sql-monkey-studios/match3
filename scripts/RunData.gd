@@ -310,6 +310,21 @@ func is_joker_negative(joker_id: String) -> bool:
 	return bool(joker_modifiers.get(joker_id, {}).get("is_negative", false))
 
 
+# Reconcile bonus_joker_slots from its two authoritative sources:
+# extra_joker_slot vouchers and negative-modifier jokers. Used when bulk
+# clearing state (e.g. DebugMenu) where individual increment/decrement paths
+# would be tedious and easy to get wrong.
+func recompute_bonus_joker_slots() -> void:
+	var n: int = 0
+	for v in purchased_vouchers:
+		if v == "extra_joker_slot":
+			n += 1
+	for jid in joker_modifiers.keys():
+		if bool(joker_modifiers[jid].get("is_negative", false)):
+			n += 1
+	bonus_joker_slots = n
+
+
 # Is there room for another joker in the player's slots?
 func has_joker_slot_available() -> bool:
 	return joker_slots.size() < JOKER_SLOT_LIMIT + bonus_joker_slots

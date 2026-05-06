@@ -321,7 +321,9 @@ func _ready() -> void:
 	clear_vouchers_btn.add_theme_color_override("font_color", Color(0.85, 0.50, 0.50, 1))
 	clear_vouchers_btn.pressed.connect(func():
 		RunData.purchased_vouchers.clear()
-		RunData.bonus_joker_slots = 0
+		# Recompute instead of zeroing — a negative joker also contributes to
+		# bonus_joker_slots and would be silently stripped of its slot.
+		RunData.recompute_bonus_joker_slots()
 		_set_status("All vouchers cleared.")
 		_refresh_joker_buttons()
 	)
@@ -438,6 +440,9 @@ func _on_add_item(item_id: String) -> void:
 func _on_clear_jokers() -> void:
 	RunData.joker_slots.clear()
 	RunData.joker_modifiers.clear()
+	# Negative jokers contributed to bonus_joker_slots; recompute so the slot
+	# count drops back to whatever the player's vouchers grant.
+	RunData.recompute_bonus_joker_slots()
 	_set_status("All jokers cleared.")
 	_refresh_joker_buttons()
 
