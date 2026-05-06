@@ -52,6 +52,12 @@ var joker_slots: Array = []
 var joker_modifiers: Dictionary = {}
 var current_boss_id: String = ""
 var purchased_vouchers: Array = []
+# Voucher offered for the current ante. Rolled at run start and re-rolled
+# whenever a new ante begins (advance_round detects round-in-ante == 1).
+# Stays constant across all 3 shops within an ante so the player sees the
+# same offer every shop visit until the boss is beaten. Empty if all
+# vouchers have been purchased.
+var ante_voucher_id: String = ""
 var bonus_joker_slots: int = 0
 var blackout_color: int = -1   # -1 = none; set by Main at boss round start
 # Swaps left in the current round. Owned by RunData so Board can read it
@@ -110,6 +116,7 @@ func start_new_run() -> void:
 	_shop_state = {}
 	current_boss_id = ""
 	purchased_vouchers.clear()
+	ante_voucher_id = ""
 	bonus_joker_slots = 0
 	blackout_color = -1
 	moves_remaining = 0
@@ -124,12 +131,17 @@ func start_new_run() -> void:
 	bombs_to_defuse = 0
 	bombs_defused = 0
 	stonks_value = 0
+	_roll_ante_voucher()
 
 
 func advance_round() -> void:
 	round_number += 1
 	_shop_state = {}
 	blackout_color = -1
+	# New ante? Roll a fresh voucher offer. round_number == 1 is handled by
+	# start_new_run, so guard against double-rolling on run start.
+	if round_number > 1 and get_round_in_ante() == 1:
+		_roll_ante_voucher()
 	if is_boss_round():
 		_roll_boss()
 	else:
@@ -142,6 +154,18 @@ func _roll_boss() -> void:
 		current_boss_id = ""
 		return
 	current_boss_id = catalog[randi() % catalog.size()].get("id", "")
+
+
+# Roll the voucher offered for the current ante. Called by start_new_run
+# (ante 1) and by advance_round when crossing into a new ante. Already-
+# purchased vouchers are excluded — once all are bought, ante_voucher_id
+# stays empty and the shop card shows "Already taken".
+func _roll_ante_voucher() -> void:
+	var available: Array = Vouchers.available(purchased_vouchers)
+	if available.is_empty():
+		ante_voucher_id = ""
+		return
+	ante_voucher_id = available[randi() % available.size()].get("id", "")
 
 
 # Roll a win condition for the upcoming round. Called by Main at fresh round
@@ -491,12 +515,11 @@ func peek_save_round() -> int:
 # scene_hint  — "main" or "shop": tells the start menu which scene to load.
 # round_state — optional dict from Board.serialize() + score + moves_remaining.
 #               Empty dict (default) means no mid-round state (shop / round start).
-func set_shop_state(offer_ids: Array, reroll_count: int, voucher_offer_id: String = "", offer_modifiers: Array = []) -> void:
+func set_shop_state(offer_ids: Array, reroll_count: int, offer_modifiers: Array = []) -> void:
 	_shop_state = {
 		"offer_ids": offer_ids.duplicate(),
 		"offer_modifiers": offer_modifiers.duplicate(true),
 		"reroll_count": reroll_count,
-		"voucher_offer_id": voucher_offer_id,
 	}
 
 
@@ -530,6 +553,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"stonks_value": stonks_value,
 		"current_boss_id": current_boss_id,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
+		"ante_voucher_id": ante_voucher_id,
 		"bonus_joker_slots": bonus_joker_slots,
 		"blackout_color": blackout_color,
 	}
@@ -599,6 +623,11 @@ func load_game() -> String:
 	stonks_value      = int(data.get("stonks_value", 0))
 	current_boss_id   = str(data.get("current_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))
+	ante_voucher_id   = str(data.get("ante_voucher_id", ""))
+	# Backfill for saves written before vouchers became per-ante: roll one
+	# now so the player sees an offer this ante. Skipped if all purchased.
+	if ante_voucher_id == "" and not Vouchers.available(purchased_vouchers).is_empty():
+		_roll_ante_voucher()
 	bonus_joker_slots = int(data.get("bonus_joker_slots", 0))
 	blackout_color    = int(data.get("blackout_color", -1))
 	var rs = data.get("round_state", {})

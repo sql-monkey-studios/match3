@@ -1,9 +1,11 @@
 extends RefCounted
 class_name Vouchers
 
-# Static catalog of vouchers. One voucher slot appears in the shop after
-# beating a boss round. Vouchers are run-long permanent upgrades — they
-# persist in RunData.purchased_vouchers for the entire run.
+# Static catalog of vouchers. One voucher slot appears in every shop. The
+# offered voucher is rolled once per ante (stored in RunData.ante_voucher_id)
+# and stays the same across all 3 shops in that ante — re-rolling happens
+# when the next ante begins. Vouchers cost gold to purchase and persist in
+# RunData.purchased_vouchers for the entire run.
 #
 # Each entry:
 #   id          — unique string key (also stored in purchased_vouchers)
@@ -40,7 +42,7 @@ static func _build_catalog() -> Array:
 		"id": VOUCHER_EXTRA_JOKER_SLOT,
 		"name": "Extra Joker Slot",
 		"description": "Adds one additional joker slot for the rest of this run.",
-		"cost": 0,
+		"cost": 175,
 		"category": "voucher",
 		"effect": VOUCHER_EXTRA_JOKER_SLOT,
 		"is_voucher": true,
@@ -49,7 +51,7 @@ static func _build_catalog() -> Array:
 		"id": VOUCHER_HALF_PRICE_REROLLS,
 		"name": "Half-Price Rerolls",
 		"description": "Shop reroll costs are halved for the rest of this run.",
-		"cost": 0,
+		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_HALF_PRICE_REROLLS,
 		"is_voucher": true,
@@ -58,7 +60,7 @@ static func _build_catalog() -> Array:
 		"id": VOUCHER_RAISED_INTEREST_CAP,
 		"name": "Raised Interest Cap",
 		"description": "Gold interest cap raised from 50g to 100g per round.",
-		"cost": 0,
+		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_RAISED_INTEREST_CAP,
 		"is_voucher": true,
