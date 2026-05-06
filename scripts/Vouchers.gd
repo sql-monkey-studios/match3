@@ -13,7 +13,21 @@ class_name Vouchers
 #   effect      — dispatch key used in RunData.apply_purchase() / effect sites
 #   is_voucher  — always true (distinguishes from items/jokers in shop pool)
 
+# Memoization — see Items.gd for the full contract. Catalog is immutable;
+# returned array and dicts are shared references. DO NOT mutate.
+static var _cached_catalog: Array = []
+static var _cached_by_id: Dictionary = {}
+
+
 static func catalog() -> Array:
+	if _cached_catalog.is_empty():
+		_cached_catalog = _build_catalog()
+		for v in _cached_catalog:
+			_cached_by_id[v.id] = v
+	return _cached_catalog
+
+
+static func _build_catalog() -> Array:
 	var list: Array = []
 	list.append({
 		"id": "extra_joker_slot",
@@ -46,13 +60,12 @@ static func catalog() -> Array:
 
 
 static func by_id(id: String) -> Dictionary:
-	for v in catalog():
-		if v.id == id:
-			return v
-	return {}
+	catalog()
+	return _cached_by_id.get(id, {})
 
 
-# Returns vouchers not yet purchased this run.
+# Returns vouchers not yet purchased this run. Fresh array, but dicts inside
+# are shared cache references — read-only.
 static func available(purchased: Array) -> Array:
 	var out: Array = []
 	for v in catalog():

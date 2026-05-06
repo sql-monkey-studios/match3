@@ -25,8 +25,26 @@ const WEIGHT_COMMON:   int = 100
 const WEIGHT_UNCOMMON: int = 30
 const WEIGHT_RARE:     int = 10
 
+# Memoization. The catalog is immutable static data; we build it once and
+# return the same array (and dicts) on every call. Hot-path joker dispatch
+# (Board cascade scoring, RunData._sort_joker_slots, get_jokers_for_category)
+# used to rebuild this 30-dict array on every by_id() call.
+#
+# CONTRACT: callers MUST NOT mutate the returned array or its dicts. If you
+# need to mutate (sort, append, set fields), call `.duplicate(true)` first.
+static var _cached_catalog: Array = []
+static var _cached_by_id: Dictionary = {}
+
 
 static func catalog() -> Array:
+	if _cached_catalog.is_empty():
+		_cached_catalog = _build_catalog()
+		for j in _cached_catalog:
+			_cached_by_id[j.id] = j
+	return _cached_catalog
+
+
+static func _build_catalog() -> Array:
 	var list: Array = []
 
 	# --- On every match -----------------------------------------------------
@@ -174,13 +192,13 @@ static func _rarity_weight(rarity: String) -> int:
 
 
 static func by_id(id: String) -> Dictionary:
-	for j in catalog():
-		if j.id == id:
-			return j
-	return {}
+	# Ensures cache is built; the lookup below reads from _cached_by_id.
+	catalog()
+	return _cached_by_id.get(id, {})
 
 
-# Returns all jokers in a given category.
+# Returns all jokers in a given category. The returned Array is fresh, but
+# the dicts inside are shared cache references — read-only.
 static func all_in_category(category: String) -> Array:
 	var out: Array = []
 	for j in catalog():

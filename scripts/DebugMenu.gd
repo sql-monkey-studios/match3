@@ -156,7 +156,7 @@ func _ready() -> void:
 	joker_vbox.add_theme_constant_override("separation", 5)
 	joker_scroll.add_child(joker_vbox)
 
-	var sorted_jokers: Array = Jokers.catalog()
+	var sorted_jokers: Array = Jokers.catalog().duplicate()
 	sorted_jokers.sort_custom(func(a, b): return a.name < b.name)
 	for joker in sorted_jokers:
 		var row := HBoxContainer.new()
@@ -212,7 +212,7 @@ func _ready() -> void:
 	item_vbox.add_theme_constant_override("separation", 5)
 	item_scroll.add_child(item_vbox)
 
-	var sorted_items: Array = Items.catalog()
+	var sorted_items: Array = Items.catalog().duplicate()
 	sorted_items.sort_custom(func(a, b): return a.name < b.name)
 	for item in sorted_items:
 		var row := HBoxContainer.new()
