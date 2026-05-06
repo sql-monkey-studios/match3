@@ -281,37 +281,18 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	# Shape multiplier entries collected separately so they can be sorted
-	# highest-to-lowest multiplier before display.
-	var shape_entries: Array = []
-	var other_lines: Array = []
-
+	# Shape multipliers (with Sweet Glaze fold-in) come pre-sorted from the
+	# shared helper; other permanent items append in iteration order.
+	var lines: Array = GameUI.format_shape_multiplier_lines(counts, 22)
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
-		var effect: String = item.get("effect", "")
-		var c: int = counts[id]
-		if effect == "shape_multiplier":
-			var tile_type: int = item.get("tile_type", -1)
-			var symbol: String = GameUI.shape_symbol(tile_type)
-			var hex: String = GameUI.shape_color_hex(tile_type)
-			var mult: float = 1.0 + float(c) * 0.25
-			shape_entries.append({
-				"mult": mult,
-				"text": "[font_size=22][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
-			})
-		elif effect == "cascade_multiplier":
-			var increment: float = float(c) * 0.25
-			other_lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
-		else:
-			other_lines.append(item.get("name", id))
-
-	# Sort shape boosts: highest multiplier on top.
-	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
-
-	var lines: Array = []
-	for entry in shape_entries:
-		lines.append(entry.text)
-	lines.append_array(other_lines)
+		match item.get("effect", ""):
+			"shape_multiplier", "global_shape_multiplier":
+				continue
+			"cascade_multiplier":
+				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+			_:
+				lines.append(item.get("name", id))
 
 	var consumables_count: int = RunData.count_consumable("score_burst")
 	if consumables_count > 0:
@@ -351,7 +332,7 @@ func _refresh_card(i: int) -> void:
 	var card: Dictionary = cards[i]
 	var offer: Dictionary = current_offers[i]
 	if offer.is_empty():
-		_apply_card_border(card.root, "sold")
+		GameUI.apply_rarity_border(card.root, "sold", 3)
 		card.name_label.text = "[center]—[/center]"
 		card.type_label.text = ""
 		card.desc_label.text = "[center]Sold out.[/center]"
@@ -360,18 +341,17 @@ func _refresh_card(i: int) -> void:
 		card.buy_button.disabled = true
 		return
 
-	_apply_card_border(card.root, offer.get("rarity", "common"))
+	GameUI.apply_rarity_border(card.root, offer.get("rarity", "common"), 3)
 
 	var is_joker: bool = offer.get("is_joker", false)
 	var effect: String = offer.get("effect", "")
 	var rarity: String = offer.get("rarity", "common")
-	var rarity_hex: String = _rarity_hex(rarity)
+	var rarity_hex: String = GameUI.rarity_hex(rarity)
 	var rarity_name: String = Jokers.rarity_label(rarity)
 	var is_negative: bool = offer.get("is_negative", false)
 	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
 	if is_negative:
-		# Negative badge above rarity. Color matches the joker slot tint used in HUD.
-		rarity_line = "\n[center][font_size=12][color=#c87df0][b]NEGATIVE[/b][/color][/font_size][/center]" + rarity_line
+		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color][/font_size][/center]%s" % [GameUI.NEGATIVE_HEX, rarity_line]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
 		var symbol: String = GameUI.shape_symbol(tile_type)
@@ -382,7 +362,7 @@ func _refresh_card(i: int) -> void:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = offer.description
 		if is_negative:
-			desc_text += "\n\n[color=#c87df0][b]Negative:[/b] does not count against your joker slot limit.[/color]"
+			desc_text += "\n\n[color=%s][b]Negative:[/b] does not count against your joker slot limit.[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
 
 	card.type_label.text = _category_label(offer)
@@ -404,37 +384,9 @@ func _refresh_card(i: int) -> void:
 
 
 
-func _rarity_hex(rarity: String) -> String:
-	match rarity:
-		"uncommon": return "#429ae0"
-		"rare":     return "#deb020"
-	return "#8a8fa0"  # common
-
-
-func _apply_card_border(card_root: Panel, rarity: String) -> void:
-	# Duplicate the inherited stylebox so we only affect this card's instance.
-	var base = card_root.get_theme_stylebox("panel")
-	var style: StyleBoxFlat
-	if base is StyleBoxFlat:
-		style = base.duplicate() as StyleBoxFlat
-	else:
-		style = StyleBoxFlat.new()
-		style.bg_color = Color(0.17, 0.19, 0.25, 1)
-		style.corner_radius_top_left     = 4
-		style.corner_radius_top_right    = 4
-		style.corner_radius_bottom_left  = 4
-		style.corner_radius_bottom_right = 4
-	style.border_width_left   = 3
-	style.border_width_right  = 3
-	style.border_width_top    = 3
-	style.border_width_bottom = 3
-	style.border_color = GameUI.rarity_color(rarity)
-	card_root.add_theme_stylebox_override("panel", style)
-
-
 func _refresh_voucher_card() -> void:
 	if current_voucher_offer.is_empty():
-		_apply_card_border(voucher_card_panel, "sold")
+		GameUI.apply_rarity_border(voucher_card_panel, "sold", 3)
 		_voucher_card.name_label.text = "[center]—[/center]"
 		_voucher_card.type_label.text = ""
 		_voucher_card.desc_label.text = "[center]Already taken.[/center]"
@@ -442,7 +394,7 @@ func _refresh_voucher_card() -> void:
 		_voucher_card.buy_button.text = "Taken"
 		_voucher_card.buy_button.disabled = true
 		return
-	_apply_card_border(voucher_card_panel, "rare")
+	GameUI.apply_rarity_border(voucher_card_panel, "rare", 3)
 	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
 	_voucher_card.type_label.text = "Voucher"
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
@@ -564,15 +516,15 @@ func _refresh_joker_slots() -> void:
 			name_label.text = ("★ " + raw_name) if negative else raw_name
 			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
-			slot.modulate = _joker_slot_tint(joker.get("category", ""))
-			_apply_card_border(slot, joker.get("rarity", "common"))
+			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
+			GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
 			if negative:
-				_paint_negative_border(slot)
+				GameUI.paint_negative_border(slot)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
-			_apply_card_border(slot, "sold")
+			GameUI.apply_rarity_border(slot, "sold")
 
 
 func _ensure_joker_slot(index: int, start_x: float) -> Panel:
@@ -591,28 +543,6 @@ func _ensure_joker_slot(index: int, start_x: float) -> Panel:
 	(slot.get_node("NameLabel") as Label).offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
-
-
-# Override the existing border with a magenta hue to mark negative jokers in
-# the slot HUD. Run AFTER _apply_card_border so it wins.
-func _paint_negative_border(panel: Panel) -> void:
-	var base = panel.get_theme_stylebox("panel")
-	if not (base is StyleBoxFlat):
-		return
-	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	style.border_color = Color("#c87df0")
-	panel.add_theme_stylebox_override("panel", style)
-
-
-func _joker_slot_tint(category: String) -> Color:
-	match category:
-		"on_match":           return Color(0.85, 0.95, 0.75, 1)
-		"shape_4":            return Color(0.80, 0.90, 1.00, 1)
-		"shape_5":            return Color(0.95, 0.80, 1.00, 1)
-		"shape_intersection": return Color(0.95, 0.90, 0.70, 1)
-		"shape_square":       return Color(0.95, 0.75, 0.75, 1)
-		"passive":            return Color(0.80, 0.95, 0.95, 1)
-	return Color(1, 1, 1, 1)
 
 
 # --- Joker tooltip & selling ------------------------------------------------
