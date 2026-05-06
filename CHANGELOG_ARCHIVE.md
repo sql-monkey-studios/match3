@@ -4,6 +4,94 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 6, 2026 — Critical bug fixes from full-game review
+
+Ran a four-agent code review (reuse / quality / efficiency / architecture) over the entire game and shipped Tier-A fixes. All four are real gameplay bugs the agents caught.
+
+### Bugs fixed
+- **Fresh-entry save now happens AFTER side-effects** (`Main.gd:_ready`). The previous order — `save_game()` → spawn bombs / apply banked swaps / spawn cotton candy / spawn jelly — meant a quit-before-first-move reload would re-run every spawn from scratch. Banked swaps doubled, bombs respawned in fresh positions, jelly/cotton-candy layout re-rolled. Now the fresh-entry path applies all side-effects, then snapshots the round via `_save_mid_round()`. Quit-reload sees a populated `round_state` and goes through the mid-round branch.
+- **Bomb-bottom-defuse matchless commit honors banked swap + resets streak** (`Board.gd:_try_swap`). The path that lets you push a bomb to the bottom row matchlessly was emitting `move_made` raw — ignoring an armed banked swap and not breaking the streak. Now: streak resets (consistent with Reckless and revert paths) and a banked swap, if armed, absorbs the cost (`move_refunded(+1)` BEFORE `move_made`, per the CLAUDE.md ordering rule).
+- **Last Stand off-by-one mid-cascade** (`Board.gd:_score_wave`). `RunData.current_moves_remaining` isn't decremented until after `move_made`, so during the cascade triggered by a swap, Last Stand was reading the pre-swap count and over-paying by one tier. Added `_swap_in_progress` flag set around `_resolve_cascade()` in the success branch; Last Stand subtracts 1 when set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false, so they read `current_moves_remaining` as-is — they don't consume a swap.
+- **DebugMenu clear handlers no longer leak `bonus_joker_slots`** (`DebugMenu.gd`, `RunData.gd`). "Clear All Jokers" wasn't decrementing for negative jokers, and "Clear All Vouchers" was zeroing `bonus_joker_slots` outright — silently stripping a negative joker of its slot. Added `RunData.recompute_bonus_joker_slots()` which derives the count from `purchased_vouchers` and `joker_modifiers`. Both clear handlers now call it.
+
+### Deferred
+The review surfaced larger refactor opportunities (~250 lines of joker-HUD/tooltip duplication between Main and Shop; catalog-rebuild memoization for `Items.catalog()` / `Jokers.catalog()`; stringly-typed discriminators across categories/win-conditions/boss IDs; `Tile._process` per-frame `queue_redraw`). Tracked as Tier B/C — separate branches when we get to them.
+
+---
+
+## [Tommy] May 6, 2026 — Four new jokers + Negative modifier system
+
+Filled out the joker catalog with three quick wins from the FUTURE_IDEAS backlog plus two brand-new movement jokers, and shipped the Negative-modifier system Balatro-style.
+
+### New jokers
+- **Last Stand** (passive, uncommon, 110g) — adds +0.10× to the cascade multiplier per swap remaining below 5 (max +0.50× at 0). Reads `RunData.current_moves_remaining`; respects Mult Lock freeze.
+- **Dual Match** (on_match, rare, 120g) — when a single swap directly creates 2+ separate match groups (cascade_depth==0), grants +250 base chips and refunds 1 swap.
+- **Diagonal Hop** (passive, rare, 140g) — unlocks 1-step diagonal swaps. Matchless diagonals revert as normal unless Reckless is owned.
+- **Long Reach** (passive, rare, 140g) — unlocks 2-step straight-line swaps (horizontal or vertical). Synergizes with Diagonal Hop: owning both also unlocks 2-step diagonal swaps. Reckless still works the same way.
+
+### Negative joker modifier
+- 8% offer-time roll on any joker in the shop; 2× cost (and 2× sell price). Magenta NEGATIVE badge on shop card + ★-prefix and magenta border in slot HUD.
+- **Pattern (matches Balatro):** purchasing bumps `RunData.bonus_joker_slots += 1`, so the slot count check passes naturally and the slot row grows. Selling decrements (clamped at 0). All the existing slot-limit math just works — no special-case branches needed once the slot-grant pattern was right.
+- Persisted: `joker_modifiers` dict in main save, `offer_modifiers` array in shop_state so a saved/reloaded shop preserves which cards rolled negative.
+
+### UI polish
+- Joker slot `NameLabel` font now dynamically picks 10/9/8pt based on longest single word in the joker name, so "Barnstormer" no longer bleeds into the rarity border. Helper lives in `Jokers.slot_font_size_for(name)`; both Main and Shop slot renderers call it.
+
+### Workflow
+- Added Step 5 "Check for synergies (mandatory)" to `.claude/commands/new-feature.md` and a one-liner to CLAUDE.md. Going forward Claude scans the catalog for plausible interactions before reporting a new joker/item done. Triggered by Tommy noticing the Diagonal Hop / Long Reach combo himself instead of Claude proposing it.
+
+### Technical
+- `RunData.current_moves_remaining` mirrors `Main.moves_remaining` via a property setter so Board can read it during scoring.
+- `Board._is_legal_swap_distance(delta)` centralizes swap legality; replaces the inline adjacency check.
+
+---
+
+## [Austin] May 5, 2026 — Minefield boss
+
+New `bomb_tiles` boss ("Minefield") added as a fourth boss type.
+
+### Mechanic
+- Bombs spawn in the top 4 rows with a 10-move countdown timer; 3 bombs at round start, 2 more every 4 swaps
+- Bombs fall with gravity and are fully swappable — player can actively push them toward the bottom row
+- Getting a bomb to the bottom row defuses it (win condition); timer hitting 0 detonates — destroys a 3×3 area with no score awarded and costs 3 swaps
+- If the field ever empties of bombs between spawns, a new one drops immediately
+- Win condition: **Defuse Bombs** — boss-only, never rolls in normal rounds; target scales with ante (3 + 2×(ante-1))
+
+### Technical
+- `BombDefuseZone.gd` — new Node2D child of Board; draws a pulsing green strip + downward arrows on the bottom row during Minefield rounds
+- Bomb tiles render with a countdown number; urgency pulse kicks in at timer ≤ 2
+- Direct swap to bottom row defuses without needing a match (uses one swap)
+- Full `serialize`/`deserialize` support — timer and position survive debug menu round-trips and save/load
+- DebugMenu "Defuse Bombs" force win condition button for testing
+- Fixed: defused tile gap now correctly triggers a gravity pass before refill (same fix as blackout)
+
+---
+
+## [Tommy] May 1, 2026 — /wrapup slash command
+
+New `/wrapup` slash command added to `.claude/commands/wrapup.md` — available to both of us automatically (no setup needed after pulling).
+
+Run `/wrapup` at the end of any session to:
+- Check for uncommitted changes and clean up merged branches (local + remote)
+- Verify CHANGELOG.md has a session entry, archive old entries if the file gets too long
+- Cross-reference FUTURE_IDEAS.md against the codebase to find implemented ideas to remove
+- Spot-check CLAUDE.md for stale architecture notes
+- Output a clean summary report
+
+---
+
+## [Tommy + Austin] April 30, 2026 — Ante system merge, blackout fix, joker slot crash fix
+
+### Merged
+- **PR #19** — Full ante system (Stream A + B): bosses, vouchers, HUD ante display, blackout mechanic, win screen, endless mode
+- **PR #20** — Blackout boss: immediate bottom-row scoring. `_pop_blackout_bottom_row` now loops with gravity until the bottom row is fully clear before refill, so chains of settling blackout tiles score right away instead of waiting for the next cascade
+- **PR #21** (Austin) — Fixed hard crash and missing UI for 6th+ joker slots unlocked via `extra_joker_slot` voucher. Both `Main.gd` and `Shop.gd` now dynamically create missing slots via `_ensure_joker_slot()`; game screen wraps extras to a second row, shop keeps a single centered row
+
+### Ideas added
+- **Negative Jokers** added to `FUTURE_IDEAS.md` — rare shop modifier that lets a joker skip the slot limit at increased cost (Balatro-inspired)
+
+---
+
 ## [Tommy] April 30, 2026 — Ante system data layer (Stream A)
 
 Laid the data foundation for the full Balatro-style ante system. Austin's Stream B (boss effects + HUD) hooks directly into these contracts.

@@ -35,7 +35,8 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
   - `Vouchers.VOUCHER_EXTRA_JOKER_SLOT / VOUCHER_HALF_PRICE_REROLLS / VOUCHER_RAISED_INTEREST_CAP`
 - **JokerHud (`scripts/JokerHud.gd`):** the joker slot HUD + tooltip + sell flow. Both Main and Shop construct one in `_ready` and pass scene-node references plus per-scene config (layout mode, tooltip-prefer above/below, optional live-description suffix provider, optional on-sold callback). Don't reinvent slot rendering or tooltip math in scenes — extend JokerHud instead.
 - **Ante system:** `ROUNDS_PER_ANTE = 3` (2 normal + 1 boss). `round_number` is the absolute counter — ante/round-in-ante are pure computed helpers (`get_ante()`, `get_round_in_ante()`, `is_boss_round()`). Score targets use `ANTE_BASE_TARGETS[ante-1]` × per-round multipliers `[0.8, 1.0, 1.25]`. Beating ante 8 boss triggers a win screen; player can continue into endless mode (targets extrapolate via `pow(1.75, ante - 8)`).
-- **Boss modifiers** are set on `RunData.current_boss_id` by `_roll_boss()` and applied in `Main._apply_boss_modifiers()` at round start. Clear in `Main._ready()`, not in `advance_round()` — avoids off-by-one with save/load. Vouchers purchased after boss rounds persist in `RunData.purchased_vouchers`.
+- **Boss modifiers** are set on `RunData.current_boss_id` by `_roll_boss()` and applied in `Main._apply_boss_modifiers()` at round start. Clear in `Main._ready()`, not in `advance_round()` — avoids off-by-one with save/load.
+- **Vouchers** cost gold and persist for the run in `RunData.purchased_vouchers`. The shop offers one voucher per ante (`RunData.ante_voucher_id`) rolled by `_roll_ante_voucher()` in `start_new_run` (ante 1) and in `advance_round` when crossing into a new ante. Same offer is visible across all 3 shops in the ante.
 
 ## Scoring Formula
 ```
