@@ -553,57 +553,16 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	var global_count: int = counts.get("global_boost", 0)
-
-	# Shape multiplier entries: build one entry per tile type that has any boost
-	# (specific or global). Global boost (Sweet Glaze) adds +0.05× to every type
-	# so if owned, all 6 types appear even without a type-specific boost.
-	var shape_entries: Array = []
-	var other_lines: Array = []
-	var shown_types: Dictionary = {}
-
+	var lines: Array = GameUI.format_shape_multiplier_lines(counts, 26)
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
-		var effect: String = item.get("effect", "")
-		var c: int = counts[id]
-		if effect == "shape_multiplier":
-			var tile_type: int = item.get("tile_type", -1)
-			shown_types[tile_type] = true
-			var symbol: String = GameUI.shape_symbol(tile_type)
-			var hex: String = GameUI.shape_color_hex(tile_type)
-			var mult: float = 1.0 + float(c) * 0.25 + float(global_count) * 0.05
-			shape_entries.append({
-				"mult": mult,
-				"text": "[font_size=26][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
-			})
-		elif effect == "global_shape_multiplier":
-			pass  # folded into the per-type entries below; no separate row
-		elif effect == "cascade_multiplier":
-			var increment: float = float(c) * 0.25
-			other_lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % increment)
-		else:
-			other_lines.append(item.get("name", id))
-
-	# If Sweet Glaze is owned, show the remaining types not covered by a specific boost.
-	if global_count > 0:
-		for tile_type in range(6):
-			if shown_types.has(tile_type):
-				continue
-			var symbol: String = GameUI.shape_symbol(tile_type)
-			var hex: String = GameUI.shape_color_hex(tile_type)
-			var mult: float = 1.0 + float(global_count) * 0.05
-			shape_entries.append({
-				"mult": mult,
-				"text": "[font_size=26][color=%s]%s[/color][/font_size] ×%.2f" % [hex, symbol, mult],
-			})
-
-	# Sort shape boosts: highest multiplier on top.
-	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
-
-	var lines: Array = []
-	for entry in shape_entries:
-		lines.append(entry.text)
-	lines.append_array(other_lines)
+		match item.get("effect", ""):
+			"shape_multiplier", "global_shape_multiplier":
+				continue  # already rendered (or folded in) by format_shape_multiplier_lines
+			"cascade_multiplier":
+				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+			_:
+				lines.append(item.get("name", id))
 
 	if lines.is_empty():
 		items_label.text = "[color=#6677aa](none yet)[/color]"
@@ -654,15 +613,15 @@ func _refresh_joker_slots() -> void:
 			name_label.text = ("★ " + raw_name) if negative else raw_name
 			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
-			slot.modulate = _joker_slot_tint(joker.get("category", ""))
-			_apply_slot_border(slot, joker.get("rarity", "common"))
+			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
+			GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
 			if negative:
-				_paint_negative_slot_border(slot)
+				GameUI.paint_negative_border(slot)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
-			_apply_slot_border(slot, "sold")
+			GameUI.apply_rarity_border(slot, "sold")
 
 
 # Returns the slot Panel for index i, creating it if missing.
@@ -686,44 +645,6 @@ func _ensure_joker_slot(index: int) -> Panel:
 	(slot.get_node("NameLabel") as Label).offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
-
-
-func _apply_slot_border(slot: Panel, rarity: String) -> void:
-	var base = slot.get_theme_stylebox("panel")
-	var style: StyleBoxFlat
-	if base is StyleBoxFlat:
-		style = base.duplicate() as StyleBoxFlat
-	else:
-		style = StyleBoxFlat.new()
-		style.bg_color = Color(0.17, 0.19, 0.25, 1)
-	style.border_width_left   = 2
-	style.border_width_right  = 2
-	style.border_width_top    = 2
-	style.border_width_bottom = 2
-	style.border_color = GameUI.rarity_color(rarity)
-	slot.add_theme_stylebox_override("panel", style)
-
-
-# Override the standard slot border with a magenta hue to mark negative jokers.
-# Run AFTER _apply_slot_border so it wins.
-func _paint_negative_slot_border(slot: Panel) -> void:
-	var base = slot.get_theme_stylebox("panel")
-	if not (base is StyleBoxFlat):
-		return
-	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	style.border_color = Color("#c87df0")
-	slot.add_theme_stylebox_override("panel", style)
-
-
-func _joker_slot_tint(category: String) -> Color:
-	match category:
-		"on_match":           return Color(0.85, 0.95, 0.75, 1)
-		"shape_4":            return Color(0.80, 0.90, 1.00, 1)
-		"shape_5":            return Color(0.95, 0.80, 1.00, 1)
-		"shape_intersection": return Color(0.95, 0.90, 0.70, 1)
-		"shape_square":       return Color(0.95, 0.75, 0.75, 1)
-		"passive":            return Color(0.80, 0.95, 0.95, 1)
-	return Color(1, 1, 1, 1)
 
 
 

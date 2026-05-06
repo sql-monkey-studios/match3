@@ -4,6 +4,29 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 6, 2026 — Shared UI helpers + Sweet Glaze shop bug fix
+
+Extracted small Main↔Shop UI duplicates into `GameUI` and `Jokers` static helpers. Net −52 lines, plus one visible-bug fix.
+
+### Bug fixed
+- **Shop's items label was wrong for any Sweet Glaze owner.** Main folds Sweet Glaze's +0.05× per copy into every shape multiplier line and shows all 6 candy types when owned; Shop just rendered "Sweet Glaze" as a flat text line and never folded the +0.05× anywhere. After unifying both label-builders through `GameUI.format_shape_multiplier_lines(counts, font_size)`, Shop now matches Main — same fold-in, same all-6-types display.
+
+### Helpers extracted
+- `GameUI.format_shape_multiplier_lines(counts, font_size)` — sorted-descending shape-multiplier BBCode lines with Sweet Glaze fold-in.
+- `GameUI.apply_rarity_border(panel, rarity, border_width=2)` — duplicates the panel's stylebox and stamps a rarity-colored border. Falls back to a freshly-built StyleBoxFlat if the inherited stylebox isn't one (Main previously silently no-oped in that case; now it draws correctly).
+- `GameUI.paint_negative_border(panel)` — magenta override for negative-modifier jokers; replaces byte-identical helpers in Main and Shop.
+- `GameUI.rarity_hex(rarity)` — hex form of `rarity_color()` for inline BBCode; replaces `Shop._rarity_hex`.
+- `GameUI.NEGATIVE_HEX` — single source for `#c87df0`, was hardcoded in 3 places.
+- `Jokers.slot_tint(category)` — pastel tint per joker category; replaces byte-identical `_joker_slot_tint` in Main and Shop.
+
+### Visual consistency tweak
+- Shop's joker SLOTS (the small 60px panels in the HUD strip) used to get a 3px rarity border because Shop reused `_apply_card_border` for both shop cards AND slots. They now use the default 2px slot border, matching Main. Shop CARDS still use 3px (passed explicitly).
+
+### Notes
+- `format_shape_multiplier_lines` benefits doubly from PR #27's catalog memoization: it iterates `counts.keys()` calling `Items.by_id`, which is now O(1).
+
+---
+
 ## [Tommy] May 6, 2026 — Catalog memoization (Tier B perf)
 
 Static catalogs (`Items.gd`, `Jokers.gd`, `Bosses.gd`, `Vouchers.gd`) used to rebuild their full dict array every `catalog()` / `by_id()` call. `BoardScorer.shape_multiplier()` hit `Items.shape_multiplier_id_for_type()` once per scored tile per cascade wave — and Joker dispatch hit `Jokers.by_id()` repeatedly per match group per wave. So a deep cascade with a few jokers triggered hundreds of catalog rebuilds.

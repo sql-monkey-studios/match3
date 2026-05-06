@@ -248,3 +248,16 @@ static func rarity_label(rarity: String) -> String:
 		"uncommon": return "Uncommon"
 		"rare":     return "Rare"
 	return "Common"
+
+
+# Background tint for a joker's slot HUD panel — pastel-coded by category so
+# the player can scan their loadout at a glance.
+static func slot_tint(category: String) -> Color:
+	match category:
+		"on_match":           return Color(0.85, 0.95, 0.75, 1)
+		"shape_4":            return Color(0.80, 0.90, 1.00, 1)
+		"shape_5":            return Color(0.95, 0.80, 1.00, 1)
+		"shape_intersection": return Color(0.95, 0.90, 0.70, 1)
+		"shape_square":       return Color(0.95, 0.75, 0.75, 1)
+		"passive":            return Color(0.80, 0.95, 0.95, 1)
+	return Color(1, 1, 1, 1)
