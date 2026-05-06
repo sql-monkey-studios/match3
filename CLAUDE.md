@@ -28,6 +28,12 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - **Items and Jokers use static catalog pattern.** New item = append to `Items.catalog()` + handler in `RunData.apply_purchase()`. New joker = append to `Jokers.catalog()` + case in `Board._dispatch_super_effect()` or `Board._dispatch_on_match_effects()`.
 - **Always check synergies before reporting a new joker/item done.** Scan the existing catalog for plausible interactions (Reckless, Free Lookahead, Mult Lock, Stonks, same-category jokers, boss modifiers). If the combo works, mention it in the description; if it's broken or ambiguous, stop and ask. See `.claude/commands/new-feature.md` Step 5.
 - **Bosses and Vouchers follow the same static catalog pattern** — `Bosses.catalog()` / `Bosses.by_id()` in `Bosses.gd`, `Vouchers.catalog()` / `Vouchers.available()` in `Vouchers.gd`. Both `extends RefCounted` with `class_name`.
+- **Catalog memoization:** `Items.catalog()`, `Jokers.catalog()`, `Bosses.catalog()`, `Vouchers.catalog()` build their dict array once and return the same reference forever. **DO NOT MUTATE** the returned array or its dicts — call `.duplicate(true)` first if you need to sort, append, or set fields. `by_id()` is an O(1) hashmap lookup.
+- **String discriminator constants:** Use these instead of raw strings — typos fail at parse time.
+  - `RunData.WIN_SCORE / WIN_COLLECT_COLOR / WIN_COTTON_CANDY / WIN_JELLY / WIN_DEFUSE_BOMBS`
+  - `Bosses.BOSS_GOLD_DRAIN / BOSS_TIGHT_DEADLINE / BOSS_BLACKOUT / BOSS_BOMB_TILES`
+  - `Vouchers.VOUCHER_EXTRA_JOKER_SLOT / VOUCHER_HALF_PRICE_REROLLS / VOUCHER_RAISED_INTEREST_CAP`
+- **JokerHud (`scripts/JokerHud.gd`):** the joker slot HUD + tooltip + sell flow. Both Main and Shop construct one in `_ready` and pass scene-node references plus per-scene config (layout mode, tooltip-prefer above/below, optional live-description suffix provider, optional on-sold callback). Don't reinvent slot rendering or tooltip math in scenes — extend JokerHud instead.
 - **Ante system:** `ROUNDS_PER_ANTE = 3` (2 normal + 1 boss). `round_number` is the absolute counter — ante/round-in-ante are pure computed helpers (`get_ante()`, `get_round_in_ante()`, `is_boss_round()`). Score targets use `ANTE_BASE_TARGETS[ante-1]` × per-round multipliers `[0.8, 1.0, 1.25]`. Beating ante 8 boss triggers a win screen; player can continue into endless mode (targets extrapolate via `pow(1.75, ante - 8)`).
 - **Boss modifiers** are set on `RunData.current_boss_id` by `_roll_boss()` and applied in `Main._apply_boss_modifiers()` at round start. Clear in `Main._ready()`, not in `advance_round()` — avoids off-by-one with save/load. Vouchers purchased after boss rounds persist in `RunData.purchased_vouchers`.
 
@@ -44,7 +50,9 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth))
 
 ## Non-Obvious Mechanics
 
-**Reckless joker:** `move_refunded(+1)` must emit BEFORE `move_made` when a banked swap absorbs matchless cost — wrong order causes a brief incorrect `moves_remaining`.
+**Reckless joker:** `move_refunded(+1)` must emit BEFORE `move_made` when a banked swap absorbs matchless cost — wrong order causes a brief incorrect `moves_remaining`. The bomb-bottom-defuse matchless commit honors the same invariant.
+
+**Last Stand cascade-scoring:** Reads `RunData.moves_remaining` mid-cascade, but the swap that triggered the cascade isn't decremented until after `move_made` fires. Board sets `_swap_in_progress = true` around the cascade in `_try_swap`'s match-success branch only; Last Stand subtracts 1 when the flag is set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false — they don't consume a swap.
 
 **Free Lookahead:** Two-flag system — `_free_move_armed_this_swap` accumulates during a swap, promotes to `_free_move_armed` at END of `_try_swap`. Do not collapse — a swap would consume the bank it just created.
 

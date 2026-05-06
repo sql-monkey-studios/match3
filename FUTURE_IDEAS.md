@@ -89,7 +89,7 @@ Explore: L-shapes, zigzags, or other formations.
 ## Balance & Tuning
 
 ### Playtest Round
-Full playtest pass of all 35 jokers + all items. Barrel Roll feel/price tuning.
+Full playtest pass of all 46 jokers + all items. Barrel Roll feel/price tuning.
 
 ---
 
