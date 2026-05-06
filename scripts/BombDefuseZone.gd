@@ -1,0 +1,51 @@
+extends Node2D
+class_name BombDefuseZone
+
+# Drawn as a child of Board. Shows a pulsing green strip overlaid on the
+# bottom row to communicate "get bombs here to defuse them". Only visible
+# during bomb_tiles boss rounds.
+
+const TILE_SIZE: int = 72
+const GRID_WIDTH: int = 8
+
+func _ready() -> void:
+	set_process(RunData.current_boss_id == "bomb_tiles")
+	# Position at the top of the bottom row in board-local space.
+	position = Vector2(0.0, 7 * TILE_SIZE)
+
+
+func _process(_delta: float) -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	if RunData.current_boss_id != "bomb_tiles":
+		return
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 2.5)
+	var strip_w: float = GRID_WIDTH * TILE_SIZE
+	var strip_h: float = TILE_SIZE
+
+	# Subtle green fill over the bottom row.
+	draw_rect(Rect2(0.0, 0.0, strip_w, strip_h),
+			Color(0.1, 0.9, 0.3, 0.06 + 0.05 * pulse))
+
+	# Glowing top border — the "floor" bombs fall into.
+	draw_line(Vector2(0.0, 0.0), Vector2(strip_w, 0.0),
+			Color(0.2, 1.0, 0.4, 0.55 + 0.3 * pulse), 3.0, true)
+
+	# Small downward arrows spaced across the strip to signal direction.
+	var arrow_color: Color = Color(0.3, 1.0, 0.5, 0.5 + 0.3 * pulse)
+	var arrow_y: float = strip_h * 0.38
+	var arrow_h: float = strip_h * 0.28
+	var arrow_hw: float = 7.0
+	for i in range(GRID_WIDTH):
+		var cx: float = i * TILE_SIZE + TILE_SIZE * 0.5
+		# Stem.
+		draw_line(Vector2(cx, arrow_y), Vector2(cx, arrow_y + arrow_h * 0.55),
+				arrow_color, 2.0, true)
+		# Arrowhead.
+		draw_line(Vector2(cx - arrow_hw, arrow_y + arrow_h * 0.45),
+				Vector2(cx, arrow_y + arrow_h), arrow_color, 2.0, true)
+		draw_line(Vector2(cx + arrow_hw, arrow_y + arrow_h * 0.45),
+				Vector2(cx, arrow_y + arrow_h), arrow_color, 2.0, true)

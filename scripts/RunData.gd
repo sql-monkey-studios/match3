@@ -59,6 +59,8 @@ var cotton_candy_target: int = 0
 var cotton_candy_destroyed: int = 0
 var jelly_target: int = 0
 var jelly_destroyed: int = 0
+var bombs_to_defuse: int = 0
+var bombs_defused: int = 0
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -93,6 +95,8 @@ func start_new_run() -> void:
 	cotton_candy_destroyed = 0
 	jelly_target = 0
 	jelly_destroyed = 0
+	bombs_to_defuse = 0
+	bombs_defused = 0
 	stonks_value = 0
 
 
@@ -122,6 +126,7 @@ func roll_win_condition() -> void:
 	win_condition_color_progress = 0
 	cotton_candy_destroyed = 0
 	jelly_destroyed = 0
+	bombs_defused = 0
 	var roll: float = randf()
 	var ante: int = get_ante()
 	if roll < 0.25:
@@ -442,6 +447,8 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"cotton_candy_destroyed": cotton_candy_destroyed,
 		"jelly_target": jelly_target,
 		"jelly_destroyed": jelly_destroyed,
+		"bombs_to_defuse": bombs_to_defuse,
+		"bombs_defused": bombs_defused,
 		"stonks_value": stonks_value,
 		"current_boss_id": current_boss_id,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
@@ -503,6 +510,8 @@ func load_game() -> String:
 	cotton_candy_destroyed = int(data.get("cotton_candy_destroyed", 0))
 	jelly_target    = int(data.get("jelly_target", 0))
 	jelly_destroyed = int(data.get("jelly_destroyed", 0))
+	bombs_to_defuse = int(data.get("bombs_to_defuse", 0))
+	bombs_defused   = int(data.get("bombs_defused", 0))
 	stonks_value      = int(data.get("stonks_value", 0))
 	current_boss_id   = str(data.get("current_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))

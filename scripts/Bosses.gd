@@ -28,6 +28,12 @@ static func catalog() -> Array:
 		"description": "One candy color is removed from the board and cannot be matched.",
 		"modifier_type": "blackout",
 	})
+	list.append({
+		"id": "bomb_tiles",
+		"name": "Minefield",
+		"description": "Bombs drop onto the board every few swaps. Let them reach the bottom to defuse them — or lose swaps when they detonate.",
+		"modifier_type": "bomb_tiles",
+	})
 	return list
 
 
