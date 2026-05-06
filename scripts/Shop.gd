@@ -85,15 +85,23 @@ func _ready() -> void:
 	if not saved_shop.is_empty():
 		_reroll_count = int(saved_shop.get("reroll_count", 0))
 		var offer_ids: Array = Array(saved_shop.get("offer_ids", []))
+		var offer_mods: Array = Array(saved_shop.get("offer_modifiers", []))
 		current_offers = []
-		for oid in offer_ids:
-			current_offers.append(_offer_from_id(str(oid)))
+		for i in range(offer_ids.size()):
+			var offer: Dictionary = _offer_from_id(str(offer_ids[i]))
+			# Re-apply persisted negative modifier so cost/sell_price/flags match
+			# what the player saw before the save.
+			if i < offer_mods.size() and offer_mods[i] is Dictionary \
+					and bool((offer_mods[i] as Dictionary).get("is_negative", false)):
+				_apply_negative_modifier(offer)
+			current_offers.append(offer)
 		while current_offers.size() < NUM_OFFERS:
 			current_offers.append({})
 		var vid: String = str(saved_shop.get("voucher_offer_id", ""))
 		current_voucher_offer = _voucher_from_id(vid)
 	else:
 		current_offers = _roll_offers(NUM_OFFERS)
+		_roll_negative_offers(current_offers)
 		if _is_boss_shop:
 			var available: Array = Vouchers.available(RunData.purchased_vouchers)
 			if not available.is_empty():
@@ -129,9 +137,16 @@ func _card_refs(root: Panel) -> Dictionary:
 # Call this instead of bare RunData.save_game("shop") anywhere in Shop.
 func _save_shop_state() -> void:
 	var offer_ids: Array = []
+	var offer_mods: Array = []
 	for offer in current_offers:
 		offer_ids.append(offer.get("id", ""))
-	RunData.set_shop_state(offer_ids, _reroll_count, current_voucher_offer.get("id", ""))
+		# Only persist modifier flags we care to restore (avoids leaking
+		# unrelated keys into the save file).
+		var mod: Dictionary = {}
+		if offer.get("is_negative", false):
+			mod["is_negative"] = true
+		offer_mods.append(mod)
+	RunData.set_shop_state(offer_ids, _reroll_count, current_voucher_offer.get("id", ""), offer_mods)
 	RunData.save_game("shop")
 
 
@@ -204,6 +219,30 @@ func _roll_offers(n: int) -> Array:
 				pool.remove_at(j)
 				break
 	return out
+
+
+# --- Negative joker modifier ------------------------------------------------
+
+# Roll the per-joker NEGATIVE chance across the given offer list. Mutates each
+# offer dict in place so the rest of the shop code reads inflated cost/flags
+# without further changes. Items (non-jokers) are skipped.
+func _roll_negative_offers(offers: Array) -> void:
+	for offer in offers:
+		if offer.is_empty() or not offer.get("is_joker", false):
+			continue
+		if randf() < RunData.NEGATIVE_OFFER_CHANCE:
+			_apply_negative_modifier(offer)
+
+
+# Mutates an offer dict to apply the Negative modifier: marks the flag,
+# multiplies cost (and the catalog-derived sell_price so it scales when sold).
+func _apply_negative_modifier(offer: Dictionary) -> void:
+	if offer.get("is_negative", false):
+		return
+	offer["is_negative"] = true
+	var mult: float = RunData.NEGATIVE_COST_MULT
+	offer["cost"] = int(round(float(offer.get("cost", 0)) * mult))
+	offer["sell_price"] = int(round(float(offer.get("sell_price", 0)) * mult))
 
 
 # --- UI refresh -------------------------------------------------------------
@@ -321,7 +360,11 @@ func _refresh_card(i: int) -> void:
 	var rarity: String = offer.get("rarity", "common")
 	var rarity_hex: String = _rarity_hex(rarity)
 	var rarity_name: String = Jokers.rarity_label(rarity)
+	var is_negative: bool = offer.get("is_negative", false)
 	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
+	if is_negative:
+		# Negative badge above rarity. Color matches the joker slot tint used in HUD.
+		rarity_line = "\n[center][font_size=12][color=#c87df0][b]NEGATIVE[/b][/color][/font_size][/center]" + rarity_line
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
 		var symbol: String = GameUI.shape_symbol(tile_type)
@@ -330,15 +373,17 @@ func _refresh_card(i: int) -> void:
 		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
 	else:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
-		card.desc_label.text = "[center]%s[/center]" % offer.description
+		var desc_text: String = offer.description
+		if is_negative:
+			desc_text += "\n\n[color=#c87df0][b]Negative:[/b] does not count against your joker slot limit.[/color]"
+		card.desc_label.text = "[center]%s[/center]" % desc_text
 
 	card.type_label.text = _category_label(offer)
 	card.cost_label.text = "%dg" % offer.cost
 
-	# Jokers require an open slot; disable the buy button if full (and the
-	# player doesn't already have this exact effect? — no, duplicates allowed
-	# per Balatro-style stacking).
-	var no_slot: bool = is_joker and not RunData.has_joker_slot_available()
+	# Jokers require an open slot; disable the buy button if full. Negative
+	# jokers don't take a slot, so they ignore the fullness check entirely.
+	var no_slot: bool = is_joker and not is_negative and not RunData.has_joker_slot_available()
 	if no_slot:
 		card.buy_button.text = "Slots full"
 		card.buy_button.disabled = true
@@ -417,7 +462,10 @@ func _on_buy_pressed(i: int) -> void:
 	var offer: Dictionary = current_offers[i]
 	if offer.is_empty():
 		return
-	if offer.get("is_joker", false) and not RunData.has_joker_slot_available():
+	# Negative jokers don't occupy a slot, so they're always buyable regardless
+	# of slot fullness. Non-negative jokers fall back to the normal slot check.
+	if offer.get("is_joker", false) and not offer.get("is_negative", false) \
+			and not RunData.has_joker_slot_available():
 		status_label.text = "Joker slots full."
 		return
 	if not RunData.spend_gold(offer.cost):
@@ -457,6 +505,7 @@ func _on_reroll_pressed() -> void:
 		return
 	_reroll_count += 1
 	current_offers = _roll_offers(NUM_OFFERS)
+	_roll_negative_offers(current_offers)
 	status_label.text = "Rerolled."
 	_save_shop_state()
 	_refresh_all()
@@ -501,11 +550,17 @@ func _refresh_joker_slots() -> void:
 		var name_label: Label = slot.get_node("NameLabel") as Label
 		var cat_label: Label = slot.get_node("CategoryLabel") as Label
 		if i < RunData.joker_slots.size():
-			var joker: Dictionary = Jokers.by_id(RunData.joker_slots[i])
-			name_label.text = str(joker.get("name", "?"))
+			var jid: String = RunData.joker_slots[i]
+			var joker: Dictionary = Jokers.by_id(jid)
+			var negative: bool = RunData.is_joker_negative(jid)
+			var raw_name: String = str(joker.get("name", "?"))
+			name_label.text = ("★ " + raw_name) if negative else raw_name
+			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = _joker_slot_tint(joker.get("category", ""))
 			_apply_card_border(slot, joker.get("rarity", "common"))
+			if negative:
+				_paint_negative_border(slot)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
@@ -529,6 +584,17 @@ func _ensure_joker_slot(index: int, start_x: float) -> Panel:
 	(slot.get_node("NameLabel") as Label).offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
+
+
+# Override the existing border with a magenta hue to mark negative jokers in
+# the slot HUD. Run AFTER _apply_card_border so it wins.
+func _paint_negative_border(panel: Panel) -> void:
+	var base = panel.get_theme_stylebox("panel")
+	if not (base is StyleBoxFlat):
+		return
+	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
+	style.border_color = Color("#c87df0")
+	panel.add_theme_stylebox_override("panel", style)
 
 
 func _joker_slot_tint(category: String) -> Color:
@@ -605,9 +671,14 @@ func _mouse_in_joker_sticky_zone(mouse_pos: Vector2) -> bool:
 func _show_joker_tooltip(slot_index: int) -> void:
 	var jid: String = RunData.joker_slots[slot_index]
 	var joker: Dictionary = Jokers.by_id(jid)
-	joker_tooltip_name.text = str(joker.get("name", "?"))
-	joker_tooltip_category.text = Jokers.category_tag(joker.get("category", ""))
-	joker_tooltip_desc.text = str(joker.get("description", ""))
+	var negative: bool = RunData.is_joker_negative(jid)
+	joker_tooltip_name.text = ("★ " + str(joker.get("name", "?"))) if negative else str(joker.get("name", "?"))
+	joker_tooltip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
+			else Jokers.category_tag(joker.get("category", ""))
+	var desc: String = str(joker.get("description", ""))
+	if negative:
+		desc += "\n\nNegative — does not count against your joker slot limit."
+	joker_tooltip_desc.text = desc
 	joker_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
 	_joker_tooltip_index = slot_index
 	_resize_joker_tooltip()

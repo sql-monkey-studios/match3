@@ -69,7 +69,7 @@ match3/
 │   ├── RunData.gd       # Autoload singleton — all persistent run state (gold, items, jokers, round, ante)
 │   ├── Items.gd         # Static catalog of every purchasable item
 │   ├── Jokers.gd        # Static catalog of every joker
-│   ├── Bosses.gd        # Static catalog of boss modifiers (gold_drain, tight_deadline, blackout)
+│   ├── Bosses.gd        # Static catalog of boss modifiers (gold_drain, tight_deadline, blackout, bomb_tiles)
 │   └── Vouchers.gd      # Static catalog of vouchers (extra_joker_slot, half_price_rerolls, raised_interest_cap)
 ├── project.godot        # Godot project config (autoloads, viewport, main scene)
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work

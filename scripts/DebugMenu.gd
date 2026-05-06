@@ -437,6 +437,7 @@ func _on_add_item(item_id: String) -> void:
 
 func _on_clear_jokers() -> void:
 	RunData.joker_slots.clear()
+	RunData.joker_modifiers.clear()
 	_set_status("All jokers cleared.")
 	_refresh_joker_buttons()
 

@@ -51,6 +51,8 @@ static func catalog() -> Array:
 			90,  "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
+	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), add +250 base chips and refund 1 swap.",
+			120, "on_match", "rare"))
 
 	# --- 4-in-a-row (super candy effects) ----------------------------------
 	list.append(_make("scatter",        "Scatter",          "When the super candy activates, destroys 3 additional random tiles (scored like matches).",
@@ -128,6 +130,17 @@ static func catalog() -> Array:
 			"Each super candy sitting unactivated on the board adds +0.25× to the cascade multiplier when scoring.",
 			130, "passive", "rare"))
 
+	list.append(_make("last_stand",      "Last Stand",
+			"While 5 or fewer swaps remain, the cascade multiplier gains +0.10× for each swap below 5 (max +0.50× at 0 swaps).",
+			110, "passive", "uncommon"))
+
+	list.append(_make("diagonal_hop",    "Diagonal Hop",
+			"You may swap diagonally adjacent tiles. The diagonal swap must result in a match, unless you also own Reckless.",
+			140, "passive", "rare"))
+	list.append(_make("long_reach",      "Long Reach",
+			"You may swap two tiles that are exactly 2 spaces apart in a straight line (horizontal or vertical). Must result in a match, unless you also own Reckless. Combos with Diagonal Hop to also unlock 2-space diagonal swaps.",
+			140, "passive", "rare"))
+
 	# --- Investment ---------------------------------------------------------
 	var stonks: Dictionary = _make("stonks", "Stonks",
 			"Gains +1 sell value after every match group. Carries over between rounds. Starts worthless.",
@@ -194,6 +207,21 @@ static func category_tag(category: String) -> String:
 		"shape_square":       return "Square (2×2)"
 		"passive":            return "Passive"
 	return category
+
+
+# Pick a font size for the joker slot NameLabel that lets the longest single
+# word in the name fit on one line at the slot's ~56px label width. Multi-word
+# names already wrap cleanly via autowrap WORD; the only thing that overflows
+# is a single long word like "Barnstormer".
+static func slot_font_size_for(name: String) -> int:
+	var longest: int = 0
+	for word in name.split(" ", false):
+		longest = max(longest, word.length())
+	if longest <= 9:
+		return 10
+	if longest <= 11:
+		return 9
+	return 8
 
 
 # Display label for rarity tier.
