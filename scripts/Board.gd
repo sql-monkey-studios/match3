@@ -33,6 +33,11 @@ signal cotton_candy_destroyed(count: int)
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
 signal jelly_layer_destroyed(count: int)
+# Emitted when a bomb timer hits 0 and detonates. Carries how many moves the
+# player loses as a penalty. Main listens to subtract from moves_remaining.
+signal bomb_detonated(moves_lost: int)
+# Emitted when a bomb reaches the bottom row and is safely defused.
+signal bomb_defused
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -43,6 +48,11 @@ const SWAP_TIME: float = 0.15
 const POP_TIME: float = 0.15
 const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
+
+const BOMB_TIMER_START: int = 10      # moves before a bomb detonates
+const BOMB_DETONATE_MOVES_LOST: int = 3
+const BOMB_SPAWN_INTERVAL: int = 4    # a new bomb drops every N moves
+const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
 
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
@@ -139,6 +149,10 @@ func _ready() -> void:
 	jelly_layer.board = self
 	jelly_layer.z_index = -1
 	add_child(jelly_layer)
+	var defuse_zone := BombDefuseZone.new()
+	defuse_zone.name = "BombDefuseZone"
+	defuse_zone.z_index = 1
+	add_child(defuse_zone)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -304,12 +318,27 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
 	await _swap_tiles(a, b)
 	if BoardMatcher.find_all_matches(grid, RunData.has_joker_for_shape("shape_square")).is_empty():
+		# If either swapped cell is a bomb now sitting on the bottom row, defuse
+		# it and commit the move — don't revert. This lets the player deliberately
+		# push a bomb to the bottom row even without creating a match.
+		var _swapped_bottom_bomb: bool = false
+		for _sc in [a, b]:
+			if _sc.y == GRID_HEIGHT - 1:
+				var _st = grid[_sc.x][_sc.y]
+				if _st != null and (_st as Tile).is_bomb:
+					_swapped_bottom_bomb = true
+					break
+		if _swapped_bottom_bomb:
+			await _check_bomb_defuses()
+			await _apply_gravity("down")
+			await _refill("down")
+			move_made.emit()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
-		if RunData.joker_slots.has("reckless"):
+		elif RunData.joker_slots.has("reckless"):
 			_streak_bonus = 0
 			if _free_swap_queued:
 				_free_swap_queued = false
@@ -864,6 +893,8 @@ func _resolve_cascade() -> void:
 		if not wave.skip_gravity:
 			await _apply_gravity(gravity_direction)
 			while await _pop_blackout_bottom_row():
+				await _apply_gravity(gravity_direction)
+			while await _check_bomb_defuses():
 				await _apply_gravity(gravity_direction)
 			await _refill(gravity_direction)
 		cascade_depth += 1
@@ -1476,6 +1507,9 @@ func serialize() -> Dictionary:
 					cell["ef"] = t.effects.duplicate()
 				if t.is_cotton_candy:
 					cell["cc"] = true
+				if t.is_bomb:
+					cell["bm"] = true
+					cell["bt"] = t.bomb_timer
 				col.append(cell)
 		grid_data.append(col)
 	var jelly_flat: Array = []
@@ -1525,6 +1559,8 @@ func deserialize(data: Dictionary) -> void:
 				)
 			if cell.get("cc", false):
 				(tile as Tile).set_cotton_candy(true)
+			if cell.get("bm", false):
+				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_START)))
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 
@@ -1581,6 +1617,84 @@ func _pop_blackout_bottom_row() -> bool:
 	score += gained
 	score_changed.emit(score)
 	await _pop_matches(pop_cells, {})
+	return true
+
+
+# --- Bomb mechanics ---------------------------------------------------------
+
+# Place one bomb on a random empty, non-obstacle cell in the top BOMB_SPAWN_TOP_ROWS rows.
+func has_active_bomb() -> bool:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_bomb:
+				return true
+	return false
+
+
+func spawn_bomb() -> void:
+	var candidates: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(BOMB_SPAWN_TOP_ROWS):
+			var tile = grid[x][y]
+			if tile != null:
+				var t: Tile = tile as Tile
+				if not t.is_cotton_candy and not t.is_bomb and not t.is_super:
+					candidates.append(Vector2i(x, y))
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	var cell: Vector2i = candidates[0]
+	(grid[cell.x][cell.y] as Tile).set_bomb(true, BOMB_TIMER_START)
+
+
+# Decrement all bomb timers by 1 and immediately detonate any that hit 0.
+# Called by Main after each move_made.
+func tick_bomb_timers() -> void:
+	var detonating: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_bomb:
+				(tile as Tile).tick_bomb()
+				if (tile as Tile).bomb_timer <= 0:
+					detonating.append(Vector2i(x, y))
+	for cell in detonating:
+		await _detonate_bomb_at(cell)
+
+
+# Destroy the 3×3 area around a bomb with no score. Super candies in the blast
+# radius are removed without triggering their effects (per design spec).
+# Emits bomb_detonated so Main can subtract moves.
+func _detonate_bomb_at(cell: Vector2i) -> void:
+	var blast_cells: Array = []
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var c: Vector2i = Vector2i(cell.x + dx, cell.y + dy)
+			if _in_bounds(c) and grid[c.x][c.y] != null:
+				blast_cells.append(c)
+	# Pop without scoring — pass empty spawn plan, do NOT call _score_wave.
+	await _pop_matches(blast_cells, {})
+	bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	# Let tiles fall into the cleared space but don't cascade into scoring.
+	await _apply_gravity("down")
+	await _refill("down")
+
+
+# Scan the bottom row for any bomb tiles and defuse them (silent removal).
+# Returns true if any bombs were defused so the caller can re-run gravity.
+func _check_bomb_defuses() -> bool:
+	var bottom_y: int = GRID_HEIGHT - 1
+	var defused_cells: Array = []
+	for x in range(GRID_WIDTH):
+		var tile = grid[x][bottom_y]
+		if tile != null and (tile as Tile).is_bomb:
+			defused_cells.append(Vector2i(x, bottom_y))
+	if defused_cells.is_empty():
+		return false
+	for cell in defused_cells:
+		await _pop_matches([cell], {})
+		bomb_defused.emit()
 	return true
 
 

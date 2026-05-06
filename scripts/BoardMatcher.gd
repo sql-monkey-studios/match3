@@ -207,6 +207,8 @@ static func _is_matchable(tile) -> bool:
 	var t: Tile = tile as Tile
 	if t.is_cotton_candy:
 		return false
+	if t.is_bomb:
+		return false
 	if RunData.blackout_color >= 0 and t.type == RunData.blackout_color:
 		return false
 	return true

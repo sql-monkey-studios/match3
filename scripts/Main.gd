@@ -17,6 +17,7 @@ var target_score: int = 0
 var starting_moves: int = 0
 var moves_remaining: int = 0
 var round_over: bool = false
+var _moves_since_bomb_spawn: int = 0
 var won_this_round: bool = false
 var pending_win: bool = false
 var _is_run_win: bool = false  # true when ante 8 boss is cleared
@@ -42,6 +43,7 @@ var _joker_tooltip_index: int = -1
 @onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
 @onready var cotton_candy_progress_label: RichTextLabel = $UI/CottonCandyProgressLabel
 @onready var jelly_progress_label: RichTextLabel = $UI/JellyProgressLabel
+@onready var bomb_progress_label: RichTextLabel = $UI/BombProgressLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
@@ -104,6 +106,8 @@ func _ready() -> void:
 	board.tiles_scored.connect(_on_tiles_scored)
 	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
+	board.bomb_detonated.connect(_on_bomb_detonated)
+	board.bomb_defused.connect(_on_bomb_defused)
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
 	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
 	board.barrel_roll_used.connect(_on_barrel_roll_used)
@@ -204,6 +208,28 @@ func _on_jelly_layer_destroyed(count: int) -> void:
 		pending_win = true
 
 
+func _on_bomb_defused() -> void:
+	if round_over or RunData.win_condition_type != "defuse_bombs":
+		return
+	RunData.bombs_defused += 1
+	_refresh_bomb_label()
+	if not pending_win and RunData.bombs_defused >= RunData.bombs_to_defuse:
+		pending_win = true
+	elif not board.has_active_bomb():
+		_moves_since_bomb_spawn = 0
+		board.spawn_bomb()
+
+
+func _on_bomb_detonated(moves_lost: int) -> void:
+	if round_over:
+		return
+	moves_remaining = max(0, moves_remaining - moves_lost)
+	moves_label.text = "Swaps: %d" % moves_remaining
+	hint_label.text = "💥 Detonation! -%d swaps" % moves_lost
+	if moves_remaining <= 0 and not pending_win:
+		_end_round(false)
+
+
 func _on_move_made() -> void:
 	if round_over:
 		return
@@ -214,6 +240,13 @@ func _on_move_made() -> void:
 		var drain: int = min(5, RunData.gold)
 		RunData.gold -= drain
 		hint_label.text = "Gold Drain — -%dg" % drain
+	if RunData.current_boss_id == "bomb_tiles":
+		board.tick_bomb_timers()
+		_moves_since_bomb_spawn += 1
+		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
+			_moves_since_bomb_spawn = 0
+			board.spawn_bomb()
+			board.spawn_bomb()
 	if pending_win:
 		_end_round(true)
 	elif moves_remaining <= 0:
@@ -281,6 +314,7 @@ func _end_round(won: bool) -> void:
 	color_progress_label.hide()
 	cotton_candy_progress_label.hide()
 	jelly_progress_label.hide()
+	bomb_progress_label.hide()
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
@@ -316,6 +350,10 @@ func _end_round(won: bool) -> void:
 		elif RunData.win_condition_type == "jelly":
 			result_text = "Round %d cleared!\nCleared %d jelly cells\n" % [
 				RunData.round_number, RunData.jelly_destroyed,
+			] + result_text.substr(result_text.find("\n") + 1)
+		elif RunData.win_condition_type == "defuse_bombs":
+			result_text = "Round %d cleared!\nDefused %d bombs\n" % [
+				RunData.round_number, RunData.bombs_defused,
 			] + result_text.substr(result_text.find("\n") + 1)
 		primary_button.text = "Enter Shop"
 		result_label.text = result_text
@@ -355,6 +393,12 @@ func _end_round(won: bool) -> void:
 			result_label.text = "Out of swaps!\nCleared %d / %d jelly cells\nRound %d — Run ended." % [
 				RunData.jelly_destroyed,
 				RunData.jelly_target,
+				RunData.round_number,
+			]
+		elif RunData.win_condition_type == "defuse_bombs":
+			result_label.text = "Bombs detonated!\nDefused %d / %d bombs\nRound %d — Run ended." % [
+				RunData.bombs_defused,
+				RunData.bombs_to_defuse,
 				RunData.round_number,
 			]
 		else:
@@ -417,6 +461,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_color_progress_label()
 	_refresh_cotton_candy_label()
 	_refresh_jelly_label()
+	_refresh_bomb_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_refresh_joker_slots()
@@ -455,6 +500,21 @@ func _refresh_jelly_label() -> void:
 	jelly_progress_label.text = "[color=#88ccff]Jelly[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	jelly_progress_label.show()
+
+
+func _refresh_bomb_label() -> void:
+	if RunData.win_condition_type != "defuse_bombs":
+		bomb_progress_label.hide()
+		if RunData.win_condition_type == "score":
+			score_label.show()
+		return
+	var progress: int = RunData.bombs_defused
+	var target: int = RunData.bombs_to_defuse
+	var done: bool = progress >= target
+	var check: String = " ✓" if done else ""
+	bomb_progress_label.text = "[color=#ff4444]💣[/color] Defused  %d / %d%s" % [progress, target, check]
+	score_label.hide()
+	bomb_progress_label.show()
 
 
 func _refresh_color_progress_label() -> void:
@@ -778,6 +838,14 @@ func _apply_boss_modifiers() -> void:
 			moves_remaining = 12
 		"blackout":
 			RunData.blackout_color = randi() % 6
+		"bomb_tiles":
+			var ante: int = RunData.get_ante()
+			RunData.win_condition_type = "defuse_bombs"
+			RunData.bombs_to_defuse = 3 + (ante - 1) * 2
+			RunData.bombs_defused = 0
+			board.spawn_bomb()
+			board.spawn_bomb()
+			board.spawn_bomb()
 
 
 func _show_boss_banner() -> void:

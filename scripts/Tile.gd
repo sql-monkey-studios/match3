@@ -52,6 +52,26 @@ func set_cotton_candy(on: bool) -> void:
 	queue_redraw()
 
 
+# --- Bomb state -------------------------------------------------------------
+# Bomb tiles fall with gravity but cannot be matched or swapped. Each player
+# swap decrements bomb_timer; at 0 the bomb detonates. Reaching the bottom row
+# defuses the bomb. Normal shape rendering is suppressed when is_bomb is true.
+var is_bomb: bool = false
+var bomb_timer: int = 0
+
+
+func set_bomb(on: bool, timer: int = 5) -> void:
+	is_bomb = on
+	bomb_timer = timer
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb)
+	queue_redraw()
+
+
+func tick_bomb() -> void:
+	bomb_timer -= 1
+	queue_redraw()
+
+
 func set_type(t: int) -> void:
 	type = t
 	queue_redraw()
@@ -89,15 +109,18 @@ func set_shiny(s: bool) -> void:
 
 
 func _ready() -> void:
-	set_process(is_super or is_shiny or is_cotton_candy)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb)
 
 
 func _process(_delta: float) -> void:
-	if is_super or is_shiny or is_cotton_candy:
+	if is_super or is_shiny or is_cotton_candy or is_bomb:
 		queue_redraw()
 
 
 func _draw() -> void:
+	if is_bomb:
+		_draw_bomb()
+		return
 	if is_cotton_candy:
 		_draw_cotton_candy()
 		return
@@ -228,3 +251,36 @@ func _draw_cotton_candy() -> void:
 	var a0: float = fmod(t * 1.25, TAU)
 	draw_arc(Vector2.ZERO, HALF * 0.32, a0, a0 + deg_to_rad(200), 14,
 			Color(1.0, 0.92, 0.97, 0.75), 3.0, true)
+
+
+# --- Bomb visual ------------------------------------------------------------
+# Dark circular body with a countdown number. Pulses red when timer <= 2 to
+# signal urgency. A short fuse line sticks up from the top.
+func _draw_bomb() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var urgent: bool = bomb_timer <= 2
+	var pulse: float = 0.5 + 0.5 * sin(t * (6.0 if urgent else 2.0))
+
+	# Urgency halo — only when about to explode.
+	if urgent:
+		draw_circle(Vector2.ZERO, HALF * (1.15 + 0.06 * pulse), Color(1.0, 0.2, 0.1, 0.25 + 0.2 * pulse))
+
+	# Bomb body — dark charcoal circle.
+	draw_circle(Vector2.ZERO, HALF * 0.88, Color(0.18, 0.18, 0.22))
+	# Rim highlight.
+	draw_arc(Vector2.ZERO, HALF * 0.88, deg_to_rad(200), deg_to_rad(340), 16,
+			Color(0.45, 0.45, 0.55, 0.6), 2.0, true)
+
+	# Fuse — short line from the top of the body.
+	var fuse_base: Vector2 = Vector2(HALF * 0.25, -HALF * 0.82)
+	var fuse_tip: Vector2 = fuse_base + Vector2(HALF * 0.18, -HALF * 0.38)
+	draw_line(fuse_base, fuse_tip, Color(0.85, 0.65, 0.25), 2.5, true)
+	# Spark at tip — flickers when urgent.
+	var spark_alpha: float = (0.7 + 0.3 * pulse) if urgent else 0.6
+	draw_circle(fuse_tip, 3.5, Color(1.0, 0.85, 0.2, spark_alpha))
+
+	# Countdown number centered on the body.
+	var timer_str: String = str(bomb_timer)
+	var num_color: Color = Color(1.0, 0.25, 0.1) if urgent else Color(1.0, 0.92, 0.92)
+	draw_string(ThemeDB.fallback_font, Vector2(-8.0 if bomb_timer >= 10 else -5.0, 9.0),
+			timer_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, num_color)
