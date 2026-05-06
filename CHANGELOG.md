@@ -4,6 +4,21 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 6, 2026 — Critical bug fixes from full-game review
+
+Ran a four-agent code review (reuse / quality / efficiency / architecture) over the entire game and shipped Tier-A fixes. All four are real gameplay bugs the agents caught.
+
+### Bugs fixed
+- **Fresh-entry save now happens AFTER side-effects** (`Main.gd:_ready`). The previous order — `save_game()` → spawn bombs / apply banked swaps / spawn cotton candy / spawn jelly — meant a quit-before-first-move reload would re-run every spawn from scratch. Banked swaps doubled, bombs respawned in fresh positions, jelly/cotton-candy layout re-rolled. Now the fresh-entry path applies all side-effects, then snapshots the round via `_save_mid_round()`. Quit-reload sees a populated `round_state` and goes through the mid-round branch.
+- **Bomb-bottom-defuse matchless commit honors banked swap + resets streak** (`Board.gd:_try_swap`). The path that lets you push a bomb to the bottom row matchlessly was emitting `move_made` raw — ignoring an armed banked swap and not breaking the streak. Now: streak resets (consistent with Reckless and revert paths) and a banked swap, if armed, absorbs the cost (`move_refunded(+1)` BEFORE `move_made`, per the CLAUDE.md ordering rule).
+- **Last Stand off-by-one mid-cascade** (`Board.gd:_score_wave`). `RunData.current_moves_remaining` isn't decremented until after `move_made`, so during the cascade triggered by a swap, Last Stand was reading the pre-swap count and over-paying by one tier. Added `_swap_in_progress` flag set around `_resolve_cascade()` in the success branch; Last Stand subtracts 1 when set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false, so they read `current_moves_remaining` as-is — they don't consume a swap.
+- **DebugMenu clear handlers no longer leak `bonus_joker_slots`** (`DebugMenu.gd`, `RunData.gd`). "Clear All Jokers" wasn't decrementing for negative jokers, and "Clear All Vouchers" was zeroing `bonus_joker_slots` outright — silently stripping a negative joker of its slot. Added `RunData.recompute_bonus_joker_slots()` which derives the count from `purchased_vouchers` and `joker_modifiers`. Both clear handlers now call it.
+
+### Deferred
+The review surfaced larger refactor opportunities (~250 lines of joker-HUD/tooltip duplication between Main and Shop; catalog-rebuild memoization for `Items.catalog()` / `Jokers.catalog()`; stringly-typed discriminators across categories/win-conditions/boss IDs; `Tile._process` per-frame `queue_redraw`). Tracked as Tier B/C — separate branches when we get to them.
+
+---
+
 ## [Tommy] May 6, 2026 — Four new jokers + Negative modifier system
 
 Filled out the joker catalog with three quick wins from the FUTURE_IDEAS backlog plus two brand-new movement jokers, and shipped the Negative-modifier system Balatro-style.
