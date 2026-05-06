@@ -9,7 +9,7 @@ const TILE_SIZE: int = 72
 const GRID_WIDTH: int = 8
 
 func _ready() -> void:
-	set_process(RunData.current_boss_id == "bomb_tiles")
+	set_process(RunData.current_boss_id == Bosses.BOSS_BOMB_TILES)
 	# Position at the top of the bottom row in board-local space.
 	position = Vector2(0.0, 7 * TILE_SIZE)
 
@@ -19,7 +19,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if RunData.current_boss_id != "bomb_tiles":
+	if RunData.current_boss_id != Bosses.BOSS_BOMB_TILES:
 		return
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var pulse: float = 0.5 + 0.5 * sin(t * 2.5)

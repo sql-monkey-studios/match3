@@ -467,7 +467,7 @@ func add_banked_swaps(n: int) -> void:
 # (deserialize handles that case in item 10). Cotton candy positions are chosen
 # randomly from filled cells; a deadlock-safe reshuffle of non-cotton tiles follows.
 func spawn_cotton_candy_tiles() -> void:
-	if RunData.win_condition_type != "cotton_candy":
+	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		return
 	var count: int = RunData.cotton_candy_target
 	var all_cells: Array = []
@@ -500,7 +500,7 @@ func spawn_cotton_candy_tiles() -> void:
 # Place jelly under cells for the "jelly" win condition. Called by Main at round
 # start on the fresh-grid path only — deserialize restores jelly_grid on reload.
 func spawn_jelly_tiles() -> void:
-	if RunData.win_condition_type != "jelly":
+	if RunData.win_condition_type != RunData.WIN_JELLY:
 		return
 	var count: int = RunData.jelly_target
 	var all_cells: Array = []
@@ -1437,7 +1437,7 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 			# triggered this cascade — subtract 1 so the bonus reflects what
 			# the player will have AFTER this swap. Consumable cascades don't
 			# consume a swap, so they read the unadjusted value.
-			var effective: int = RunData.current_moves_remaining - (1 if _swap_in_progress else 0)
+			var effective: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
 			if deficit > 0:
 				mult += float(deficit) * LAST_STAND_PER_MOVE

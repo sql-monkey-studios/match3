@@ -15,12 +15,6 @@ const GOLD_PER_LEFTOVER_MOVE: int = 10
 
 var target_score: int = 0
 var starting_moves: int = 0
-# Setter mirrors the value to RunData so Board (and BoardScorer) can read it
-# during cascade scoring — needed for Last Stand and any future move-aware joker.
-var moves_remaining: int = 0:
-	set(value):
-		moves_remaining = value
-		RunData.current_moves_remaining = value
 var round_over: bool = false
 var _moves_since_bomb_spawn: int = 0
 var won_this_round: bool = false
@@ -92,7 +86,7 @@ func _ready() -> void:
 		# round_state, so a quit-before-first-move would re-apply every
 		# side-effect on reload (double bombs, double bank).
 		RunData.roll_win_condition()
-		moves_remaining = starting_moves
+		RunData.moves_remaining = starting_moves
 		_apply_boss_modifiers()
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
@@ -101,7 +95,7 @@ func _ready() -> void:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
 		# correct _free_move_armed from the saved round snapshot.
-		moves_remaining = int(saved_round.get("moves_remaining", starting_moves))
+		RunData.moves_remaining = int(saved_round.get("moves_remaining", starting_moves))
 		RunData.consume_pending_bonus_moves()
 		RunData.consume_pending_banked_swaps()
 
@@ -188,7 +182,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
-	if RunData.win_condition_type == "score":
+	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [new_score, target_score]
 		if not round_over and not pending_win and new_score >= target_score:
 			pending_win = true
@@ -197,7 +191,7 @@ func _on_score_changed(new_score: int) -> void:
 
 
 func _on_tiles_scored(type_counts: Dictionary) -> void:
-	if round_over or RunData.win_condition_type != "collect_color":
+	if round_over or RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
 		return
 	var color: int = RunData.win_condition_color
 	var gained: int = type_counts.get(color, 0)
@@ -210,7 +204,7 @@ func _on_tiles_scored(type_counts: Dictionary) -> void:
 
 
 func _on_cotton_candy_destroyed(count: int) -> void:
-	if round_over or RunData.win_condition_type != "cotton_candy":
+	if round_over or RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		return
 	RunData.cotton_candy_destroyed += count
 	_refresh_cotton_candy_label()
@@ -219,7 +213,7 @@ func _on_cotton_candy_destroyed(count: int) -> void:
 
 
 func _on_jelly_layer_destroyed(count: int) -> void:
-	if round_over or RunData.win_condition_type != "jelly":
+	if round_over or RunData.win_condition_type != RunData.WIN_JELLY:
 		return
 	RunData.jelly_destroyed += count
 	_refresh_jelly_label()
@@ -228,7 +222,7 @@ func _on_jelly_layer_destroyed(count: int) -> void:
 
 
 func _on_bomb_defused() -> void:
-	if round_over or RunData.win_condition_type != "defuse_bombs":
+	if round_over or RunData.win_condition_type != RunData.WIN_DEFUSE_BOMBS:
 		return
 	RunData.bombs_defused += 1
 	_refresh_bomb_label()
@@ -242,10 +236,10 @@ func _on_bomb_defused() -> void:
 func _on_bomb_detonated(moves_lost: int) -> void:
 	if round_over:
 		return
-	moves_remaining = max(0, moves_remaining - moves_lost)
-	moves_label.text = "Swaps: %d" % moves_remaining
+	RunData.moves_remaining = max(0, RunData.moves_remaining - moves_lost)
+	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	hint_label.text = "💥 Detonation! -%d swaps" % moves_lost
-	if moves_remaining <= 0 and not pending_win:
+	if RunData.moves_remaining <= 0 and not pending_win:
 		_end_round(false)
 
 
@@ -253,13 +247,13 @@ func _on_move_made() -> void:
 	if round_over:
 		return
 	boss_banner.hide()
-	moves_remaining -= 1
-	moves_label.text = "Swaps: %d" % moves_remaining
-	if RunData.current_boss_id == "gold_drain" and RunData.gold > 0:
+	RunData.moves_remaining -= 1
+	moves_label.text = "Swaps: %d" % RunData.moves_remaining
+	if RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN and RunData.gold > 0:
 		var drain: int = min(5, RunData.gold)
 		RunData.gold -= drain
 		hint_label.text = "Gold Drain — -%dg" % drain
-	if RunData.current_boss_id == "bomb_tiles":
+	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
 		board.tick_bomb_timers()
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
@@ -268,7 +262,7 @@ func _on_move_made() -> void:
 			board.spawn_bomb()
 	if pending_win:
 		_end_round(true)
-	elif moves_remaining <= 0:
+	elif RunData.moves_remaining <= 0:
 		_end_round(false)
 	else:
 		# Round still in progress — snapshot board state so the player can quit
@@ -282,7 +276,7 @@ func _on_move_made() -> void:
 func _save_mid_round() -> void:
 	var round_state: Dictionary = board.serialize()
 	round_state["score"]           = board.score
-	round_state["moves_remaining"] = moves_remaining
+	round_state["moves_remaining"] = RunData.moves_remaining
 	RunData.save_game("main", round_state)
 
 
@@ -293,8 +287,8 @@ func _save_mid_round() -> void:
 func _on_move_refunded(count: int) -> void:
 	if round_over or count == 0:
 		return
-	moves_remaining += count
-	moves_label.text = "Swaps: %d" % moves_remaining
+	RunData.moves_remaining += count
+	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	# Small transient notice. Positive = bonus swap (jokers), negative = extra
 	# cost (Reckless armed + matchless commit).
 	if count > 0:
@@ -337,9 +331,9 @@ func _end_round(won: bool) -> void:
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
-		var earned: int = moves_remaining * GOLD_PER_LEFTOVER_MOVE
+		var earned: int = RunData.moves_remaining * GOLD_PER_LEFTOVER_MOVE
 		RunData.add_gold(earned)
-		var interest_cap: int = 100 if RunData.purchased_vouchers.has("raised_interest_cap") else 50
+		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
 		var interest: int = min((gold_before / 50) * 10, interest_cap)
 		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
@@ -352,25 +346,25 @@ func _end_round(won: bool) -> void:
 			RunData.pending_banked_swaps += leftover_banked
 		RunData.save_game("shop")
 		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
-			RunData.round_number, earned, moves_remaining,
+			RunData.round_number, earned, RunData.moves_remaining,
 		]
 		if interest > 0:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
-		if RunData.win_condition_type == "collect_color":
+		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
 			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
 			result_text = "Round %d cleared!\nCollected %d %s\n" % [
 				RunData.round_number, RunData.win_condition_color_progress, sym,
 			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == "cotton_candy":
+		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
 			result_text = "Round %d cleared!\nDestroyed %d cotton candy\n" % [
 				RunData.round_number, RunData.cotton_candy_destroyed,
 			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == "jelly":
+		elif RunData.win_condition_type == RunData.WIN_JELLY:
 			result_text = "Round %d cleared!\nCleared %d jelly cells\n" % [
 				RunData.round_number, RunData.jelly_destroyed,
 			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == "defuse_bombs":
+		elif RunData.win_condition_type == RunData.WIN_DEFUSE_BOMBS:
 			result_text = "Round %d cleared!\nDefused %d bombs\n" % [
 				RunData.round_number, RunData.bombs_defused,
 			] + result_text.substr(result_text.find("\n") + 1)
@@ -394,7 +388,7 @@ func _end_round(won: bool) -> void:
 			result_label.text = "★ YOU WIN! ★\nAnte 8 cleared!\n\n" + result_text
 	else:
 		RunData.delete_save()
-		if RunData.win_condition_type == "collect_color":
+		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
 			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
 			result_label.text = "Out of swaps!\nCollected %d / %d %s\nRound %d — Run ended." % [
 				RunData.win_condition_color_progress,
@@ -402,19 +396,19 @@ func _end_round(won: bool) -> void:
 				sym,
 				RunData.round_number,
 			]
-		elif RunData.win_condition_type == "cotton_candy":
+		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
 			result_label.text = "Out of swaps!\nDestroyed %d / %d cotton candy\nRound %d — Run ended." % [
 				RunData.cotton_candy_destroyed,
 				RunData.cotton_candy_target,
 				RunData.round_number,
 			]
-		elif RunData.win_condition_type == "jelly":
+		elif RunData.win_condition_type == RunData.WIN_JELLY:
 			result_label.text = "Out of swaps!\nCleared %d / %d jelly cells\nRound %d — Run ended." % [
 				RunData.jelly_destroyed,
 				RunData.jelly_target,
 				RunData.round_number,
 			]
-		elif RunData.win_condition_type == "defuse_bombs":
+		elif RunData.win_condition_type == RunData.WIN_DEFUSE_BOMBS:
 			result_label.text = "Bombs detonated!\nDefused %d / %d bombs\nRound %d — Run ended." % [
 				RunData.bombs_defused,
 				RunData.bombs_to_defuse,
@@ -449,7 +443,7 @@ func _on_debug_menu_pressed() -> void:
 	if not round_over:
 		var round_state: Dictionary = board.serialize()
 		round_state["score"]           = board.score
-		round_state["moves_remaining"] = moves_remaining
+		round_state["moves_remaining"] = RunData.moves_remaining
 		RunData.set_saved_round_state(round_state)
 		RunData.save_game("main", round_state)
 	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
@@ -471,11 +465,11 @@ func _refresh_ui(current_score: int) -> void:
 		round_label.text = "Ante %d · BOSS" % ante
 	else:
 		round_label.text = "Ante %d · Round %d/3" % [ante, round_in_ante]
-	if RunData.win_condition_type == "score":
+	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [current_score, target_score]
 	else:
 		score_label.text = "Score: %d" % current_score
-	moves_label.text = "Swaps: %d" % moves_remaining
+	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	gold_label.text = "Gold: %d" % RunData.gold
 	_refresh_color_progress_label()
 	_refresh_cotton_candy_label()
@@ -492,9 +486,9 @@ func _refresh_ui(current_score: int) -> void:
 
 
 func _refresh_cotton_candy_label() -> void:
-	if RunData.win_condition_type != "cotton_candy":
+	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		cotton_candy_progress_label.hide()
-		if RunData.win_condition_type == "score":
+		if RunData.win_condition_type == RunData.WIN_SCORE:
 			score_label.show()
 		return
 	var progress: int = RunData.cotton_candy_destroyed
@@ -507,9 +501,9 @@ func _refresh_cotton_candy_label() -> void:
 
 
 func _refresh_jelly_label() -> void:
-	if RunData.win_condition_type != "jelly":
+	if RunData.win_condition_type != RunData.WIN_JELLY:
 		jelly_progress_label.hide()
-		if RunData.win_condition_type == "score":
+		if RunData.win_condition_type == RunData.WIN_SCORE:
 			score_label.show()
 		return
 	var progress: int = RunData.jelly_destroyed
@@ -522,9 +516,9 @@ func _refresh_jelly_label() -> void:
 
 
 func _refresh_bomb_label() -> void:
-	if RunData.win_condition_type != "defuse_bombs":
+	if RunData.win_condition_type != RunData.WIN_DEFUSE_BOMBS:
 		bomb_progress_label.hide()
-		if RunData.win_condition_type == "score":
+		if RunData.win_condition_type == RunData.WIN_SCORE:
 			score_label.show()
 		return
 	var progress: int = RunData.bombs_defused
@@ -537,9 +531,9 @@ func _refresh_bomb_label() -> void:
 
 
 func _refresh_color_progress_label() -> void:
-	if RunData.win_condition_type != "collect_color":
+	if RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
 		color_progress_label.hide()
-		if RunData.win_condition_type == "score":
+		if RunData.win_condition_type == RunData.WIN_SCORE:
 			score_label.show()
 		return
 	var color: int = RunData.win_condition_color
@@ -608,10 +602,10 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary) -> String:
 		var bonus: float = float(supers) * Board.PATIENCE_MULT_PER_SUPER
 		return "\n\nCurrent: %d super candies on board → +%.2f×" % [supers, bonus]
 	if jid == "last_stand":
-		var deficit: int = max(0, Board.LAST_STAND_THRESHOLD - moves_remaining)
+		var deficit: int = max(0, Board.LAST_STAND_THRESHOLD - RunData.moves_remaining)
 		var bonus: float = float(deficit) * Board.LAST_STAND_PER_MOVE
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
-			moves_remaining, "" if moves_remaining == 1 else "s", bonus,
+			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
 	return ""
 
@@ -759,13 +753,13 @@ func _player_has_joker_id(id: String) -> bool:
 
 func _apply_boss_modifiers() -> void:
 	match RunData.current_boss_id:
-		"tight_deadline":
-			moves_remaining = 12
-		"blackout":
+		Bosses.BOSS_TIGHT_DEADLINE:
+			RunData.moves_remaining = 12
+		Bosses.BOSS_BLACKOUT:
 			RunData.blackout_color = randi() % 6
-		"bomb_tiles":
+		Bosses.BOSS_BOMB_TILES:
 			var ante: int = RunData.get_ante()
-			RunData.win_condition_type = "defuse_bombs"
+			RunData.win_condition_type = RunData.WIN_DEFUSE_BOMBS
 			RunData.bombs_to_defuse = 3 + (ante - 1) * 2
 			RunData.bombs_defused = 0
 			board.spawn_bomb()
@@ -778,7 +772,7 @@ func _show_boss_banner() -> void:
 	if boss.is_empty():
 		return
 	var color_note: String = ""
-	if RunData.current_boss_id == "blackout" and RunData.blackout_color >= 0:
+	if RunData.current_boss_id == Bosses.BOSS_BLACKOUT and RunData.blackout_color >= 0:
 		var sym: String = GameUI.shape_symbol(RunData.blackout_color)
 		var hex: String = GameUI.shape_color_hex(RunData.blackout_color)
 		color_note = "\n[color=%s]%s[/color] cannot be matched this round." % [hex, sym]
