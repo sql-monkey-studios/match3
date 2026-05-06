@@ -54,16 +54,28 @@ var current_boss_id: String = ""
 var purchased_vouchers: Array = []
 var bonus_joker_slots: int = 0
 var blackout_color: int = -1   # -1 = none; set by Main at boss round start
-# Live mirror of Main.moves_remaining so Board (and BoardScorer) can read it
-# during scoring. Main writes it any time moves_remaining changes; default 0
-# in non-Main contexts is harmless because passive jokers gate their own checks.
-var current_moves_remaining: int = 0
+# Swaps left in the current round. Owned by RunData so Board can read it
+# during scoring (Last Stand) and any future scene can hold a value briefly
+# without Main owning the canonical state. Main mutates it on move_made /
+# move_refunded / round-start. Persisted as part of round_state on save.
+var moves_remaining: int = 0
+
+# Win condition discriminators. Stored on `win_condition_type`; compared with
+# == / match across Main / Board / DebugMenu. Use these constants instead of
+# raw strings so a typo fails at parse time.
+const WIN_SCORE:         String = "score"
+const WIN_COLLECT_COLOR: String = "collect_color"
+const WIN_COTTON_CANDY:  String = "cotton_candy"
+const WIN_JELLY:         String = "jelly"
+const WIN_DEFUSE_BOMBS:  String = "defuse_bombs"
 
 # Win condition for the current round.
-#   "score"         — reach target_score (default)
-#   "collect_color" — collect win_condition_color_target tiles of win_condition_color
-#   "cotton_candy"  — destroy cotton_candy_target cotton candy tiles via adjacency
-var win_condition_type: String = "score"
+#   WIN_SCORE         — reach target_score (default)
+#   WIN_COLLECT_COLOR — collect win_condition_color_target tiles of win_condition_color
+#   WIN_COTTON_CANDY  — destroy cotton_candy_target cotton candy tiles via adjacency
+#   WIN_JELLY         — clear jelly_target jelly cells
+#   WIN_DEFUSE_BOMBS  — defuse bombs_to_defuse bombs (boss-only, never rolled)
+var win_condition_type: String = WIN_SCORE
 var win_condition_color: int = -1            # tile type 0–5; -1 means not applicable
 var win_condition_color_target: int = 0
 var win_condition_color_progress: int = 0
@@ -100,8 +112,8 @@ func start_new_run() -> void:
 	purchased_vouchers.clear()
 	bonus_joker_slots = 0
 	blackout_color = -1
-	current_moves_remaining = 0
-	win_condition_type = "score"
+	moves_remaining = 0
+	win_condition_type = WIN_SCORE
 	win_condition_color = -1
 	win_condition_color_target = 0
 	win_condition_color_progress = 0
@@ -144,25 +156,25 @@ func roll_win_condition() -> void:
 	var roll: float = randf()
 	var ante: int = get_ante()
 	if roll < 0.25:
-		win_condition_type = "collect_color"
+		win_condition_type = WIN_COLLECT_COLOR
 		win_condition_color = randi() % 6
 		win_condition_color_target = BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE
 		cotton_candy_target = 0
 		jelly_target = 0
 	elif roll < 0.50:
-		win_condition_type = "cotton_candy"
+		win_condition_type = WIN_COTTON_CANDY
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE
 		jelly_target = 0
 	elif roll < 0.75:
-		win_condition_type = "jelly"
+		win_condition_type = WIN_JELLY
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = 0
 		jelly_target = BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE
 	else:
-		win_condition_type = "score"
+		win_condition_type = WIN_SCORE
 		win_condition_color = -1
 		win_condition_color_target = 0
 		cotton_candy_target = 0
@@ -299,7 +311,7 @@ func apply_purchase(item: Dictionary) -> bool:
 			permanent_items.append(item_id)
 		"voucher":
 			purchased_vouchers.append(item_id)
-			if item_id == "extra_joker_slot":
+			if item_id == Vouchers.VOUCHER_EXTRA_JOKER_SLOT:
 				bonus_joker_slots += 1
 	return true
 
@@ -317,7 +329,7 @@ func is_joker_negative(joker_id: String) -> bool:
 func recompute_bonus_joker_slots() -> void:
 	var n: int = 0
 	for v in purchased_vouchers:
-		if v == "extra_joker_slot":
+		if v == Vouchers.VOUCHER_EXTRA_JOKER_SLOT:
 			n += 1
 	for jid in joker_modifiers.keys():
 		if bool(joker_modifiers[jid].get("is_negative", false)):
@@ -574,7 +586,7 @@ func load_game() -> String:
 	for key in joker_modifiers.keys():
 		if not joker_slots.has(key):
 			joker_modifiers.erase(key)
-	win_condition_type          = str(data.get("win_condition_type", "score"))
+	win_condition_type          = str(data.get("win_condition_type", WIN_SCORE))
 	win_condition_color         = int(data.get("win_condition_color", -1))
 	win_condition_color_target  = int(data.get("win_condition_color_target", 0))
 	win_condition_color_progress = int(data.get("win_condition_color_progress", 0))

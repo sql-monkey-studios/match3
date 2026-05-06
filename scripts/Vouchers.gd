@@ -13,6 +13,13 @@ class_name Vouchers
 #   effect      — dispatch key used in RunData.apply_purchase() / effect sites
 #   is_voucher  — always true (distinguishes from items/jokers in shop pool)
 
+# Voucher ID constants — used as discriminators in RunData.purchased_vouchers
+# and dispatch keys in apply_purchase. Reference these instead of raw strings
+# so a typo fails at parse time.
+const VOUCHER_EXTRA_JOKER_SLOT:    String = "extra_joker_slot"
+const VOUCHER_HALF_PRICE_REROLLS:  String = "half_price_rerolls"
+const VOUCHER_RAISED_INTEREST_CAP: String = "raised_interest_cap"
+
 # Memoization — see Items.gd for the full contract. Catalog is immutable;
 # returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -30,30 +37,30 @@ static func catalog() -> Array:
 static func _build_catalog() -> Array:
 	var list: Array = []
 	list.append({
-		"id": "extra_joker_slot",
+		"id": VOUCHER_EXTRA_JOKER_SLOT,
 		"name": "Extra Joker Slot",
 		"description": "Adds one additional joker slot for the rest of this run.",
 		"cost": 0,
 		"category": "voucher",
-		"effect": "extra_joker_slot",
+		"effect": VOUCHER_EXTRA_JOKER_SLOT,
 		"is_voucher": true,
 	})
 	list.append({
-		"id": "half_price_rerolls",
+		"id": VOUCHER_HALF_PRICE_REROLLS,
 		"name": "Half-Price Rerolls",
 		"description": "Shop reroll costs are halved for the rest of this run.",
 		"cost": 0,
 		"category": "voucher",
-		"effect": "half_price_rerolls",
+		"effect": VOUCHER_HALF_PRICE_REROLLS,
 		"is_voucher": true,
 	})
 	list.append({
-		"id": "raised_interest_cap",
+		"id": VOUCHER_RAISED_INTEREST_CAP,
 		"name": "Raised Interest Cap",
 		"description": "Gold interest cap raised from 50g to 100g per round.",
 		"cost": 0,
 		"category": "voucher",
-		"effect": "raised_interest_cap",
+		"effect": VOUCHER_RAISED_INTEREST_CAP,
 		"is_voucher": true,
 	})
 	return list

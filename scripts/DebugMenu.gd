@@ -263,7 +263,13 @@ func _ready() -> void:
 	wc_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.add_child(wc_row)
 
-	for wc in [["Score", "score"], ["Collect Color", "collect_color"], ["Cotton Candy", "cotton_candy"], ["Jelly", "jelly"], ["Defuse Bombs", "defuse_bombs"]]:
+	for wc in [
+			["Score",         RunData.WIN_SCORE],
+			["Collect Color", RunData.WIN_COLLECT_COLOR],
+			["Cotton Candy",  RunData.WIN_COTTON_CANDY],
+			["Jelly",         RunData.WIN_JELLY],
+			["Defuse Bombs",  RunData.WIN_DEFUSE_BOMBS],
+		]:
 		var btn := Button.new()
 		btn.text = wc[0]
 		btn.custom_minimum_size = Vector2(140, 0)
@@ -518,7 +524,7 @@ func _set_status(msg: String) -> void:
 func _on_force_win_condition(wc_type: String) -> void:
 	RunData.win_condition_type = wc_type
 	match wc_type:
-		"collect_color":
+		RunData.WIN_COLLECT_COLOR:
 			RunData.win_condition_color = randi() % 6
 			RunData.win_condition_color_target = RunData.BASE_TARGET_COLOR_TILES
 			RunData.win_condition_color_progress = 0
@@ -526,7 +532,7 @@ func _on_force_win_condition(wc_type: String) -> void:
 			RunData.cotton_candy_destroyed = 0
 			RunData.jelly_target = 0
 			RunData.jelly_destroyed = 0
-		"cotton_candy":
+		RunData.WIN_COTTON_CANDY:
 			RunData.win_condition_color = -1
 			RunData.win_condition_color_target = 0
 			RunData.win_condition_color_progress = 0
@@ -534,7 +540,7 @@ func _on_force_win_condition(wc_type: String) -> void:
 			RunData.cotton_candy_destroyed = 0
 			RunData.jelly_target = 0
 			RunData.jelly_destroyed = 0
-		"jelly":
+		RunData.WIN_JELLY:
 			RunData.win_condition_color = -1
 			RunData.win_condition_color_target = 0
 			RunData.win_condition_color_progress = 0
@@ -542,7 +548,7 @@ func _on_force_win_condition(wc_type: String) -> void:
 			RunData.cotton_candy_destroyed = 0
 			RunData.jelly_target = RunData.BASE_JELLY_COUNT
 			RunData.jelly_destroyed = 0
-		"defuse_bombs":
+		RunData.WIN_DEFUSE_BOMBS:
 			RunData.win_condition_color = -1
 			RunData.win_condition_color_target = 0
 			RunData.win_condition_color_progress = 0
@@ -552,8 +558,8 @@ func _on_force_win_condition(wc_type: String) -> void:
 			RunData.jelly_destroyed = 0
 			RunData.bombs_to_defuse = 5
 			RunData.bombs_defused = 0
-			RunData.current_boss_id = "bomb_tiles"
-		_:  # "score"
+			RunData.current_boss_id = Bosses.BOSS_BOMB_TILES
+		_:  # WIN_SCORE
 			RunData.win_condition_color = -1
 			RunData.win_condition_color_target = 0
 			RunData.win_condition_color_progress = 0

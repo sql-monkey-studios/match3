@@ -321,7 +321,7 @@ func _refresh_items_label() -> void:
 
 func _current_reroll_cost() -> int:
 	var base: int = REROLL_BASE_COST + _reroll_count * REROLL_COST_INCREMENT
-	if RunData.purchased_vouchers.has("half_price_rerolls"):
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
 		return max(1, base / 2)
 	return base
 

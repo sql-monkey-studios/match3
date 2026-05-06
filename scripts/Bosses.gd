@@ -8,6 +8,14 @@ class_name Bosses
 #   description     — one-liner describing the penalty
 #   modifier_type   — dispatch key for Main._apply_boss_modifier()
 
+# Boss ID constants — used as discriminators in RunData.current_boss_id and
+# checked across Main / BombDefuseZone / DebugMenu. Reference these instead
+# of raw strings so a typo fails at parse time.
+const BOSS_GOLD_DRAIN:     String = "gold_drain"
+const BOSS_TIGHT_DEADLINE: String = "tight_deadline"
+const BOSS_BLACKOUT:       String = "blackout"
+const BOSS_BOMB_TILES:     String = "bomb_tiles"
+
 # Memoization — see Items.gd for the full contract. Catalog is immutable;
 # returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -25,28 +33,28 @@ static func catalog() -> Array:
 static func _build_catalog() -> Array:
 	var list: Array = []
 	list.append({
-		"id": "gold_drain",
+		"id": BOSS_GOLD_DRAIN,
 		"name": "Gold Drain",
 		"description": "Every swap costs 5g. Swaps are free if you have no gold.",
-		"modifier_type": "gold_drain",
+		"modifier_type": BOSS_GOLD_DRAIN,
 	})
 	list.append({
-		"id": "tight_deadline",
+		"id": BOSS_TIGHT_DEADLINE,
 		"name": "Tight Deadline",
 		"description": "You start with only 12 swaps this round.",
-		"modifier_type": "tight_deadline",
+		"modifier_type": BOSS_TIGHT_DEADLINE,
 	})
 	list.append({
-		"id": "blackout",
+		"id": BOSS_BLACKOUT,
 		"name": "Blackout",
 		"description": "One candy color is removed from the board and cannot be matched.",
-		"modifier_type": "blackout",
+		"modifier_type": BOSS_BLACKOUT,
 	})
 	list.append({
-		"id": "bomb_tiles",
+		"id": BOSS_BOMB_TILES,
 		"name": "Minefield",
 		"description": "Bombs drop onto the board every few swaps. Let them reach the bottom to defuse them — or lose swaps when they detonate.",
-		"modifier_type": "bomb_tiles",
+		"modifier_type": BOSS_BOMB_TILES,
 	})
 	return list
 
