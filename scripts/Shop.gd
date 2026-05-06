@@ -31,10 +31,10 @@ var current_voucher_offer: Dictionary = {}
 # Whether this shop is a post-boss shop (drives voucher card visibility + layout).
 var _is_boss_shop: bool = false
 
-# Which joker slot's tooltip is currently showing (or -1). Same sticky-zone
-# pattern as Main.gd: the tooltip stays up while the mouse is in the slot rect,
-# the tooltip rect, or the bridge between them. See _update_joker_tooltip().
-var _joker_tooltip_index: int = -1
+# Joker slot HUD + tooltip + sell flow lives in JokerHud (constructed in
+# _ready). Shop has no live-math suffix; the sell callback refreshes the
+# whole shop so freed-up slots re-enable joker buy buttons.
+var _joker_hud: JokerHud
 
 @onready var gold_label: Label = $GoldLabel
 @onready var items_label: RichTextLabel = $ItemsLabel
@@ -75,11 +75,16 @@ func _ready() -> void:
 	_voucher_card.buy_button.pressed.connect(_on_voucher_buy_pressed)
 	reroll_button.pressed.connect(_on_reroll_pressed)
 	next_round_button.pressed.connect(_on_next_round_pressed)
-	joker_sell_button.pressed.connect(_on_joker_sell_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
-	joker_tooltip.hide()
+	_joker_hud = JokerHud.new(
+		joker_slots_root, jokers_header, joker_tooltip,
+		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
+		joker_sell_button, get_viewport(),
+		JokerHud.LAYOUT_ROW_CENTERED, JokerHud.PREFER_BELOW,
+	)
+	_joker_hud.set_on_sold(_on_joker_sold)
 	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	if not saved_shop.is_empty():
@@ -113,9 +118,8 @@ func _ready() -> void:
 
 
 # Runs every frame so the joker tooltip hover + sticky logic stays responsive.
-# Mirrors Main._process()'s tooltip handling.
 func _process(_delta: float) -> void:
-	_update_joker_tooltip()
+	_joker_hud.update_tooltip()
 
 
 # Gathers the child nodes we care about for a single card Panel so we can
@@ -267,7 +271,7 @@ func _refresh_all() -> void:
 			ante, ria, RunData.ROUNDS_PER_ANTE, ria + 1,
 		]
 	_refresh_items_label()
-	_refresh_joker_slots()
+	_joker_hud.refresh_slots()
 	_refresh_reroll_button()
 	next_round_button.text = "Start Round %d" % (RunData.round_number + 1)
 	for i in range(cards.size()):
@@ -489,201 +493,9 @@ func _on_quit_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
 
 
-# --- Joker slot HUD ---------------------------------------------------------
-# Mirrors Main.gd's joker HUD so the player can inspect / sell jokers in the
-# shop. Functions kept near-verbatim copies of Main.gd's so behaviour (hover
-# sticky zone, tooltip positioning, sell-for-gold) stays identical between
-# the two scenes.
-
-# Update joker slot panels to match RunData.joker_slots.
-# Filled slots show the joker name + short category tag; empty slots show "—".
-# All slots stay on one row at full 60px width, centered within the container.
-func _refresh_joker_slots() -> void:
-	var effective_limit: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
-	jokers_header.text = "Jokers (%d/%d)" % [RunData.joker_slots.size(), effective_limit]
-	# Center the group: container is 316px wide, slots are 60px with 4px gaps.
-	var total_w: float = effective_limit * 60.0 + (effective_limit - 1) * 4.0
-	var start_x: float = (316.0 - total_w) / 2.0
-	for i in range(effective_limit):
-		var slot: Panel = _ensure_joker_slot(i, start_x)
-		var name_label: Label = slot.get_node("NameLabel") as Label
-		var cat_label: Label = slot.get_node("CategoryLabel") as Label
-		if i < RunData.joker_slots.size():
-			var jid: String = RunData.joker_slots[i]
-			var joker: Dictionary = Jokers.by_id(jid)
-			var negative: bool = RunData.is_joker_negative(jid)
-			var raw_name: String = str(joker.get("name", "?"))
-			name_label.text = ("★ " + raw_name) if negative else raw_name
-			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
-			cat_label.text = Jokers.category_tag(joker.get("category", ""))
-			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
-			GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
-			if negative:
-				GameUI.paint_negative_border(slot)
-		else:
-			name_label.text = "—"
-			cat_label.text = ""
-			slot.modulate = Color(0.55, 0.58, 0.68, 1)
-			GameUI.apply_rarity_border(slot, "sold")
-
-
-func _ensure_joker_slot(index: int, start_x: float) -> Panel:
-	var slot_name: String = "Slot%d" % (index + 1)
-	var slot: Panel = joker_slots_root.get_node_or_null(slot_name) as Panel
-	if slot == null:
-		var template: Panel = joker_slots_root.get_node("Slot1") as Panel
-		slot = template.duplicate() as Panel
-		slot.name = slot_name
-		joker_slots_root.add_child(slot)
-	var x: float = start_x + index * 64.0
-	slot.offset_left = x
-	slot.offset_right = x + 60.0
-	slot.offset_top = 0.0
-	slot.offset_bottom = 110.0
-	(slot.get_node("NameLabel") as Label).offset_right = 58.0
-	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
-	return slot
-
-
-# --- Joker tooltip & selling ------------------------------------------------
-
-# Mirrors Main._update_joker_tooltip(). Tooltip stays up while the mouse is
-# inside the slot rect, the tooltip rect, or the bridge between them, so the
-# sell button remains reachable on the path from slot → tooltip.
-func _update_joker_tooltip() -> void:
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-	var hovered_slot: int = -1
-	for i in range(RunData.joker_slots.size()):
-		var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (i + 1)) as Control
-		if slot == null:
-			break
-		if slot.get_global_rect().has_point(mouse_pos):
-			hovered_slot = i
-			break
-
-	var sticky: bool = _mouse_in_joker_sticky_zone(mouse_pos)
-
-	if hovered_slot != -1:
-		if hovered_slot != _joker_tooltip_index:
-			_joker_tooltip_index = hovered_slot
-			_show_joker_tooltip(hovered_slot)
-	elif sticky:
-		pass  # still interacting with the current tooltip
-	else:
-		if _joker_tooltip_index != -1:
-			_hide_joker_tooltip()
-
-
-func _mouse_in_joker_sticky_zone(mouse_pos: Vector2) -> bool:
-	if not joker_tooltip.visible:
-		return false
-	if _joker_tooltip_index < 0 or _joker_tooltip_index >= RunData.joker_slots.size():
-		return false
-	var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (_joker_tooltip_index + 1)) as Control
-	if slot == null:
-		return false
-	var slot_rect: Rect2 = slot.get_global_rect()
-	var tooltip_rect: Rect2 = joker_tooltip.get_global_rect()
-	var pad: float = 6.0
-	if slot_rect.grow(pad).has_point(mouse_pos):
-		return true
-	if tooltip_rect.grow(pad).has_point(mouse_pos):
-		return true
-	# Bridge: vertical gap between slot and tooltip on their shared horizontal
-	# extent, so the mouse path between them doesn't dismiss the tooltip.
-	var bridge_left: float = max(slot_rect.position.x, tooltip_rect.position.x) - pad
-	var bridge_right: float = min(slot_rect.end.x, tooltip_rect.end.x) + pad
-	var bridge_top: float = min(slot_rect.end.y, tooltip_rect.end.y) - pad
-	var bridge_bottom: float = max(slot_rect.position.y, tooltip_rect.position.y) + pad
-	if bridge_right > bridge_left and bridge_bottom > bridge_top:
-		var bridge: Rect2 = Rect2(
-			bridge_left, bridge_top,
-			bridge_right - bridge_left, bridge_bottom - bridge_top,
-		)
-		if bridge.has_point(mouse_pos):
-			return true
-	return false
-
-
-func _show_joker_tooltip(slot_index: int) -> void:
-	var jid: String = RunData.joker_slots[slot_index]
-	var joker: Dictionary = Jokers.by_id(jid)
-	var negative: bool = RunData.is_joker_negative(jid)
-	joker_tooltip_name.text = ("★ " + str(joker.get("name", "?"))) if negative else str(joker.get("name", "?"))
-	joker_tooltip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
-			else Jokers.category_tag(joker.get("category", ""))
-	var desc: String = str(joker.get("description", ""))
-	if negative:
-		desc += "\n\nNegative — does not count against your joker slot limit."
-	joker_tooltip_desc.text = desc
-	joker_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
-	_joker_tooltip_index = slot_index
-	_resize_joker_tooltip()
-	_position_joker_tooltip(slot_index)
-	joker_tooltip.show()
-
-
-func _resize_joker_tooltip() -> void:
-	const PAD: float = 10.0
-	const GAP: float = 4.0
-	const DESC_WIDTH: float = 300.0
-	const NAME_H: float = 26.0
-	const CAT_H: float = 20.0
-	const DESC_MIN_H: float = 30.0
-	const BTN_W: float = 140.0
-	const BTN_H: float = 32.0
-	const BTN_GAP: float = 10.0
-	var panel_w: float = DESC_WIDTH + PAD * 2.0
-	joker_tooltip_desc.size.x = DESC_WIDTH
-	var desc_h: float = max(joker_tooltip_desc.get_content_height(), DESC_MIN_H)
-	var name_y: float = PAD
-	var cat_y: float = name_y + NAME_H + GAP
-	var desc_y: float = cat_y + CAT_H + GAP
-	var btn_y: float = desc_y + desc_h + BTN_GAP
-	var panel_h: float = btn_y + BTN_H + PAD
-	joker_tooltip.size = Vector2(panel_w, panel_h)
-	joker_tooltip_name.position = Vector2(PAD, name_y)
-	joker_tooltip_name.size = Vector2(DESC_WIDTH, NAME_H)
-	joker_tooltip_category.position = Vector2(PAD, cat_y)
-	joker_tooltip_category.size = Vector2(DESC_WIDTH, CAT_H)
-	joker_tooltip_desc.position = Vector2(PAD, desc_y)
-	joker_tooltip_desc.size = Vector2(DESC_WIDTH, desc_h)
-	joker_sell_button.size = Vector2(BTN_W, BTN_H)
-	joker_sell_button.position = Vector2((panel_w - BTN_W) * 0.5, btn_y)
-
-
-func _position_joker_tooltip(slot_index: int) -> void:
-	# Shop joker strip sits near the top of the screen, so prefer placing the
-	# tooltip BELOW the slot. Falls back to above if it would clip the bottom.
-	var slot: Control = joker_slots_root.get_node_or_null("Slot%d" % (slot_index + 1)) as Control
-	if slot == null:
-		return
-	var slot_rect: Rect2 = slot.get_global_rect()
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var tooltip_size: Vector2 = joker_tooltip.size
-	var pos: Vector2 = Vector2(
-		slot_rect.position.x + slot_rect.size.x * 0.5 - tooltip_size.x * 0.5,
-		slot_rect.position.y + slot_rect.size.y + 8.0,
-	)
-	if pos.y + tooltip_size.y > viewport_size.y - 8.0:
-		pos.y = slot_rect.position.y - tooltip_size.y - 8.0
-	pos.x = clamp(pos.x, 8.0, viewport_size.x - tooltip_size.x - 8.0)
-	pos.y = clamp(pos.y, 8.0, viewport_size.y - tooltip_size.y - 8.0)
-	joker_tooltip.position = pos
-
-
-func _hide_joker_tooltip() -> void:
-	joker_tooltip.hide()
-	_joker_tooltip_index = -1
-
-
-func _on_joker_sell_pressed() -> void:
-	if _joker_tooltip_index < 0 or _joker_tooltip_index >= RunData.joker_slots.size():
-		return
-	var joker: Dictionary = Jokers.by_id(RunData.joker_slots[_joker_tooltip_index])
-	var refund: int = RunData.sell_joker_at(_joker_tooltip_index)
+# JokerHud already refreshed slots + hid the tooltip. The shop also needs a
+# full refresh because freeing a slot or gaining gold can re-enable buy
+# buttons elsewhere on the screen.
+func _on_joker_sold(refund: int, joker: Dictionary) -> void:
 	status_label.text = "Sold %s — +%d gold." % [joker.get("name", "joker"), refund]
-	_hide_joker_tooltip()
-	# Full refresh: gold label, items summary, joker slots, and buy buttons
-	# (since selling may re-enable joker purchases — slots freed, gold changed).
 	_refresh_all()
