@@ -3,6 +3,7 @@
 # Godot 4 imported assets (can be regenerated)
 .import/
 *.import
+*.uid
 
 # Godot 4 build outputs
 .godot/
