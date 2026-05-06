@@ -8,7 +8,21 @@ class_name Bosses
 #   description     — one-liner describing the penalty
 #   modifier_type   — dispatch key for Main._apply_boss_modifier()
 
+# Memoization — see Items.gd for the full contract. Catalog is immutable;
+# returned array and dicts are shared references. DO NOT mutate.
+static var _cached_catalog: Array = []
+static var _cached_by_id: Dictionary = {}
+
+
 static func catalog() -> Array:
+	if _cached_catalog.is_empty():
+		_cached_catalog = _build_catalog()
+		for boss in _cached_catalog:
+			_cached_by_id[boss.id] = boss
+	return _cached_catalog
+
+
+static func _build_catalog() -> Array:
 	var list: Array = []
 	list.append({
 		"id": "gold_drain",
@@ -38,7 +52,5 @@ static func catalog() -> Array:
 
 
 static func by_id(id: String) -> Dictionary:
-	for boss in catalog():
-		if boss.id == id:
-			return boss
-	return {}
+	catalog()
+	return _cached_by_id.get(id, {})

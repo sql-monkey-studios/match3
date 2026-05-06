@@ -171,31 +171,38 @@ func _apply_boss_layout() -> void:
 
 
 # Looks up a full item/joker dict by id. Returns {} for sold slots (empty id)
-# or any id that no longer exists in the catalog.
+# or any id that no longer exists in the catalog. Always returns a fresh
+# duplicate — offers may be mutated downstream (negative modifier).
 func _offer_from_id(id: String) -> Dictionary:
 	if id == "":
 		return {}
 	var item: Dictionary = Items.by_id(id)
 	if not item.is_empty():
-		return item
+		return item.duplicate(true)
 	var joker: Dictionary = Jokers.by_id(id)
-	return joker  # empty dict if not found — treated as a sold slot
+	if joker.is_empty():
+		return {}
+	return joker.duplicate(true)
 
 
 # --- Pool & weighted random -------------------------------------------------
 
 # Returns the combined item + joker pool. Jokers the player already owns are
 # excluded — duplicates aren't a design goal right now, so no point offering
-# something you can't stack.
+# something you can't stack. Each entry is a fresh duplicate of the cached
+# catalog dict so downstream offer mutation (negative modifier) doesn't
+# pollute the static cache.
 func _combined_pool() -> Array:
-	var pool: Array = Items.catalog()
+	var pool: Array = []
+	for item in Items.catalog():
+		pool.append(item.duplicate(true))
 	var owned: Dictionary = {}
 	for jid in RunData.joker_slots:
 		owned[jid] = true
 	for j in Jokers.catalog():
 		if owned.has(j.id):
 			continue
-		pool.append(j)
+		pool.append(j.duplicate(true))
 	return pool
 
 

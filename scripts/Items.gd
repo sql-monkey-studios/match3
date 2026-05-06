@@ -22,8 +22,26 @@ const WEIGHT_COMMON:   int = 100
 const WEIGHT_UNCOMMON: int = 30
 const WEIGHT_RARE:     int = 10
 
+# Memoization. The catalog is immutable static data, so we build it once and
+# hand out the SAME array (and dicts) on every call. Hot-path scoring used to
+# rebuild this array every call to shape_multiplier_id_for_type — once per
+# scored tile per cascade wave.
+#
+# CONTRACT: callers MUST NOT mutate the returned array or its dicts. If you
+# need to mutate (sort, append, set fields), call `.duplicate(true)` first.
+static var _cached_catalog: Array = []
+static var _cached_by_id: Dictionary = {}
+
 
 static func catalog() -> Array:
+	if _cached_catalog.is_empty():
+		_cached_catalog = _build_catalog()
+		for item in _cached_catalog:
+			_cached_by_id[item.id] = item
+	return _cached_catalog
+
+
+static func _build_catalog() -> Array:
 	var list: Array = []
 	list.append({
 		"id": "extra_turns",
@@ -142,14 +160,15 @@ static func get_random_common() -> Dictionary:
 
 
 static func by_id(id: String) -> Dictionary:
-	for item in catalog():
-		if item.id == id:
-			return item
-	return {}
+	# Ensures cache is built; the assignment below reads from _cached_by_id.
+	catalog()
+	return _cached_by_id.get(id, {})
 
 
+# Fresh array (so shuffling won't reorder the cached catalog) but the dicts
+# inside are shared cache references — read-only.
 static func random_selection(n: int) -> Array:
-	var all: Array = catalog()
+	var all: Array = catalog().duplicate()
 	all.shuffle()
 	var out: Array = []
 	for i in range(min(n, all.size())):
@@ -159,6 +178,7 @@ static func random_selection(n: int) -> Array:
 
 # Shape-multiplier lookup for Board scoring. Given a tile type (int),
 # returns the item id that multiplies matches of that type, or "" if none.
+# Hot path — called once per scored tile per cascade wave.
 static func shape_multiplier_id_for_type(tile_type: int) -> String:
 	for item in catalog():
 		if item.get("effect", "") == "shape_multiplier" and item.get("tile_type", -1) == tile_type:
