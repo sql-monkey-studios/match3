@@ -26,9 +26,11 @@ var current_offers: Array = []
 # Tracks how many times the player has rerolled this shop visit.
 # Resets to 0 on _ready (each new shop visit). Cost = BASE + count * INCREMENT.
 var _reroll_count: int = 0
-# Voucher offered after a boss round win. {} if not a boss shop or already taken.
+# Voucher offered for the current ante (read from RunData.ante_voucher_id).
+# {} if the player already bought it this run, or all vouchers are purchased.
 var current_voucher_offer: Dictionary = {}
-# Whether this shop is a post-boss shop (drives voucher card visibility + layout).
+# Whether this shop is a post-boss shop. Drives the subtitle wording only —
+# the voucher card is now shown in every shop, not just boss shops.
 var _is_boss_shop: bool = false
 
 # Joker slot HUD + tooltip + sell flow lives in JokerHud (constructed in
@@ -102,18 +104,17 @@ func _ready() -> void:
 			current_offers.append(offer)
 		while current_offers.size() < NUM_OFFERS:
 			current_offers.append({})
-		var vid: String = str(saved_shop.get("voucher_offer_id", ""))
-		current_voucher_offer = _voucher_from_id(vid)
 	else:
 		current_offers = _roll_offers(NUM_OFFERS)
 		_roll_negative_offers(current_offers)
-		if _is_boss_shop:
-			var available: Array = Vouchers.available(RunData.purchased_vouchers)
-			if not available.is_empty():
-				available.shuffle()
-				current_voucher_offer = available[0]
-	if _is_boss_shop:
-		_apply_boss_layout()
+	# Voucher offer is sourced from RunData (per-ante) every shop, not from
+	# saved shop state. If it's already been purchased this ante, treat as empty.
+	var ante_vid: String = RunData.ante_voucher_id
+	if ante_vid != "" and not RunData.purchased_vouchers.has(ante_vid):
+		current_voucher_offer = Vouchers.by_id(ante_vid)
+	else:
+		current_voucher_offer = {}
+	_apply_voucher_layout()
 	_refresh_all()
 
 
@@ -150,19 +151,14 @@ func _save_shop_state() -> void:
 		if offer.get("is_negative", false):
 			mod["is_negative"] = true
 		offer_mods.append(mod)
-	RunData.set_shop_state(offer_ids, _reroll_count, current_voucher_offer.get("id", ""), offer_mods)
+	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods)
 	RunData.save_game("shop")
 
 
-func _voucher_from_id(id: String) -> Dictionary:
-	if id == "":
-		return {}
-	return Vouchers.by_id(id)
-
-
 # Shifts the 3 item cards left to make room for the VoucherCard on the right.
-# Boss shop layout: cards at x=50, 340, 630 (280px wide) + VoucherCard at 920.
-func _apply_boss_layout() -> void:
+# Now applied to every shop (voucher card is permanent, refreshes per-ante).
+# Cards at x=50, 340, 630 (280px wide) + VoucherCard at 920.
+func _apply_voucher_layout() -> void:
 	var new_lefts: Array = [50.0, 340.0, 630.0]
 	for i in range(cards.size()):
 		var panel: Panel = cards[i].root
@@ -263,7 +259,7 @@ func _refresh_all() -> void:
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
 	if _is_boss_shop:
-		subtitle.text = "Ante %d · Round %d/%d (Boss) cleared! Choose a voucher, then prepare for the next ante." % [
+		subtitle.text = "Ante %d · Round %d/%d (Boss) cleared! Prepare for the next ante." % [
 			ante, ria, RunData.ROUNDS_PER_ANTE,
 		]
 	else:
@@ -276,8 +272,7 @@ func _refresh_all() -> void:
 	next_round_button.text = "Start Round %d" % (RunData.round_number + 1)
 	for i in range(cards.size()):
 		_refresh_card(i)
-	if _is_boss_shop:
-		_refresh_voucher_card()
+	_refresh_voucher_card()
 
 
 func _refresh_items_label() -> void:
@@ -393,18 +388,22 @@ func _refresh_voucher_card() -> void:
 		GameUI.apply_rarity_border(voucher_card_panel, "sold", 3)
 		_voucher_card.name_label.text = "[center]—[/center]"
 		_voucher_card.type_label.text = ""
-		_voucher_card.desc_label.text = "[center]Already taken.[/center]"
+		var available_left: bool = not Vouchers.available(RunData.purchased_vouchers).is_empty()
+		_voucher_card.desc_label.text = "[center]%s[/center]" % (
+			"Next ante." if available_left else "All vouchers purchased."
+		)
 		_voucher_card.cost_label.text = ""
-		_voucher_card.buy_button.text = "Taken"
+		_voucher_card.buy_button.text = "—"
 		_voucher_card.buy_button.disabled = true
 		return
 	GameUI.apply_rarity_border(voucher_card_panel, "rare", 3)
 	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
 	_voucher_card.type_label.text = "Voucher"
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
-	_voucher_card.cost_label.text = "Free"
-	_voucher_card.buy_button.text = "Take"
-	_voucher_card.buy_button.disabled = false
+	var cost: int = int(current_voucher_offer.get("cost", 0))
+	_voucher_card.cost_label.text = "%dg" % cost
+	_voucher_card.buy_button.text = "Buy"
+	_voucher_card.buy_button.disabled = RunData.gold < cost
 
 
 func _category_label(offer: Dictionary) -> String:
@@ -451,11 +450,18 @@ func _on_buy_pressed(i: int) -> void:
 func _on_voucher_buy_pressed() -> void:
 	if current_voucher_offer.is_empty():
 		return
+	var cost: int = int(current_voucher_offer.get("cost", 0))
+	if not RunData.spend_gold(cost):
+		status_label.text = "Not enough gold."
+		return
 	var ok: bool = RunData.apply_purchase(current_voucher_offer)
 	if not ok:
-		status_label.text = "Voucher failed — check Output."
+		# Refund gold so it's never silently lost — mirrors item-buy fallback.
+		RunData.add_gold(cost)
+		status_label.text = "Voucher failed — gold refunded. Check Output."
+		_refresh_all()
 		return
-	status_label.text = "Voucher taken: %s" % current_voucher_offer.get("name", "")
+	status_label.text = "Purchased voucher: %s" % current_voucher_offer.get("name", "")
 	current_voucher_offer = {}
 	_save_shop_state()
 	_refresh_all()
