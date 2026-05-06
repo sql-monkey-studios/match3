@@ -52,3 +52,5 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth))
 **Blackout boss:** `RunData.blackout_color` is set to a random candy type. Those tiles are excluded from match detection (`BoardMatcher._is_matchable`) and cannot form matches. When they reach the bottom row during gravity, `Board._pop_blackout_bottom_row()` scores and removes them (mini-wave pattern). Tiles already on the bottom row at round start won't auto-pop until the first cascade — v1 limitation.
 
 **Gold drain boss at 0g:** If the player is broke, the swap still goes through (no gold deducted). Never block a swap due to gold drain — that would softlock the run.
+
+**Minefield boss:** `bomb_tiles` boss. Bombs spawn in the top 4 rows on a timer (10 moves). Bombs fall with gravity and are swappable. Reaching the bottom row defuses the bomb; hitting 0 detonates (3×3 blast, no score, −3 swaps). Win condition is `"defuse_bombs"` — set by `_apply_boss_modifiers()`, never rolled by `roll_win_condition()`. After each defuse, if no bombs remain, one spawns immediately. `BombDefuseZone.gd` is added as a child of Board in `_ready()` and draws the indicator overlay.

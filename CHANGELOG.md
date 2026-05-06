@@ -4,6 +4,27 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 5, 2026 — Minefield boss
+
+New `bomb_tiles` boss ("Minefield") added as a fourth boss type.
+
+### Mechanic
+- Bombs spawn in the top 4 rows with a 10-move countdown timer; 3 bombs at round start, 2 more every 4 swaps
+- Bombs fall with gravity and are fully swappable — player can actively push them toward the bottom row
+- Getting a bomb to the bottom row defuses it (win condition); timer hitting 0 detonates — destroys a 3×3 area with no score awarded and costs 3 swaps
+- If the field ever empties of bombs between spawns, a new one drops immediately
+- Win condition: **Defuse Bombs** — boss-only, never rolls in normal rounds; target scales with ante (3 + 2×(ante-1))
+
+### Technical
+- `BombDefuseZone.gd` — new Node2D child of Board; draws a pulsing green strip + downward arrows on the bottom row during Minefield rounds
+- Bomb tiles render with a countdown number; urgency pulse kicks in at timer ≤ 2
+- Direct swap to bottom row defuses without needing a match (uses one swap)
+- Full `serialize`/`deserialize` support — timer and position survive debug menu round-trips and save/load
+- DebugMenu "Defuse Bombs" force win condition button for testing
+- Fixed: defused tile gap now correctly triggers a gravity pass before refill (same fix as blackout)
+
+---
+
 ## [Tommy] May 1, 2026 — /wrapup slash command
 
 New `/wrapup` slash command added to `.claude/commands/wrapup.md` — available to both of us automatically (no setup needed after pulling).

@@ -27,12 +27,6 @@ When the player's single move directly causes two separate matches simultaneousl
 ### Smaller / Alternate-Shaped Board
 Board shrinks (e.g., 6×6) or changes shape (circular grid, triangle, etc.) to reduce room for maneuver.
 
-### Bomb Tiles
-Bomb-colored tiles that behave like normal candies (fall with gravity, colored randomly). Two possible variants:
-- Standard: matching adjacent to a bomb OR matching a bomb subtracts score or costs turns (or both)
-- Alternate: matching WITH a bomb without moving it gives a bonus instead
-Could be two separate bomb types.
-
 ### Gravity Shift
 Gravity direction changes every turn — tiles fall from a different direction each turn. Disrupts planning significantly, works as a gimmick round.
 
