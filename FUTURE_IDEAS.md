@@ -16,20 +16,11 @@ Candies that count as any color. Should not spawn naturally — only introduced 
 ### Smaller / Alternate-Shaped Board
 Board shrinks (e.g., 6×6) or changes shape (circular grid, triangle, etc.) to reduce room for maneuver.
 
-### Gravity Shift
-Gravity direction changes every turn — tiles fall from a different direction each turn. Disrupts planning significantly, works as a gimmick round.
-
 ### Wave Mechanic
 Tiles do not naturally fall to repopulate after matches. Player must clear enough tiles in a single cascade to trigger a fresh wave. Wave threshold increases each wave.
 
 ### Gravity-After-Every-Match
-After each non-cascade match, gravity shifts to a random direction. Any player ability that controls gravity takes priority over this effect.
-
-### Spreading Cotton Candy
-Every N matches (tunable, ~3), one random non-cotton-candy tile converts into a new cotton candy tile. The board slowly fills with obstacles the longer the player takes. Creates a race-against-the-spread dynamic. Can be a standalone boss round or layered as a modifier on top of a normal cotton candy win condition.
-
-### Multi-Debuff Compound
-Multiple modifiers active simultaneously — individually manageable, brutal when compounded.
+After each non-cascade match, gravity shifts to a random direction. Any player ability that controls gravity takes priority over this effect. (Variant of Gravity Shift — that one alternates per swap; this one is per-match-group and randomizes direction.)
 
 ### Boss Jelly (Multi-Hit Destruction)
 Jelly cells require multiple matches **within the same cell** before clearing (e.g., 3 layers). Each time a tile is matched on that cell, one layer is removed. Requires strategic targeting via cascades or repeated swaps.
@@ -85,7 +76,7 @@ Explore: L-shapes, zigzags, or other formations.
 ## Balance & Tuning
 
 ### Playtest Round
-Full playtest pass of all 46 jokers + all items. Barrel Roll feel/price tuning.
+Full playtest pass of all 46 jokers + 18 items. Barrel Roll feel/price tuning.
 
 ---
 

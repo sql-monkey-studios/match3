@@ -239,7 +239,18 @@ func _roll_boss() -> void:
 	if catalog.is_empty():
 		ante_boss_id = ""
 		return
-	ante_boss_id = catalog[randi() % catalog.size()].get("id", "")
+	# Endless-only bosses (e.g. Multi-Debuff) are gated behind ante 8. round_number
+	# may not be set yet during start_new_run (we're at round 1 by then), so we
+	# compute the ante from whatever round we're crossing into.
+	var ante: int = get_ante()
+	var pool: Array = catalog
+	if ante <= ANTE_BASE_TARGETS.size():
+		pool = catalog.filter(func(b: Dictionary) -> bool:
+			return not Bosses.is_endless_only(b.get("id", ""))
+		)
+		if pool.is_empty():
+			pool = catalog
+	ante_boss_id = pool[randi() % pool.size()].get("id", "")
 
 
 # Roll the voucher offered for the current ante. Called by start_new_run
