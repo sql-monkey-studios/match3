@@ -120,6 +120,7 @@ func _ready() -> void:
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	board.tiles_scored.connect(_on_tiles_scored)
 	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
+	board.cotton_candy_target_changed.connect(_refresh_cotton_candy_label)
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
 	board.bomb_detonated.connect(_on_bomb_detonated)
 	board.bomb_defused.connect(_on_bomb_defused)
@@ -269,7 +270,9 @@ func _on_move_made() -> void:
 	boss_banner.hide()
 	RunData.moves_remaining -= 1
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
-	if RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN and RunData.gold > 0:
+	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
+			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
+			and RunData.gold > 0:
 		var drain: int = min(5, RunData.gold)
 		RunData.gold -= drain
 		hint_label.text = "Gold Drain — -%dg" % drain
@@ -948,6 +951,20 @@ func _apply_boss_modifiers() -> void:
 			board.spawn_bomb()
 			board.spawn_bomb()
 			board.spawn_bomb()
+		Bosses.BOSS_SPREADING_CC:
+			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
+			# runs later in _ready and reads win_condition_type, so the initial
+			# board layout still gets the proper cotton-candy seeding.
+			RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+		Bosses.BOSS_GRAVITY_SHIFT:
+			# Randomize the starting parity so the player can't tell which way
+			# gravity will fall on their first swap.
+			board.set_gravity_shift_index(randi() % 2)
+		Bosses.BOSS_MULTI_DEBUFF:
+			# Compounded modifiers: reduced swaps + blacked out color + per-swap
+			# gold drain (the gold drain piece fires from _on_move_made).
+			RunData.moves_remaining = 12
+			RunData.blackout_color = randi() % 6
 
 
 func _show_boss_banner() -> void:
@@ -955,7 +972,10 @@ func _show_boss_banner() -> void:
 	if boss.is_empty():
 		return
 	var color_note: String = ""
-	if RunData.current_boss_id == Bosses.BOSS_BLACKOUT and RunData.blackout_color >= 0:
+	# Blackout color note shows for any boss that activates a blackout color
+	# (currently Blackout itself + Multi-Debuff). Driven off blackout_color
+	# rather than the boss id so future blackout-flavored bosses pick it up.
+	if RunData.blackout_color >= 0:
 		var sym: String = GameUI.shape_symbol(RunData.blackout_color)
 		var hex: String = GameUI.shape_color_hex(RunData.blackout_color)
 		color_note = "\n[color=%s]%s[/color] cannot be matched this round." % [hex, sym]

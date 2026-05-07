@@ -15,6 +15,13 @@ const BOSS_GOLD_DRAIN:     String = "gold_drain"
 const BOSS_TIGHT_DEADLINE: String = "tight_deadline"
 const BOSS_BLACKOUT:       String = "blackout"
 const BOSS_BOMB_TILES:     String = "bomb_tiles"
+const BOSS_SPREADING_CC:   String = "spreading_cc"
+const BOSS_GRAVITY_SHIFT:  String = "gravity_shift"
+const BOSS_MULTI_DEBUFF:   String = "multi_debuff"
+
+# Bosses listed here are eligible only after the base 8 antes have been beaten
+# (endless mode). RunData._roll_boss filters them out for ante <= 8.
+const ENDLESS_ONLY: Array = [BOSS_MULTI_DEBUFF]
 
 # Memoization — see Items.gd for the full contract. Catalog is immutable;
 # returned array and dicts are shared references. DO NOT mutate.
@@ -56,9 +63,31 @@ static func _build_catalog() -> Array:
 		"description": "Bombs drop onto the board every few swaps. Let them reach the bottom to defuse them — or lose swaps when they detonate.",
 		"modifier_type": BOSS_BOMB_TILES,
 	})
+	list.append({
+		"id": BOSS_SPREADING_CC,
+		"name": "Spreading Cotton Candy",
+		"description": "Win condition is forced to Cotton Candy. Every 3 match groups, a random tile turns into cotton candy — and your target grows with it.",
+		"modifier_type": BOSS_SPREADING_CC,
+	})
+	list.append({
+		"id": BOSS_GRAVITY_SHIFT,
+		"name": "Gravity Shift",
+		"description": "Gravity alternates between falling down and falling rightward — every swap flips the direction.",
+		"modifier_type": BOSS_GRAVITY_SHIFT,
+	})
+	list.append({
+		"id": BOSS_MULTI_DEBUFF,
+		"name": "Multi-Debuff",
+		"description": "Endless only. Three modifiers stacked: 12 swaps to start, one color blacked out, and 5g drained per swap.",
+		"modifier_type": BOSS_MULTI_DEBUFF,
+	})
 	return list
 
 
 static func by_id(id: String) -> Dictionary:
 	catalog()
 	return _cached_by_id.get(id, {})
+
+
+static func is_endless_only(id: String) -> bool:
+	return ENDLESS_ONLY.has(id)

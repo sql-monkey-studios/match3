@@ -4,6 +4,30 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 6, 2026 — Three new bosses: Spreading CC, Gravity Shift, Multi-Debuff
+
+Added three new boss modifiers, doubling the boss pool from 4 to 7. Multi-Debuff is gated to endless mode (post-ante-8) since it stacks three penalties simultaneously.
+
+### The bosses
+- **Spreading Cotton Candy** — Forces the Cotton Candy win condition. Every 3 match groups (counted across cascades and consumable activations), one random non-CC tile converts to cotton candy AND `cotton_candy_target` ticks up by 1. Per the user's spec, the win bar grows in lockstep with the spread so the player can never just outrun it.
+- **Gravity Shift** — Initial cascade gravity alternates between "down" and "right" each successful matched swap. Initial parity is randomized per round so the first swap's direction is unpredictable. Reuses the existing 2-direction `_apply_gravity` (already used by Gravity Flip joker), no new gravity engine needed.
+- **Multi-Debuff** *(endless only)* — Stacks Tight Deadline (12 swaps) + Blackout (one color unmatchable) + Gold Drain (5g/swap). Filtered out of `RunData._roll_boss()` for any ante ≤ 8 via a new `Bosses.ENDLESS_ONLY` array + `is_endless_only(id)` static helper.
+
+### Architecture notes
+- Three new `Bosses.BOSS_*` constants and catalog entries. `is_endless_only(id)` static helper. `RunData._roll_boss` filters endless-only bosses out for the base 8 antes.
+- New Board signal `cotton_candy_target_changed` so Spreading CC's target bumps trigger an immediate label refresh in Main without polling.
+- Two new round-scoped Board vars: `_spread_cc_match_count` and `_gravity_shift_swap_index`. Both reset on Board scene reload (per-round) — not persisted across mid-round saves (acceptable: at most one wave's worth of progress lost on resume).
+- `_initial_gravity_direction()` helper centralizes the boss-aware gravity start. Existing `wave.gravity_flipped` (from Gravity Flip joker) still applies on top — when the boss already set "right", the joker's flip becomes a no-op (acceptable interaction).
+- Boss banner blackout-color note is now driven by `RunData.blackout_color >= 0` instead of `current_boss_id == BOSS_BLACKOUT`, so Multi-Debuff also displays the locked color.
+- DebugMenu picks up the new bosses automatically (it iterates `Bosses.catalog()`).
+
+### Synergies / interactions
+- Cherry Pick can still adjacency-clear cotton candy during Spreading CC, giving the player a counterplay tool against the spread.
+- Gravity Flip joker becomes a partial no-op during the boss's "right" phase — wasted activation but no break.
+- Multi-Debuff in endless mode stacks intentionally with whatever items/jokers the player has accumulated. It's meant to be brutal.
+
+---
+
 ## [Austin] May 6, 2026 — Player-chosen win conditions + start-of-ante boss reveal
 
 Replaced the random per-round win-condition roll with a two-card RoundIntro screen between Shop and Main. Boss rounds remain random and untouched. The boss for an ante is now rolled at the **start** of the ante so RoundIntro can preview it (full modifier description, not just the name).

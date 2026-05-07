@@ -43,6 +43,10 @@ signal jelly_layer_destroyed(count: int)
 signal bomb_detonated(moves_lost: int)
 # Emitted when a bomb reaches the bottom row and is safely defused.
 signal bomb_defused
+# Emitted when the Spreading Cotton Candy boss converts a tile to cotton candy
+# AND bumps RunData.cotton_candy_target. Main listens to refresh the progress
+# label so the new target is visible immediately.
+signal cotton_candy_target_changed
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -155,6 +159,16 @@ var _armed_consumable: String = ""
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
 var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
+
+# Boss state — round-scoped, reset on scene reload (Board reloads each round).
+# Spreading Cotton Candy: every SPREAD_CC_THRESHOLD match groups, convert one
+# tile to cotton candy and bump RunData.cotton_candy_target by 1.
+const SPREAD_CC_THRESHOLD: int = 3
+var _spread_cc_match_count: int = 0
+# Gravity Shift: alternates initial cascade gravity direction each successful
+# matched swap. Even index = "down", odd index = "right". Set randomly at boss
+# start by Main so the first swap's direction is unpredictable.
+var _gravity_shift_swap_index: int = 0
 
 
 func _ready() -> void:
@@ -452,6 +466,11 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _free_move_armed_this_swap > 0:
 			_free_move_armed += _free_move_armed_this_swap
 			_free_move_armed_this_swap = 0
+		# Gravity Shift boss: bump the swap index AFTER this cascade so the next
+		# successful swap flips direction. Done here (not in _on_move_made) so
+		# only matched swaps tick the cycle — matchless reverts don't count.
+		if RunData.current_boss_id == Bosses.BOSS_GRAVITY_SHIFT:
+			_gravity_shift_swap_index += 1
 		move_made.emit()
 	busy = false
 
@@ -526,6 +545,49 @@ func spawn_cotton_candy_tiles() -> void:
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		_seed_guaranteed_match()
+
+
+# Spreading Cotton Candy boss helper: pick a random eligible tile and convert
+# it to cotton candy, then bump RunData.cotton_candy_target by 1. Skips tiles
+# inside the active match set (they're about to pop anyway) and any tile that
+# is already cotton candy / a bomb / a super candy.
+func _spread_one_cotton_candy(active_match_cells: Array) -> void:
+	var matched: Dictionary = {}
+	for c in active_match_cells:
+		matched[c] = true
+	var candidates: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_cotton_candy or t.is_bomb or t.is_super:
+				continue
+			if matched.has(Vector2i(x, y)):
+				continue
+			candidates.append(Vector2i(x, y))
+	if candidates.is_empty():
+		return
+	candidates.shuffle()
+	var cell: Vector2i = candidates[0]
+	(grid[cell.x][cell.y] as Tile).set_cotton_candy(true)
+	RunData.cotton_candy_target += 1
+	cotton_candy_target_changed.emit()
+
+
+# Initial gravity direction for a new cascade. Default "down"; Gravity Shift
+# boss overrides to alternate per swap.
+func _initial_gravity_direction() -> String:
+	if RunData.current_boss_id == Bosses.BOSS_GRAVITY_SHIFT and _gravity_shift_swap_index % 2 == 1:
+		return "right"
+	return "down"
+
+
+# Setter used by Main when the Gravity Shift boss starts, so the first swap's
+# direction isn't predictable.
+func set_gravity_shift_index(n: int) -> void:
+	_gravity_shift_swap_index = n
 
 
 # Place jelly under cells for the "jelly" win condition. Called by Main at round
@@ -1002,7 +1064,10 @@ func _resolve_cascade() -> void:
 	var combo_seed_bonus: int = 0
 	var mult_surge_bonus: int = 0
 	var gravity_frozen: bool = false
-	var gravity_direction: String = "down"
+	# Gravity Shift boss overrides the initial direction per swap (alternating
+	# down/right). Other paths leave it at "down". Once the cascade is running,
+	# Gravity Flip super still flips it via wave.gravity_flipped as before.
+	var gravity_direction: String = _initial_gravity_direction()
 	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
 	while true:
 		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
@@ -1010,6 +1075,15 @@ func _resolve_cascade() -> void:
 			break
 		# Classify shapes BEFORE popping so super candy anchors can survive.
 		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
+		# Spreading Cotton Candy boss: every SPREAD_CC_THRESHOLD match groups
+		# (counted across cascades within and between swaps), convert one tile
+		# to cotton candy and bump the win target proportionally. Done before
+		# popping so the new cotton candy doesn't interfere with this wave.
+		if RunData.current_boss_id == Bosses.BOSS_SPREADING_CC:
+			_spread_cc_match_count += groups.size()
+			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
+				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
+				_spread_one_cotton_candy(matches)
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
