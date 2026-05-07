@@ -18,6 +18,8 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
 - **End of session:** push branch + open PR via `gh pr create`.
+- **Before opening a PR — always run `/wrapup` first.** Keeps CHANGELOG / FUTURE_IDEAS / CLAUDE.md / README in sync with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
+- `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
 - Austin's gh CLI: `C:/Program Files/GitHub CLI/gh.exe`
 - Lock files in `.git/`: remove with `find ... -name "*.lock" | xargs rm`
