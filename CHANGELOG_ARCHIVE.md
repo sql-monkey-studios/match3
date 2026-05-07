@@ -4,6 +4,47 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 6, 2026 — Shared UI helpers + Sweet Glaze shop bug fix
+
+Extracted small Main↔Shop UI duplicates into `GameUI` and `Jokers` static helpers. Net −52 lines, plus one visible-bug fix.
+
+### Bug fixed
+- **Shop's items label was wrong for any Sweet Glaze owner.** Main folds Sweet Glaze's +0.05× per copy into every shape multiplier line and shows all 6 candy types when owned; Shop just rendered "Sweet Glaze" as a flat text line and never folded the +0.05× anywhere. After unifying both label-builders through `GameUI.format_shape_multiplier_lines(counts, font_size)`, Shop now matches Main — same fold-in, same all-6-types display.
+
+### Helpers extracted
+- `GameUI.format_shape_multiplier_lines(counts, font_size)` — sorted-descending shape-multiplier BBCode lines with Sweet Glaze fold-in.
+- `GameUI.apply_rarity_border(panel, rarity, border_width=2)` — duplicates the panel's stylebox and stamps a rarity-colored border. Falls back to a freshly-built StyleBoxFlat if the inherited stylebox isn't one (Main previously silently no-oped in that case; now it draws correctly).
+- `GameUI.paint_negative_border(panel)` — magenta override for negative-modifier jokers; replaces byte-identical helpers in Main and Shop.
+- `GameUI.rarity_hex(rarity)` — hex form of `rarity_color()` for inline BBCode; replaces `Shop._rarity_hex`.
+- `GameUI.NEGATIVE_HEX` — single source for `#c87df0`, was hardcoded in 3 places.
+- `Jokers.slot_tint(category)` — pastel tint per joker category; replaces byte-identical `_joker_slot_tint` in Main and Shop.
+
+### Visual consistency tweak
+- Shop's joker SLOTS (the small 60px panels in the HUD strip) used to get a 3px rarity border because Shop reused `_apply_card_border` for both shop cards AND slots. They now use the default 2px slot border, matching Main. Shop CARDS still use 3px (passed explicitly).
+
+### Notes
+- `format_shape_multiplier_lines` benefits doubly from PR #27's catalog memoization: it iterates `counts.keys()` calling `Items.by_id`, which is now O(1).
+
+---
+
+## [Tommy] May 6, 2026 — Catalog memoization (Tier B perf)
+
+Static catalogs (`Items.gd`, `Jokers.gd`, `Bosses.gd`, `Vouchers.gd`) used to rebuild their full dict array every `catalog()` / `by_id()` call. `BoardScorer.shape_multiplier()` hit `Items.shape_multiplier_id_for_type()` once per scored tile per cascade wave — and Joker dispatch hit `Jokers.by_id()` repeatedly per match group per wave. So a deep cascade with a few jokers triggered hundreds of catalog rebuilds.
+
+### Changes
+- Added `static var _cached_catalog` + `static var _cached_by_id` to all four catalog scripts. Lazy-initialized on first call. Subsequent calls return the cached array / dict by reference. `by_id()` is now an O(1) hashmap lookup.
+- Documented the contract: **catalog returns are SHARED REFERENCES — DO NOT MUTATE**. Callers that need to mutate (sort, append, set fields) must call `.duplicate(true)` themselves.
+- Fixed the three pre-existing mutators that would have corrupted the cache:
+  - `Shop._combined_pool()` was `pool = Items.catalog()` then `pool.append(...)` — appended to cache. Now builds a fresh array of dict duplicates.
+  - `Shop._offer_from_id()` returned cached dict directly; downstream `_apply_negative_modifier()` mutates it. Now returns `.duplicate(true)`.
+  - `DebugMenu` sort sites `var x = Items.catalog(); x.sort_custom(...)` — sort was in-place on cache. Now `.duplicate()` first.
+- Catalog-build code moved into private `_build_catalog()` helpers so `catalog()` itself stays small and obvious.
+
+### Why this matters
+Hot-path savings scale with cascade depth × joker count. On a deep cascade with 5 jokers and 4 waves, this avoids ~100 full-array rebuilds per swap. Behavior is unchanged — catalogs are immutable static data.
+
+---
+
 ## [Tommy] May 6, 2026 — Critical bug fixes from full-game review
 
 Ran a four-agent code review (reuse / quality / efficiency / architecture) over the entire game and shipped Tier-A fixes. All four are real gameplay bugs the agents caught.

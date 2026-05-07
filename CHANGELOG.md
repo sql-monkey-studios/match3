@@ -4,6 +4,67 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 6, 2026 — Joker Polish + copy-aware effect dispatch
+
+Added a consumable that doubles one owned joker for the round, plus the underlying refactor that makes every joker effect copy-aware (most jokers previously hardcoded "presence == 1 copy" and ignored stacking entirely). Polish is the first item that exercises the >1-copies path, but the helper is general — future work like "duplicate a random joker" or copy-stacking shop offers can lean on it.
+
+### Joker Polish item
+- **60g, uncommon consumable.** Press the in-game button, modal lists every owned non-excluded joker. Click one → polished for the rest of the round. Round-scoped: cleared at fresh round start by Main, cleared if the polished joker is sold mid-round.
+- **Excluded:** Stonks, Mult Lock, Reckless, Diagonal Hop, Long Reach, Shiny Candy. Reasons: binary-unlock passives (no doubling math), or awkward semantics (Stonks sell-value carry-over, Shiny spawn rate touches too many sites for v1).
+- **Save/load:** `polished_joker_id` persisted on mid-round saves so a quit during a polished round resumes cleanly.
+
+### `RunData.count_joker_copies(joker_id)` helper
+Returns slot count + 1 if it's the polished joker. Single source of truth for "how many copies do I own" — replaces ad-hoc `owned.has(...)` checks that implicitly assumed 1 copy. Going forward: any new joker / item that wants to count copies should call this helper, not iterate `joker_slots` itself.
+
+### Board.gd dispatch sites threaded
+The whole point of Polish is that every effect doubles cleanly. The helper got threaded through ~14 sites:
+
+- **Super-effect dispatch** (`_activate_super_candy`): one extra `_dispatch_super_effect` call when the polished id matches the effect id. Covers all 28 super-effect jokers in one line. Idempotent set/dict branches (Row Clearer, Area Bomb, etc.) are naturally safe.
+- **Free Lookahead bank rate** (`_activate_super_candy`): `+= 2 * copies` instead of `+= 2`.
+- **Streak per-swap** (`_try_swap`): `STREAK_PER_SWAP * copies`, capped by `STREAK_MAX`.
+- **Per-group on-match** (`_apply_on_match_per_group`): Penny, Oversize, Lucky Refund, High Roller, Magnet (loop), Trickle (counter increment), Lone Wolf, Portfolio.
+- **Per-wave on-match** (`_apply_on_match_per_wave`): Grizzled now compounds via `pow(factor, copies)`.
+- **Dual Match** (`_apply_on_match`): bonus chips + refund moves × copies.
+- **Score-wave passive multipliers** (`_score_wave`): Patience is Key, Last Stand.
+
+### JokerPicker modal
+Built programmatically (mirrors `ShapeColorPicker`). Lists owned non-excluded jokers in slot order, click-outside cancels without consuming the item. Empty list → hint label tells the player.
+
+### Synergies worth knowing
+- Score Nuke + Polish = +400 base chips on one super activation. Single largest single-wave swing in the game.
+- Free Lookahead + Polish = +4 banked swaps per super candy instead of +2.
+- Last Stand + Polish at 0 swaps = +1.0× cascade mult instead of +0.5×.
+- Grizzled + Polish at round 9 ≈ ×1.96 cascade mult instead of ×1.4 (compound via `pow`, capped per-copy).
+- Sell the polished joker mid-round → polish auto-clears (no ghost effect on a no-longer-owned joker).
+
+PR — opening alongside this changelog entry.
+
+---
+
+## [Tommy] May 6, 2026 — 4 new items (10 catalog entries)
+
+Three new consumables and a 6-color stacking permanent — dispatched in parallel by sonnet design agents that produced specs + draft code, then integrated together with a final synergy sweep.
+
+### What landed
+- **Chromatic Bomb** (60g rare consumable): pick a color via overlay, every non-special tile of that color clears and scores as one wave. Routes through `_score_wave` so cascade mults, shape mults, Shiny Candy, and collect-color win progress all fire. Excludes bombs and cotton candy from the sweep so the item can't be used as a backdoor defuse.
+- **Bomb Diffuser** (18g uncommon consumable): instantly defuses the bomb with the lowest fuse. Routes through the existing `bomb_defused` signal so `WIN_DEFUSE_BOMBS` counts the defuse and Main's auto-respawn fires. Refunds gracefully if no bombs are on the board.
+- **Re-shuffle** (40g uncommon consumable): randomizes every non-special tile's color. Retries up to 20 times to land on a no-immediate-match distribution; falls back to the deadlock resolver if it can't. Preserves bombs / super candies / cotton candy / jelly. Treats blackout color as forbidden everywhere.
+- **Spawn Tilt × 6** (Circle / Square / Triangle / Diamond / Cross / Hexagon Tilt — 25g common, mirrors shape-multiplier pattern): each copy adds +5% spawn weight to that color, stacks unlimited. New `Board._weighted_random_type()` helper used by initial fill and refill; no-op fast path when zero copies owned.
+
+### Shared color picker
+New `ShapeColorPicker` (RefCounted) builds a modal color-picker overlay programmatically. Used by Chromatic Bomb on use. Renamed from the obvious `ColorPicker` because Godot has a built-in `ColorPicker` Control class that GDScript resolves first.
+
+### Synergies worth knowing
+- Chromatic Bomb on Blackout boss: clears the blacked-out color (intentional counter).
+- Re-shuffle + Free Lookahead: banked swaps survive the reshuffle (Free Lookahead state isn't tied to tile types).
+- Spawn Tilt + collect-color win condition: tilt toward the rolled color and you snowball it.
+- Spawn Tilt + Sweet Glaze / shape boost: each multiplies the value of the more-common color.
+- Bomb Diffuser outside Minefield: dead weight, by design.
+
+PR [#33](https://github.com/tkneeland/match3/pull/33). +475 / −7 lines across 8 files.
+
+---
+
 ## [Tommy] May 6, 2026 — Vouchers cost gold + refresh per ante (Balatro-style)
 
 Vouchers were free post-boss freebies — felt rewarding for the wrong reasons. Now they cost real gold, force a real "voucher OR strong joker" decision, and stay visible in every shop with the offer rolled once per ante.
@@ -78,47 +139,6 @@ Main toggles `_joker_hud.set_enabled(not round_over)` from `_process`. When disa
 - `Shop.gd`: −197 lines
 - New `JokerHud.gd`: +315 lines
 - Net: −101 lines, but the bigger win is single source of truth — adding a future joker with live tooltip math is now one edit, not two.
-
----
-
-## [Tommy] May 6, 2026 — Shared UI helpers + Sweet Glaze shop bug fix
-
-Extracted small Main↔Shop UI duplicates into `GameUI` and `Jokers` static helpers. Net −52 lines, plus one visible-bug fix.
-
-### Bug fixed
-- **Shop's items label was wrong for any Sweet Glaze owner.** Main folds Sweet Glaze's +0.05× per copy into every shape multiplier line and shows all 6 candy types when owned; Shop just rendered "Sweet Glaze" as a flat text line and never folded the +0.05× anywhere. After unifying both label-builders through `GameUI.format_shape_multiplier_lines(counts, font_size)`, Shop now matches Main — same fold-in, same all-6-types display.
-
-### Helpers extracted
-- `GameUI.format_shape_multiplier_lines(counts, font_size)` — sorted-descending shape-multiplier BBCode lines with Sweet Glaze fold-in.
-- `GameUI.apply_rarity_border(panel, rarity, border_width=2)` — duplicates the panel's stylebox and stamps a rarity-colored border. Falls back to a freshly-built StyleBoxFlat if the inherited stylebox isn't one (Main previously silently no-oped in that case; now it draws correctly).
-- `GameUI.paint_negative_border(panel)` — magenta override for negative-modifier jokers; replaces byte-identical helpers in Main and Shop.
-- `GameUI.rarity_hex(rarity)` — hex form of `rarity_color()` for inline BBCode; replaces `Shop._rarity_hex`.
-- `GameUI.NEGATIVE_HEX` — single source for `#c87df0`, was hardcoded in 3 places.
-- `Jokers.slot_tint(category)` — pastel tint per joker category; replaces byte-identical `_joker_slot_tint` in Main and Shop.
-
-### Visual consistency tweak
-- Shop's joker SLOTS (the small 60px panels in the HUD strip) used to get a 3px rarity border because Shop reused `_apply_card_border` for both shop cards AND slots. They now use the default 2px slot border, matching Main. Shop CARDS still use 3px (passed explicitly).
-
-### Notes
-- `format_shape_multiplier_lines` benefits doubly from PR #27's catalog memoization: it iterates `counts.keys()` calling `Items.by_id`, which is now O(1).
-
----
-
-## [Tommy] May 6, 2026 — Catalog memoization (Tier B perf)
-
-Static catalogs (`Items.gd`, `Jokers.gd`, `Bosses.gd`, `Vouchers.gd`) used to rebuild their full dict array every `catalog()` / `by_id()` call. `BoardScorer.shape_multiplier()` hit `Items.shape_multiplier_id_for_type()` once per scored tile per cascade wave — and Joker dispatch hit `Jokers.by_id()` repeatedly per match group per wave. So a deep cascade with a few jokers triggered hundreds of catalog rebuilds.
-
-### Changes
-- Added `static var _cached_catalog` + `static var _cached_by_id` to all four catalog scripts. Lazy-initialized on first call. Subsequent calls return the cached array / dict by reference. `by_id()` is now an O(1) hashmap lookup.
-- Documented the contract: **catalog returns are SHARED REFERENCES — DO NOT MUTATE**. Callers that need to mutate (sort, append, set fields) must call `.duplicate(true)` themselves.
-- Fixed the three pre-existing mutators that would have corrupted the cache:
-  - `Shop._combined_pool()` was `pool = Items.catalog()` then `pool.append(...)` — appended to cache. Now builds a fresh array of dict duplicates.
-  - `Shop._offer_from_id()` returned cached dict directly; downstream `_apply_negative_modifier()` mutates it. Now returns `.duplicate(true)`.
-  - `DebugMenu` sort sites `var x = Items.catalog(); x.sort_custom(...)` — sort was in-place on cache. Now `.duplicate()` first.
-- Catalog-build code moved into private `_build_catalog()` helpers so `catalog()` itself stays small and obvious.
-
-### Why this matters
-Hot-path savings scale with cascade depth × joker count. On a deep cascade with 5 jokers and 4 waves, this avoids ~100 full-array rebuilds per swap. Behavior is unchanged — catalogs are immutable static data.
 
 ---
 

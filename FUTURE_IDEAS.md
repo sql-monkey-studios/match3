@@ -89,9 +89,6 @@ Turns all tiles adjacent to it into copies of a specified color (or directly clo
 ### Grid Expansion
 Voluntarily expand the board from 8×8 to 9×9 at the cost of starting turns. Could extend to 10×10 at even greater turn penalty. High risk, high reward.
 
-### Spawn Rate Adjustment
-Item or upgrade that increases or decreases the probability of specific candy types spawning on the board.
-
 ---
 
 ## Scoring System Ideas

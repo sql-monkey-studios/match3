@@ -65,6 +65,34 @@ var blackout_color: int = -1   # -1 = none; set by Main at boss round start
 # without Main owning the canonical state. Main mutates it on move_made /
 # move_refunded / round-start. Persisted as part of round_state on save.
 var moves_remaining: int = 0
+# Joker Polish consumable: the joker id currently polished this round.
+# Empty string = none. While set, count_joker_copies() reports +1 for that
+# joker so per-copy effects double. Cleared at fresh round start by Main and
+# wiped if the polished joker is sold mid-round.
+var polished_joker_id: String = ""
+
+# Jokers excluded from Polish — doubling them produces nothing meaningful or
+# breaks invariants. Stonks: sell-value carry-over is awkward to mid-round
+# scale. Mult Lock: binary effect. Reckless / Diagonal Hop / Long Reach:
+# passive binary unlocks. Shiny Candy: spawn rate would need touching up at
+# multiple sites — deferred for v2.
+const POLISH_EXCLUDED: Array = [
+	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
+]
+
+
+# Returns true if Joker Polish is allowed to target this joker.
+static func can_polish(joker_id: String) -> bool:
+	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
+
+
+# Returns slot count for the joker, plus 1 if it's the currently polished
+# joker. Hot path — used wherever Board needs "how many copies do I own."
+func count_joker_copies(joker_id: String) -> int:
+	var n: int = joker_slots.count(joker_id)
+	if polished_joker_id == joker_id:
+		n += 1
+	return n
 
 # Win condition discriminators. Stored on `win_condition_type`; compared with
 # == / match across Main / Board / DebugMenu. Use these constants instead of
@@ -131,6 +159,7 @@ func start_new_run() -> void:
 	bombs_to_defuse = 0
 	bombs_defused = 0
 	stonks_value = 0
+	polished_joker_id = ""
 	_roll_ante_voucher()
 
 
@@ -437,6 +466,9 @@ func remove_joker_at(index: int) -> bool:
 	joker_modifiers.erase(jid)
 	if was_negative:
 		bonus_joker_slots = max(0, bonus_joker_slots - 1)
+	# Selling/removing the last copy of the polished joker clears the polish.
+	if polished_joker_id == jid and not joker_slots.has(jid):
+		polished_joker_id = ""
 	return true
 
 
@@ -466,6 +498,9 @@ func sell_joker_at(index: int) -> int:
 		# Negative joker grants its own slot on purchase — selling it gives the
 		# slot back. Match-paired with apply_purchase's bonus_joker_slots += 1.
 		bonus_joker_slots = max(0, bonus_joker_slots - 1)
+	# Selling the last copy of the polished joker clears the polish.
+	if polished_joker_id == jid and not joker_slots.has(jid):
+		polished_joker_id = ""
 	add_gold(refund)
 	return refund
 
@@ -570,6 +605,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"bombs_to_defuse": bombs_to_defuse,
 		"bombs_defused": bombs_defused,
 		"stonks_value": stonks_value,
+		"polished_joker_id": polished_joker_id,
 		"current_boss_id": current_boss_id,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
 		"ante_voucher_id": ante_voucher_id,
@@ -640,6 +676,7 @@ func load_game() -> String:
 	bombs_to_defuse = int(data.get("bombs_to_defuse", 0))
 	bombs_defused   = int(data.get("bombs_defused", 0))
 	stonks_value      = int(data.get("stonks_value", 0))
+	polished_joker_id = str(data.get("polished_joker_id", ""))
 	current_boss_id   = str(data.get("current_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))
 	ante_voucher_id   = str(data.get("ante_voucher_id", ""))

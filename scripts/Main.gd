@@ -50,6 +50,7 @@ var _joker_hud: JokerHud
 @onready var chromatic_bomb_button: Button = $UI/ChromaticBombButton
 @onready var bomb_diffuser_button: Button = $UI/BombDiffuserButton
 @onready var reshuffle_button: Button = $UI/ReshuffleButton
+@onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -90,6 +91,9 @@ func _ready() -> void:
 		# side-effect on reload (double bombs, double bank).
 		RunData.roll_win_condition()
 		RunData.moves_remaining = starting_moves
+		# Joker Polish is round-scoped — clear any leftover from the previous
+		# round before the player can use a freshly-purchased Polish charge.
+		RunData.polished_joker_id = ""
 		_apply_boss_modifiers()
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
@@ -128,6 +132,7 @@ func _ready() -> void:
 	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
 	bomb_diffuser_button.pressed.connect(_on_bomb_diffuser_pressed)
 	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
+	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
@@ -334,6 +339,7 @@ func _end_round(won: bool) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_joker_polish_button()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -499,6 +505,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_joker_polish_button()
 
 
 func _refresh_cotton_candy_label() -> void:
@@ -611,6 +618,12 @@ func _refresh_left_items_label() -> void:
 	var reshuffle_count: int = RunData.count_consumable("reshuffle")
 	if reshuffle_count > 0:
 		lines.append("[color=#aaaaff]Re-shuffle ×%d[/color]" % reshuffle_count)
+	var polish_count: int = RunData.count_consumable("joker_polish")
+	if polish_count > 0:
+		lines.append("[color=#ffd070]Joker Polish ×%d[/color]" % polish_count)
+	if RunData.polished_joker_id != "":
+		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
+		lines.append("[color=#ffd070]Polished:[/color] %s" % jname)
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
@@ -783,6 +796,33 @@ func _on_reshuffle_pressed() -> void:
 	board.use_reshuffle()
 
 
+# Joker Polish: opens a modal listing every owned non-excluded joker. Picking
+# one sets RunData.polished_joker_id for the rest of the round. Cancelling
+# (click-outside) does NOT consume the item. If no jokers are polishable
+# (all excluded or none owned), shows a hint and skips.
+func _on_joker_polish_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("joker_polish") <= 0:
+		return
+	if board.busy:
+		return
+	if RunData.polished_joker_id != "":
+		hint_label.text = "A joker is already polished this round"
+		return
+	JokerPicker.show_modal(self,
+		func(joker_id: String) -> void:
+			if RunData.consume("joker_polish"):
+				RunData.polished_joker_id = joker_id
+				var jname: String = Jokers.by_id(joker_id).get("name", joker_id)
+				hint_label.text = "%s polished — effect doubled this round" % jname
+				_refresh_joker_polish_button()
+				_refresh_left_items_label()
+				_save_mid_round(),
+		func() -> void:
+			hint_label.text = "No polishable jokers owned" if RunData.joker_slots.is_empty() else "")
+
+
 func _refresh_chromatic_bomb_button() -> void:
 	var count: int = RunData.count_consumable("chromatic_bomb")
 	if count > 0 and not round_over:
@@ -813,6 +853,21 @@ func _refresh_reshuffle_button() -> void:
 		reshuffle_button.visible = false
 
 
+func _refresh_joker_polish_button() -> void:
+	var count: int = RunData.count_consumable("joker_polish")
+	if count > 0 and not round_over:
+		joker_polish_button.visible = true
+		# Disable the button once a joker is polished this round, since only
+		# one polish is active at a time.
+		joker_polish_button.disabled = RunData.polished_joker_id != ""
+		if RunData.polished_joker_id != "":
+			joker_polish_button.text = "Polish: active (×%d left)" % count
+		else:
+			joker_polish_button.text = "Joker Polish (%d)" % count
+	else:
+		joker_polish_button.visible = false
+
+
 # All consumable-used signals share identical post-use logic: refresh every
 # consumable button, refresh the items label, then save or end the round.
 func _on_consumable_used() -> void:
@@ -822,6 +877,7 @@ func _on_consumable_used() -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_joker_polish_button()
 	_refresh_left_items_label()
 	if round_over:
 		return
