@@ -125,12 +125,49 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	list.append({
+		"id": "chromatic_bomb",
+		"name": "Chromatic Bomb",
+		"description": "Pick a color. Every tile of that color is destroyed and scored. Costs no swaps.",
+		"cost": 60,
+		"category": "consumable",
+		"effect": "chromatic_bomb",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
+	list.append({
+		"id": "bomb_diffuser",
+		"name": "Bomb Diffuser",
+		"description": "Defuse the bomb closest to detonating. Counts as a defuse. Costs no swaps.",
+		"cost": 18,
+		"category": "consumable",
+		"effect": "bomb_diffuser",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "reshuffle",
+		"name": "Re-shuffle",
+		"description": "Randomly reassign every candy's color. Bombs, super candies, and cotton candy are untouched. Costs no swaps.",
+		"cost": 40,
+		"category": "consumable",
+		"effect": "reshuffle",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Circle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   0))
 	list.append(_shape_mult("mult_square",   "Square Boost",   "Square matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   1))
 	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Triangle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 2))
 	list.append(_shape_mult("mult_diamond",  "Diamond Boost",  "Diamond matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",  3))
 	list.append(_shape_mult("mult_cross",    "Cross Boost",    "Cross matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",    4))
 	list.append(_shape_mult("mult_hexagon",  "Hexagon Boost",  "Hexagon matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",  5))
+	# Spawn Tilt — biases tile spawn weight toward one color (+5% per copy, stacks).
+	list.append(_spawn_tilt("tilt_circle",   "Circle Tilt",   "Circles spawn slightly more often (+5% spawn weight per copy). Stacks.",   0))
+	list.append(_spawn_tilt("tilt_square",   "Square Tilt",   "Squares spawn slightly more often (+5% spawn weight per copy). Stacks.",   1))
+	list.append(_spawn_tilt("tilt_triangle", "Triangle Tilt", "Triangles spawn slightly more often (+5% spawn weight per copy). Stacks.", 2))
+	list.append(_spawn_tilt("tilt_diamond",  "Diamond Tilt",  "Diamonds spawn slightly more often (+5% spawn weight per copy). Stacks.",  3))
+	list.append(_spawn_tilt("tilt_cross",    "Cross Tilt",    "Crosses spawn slightly more often (+5% spawn weight per copy). Stacks.",   4))
+	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
 	return list
 
 
@@ -142,6 +179,20 @@ static func _shape_mult(id: String, name: String, description: String, tile_type
 		"cost": 25,
 		"category": "permanent",
 		"effect": "shape_multiplier",
+		"tile_type": tile_type,
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	}
+
+
+static func _spawn_tilt(id: String, name: String, description: String, tile_type: int) -> Dictionary:
+	return {
+		"id": id,
+		"name": name,
+		"description": description,
+		"cost": 25,
+		"category": "permanent",
+		"effect": "spawn_tilt",
 		"tile_type": tile_type,
 		"rarity": "common",
 		"weight": WEIGHT_COMMON,
