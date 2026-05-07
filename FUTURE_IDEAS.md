@@ -7,24 +7,29 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 ## 🚧 In Progress
 
 ### Player-chosen win conditions — `feature/win-conditions` (Austin, started 2026-05-06)
-Replacing the random per-round win-condition roll with a player choice between rounds. Picking a condition scales THAT condition's difficulty up the next time it's picked; the others stay put. Boss rounds remain random and force their fixed condition. Boss modifier for the ante is revealed at the **start of the ante** (currently rolled at the boss-round entry) so the player can plan shop purchases and condition picks around it.
+Replacing the random per-round win-condition roll with a **two-card choice** between rounds: **Score is always one option**, and the second is a randomized pick from `{collect_color, cotton_candy, jelly}`. Picking a condition scales THAT condition's difficulty up the next time it's picked; the others stay put. Boss rounds remain random and force their fixed condition. The boss modifier for the ante is revealed at the **start of the ante** (currently rolled at the boss-round entry) — full modifier description shown, not just the name — so the player can plan shop purchases and condition picks around it.
+
+**Design decisions (locked in):**
+- **Two choices: Score + one alt.** Score always present.
+- **Alt is randomized** from `{collect_color, cotton_candy, jelly}` and **must not repeat within the same ante**. Track the alt offered in each non-boss round of the current ante in RunData; exclude prior offers when rolling round 2's alt. Reset the per-ante alt-history when crossing into a new ante.
+- **`collect_color` color is random** when offered — player does not pick the color.
+- **Boss reveal shows full modifier description**, not just the name.
 
 **Files expected to change:**
-- `scripts/RunData.gd` — add `win_condition_picks` dict, `pending_win_condition[_color]`, refactor target derivation into `compute_target_for(type)` / `apply_win_condition(type)`, move `_roll_boss()` to start-of-ante (in `start_new_run()` and the ante-crossing branch of `advance_round()`), save/load + backfill.
-- `scripts/Main.gd` — replace `roll_win_condition()` with consumption of `pending_win_condition`; show "Upcoming Boss" banner during normal rounds of the ante.
-- `scripts/Shop.gd` — route "Next Round" through new RoundIntro scene for non-boss rounds; boss rounds skip it. Add upcoming-boss preview panel.
-- `scenes/RoundIntro.tscn` + `scripts/RoundIntro.gd` — **NEW** choice screen. Four cards (Score / Collect Color / Cotton Candy / Jelly), each showing computed target, pick-count badge, and "next time +X% harder" hint. Upcoming-boss reminder banner.
+- `scripts/RunData.gd` — add `win_condition_picks` dict, `pending_win_condition[_color]`, `ante_alt_offers_used` (array tracking which alt conditions have been offered this ante), refactor target derivation into `compute_target_for(type)` / `apply_win_condition(type)`, helper `roll_alt_offer()` that picks from `{collect_color, cotton_candy, jelly}` minus `ante_alt_offers_used`, move `_roll_boss()` to start-of-ante (in `start_new_run()` and the ante-crossing branch of `advance_round()`), reset `ante_alt_offers_used` on ante crossing, save/load + backfill.
+- `scripts/Main.gd` — replace `roll_win_condition()` with consumption of `pending_win_condition`; show "Upcoming Boss" banner with full modifier description during normal rounds of the ante.
+- `scripts/Shop.gd` — route "Next Round" through new RoundIntro scene for non-boss rounds; boss rounds skip it. Add upcoming-boss preview panel showing full modifier description.
+- `scenes/RoundIntro.tscn` + `scripts/RoundIntro.gd` — **NEW** two-card choice screen. Card 1 = Score (always); Card 2 = randomized alt from RunData. Each card shows computed target, pick-count badge, and "next time +X% harder" hint. Upcoming-boss reminder banner with full modifier description. On click: append the offered alt to `ante_alt_offers_used`, set `pending_win_condition` (+ random color for collect_color), increment `win_condition_picks[type]`, save, change scene to Main.
 - `scripts/DebugMenu.gd` — sync force-win-condition path with new `apply_win_condition`; add "Reset pick counts" button.
 - `scenes/Main.tscn` / `scenes/Shop.tscn` — minor UI surface for the upcoming-boss banner.
 
-**Save migration:** existing saves backfill `win_condition_picks` to all-zero, default `pending_win_condition` to `WIN_SCORE` for any save loaded into RoundIntro, and roll `current_boss_id` if mid-ante saves don't have one yet.
+**Note on alt-offer non-repeat:** With 2 normal rounds per ante and 3 alt conditions, the second round's alt is rolled from the 2 unused alts. Even though Score can be picked both rounds, the *offered* alt slot is always different — preserves variety regardless of player choice.
 
-**Open design questions** (not blocking — defaults assumed):
+**Save migration:** existing saves backfill `win_condition_picks` to all-zero, `ante_alt_offers_used` to empty array, default `pending_win_condition` to `WIN_SCORE` for any save loaded into RoundIntro, and roll `current_boss_id` if mid-ante saves don't have one yet.
+
+**Open design questions** (still need Austin's call):
 - Difficulty scaling curve per pick — flat `+25%` vs. quadratic vs. per-condition tuned? (Score already scales exponentially by ante; stacking another exponential could spike fast.)
-- Cap repeats per ante? 2 normal rounds means a player could pick the same condition twice — allow it or force variety?
-- Reset picks per ante or accumulate run-long? Run-long is more Balatro-feel; ante-reset is gentler.
-- Show only boss name in the upcoming-banner, or full modifier description? Description aids planning, name preserves tension.
-- For `collect_color`, re-roll the color when chosen vs. let player pick the color? Random keeps variety.
+- Reset `win_condition_picks` per ante or accumulate run-long? Run-long is more Balatro-feel; ante-reset is gentler.
 
 Tommy — feel free to keep working on anything that doesn't touch the files above. If you do need to edit one, ping Austin and we'll rebase.
 
