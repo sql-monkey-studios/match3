@@ -27,9 +27,11 @@ Replacing the random per-round win-condition roll with a **two-card choice** bet
 
 **Save migration:** existing saves backfill `win_condition_picks` to all-zero, `ante_alt_offers_used` to empty array, default `pending_win_condition` to `WIN_SCORE` for any save loaded into RoundIntro, and roll `current_boss_id` if mid-ante saves don't have one yet.
 
-**Open design questions** (still need Austin's call):
-- Difficulty scaling curve per pick — flat `+25%` vs. quadratic vs. per-condition tuned? (Score already scales exponentially by ante; stacking another exponential could spike fast.)
-- Reset `win_condition_picks` per ante or accumulate run-long? Run-long is more Balatro-feel; ante-reset is gentler.
+**Difficulty progression (locked, tunable later):**
+- Per-condition multiplier: `1 + 0.5 * picks` applied to that condition's target (linear growth — 1st pick 1.0×, 2nd pick 1.5×, 3rd pick 2.0×, 4th pick 2.5×). Mirrors Balatro's small/big/boss blind 1×/1.5×/2× cadence.
+- Score: applied on top of the existing ante curve (`ANTE_BASE_TARGETS[ante-1] × round_mult × (1 + 0.5 × score_picks)`).
+- Alts: applied to base + per-ante linear scaling (e.g., `int((BASE + (ante-1) * PER_ANTE) * (1 + 0.5 * picks))`).
+- `win_condition_picks` accumulates run-long (no per-ante reset) — diversifying is the meaningful counter to runaway scaling. Numbers are easy to retune from one constant per condition.
 
 Tommy — feel free to keep working on anything that doesn't touch the files above. If you do need to edit one, ping Austin and we'll rebase.
 
