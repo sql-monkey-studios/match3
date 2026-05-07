@@ -2,13 +2,38 @@
 
 Brainstormed features, mechanics, and design ideas. Not prioritized — just a place to capture everything so it isn't lost.
 
+---
+
+## 🚧 In Progress
+
+### Player-chosen win conditions — `feature/win-conditions` (Austin, started 2026-05-06)
+Replacing the random per-round win-condition roll with a player choice between rounds. Picking a condition scales THAT condition's difficulty up the next time it's picked; the others stay put. Boss rounds remain random and force their fixed condition. Boss modifier for the ante is revealed at the **start of the ante** (currently rolled at the boss-round entry) so the player can plan shop purchases and condition picks around it.
+
+**Files expected to change:**
+- `scripts/RunData.gd` — add `win_condition_picks` dict, `pending_win_condition[_color]`, refactor target derivation into `compute_target_for(type)` / `apply_win_condition(type)`, move `_roll_boss()` to start-of-ante (in `start_new_run()` and the ante-crossing branch of `advance_round()`), save/load + backfill.
+- `scripts/Main.gd` — replace `roll_win_condition()` with consumption of `pending_win_condition`; show "Upcoming Boss" banner during normal rounds of the ante.
+- `scripts/Shop.gd` — route "Next Round" through new RoundIntro scene for non-boss rounds; boss rounds skip it. Add upcoming-boss preview panel.
+- `scenes/RoundIntro.tscn` + `scripts/RoundIntro.gd` — **NEW** choice screen. Four cards (Score / Collect Color / Cotton Candy / Jelly), each showing computed target, pick-count badge, and "next time +X% harder" hint. Upcoming-boss reminder banner.
+- `scripts/DebugMenu.gd` — sync force-win-condition path with new `apply_win_condition`; add "Reset pick counts" button.
+- `scenes/Main.tscn` / `scenes/Shop.tscn` — minor UI surface for the upcoming-boss banner.
+
+**Save migration:** existing saves backfill `win_condition_picks` to all-zero, default `pending_win_condition` to `WIN_SCORE` for any save loaded into RoundIntro, and roll `current_boss_id` if mid-ante saves don't have one yet.
+
+**Open design questions** (not blocking — defaults assumed):
+- Difficulty scaling curve per pick — flat `+25%` vs. quadratic vs. per-condition tuned? (Score already scales exponentially by ante; stacking another exponential could spike fast.)
+- Cap repeats per ante? 2 normal rounds means a player could pick the same condition twice — allow it or force variety?
+- Reset picks per ante or accumulate run-long? Run-long is more Balatro-feel; ante-reset is gentler.
+- Show only boss name in the upcoming-banner, or full modifier description? Description aids planning, name preserves tension.
+- For `collect_color`, re-roll the color when chosen vs. let player pick the color? Random keeps variety.
+
+Tommy — feel free to keep working on anything that doesn't touch the files above. If you do need to edit one, ping Austin and we'll rebase.
+
+---
+
 ## Win Conditions
 
 ### Neutral / Wildcard Candies
 Candies that count as any color. Should not spawn naturally — only introduced via a high-cost item or powerup. Very expensive to purchase.
-
-### Multi-Goal Choice
-Player gets 2–3 choices of which goal to pursue each round. As rounds progress, choices decrease. Boss blinds always give exactly 1 option (no choice).
 
 ---
 
