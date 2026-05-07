@@ -52,6 +52,7 @@ match3/
 ├── scenes/              # Godot scene files (.tscn)
 │   ├── Main.tscn        # Gameplay scene (board + HUD)
 │   ├── Shop.tscn        # Between-round shop
+│   ├── RoundIntro.tscn  # Win-condition choice screen between Shop and Main (non-boss rounds)
 │   ├── StartMenu.tscn   # Title screen / continue / new game
 │   ├── Board.tscn       # Match-3 board node
 │   ├── Tile.tscn        # Individual candy tile node
@@ -69,6 +70,7 @@ match3/
 │   ├── GameUI.gd        # Shared static UI helpers (rarity colors/borders, shape symbols, items label)
 │   ├── Tile.gd          # Tile appearance, super candy glow, shiny sparkle
 │   ├── Shop.gd          # Shop scene controller (offers, rerolls, purchases)
+│   ├── RoundIntro.gd    # Two-card win-condition choice screen controller
 │   ├── StartMenu.gd     # Start menu controller
 │   ├── DebugMenu.gd     # Debug menu controller (gold/round/joker/item overrides)
 │   ├── RunData.gd       # Autoload singleton — all persistent run state (gold, items, jokers, round, ante)

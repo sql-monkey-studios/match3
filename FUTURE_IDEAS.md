@@ -4,39 +4,6 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 ---
 
-## 🚧 In Progress
-
-### Player-chosen win conditions — `feature/win-conditions` (Austin, started 2026-05-06)
-Replacing the random per-round win-condition roll with a **two-card choice** between rounds: **Score is always one option**, and the second is a randomized pick from `{collect_color, cotton_candy, jelly}`. Picking a condition scales THAT condition's difficulty up the next time it's picked; the others stay put. Boss rounds remain random and force their fixed condition. The boss modifier for the ante is revealed at the **start of the ante** (currently rolled at the boss-round entry) — full modifier description shown, not just the name — so the player can plan shop purchases and condition picks around it.
-
-**Design decisions (locked in):**
-- **Two choices: Score + one alt.** Score always present.
-- **Alt is randomized** from `{collect_color, cotton_candy, jelly}` and **must not repeat within the same ante**. Track the alt offered in each non-boss round of the current ante in RunData; exclude prior offers when rolling round 2's alt. Reset the per-ante alt-history when crossing into a new ante.
-- **`collect_color` color is random** when offered — player does not pick the color.
-- **Boss reveal shows full modifier description**, not just the name.
-
-**Files expected to change:**
-- `scripts/RunData.gd` — add `win_condition_picks` dict, `pending_win_condition[_color]`, `ante_alt_offers_used` (array tracking which alt conditions have been offered this ante), refactor target derivation into `compute_target_for(type)` / `apply_win_condition(type)`, helper `roll_alt_offer()` that picks from `{collect_color, cotton_candy, jelly}` minus `ante_alt_offers_used`, move `_roll_boss()` to start-of-ante (in `start_new_run()` and the ante-crossing branch of `advance_round()`), reset `ante_alt_offers_used` on ante crossing, save/load + backfill.
-- `scripts/Main.gd` — replace `roll_win_condition()` with consumption of `pending_win_condition`; show "Upcoming Boss" banner with full modifier description during normal rounds of the ante.
-- `scripts/Shop.gd` — route "Next Round" through new RoundIntro scene for non-boss rounds; boss rounds skip it. Add upcoming-boss preview panel showing full modifier description.
-- `scenes/RoundIntro.tscn` + `scripts/RoundIntro.gd` — **NEW** two-card choice screen. Card 1 = Score (always); Card 2 = randomized alt from RunData. Each card shows computed target, pick-count badge, and "next time +X% harder" hint. Upcoming-boss reminder banner with full modifier description. On click: append the offered alt to `ante_alt_offers_used`, set `pending_win_condition` (+ random color for collect_color), increment `win_condition_picks[type]`, save, change scene to Main.
-- `scripts/DebugMenu.gd` — sync force-win-condition path with new `apply_win_condition`; add "Reset pick counts" button.
-- `scenes/Main.tscn` / `scenes/Shop.tscn` — minor UI surface for the upcoming-boss banner.
-
-**Note on alt-offer non-repeat:** With 2 normal rounds per ante and 3 alt conditions, the second round's alt is rolled from the 2 unused alts. Even though Score can be picked both rounds, the *offered* alt slot is always different — preserves variety regardless of player choice.
-
-**Save migration:** existing saves backfill `win_condition_picks` to all-zero, `ante_alt_offers_used` to empty array, default `pending_win_condition` to `WIN_SCORE` for any save loaded into RoundIntro, and roll `current_boss_id` if mid-ante saves don't have one yet.
-
-**Difficulty progression (locked, tunable later):**
-- Per-condition multiplier: `1 + 0.5 * picks` applied to that condition's target (linear growth — 1st pick 1.0×, 2nd pick 1.5×, 3rd pick 2.0×, 4th pick 2.5×). Mirrors Balatro's small/big/boss blind 1×/1.5×/2× cadence.
-- Score: applied on top of the existing ante curve (`ANTE_BASE_TARGETS[ante-1] × round_mult × (1 + 0.5 × score_picks)`).
-- Alts: applied to base + per-ante linear scaling (e.g., `int((BASE + (ante-1) * PER_ANTE) * (1 + 0.5 * picks))`).
-- `win_condition_picks` accumulates run-long (no per-ante reset) — diversifying is the meaningful counter to runaway scaling. Numbers are easy to retune from one constant per condition.
-
-Tommy — feel free to keep working on anything that doesn't touch the files above. If you do need to edit one, ping Austin and we'll rebase.
-
----
-
 ## Win Conditions
 
 ### Neutral / Wildcard Candies

@@ -252,11 +252,30 @@ func _ready() -> void:
 	vbox.add_child(_separator())
 
 	# --- Win Condition ----------------------------------------------------------
+	var wc_header_row := HBoxContainer.new()
+	vbox.add_child(wc_header_row)
+
 	var wc_header := Label.new()
 	wc_header.text = "Force Win Condition (applies on next Restart Round)"
+	wc_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wc_header.add_theme_font_size_override("font_size", 18)
 	wc_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
-	vbox.add_child(wc_header)
+	wc_header_row.add_child(wc_header)
+
+	var reset_picks_btn := Button.new()
+	reset_picks_btn.text = "Reset Pick Counts"
+	reset_picks_btn.add_theme_color_override("font_color", Color(0.85, 0.70, 0.50, 1))
+	reset_picks_btn.pressed.connect(func():
+		RunData.win_condition_picks = {
+			RunData.WIN_SCORE:         0,
+			RunData.WIN_COLLECT_COLOR: 0,
+			RunData.WIN_COTTON_CANDY:  0,
+			RunData.WIN_JELLY:         0,
+		}
+		RunData.ante_alt_offers_used = []
+		_set_status("Win condition pick counts reset.")
+	)
+	wc_header_row.add_child(reset_picks_btn)
 
 	var wc_row := HBoxContainer.new()
 	wc_row.add_theme_constant_override("separation", 12)
@@ -297,6 +316,7 @@ func _ready() -> void:
 		btn.add_theme_color_override("font_color", Color(0.95, 0.60, 0.60, 1))
 		btn.pressed.connect(func():
 			RunData.current_boss_id = boss.id
+			RunData.ante_boss_id = boss.id
 			_set_status("Boss set to '%s'." % boss.name)
 		)
 		boss_row.add_child(btn)
@@ -305,6 +325,7 @@ func _ready() -> void:
 	clear_boss_btn.text = "Clear Boss"
 	clear_boss_btn.pressed.connect(func():
 		RunData.current_boss_id = ""
+		RunData.ante_boss_id = ""
 		_set_status("Boss cleared.")
 	)
 	boss_row.add_child(clear_boss_btn)
@@ -522,51 +543,19 @@ func _set_status(msg: String) -> void:
 
 
 func _on_force_win_condition(wc_type: String) -> void:
-	RunData.win_condition_type = wc_type
-	match wc_type:
-		RunData.WIN_COLLECT_COLOR:
-			RunData.win_condition_color = randi() % 6
-			RunData.win_condition_color_target = RunData.BASE_TARGET_COLOR_TILES
-			RunData.win_condition_color_progress = 0
-			RunData.cotton_candy_target = 0
-			RunData.cotton_candy_destroyed = 0
-			RunData.jelly_target = 0
-			RunData.jelly_destroyed = 0
-		RunData.WIN_COTTON_CANDY:
-			RunData.win_condition_color = -1
-			RunData.win_condition_color_target = 0
-			RunData.win_condition_color_progress = 0
-			RunData.cotton_candy_target = RunData.BASE_COTTON_CANDY_COUNT
-			RunData.cotton_candy_destroyed = 0
-			RunData.jelly_target = 0
-			RunData.jelly_destroyed = 0
-		RunData.WIN_JELLY:
-			RunData.win_condition_color = -1
-			RunData.win_condition_color_target = 0
-			RunData.win_condition_color_progress = 0
-			RunData.cotton_candy_target = 0
-			RunData.cotton_candy_destroyed = 0
-			RunData.jelly_target = RunData.BASE_JELLY_COUNT
-			RunData.jelly_destroyed = 0
-		RunData.WIN_DEFUSE_BOMBS:
-			RunData.win_condition_color = -1
-			RunData.win_condition_color_target = 0
-			RunData.win_condition_color_progress = 0
-			RunData.cotton_candy_target = 0
-			RunData.cotton_candy_destroyed = 0
-			RunData.jelly_target = 0
-			RunData.jelly_destroyed = 0
-			RunData.bombs_to_defuse = 5
-			RunData.bombs_defused = 0
-			RunData.current_boss_id = Bosses.BOSS_BOMB_TILES
-		_:  # WIN_SCORE
-			RunData.win_condition_color = -1
-			RunData.win_condition_color_target = 0
-			RunData.win_condition_color_progress = 0
-			RunData.cotton_candy_target = 0
-			RunData.cotton_candy_destroyed = 0
-			RunData.jelly_target = 0
-			RunData.jelly_destroyed = 0
+	# Store as pending so Main._consume_pending_win_condition picks it up on the
+	# next fresh round entry (Restart Round or Start Game from DebugMenu).
+	RunData.pending_win_condition = wc_type
+	RunData.pending_win_condition_color = -1
+	if wc_type == RunData.WIN_DEFUSE_BOMBS:
+		# Boss-only — not tracked as a player pick. Set both boss IDs so
+		# Main._ready's copy doesn't overwrite our direct write.
+		RunData.current_round_chosen_type = ""
+		RunData.current_boss_id = Bosses.BOSS_BOMB_TILES
+		RunData.ante_boss_id = Bosses.BOSS_BOMB_TILES
+	else:
+		# Treat as a real player choice for pick-bump tracking.
+		RunData.current_round_chosen_type = wc_type
 	_set_status("Win condition set to '%s'. Use Restart Round to apply." % wc_type)
 
 
