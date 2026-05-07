@@ -290,6 +290,8 @@ func _refresh_items_label() -> void:
 				continue
 			"cascade_multiplier":
 				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+			"spawn_tilt":
+				lines.append("%s +%d%% spawn" % [item.get("name", id), int(counts[id]) * 5])
 			_:
 				lines.append(item.get("name", id))
 
@@ -357,6 +359,12 @@ func _refresh_card(i: int) -> void:
 		var hex: String = GameUI.shape_color_hex(tile_type)
 		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Boost[/font_size][/center]%s" % [hex, symbol, rarity_line]
 		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
+	elif not is_joker and effect == "spawn_tilt":
+		var tile_type: int = offer.get("tile_type", -1)
+		var symbol: String = GameUI.shape_symbol(tile_type)
+		var hex: String = GameUI.shape_color_hex(tile_type)
+		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Tilt[/font_size][/center]%s" % [hex, symbol, rarity_line]
+		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] tiles spawn slightly more often.\n[b]+5%%[/b] spawn weight per copy. Stacks.[/center]" % [hex, symbol]
 	else:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = offer.description

@@ -267,6 +267,25 @@ func count_permanent(item_id: String) -> int:
 	return n
 
 
+# Cached map: tile_type (0..5) → spawn_tilt item id. Built lazily once because
+# Board calls spawn_tilt_copies() on every tile refill — scanning the catalog
+# each call is wasted work.
+var _spawn_tilt_id_by_type: Dictionary = {}
+
+
+# Sum of Spawn Tilt copies held for a given color (0..5). Hot path: called
+# from Board's tile-spawn RNG.
+func spawn_tilt_copies(tile_type: int) -> int:
+	if _spawn_tilt_id_by_type.is_empty():
+		for item in Items.catalog():
+			if item.get("effect", "") == "spawn_tilt":
+				_spawn_tilt_id_by_type[int(item.get("tile_type", -1))] = item.get("id", "")
+	var id: String = _spawn_tilt_id_by_type.get(tile_type, "")
+	if id == "":
+		return 0
+	return count_permanent(id)
+
+
 func count_consumable(item_id: String) -> int:
 	var n: int = 0
 	for x in consumables:
@@ -682,6 +701,8 @@ func owned_permanents_summary() -> Array:
 		elif effect == "cascade_multiplier":
 			var increment: float = float(c) * 0.25
 			names.append("%s +%.2f×/cascade" % [label, increment])
+		elif effect == "spawn_tilt":
+			names.append("%s +%d%% spawn" % [label, c * 5])
 		else:
 			if c > 1:
 				names.append("%s ×%d" % [label, c])

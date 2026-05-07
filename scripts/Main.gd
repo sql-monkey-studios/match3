@@ -47,6 +47,9 @@ var _joker_hud: JokerHud
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
 @onready var super_cherry_pick_button: Button = $UI/SuperCherryPickButton
 @onready var barrel_roll_button: Button = $UI/BarrelRollButton
+@onready var chromatic_bomb_button: Button = $UI/ChromaticBombButton
+@onready var bomb_diffuser_button: Button = $UI/BombDiffuserButton
+@onready var reshuffle_button: Button = $UI/ReshuffleButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -113,12 +116,18 @@ func _ready() -> void:
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
 	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
 	board.barrel_roll_used.connect(_on_barrel_roll_used)
+	board.chromatic_bomb_used.connect(_on_consumable_used)
+	board.bomb_diffuser_used.connect(_on_consumable_used)
+	board.reshuffle_used.connect(_on_consumable_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
 	cherry_pick_button.pressed.connect(_on_cherry_pick_button_pressed)
 	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
 	barrel_roll_button.pressed.connect(_on_barrel_roll_button_pressed)
+	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
+	bomb_diffuser_button.pressed.connect(_on_bomb_diffuser_pressed)
+	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
@@ -321,6 +330,10 @@ func _end_round(won: bool) -> void:
 	_refresh_free_lookahead_button()
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
+	_refresh_barrel_roll_button()
+	_refresh_chromatic_bomb_button()
+	_refresh_bomb_diffuser_button()
+	_refresh_reshuffle_button()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -483,6 +496,9 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
+	_refresh_chromatic_bomb_button()
+	_refresh_bomb_diffuser_button()
+	_refresh_reshuffle_button()
 
 
 func _refresh_cotton_candy_label() -> void:
@@ -561,6 +577,8 @@ func _refresh_items_label() -> void:
 				continue  # already rendered (or folded in) by format_shape_multiplier_lines
 			"cascade_multiplier":
 				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+			"spawn_tilt":
+				lines.append("%s +%d%% spawn" % [item.get("name", id), int(counts[id]) * 5])
 			_:
 				lines.append(item.get("name", id))
 
@@ -584,6 +602,15 @@ func _refresh_left_items_label() -> void:
 	var barrel_roll_count: int = RunData.count_consumable("barrel_roll")
 	if barrel_roll_count > 0:
 		lines.append("[color=#88ddbb]Barrel Roll ×%d[/color]" % barrel_roll_count)
+	var chromatic_count: int = RunData.count_consumable("chromatic_bomb")
+	if chromatic_count > 0:
+		lines.append("[color=#ff77dd]Chromatic Bomb ×%d[/color]" % chromatic_count)
+	var diffuser_count: int = RunData.count_consumable("bomb_diffuser")
+	if diffuser_count > 0:
+		lines.append("[color=#88ff88]Bomb Diffuser ×%d[/color]" % diffuser_count)
+	var reshuffle_count: int = RunData.count_consumable("reshuffle")
+	if reshuffle_count > 0:
+		lines.append("[color=#aaaaff]Re-shuffle ×%d[/color]" % reshuffle_count)
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
@@ -716,13 +743,85 @@ func _on_barrel_roll_button_pressed() -> void:
 	_refresh_barrel_roll_button()
 
 
-# All three "armed consumable used" signals share identical post-use logic:
-# refresh every armed-consumable button, refresh the items label, then
-# save or end the round.
+# Chromatic Bomb: opens a color-picker overlay. The board is set busy via
+# board.use_chromatic_bomb() once the player picks; cancelling closes the
+# picker without consuming the item.
+func _on_chromatic_bomb_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("chromatic_bomb") <= 0:
+		return
+	if board.busy:
+		return
+	ShapeColorPicker.show_modal(self,
+		func(color: int) -> void:
+			board.use_chromatic_bomb(color))
+
+
+# Bomb Diffuser: instantly defuses the bomb closest to detonating. Item is
+# only consumed if a bomb is actually present.
+func _on_bomb_diffuser_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("bomb_diffuser") <= 0:
+		return
+	if not board.has_active_bomb():
+		hint_label.text = "No bombs to defuse"
+		return
+	board.use_bomb_diffuser()
+
+
+# Re-shuffle: randomizes every non-special tile's color. Consumed immediately
+# on press (no targeting step).
+func _on_reshuffle_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("reshuffle") <= 0:
+		return
+	if board.busy:
+		return
+	board.use_reshuffle()
+
+
+func _refresh_chromatic_bomb_button() -> void:
+	var count: int = RunData.count_consumable("chromatic_bomb")
+	if count > 0 and not round_over:
+		chromatic_bomb_button.visible = true
+		chromatic_bomb_button.disabled = false
+		chromatic_bomb_button.text = "Chromatic Bomb (%d)" % count
+	else:
+		chromatic_bomb_button.visible = false
+
+
+func _refresh_bomb_diffuser_button() -> void:
+	var count: int = RunData.count_consumable("bomb_diffuser")
+	if count > 0 and not round_over:
+		bomb_diffuser_button.visible = true
+		bomb_diffuser_button.disabled = false
+		bomb_diffuser_button.text = "Bomb Diffuser (%d)" % count
+	else:
+		bomb_diffuser_button.visible = false
+
+
+func _refresh_reshuffle_button() -> void:
+	var count: int = RunData.count_consumable("reshuffle")
+	if count > 0 and not round_over:
+		reshuffle_button.visible = true
+		reshuffle_button.disabled = false
+		reshuffle_button.text = "Re-shuffle (%d)" % count
+	else:
+		reshuffle_button.visible = false
+
+
+# All consumable-used signals share identical post-use logic: refresh every
+# consumable button, refresh the items label, then save or end the round.
 func _on_consumable_used() -> void:
 	_refresh_cherry_pick_button()
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
+	_refresh_chromatic_bomb_button()
+	_refresh_bomb_diffuser_button()
+	_refresh_reshuffle_button()
 	_refresh_left_items_label()
 	if round_over:
 		return

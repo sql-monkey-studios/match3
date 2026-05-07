@@ -27,6 +27,11 @@ signal cherry_pick_used
 signal super_cherry_pick_used
 # Emitted after a Barrel Roll action fully resolves.
 signal barrel_roll_used
+# Chromatic Bomb / Bomb Diffuser / Re-shuffle: emitted after each consumable's
+# effect fully resolves. Main listens to refresh the HUD and persist mid-round.
+signal chromatic_bomb_used
+signal bomb_diffuser_used
+signal reshuffle_used
 # Emitted once per cascade wave with the count of cotton candy tiles destroyed
 # by adjacency that wave. Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
@@ -208,13 +213,39 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 		forbidden[grid[x - 1][y - 1].type] = true
 	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
 		forbidden[RunData.blackout_color] = true
-	var t: int = randi() % NUM_TYPES
+	var t: int = _weighted_random_type()
 	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
 	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
 	# we always have room. The while is safe.
 	while forbidden.has(t):
-		t = randi() % NUM_TYPES
+		t = _weighted_random_type()
 	return t
+
+
+# Spawn-Tilt-aware tile-type picker. With no Spawn Tilt items owned, falls back
+# to uniform `randi() % NUM_TYPES`. Each Spawn Tilt copy on a color adds 0.05
+# to that color's relative weight (base 1.0). Stacks unlimited.
+# Used by initial board fill (_random_type_avoid_match) and post-cascade refill.
+func _weighted_random_type() -> int:
+	var weights: Array = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+	var any_tilted: bool = false
+	for i in range(NUM_TYPES):
+		var copies: int = RunData.spawn_tilt_copies(i)
+		if copies > 0:
+			weights[i] += 0.05 * float(copies)
+			any_tilted = true
+	if not any_tilted:
+		return randi() % NUM_TYPES
+	var total: float = 0.0
+	for w in weights:
+		total += w
+	var roll: float = randf() * total
+	var acc: float = 0.0
+	for i in range(NUM_TYPES):
+		acc += weights[i]
+		if roll < acc:
+			return i
+	return NUM_TYPES - 1
 
 
 func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
@@ -755,6 +786,166 @@ func _execute_barrel_roll(center: Vector2i) -> void:
 func _barrel_roll_arc(t: float, tile: Node2D, center_pos: Vector2, r: float, a0: float, a1: float) -> void:
 	var angle: float = lerp(a0, a1, t)
 	tile.position = center_pos + Vector2(cos(angle) * r, sin(angle) * r)
+
+
+# --- Chromatic Bomb ---------------------------------------------------------
+# Pick a color → every non-special tile of that color is destroyed and scored
+# as a single wave (cascade depth 0). Bombs and cotton candy on the targeted
+# color are skipped so the item can't be used as a backdoor bomb-defuse or
+# cotton-candy clearer. Super candies of that color ARE included since they
+# score normally and their effects can fire via the subsequent _resolve_cascade.
+func use_chromatic_bomb(color: int) -> void:
+	if RunData.count_consumable("chromatic_bomb") <= 0:
+		return
+	if busy:
+		return
+	RunData.consume("chromatic_bomb")
+	busy = true
+	await _execute_chromatic_bomb(color)
+	busy = false
+	chromatic_bomb_used.emit()
+
+
+func _execute_chromatic_bomb(color: int) -> void:
+	var wave: Dictionary = {
+		"cascade_depth": 0,
+		"virtual_depth": 0,
+		"bonus_chips": 0,
+		"extra_destroys": {},
+		"void_destroys": {},
+		"moves_refunded": 0,
+		"combo_seed_added": 0,
+		"mult_surge_added": 0,
+		"freeze_frame_armed": false,
+		"skip_gravity": false,
+		"gravity_flipped": false,
+		"transmutes": [],
+	}
+	var score_cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_bomb or t.is_cotton_candy:
+				continue
+			if t.type == color:
+				score_cells.append(Vector2i(x, y))
+	if score_cells.is_empty():
+		return
+	# Tracking for collect-color win condition.
+	var type_counts: Dictionary = {color: score_cells.size()}
+	tiles_scored.emit(type_counts)
+	var gained: int = _score_wave(score_cells, wave)
+	score += gained
+	score_changed.emit(score)
+	await _pop_matches(score_cells, {})
+	await _apply_gravity("down")
+	await _refill("down")
+	await _resolve_cascade()
+
+
+# --- Bomb Diffuser ----------------------------------------------------------
+# Defuse the bomb closest to detonating (lowest fuse). Tie-break: lowest row
+# first, then leftmost column. Routes through the existing bomb_defused signal
+# so Main's _on_bomb_defused increments WIN_DEFUSE_BOMBS progress and respawns
+# a bomb if needed. No-op (and item NOT consumed) if no bombs are on the board.
+func use_bomb_diffuser() -> bool:
+	if RunData.count_consumable("bomb_diffuser") <= 0:
+		return false
+	if busy:
+		return false
+	if not has_active_bomb():
+		return false
+	var best_cell: Vector2i = Vector2i(-1, -1)
+	var best_timer: int = BOMB_TIMER_START + 1
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null or not (tile as Tile).is_bomb:
+				continue
+			var t: int = (tile as Tile).bomb_timer
+			var better: bool = (
+				t < best_timer or
+				(t == best_timer and y > best_cell.y) or
+				(t == best_timer and y == best_cell.y and x < best_cell.x)
+			)
+			if better:
+				best_timer = t
+				best_cell = Vector2i(x, y)
+	if best_cell.x < 0:
+		return false
+	RunData.consume("bomb_diffuser")
+	busy = true
+	await _pop_matches([best_cell], {})
+	bomb_defused.emit()
+	await _apply_gravity("down")
+	await _refill("down")
+	busy = false
+	bomb_diffuser_used.emit()
+	return true
+
+
+# --- Re-shuffle -------------------------------------------------------------
+# Randomize the type of every non-special tile on the board. Bombs, super
+# candies, and cotton candy keep their state. Does not auto-cascade — the
+# RNG retries up to 20 times to land on a no-immediate-match distribution,
+# then falls back to the deadlock resolver to guarantee a playable board.
+# Blackout color is treated as forbidden everywhere (not just the bottom row)
+# so the player can't be stranded with a board of unmatchable tiles.
+func use_reshuffle() -> void:
+	if RunData.count_consumable("reshuffle") <= 0:
+		return
+	if busy:
+		return
+	RunData.consume("reshuffle")
+	busy = true
+	await _execute_reshuffle()
+	busy = false
+	reshuffle_used.emit()
+
+
+func _execute_reshuffle() -> void:
+	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var eligible: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_bomb or t.is_cotton_candy or t.is_super:
+				continue
+			eligible.append(Vector2i(x, y))
+	var max_attempts: int = 20
+	for attempt in range(max_attempts):
+		for cell in eligible:
+			var pick: int = _weighted_random_type()
+			if RunData.blackout_color >= 0:
+				while pick == RunData.blackout_color:
+					pick = _weighted_random_type()
+			(grid[cell.x][cell.y] as Tile).set_type(pick)
+		if BoardMatcher.find_all_matches(grid, include_squares).is_empty():
+			break
+	# Always run the deadlock resolver after — guarantees a valid swap exists
+	# even if max_attempts didn't land on a match-free distribution.
+	_resolve_deadlock()
+	# Brief scale pulse so the player perceives the reassignment.
+	var tween1 := create_tween().set_parallel(true)
+	for cell in eligible:
+		var t = grid[cell.x][cell.y]
+		if t != null:
+			tween1.tween_property(t, "scale", Vector2(1.15, 1.15), 0.06)
+	if not eligible.is_empty():
+		await tween1.finished
+	var tween2 := create_tween().set_parallel(true)
+	for cell in eligible:
+		var t = grid[cell.x][cell.y]
+		if t != null:
+			tween2.tween_property(t, "scale", Vector2.ONE, 0.06)
+	if not eligible.is_empty():
+		await tween2.finished
 
 
 # Called by Main to freeze the board at round end.
@@ -1513,10 +1704,10 @@ func _refill(direction: String = "down") -> void:
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null:
 				continue
-			var t: int = randi() % NUM_TYPES
+			var t: int = _weighted_random_type()
 			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
 				while t == RunData.blackout_color:
-					t = randi() % NUM_TYPES
+					t = _weighted_random_type()
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)

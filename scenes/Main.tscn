@@ -373,6 +373,33 @@ offset_bottom = 636.0
 theme_override_font_sizes/font_size = 16
 text = "Barrel Roll"
 
+[node name="ChromaticBombButton" type="Button" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 644.0
+offset_right = 304.0
+offset_bottom = 684.0
+theme_override_font_sizes/font_size = 16
+text = "Chromatic Bomb"
+
+[node name="BombDiffuserButton" type="Button" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 692.0
+offset_right = 304.0
+offset_bottom = 732.0
+theme_override_font_sizes/font_size = 16
+text = "Bomb Diffuser"
+
+[node name="ReshuffleButton" type="Button" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 740.0
+offset_right = 304.0
+offset_bottom = 780.0
+theme_override_font_sizes/font_size = 16
+text = "Re-shuffle"
+
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0
 offset_top = 694.0
