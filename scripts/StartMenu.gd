@@ -174,5 +174,7 @@ func _on_continue_pressed() -> void:
 	var scene_hint: String = RunData.load_game()
 	if scene_hint == "shop":
 		get_tree().change_scene_to_file("res://scenes/Shop.tscn")
+	elif scene_hint == "round_intro":
+		get_tree().change_scene_to_file("res://scenes/RoundIntro.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/Main.tscn")

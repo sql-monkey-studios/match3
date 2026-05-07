@@ -490,10 +490,15 @@ func _on_reroll_pressed() -> void:
 
 func _on_next_round_pressed() -> void:
 	RunData.advance_round()
-	# Save after advancing so the round counter is correct if the player quits
-	# before Main._ready() fires its own save.
-	RunData.save_game("main")
-	get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	# Boss rounds skip RoundIntro — their win condition is forced by
+	# _apply_boss_modifiers() in Main. Non-boss rounds go through the
+	# two-card choice screen first.
+	if RunData.is_boss_round():
+		RunData.save_game("main")
+		get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	else:
+		RunData.save_game("round_intro")
+		get_tree().change_scene_to_file("res://scenes/RoundIntro.tscn")
 
 
 func _on_debug_menu_pressed() -> void:

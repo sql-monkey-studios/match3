@@ -51,6 +51,12 @@ var joker_slots: Array = []
 # Empty by default. Pruned when a joker is sold/removed.
 var joker_modifiers: Dictionary = {}
 var current_boss_id: String = ""
+# The boss planned for the current ante. Rolled at the start of every ante
+# (start_new_run + advance_round ante crossing) so RoundIntro can preview it.
+# `current_boss_id` is set only on the actual boss round (Main._ready copies
+# from `ante_boss_id`) — keeps in-round modifier checks (Gold Drain swap,
+# bomb timer, BombDefuseZone, Blackout color) from firing on normal rounds.
+var ante_boss_id: String = ""
 var purchased_vouchers: Array = []
 # Voucher offered for the current ante. Rolled at run start and re-rolled
 # whenever a new ante begins (advance_round detects round-in-ante == 1).
@@ -93,6 +99,39 @@ func count_joker_copies(joker_id: String) -> int:
 	if polished_joker_id == joker_id:
 		n += 1
 	return n
+
+# --- Win condition choice system --------------------------------------------
+
+# How many times the player has chosen each win condition type (run-long).
+# Drives the (1 + 0.5 * picks) difficulty multiplier applied to that
+# condition's target the next time it is offered.
+var win_condition_picks: Dictionary = {
+	WIN_SCORE:         0,
+	WIN_COLLECT_COLOR: 0,
+	WIN_COTTON_CANDY:  0,
+	WIN_JELLY:         0,
+}
+
+# Set by RoundIntro when the player picks a condition. Consumed (and cleared)
+# by Main._ready() at fresh round entry. Empty string = not set yet.
+var pending_win_condition: String = ""
+
+# Color rolled for collect_color when the player clicks that card in RoundIntro.
+# -1 = not applicable.
+var pending_win_condition_color: int = -1
+
+# The win-condition type the player actively chose for the current round.
+# Set by RoundIntro on click (and DebugMenu's force-win-condition). Used by
+# advance_round() to bump win_condition_picks ONCE per round transition —
+# decoupling the bump from apply_win_condition() means Restart Round / mid-
+# round saves don't accidentally inflate the difficulty. Empty on boss rounds
+# and on the very first round of a new run (which defaults to Score without
+# a real choice).
+var current_round_chosen_type: String = ""
+
+# Which alt win conditions have already been offered during the current ante
+# (non-boss rounds only). Reset when crossing into a new ante.
+var ante_alt_offers_used: Array = []
 
 # Win condition discriminators. Stored on `win_condition_type`; compared with
 # == / match across Main / Board / DebugMenu. Use these constants instead of
@@ -143,6 +182,7 @@ func start_new_run() -> void:
 	joker_modifiers.clear()
 	_shop_state = {}
 	current_boss_id = ""
+	ante_boss_id = ""
 	purchased_vouchers.clear()
 	ante_voucher_id = ""
 	bonus_joker_slots = 0
@@ -160,29 +200,46 @@ func start_new_run() -> void:
 	bombs_defused = 0
 	stonks_value = 0
 	polished_joker_id = ""
+	win_condition_picks = {
+		WIN_SCORE:         0,
+		WIN_COLLECT_COLOR: 0,
+		WIN_COTTON_CANDY:  0,
+		WIN_JELLY:         0,
+	}
+	pending_win_condition = ""
+	pending_win_condition_color = -1
+	current_round_chosen_type = ""
+	ante_alt_offers_used = []
 	_roll_ante_voucher()
+	_roll_boss()
 
 
 func advance_round() -> void:
+	# Bump pick count for the type the player just played (only when it was a
+	# real player choice — boss rounds and very-first-round defaults leave
+	# current_round_chosen_type empty so they don't count).
+	if current_round_chosen_type != "":
+		win_condition_picks[current_round_chosen_type] = int(win_condition_picks.get(current_round_chosen_type, 0)) + 1
+		current_round_chosen_type = ""
 	round_number += 1
 	_shop_state = {}
 	blackout_color = -1
-	# New ante? Roll a fresh voucher offer. round_number == 1 is handled by
-	# start_new_run, so guard against double-rolling on run start.
+	pending_win_condition = ""
+	pending_win_condition_color = -1
+	# New ante? Roll fresh voucher + new boss and reset the per-ante alt-offer
+	# history. round_number == 1 is handled by start_new_run.
 	if round_number > 1 and get_round_in_ante() == 1:
 		_roll_ante_voucher()
-	if is_boss_round():
 		_roll_boss()
-	else:
-		current_boss_id = ""
+		ante_alt_offers_used = []
 
 
 func _roll_boss() -> void:
 	var catalog: Array = Bosses.catalog()
 	if catalog.is_empty():
-		current_boss_id = ""
+		ante_boss_id = ""
 		return
-	current_boss_id = catalog[randi() % catalog.size()].get("id", "")
+	ante_boss_id = catalog[randi() % catalog.size()].get("id", "")
 
 
 # Roll the voucher offered for the current ante. Called by start_new_run
@@ -197,41 +254,68 @@ func _roll_ante_voucher() -> void:
 	ante_voucher_id = available[randi() % available.size()].get("id", "")
 
 
-# Roll a win condition for the upcoming round. Called by Main at fresh round
-# start (not when restoring a mid-round save). 50/50 between score and
-# color-collection; the color and target are stored so the HUD and win-check
-# logic can read them without re-rolling.
-func roll_win_condition() -> void:
+# --- Win condition choice helpers -------------------------------------------
+
+# Returns the computed target for a given win condition type, factoring in the
+# current ante and how many times the player has previously chosen that type.
+func compute_target_for(type: String) -> int:
+	var ante: int = get_ante()
+	var picks: int = int(win_condition_picks.get(type, 0))
+	var mult: float = 1.0 + 0.5 * float(picks)
+	match type:
+		WIN_SCORE:
+			var base: int
+			if ante <= ANTE_BASE_TARGETS.size():
+				base = ANTE_BASE_TARGETS[ante - 1]
+			else:
+				base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
+			var round_mults: Array = [0.8, 1.0, 1.25]
+			return int(float(base) * round_mults[get_round_in_ante() - 1] * mult)
+		WIN_COLLECT_COLOR:
+			return int(float(BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE) * mult)
+		WIN_COTTON_CANDY:
+			return int(float(BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE) * mult)
+		WIN_JELLY:
+			return int(float(BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE) * mult)
+	return 0
+
+
+# Apply a win condition, resetting progress fields and setting all relevant
+# targets. Idempotent — does NOT bump win_condition_picks (that happens on
+# round transition in advance_round, only when the type was player-chosen via
+# RoundIntro / DebugMenu force).
+# color_override: pass the rolled color for WIN_COLLECT_COLOR (-1 = roll now).
+func apply_win_condition(type: String, color_override: int = -1) -> void:
+	win_condition_type = type
 	win_condition_color_progress = 0
 	cotton_candy_destroyed = 0
 	jelly_destroyed = 0
 	bombs_defused = 0
-	var roll: float = randf()
-	var ante: int = get_ante()
-	if roll < 0.25:
-		win_condition_type = WIN_COLLECT_COLOR
-		win_condition_color = randi() % 6
-		win_condition_color_target = BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE
-		cotton_candy_target = 0
-		jelly_target = 0
-	elif roll < 0.50:
-		win_condition_type = WIN_COTTON_CANDY
-		win_condition_color = -1
-		win_condition_color_target = 0
-		cotton_candy_target = BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE
-		jelly_target = 0
-	elif roll < 0.75:
-		win_condition_type = WIN_JELLY
-		win_condition_color = -1
-		win_condition_color_target = 0
-		cotton_candy_target = 0
-		jelly_target = BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE
-	else:
-		win_condition_type = WIN_SCORE
-		win_condition_color = -1
-		win_condition_color_target = 0
-		cotton_candy_target = 0
-		jelly_target = 0
+	win_condition_color = -1
+	win_condition_color_target = 0
+	cotton_candy_target = 0
+	jelly_target = 0
+	match type:
+		WIN_COLLECT_COLOR:
+			win_condition_color = color_override if color_override >= 0 else randi() % 6
+			win_condition_color_target = compute_target_for(type)
+		WIN_COTTON_CANDY:
+			cotton_candy_target = compute_target_for(type)
+		WIN_JELLY:
+			jelly_target = compute_target_for(type)
+
+
+# Returns a randomly chosen alt win condition (collect_color, cotton_candy,
+# or jelly) that has NOT been offered yet this ante. Returns "" if all three
+# have been used (should not happen with 2 normal rounds per ante of 3).
+func roll_alt_offer() -> String:
+	var pool: Array = [WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY]
+	var available: Array = pool.filter(func(t: String) -> bool:
+		return not ante_alt_offers_used.has(t)
+	)
+	if available.is_empty():
+		return WIN_COLLECT_COLOR  # fallback
+	return available[randi() % available.size()]
 
 
 # --- Derived values ---------------------------------------------------------
@@ -246,17 +330,6 @@ func get_round_in_ante() -> int:
 
 func is_boss_round() -> bool:
 	return get_round_in_ante() == ROUNDS_PER_ANTE
-
-
-func get_target_score() -> int:
-	var ante: int = get_ante()
-	var base: int
-	if ante <= ANTE_BASE_TARGETS.size():
-		base = ANTE_BASE_TARGETS[ante - 1]
-	else:
-		base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
-	var round_mults: Array = [0.8, 1.0, 1.25]
-	return int(float(base) * round_mults[get_round_in_ante() - 1])
 
 
 func get_starting_moves() -> int:
@@ -607,10 +680,16 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"stonks_value": stonks_value,
 		"polished_joker_id": polished_joker_id,
 		"current_boss_id": current_boss_id,
+		"ante_boss_id": ante_boss_id,
+		"current_round_chosen_type": current_round_chosen_type,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
 		"ante_voucher_id": ante_voucher_id,
 		"bonus_joker_slots": bonus_joker_slots,
 		"blackout_color": blackout_color,
+		"win_condition_picks": win_condition_picks.duplicate(),
+		"pending_win_condition": pending_win_condition,
+		"pending_win_condition_color": pending_win_condition_color,
+		"ante_alt_offers_used": ante_alt_offers_used.duplicate(),
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -678,6 +757,7 @@ func load_game() -> String:
 	stonks_value      = int(data.get("stonks_value", 0))
 	polished_joker_id = str(data.get("polished_joker_id", ""))
 	current_boss_id   = str(data.get("current_boss_id", ""))
+	ante_boss_id      = str(data.get("ante_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))
 	ante_voucher_id   = str(data.get("ante_voucher_id", ""))
 	# Backfill for saves written before vouchers became per-ante: roll one
@@ -686,6 +766,26 @@ func load_game() -> String:
 		_roll_ante_voucher()
 	bonus_joker_slots = int(data.get("bonus_joker_slots", 0))
 	blackout_color    = int(data.get("blackout_color", -1))
+	# Backfill new win-condition-choice fields for saves written before this system.
+	var wcp = data.get("win_condition_picks", null)
+	if wcp is Dictionary:
+		win_condition_picks = {
+			WIN_SCORE:         int(wcp.get(WIN_SCORE, 0)),
+			WIN_COLLECT_COLOR: int(wcp.get(WIN_COLLECT_COLOR, 0)),
+			WIN_COTTON_CANDY:  int(wcp.get(WIN_COTTON_CANDY, 0)),
+			WIN_JELLY:         int(wcp.get(WIN_JELLY, 0)),
+		}
+	else:
+		win_condition_picks = {WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0}
+	pending_win_condition       = str(data.get("pending_win_condition", ""))
+	pending_win_condition_color = int(data.get("pending_win_condition_color", -1))
+	current_round_chosen_type   = str(data.get("current_round_chosen_type", ""))
+	var aao = data.get("ante_alt_offers_used", [])
+	ante_alt_offers_used = Array(aao) if aao is Array else []
+	# If loading and the ante's boss preview was never rolled (old save predating
+	# this system), roll one now so RoundIntro has something to show.
+	if ante_boss_id == "" and not Bosses.catalog().is_empty():
+		_roll_boss()
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
 	var ss = data.get("shop_state", {})

@@ -73,7 +73,7 @@ var _joker_hud: JokerHud
 
 func _ready() -> void:
 	# Pull round parameters from persistent run state.
-	target_score   = RunData.get_target_score()
+	target_score   = RunData.compute_target_for(RunData.WIN_SCORE)
 	starting_moves = RunData.get_starting_moves()
 
 	# Consume any saved mid-round state BEFORE connecting signals or refreshing
@@ -82,19 +82,25 @@ func _ready() -> void:
 	RunData.clear_saved_round_state()
 
 	if saved_round.is_empty():
-		# Fresh round entry — roll the win condition first. The save_game()
-		# call is deferred until AFTER every fresh-entry side-effect (boss
-		# bombs, banked swaps, cotton candy, jelly tiles) has run; see the
-		# _save_mid_round() at the end of the fresh-entry branch below.
-		# Saving here would persist `pending_banked_swaps > 0` and an empty
-		# round_state, so a quit-before-first-move would re-apply every
-		# side-effect on reload (double bombs, double bank).
-		RunData.roll_win_condition()
+		# Fresh round entry — consume the pending win condition chosen in
+		# RoundIntro (non-boss) or leave it for _apply_boss_modifiers (boss).
+		# The save_game() call is deferred until AFTER every fresh-entry
+		# side-effect (boss bombs, banked swaps, cotton candy, jelly tiles)
+		# has run; see the _save_mid_round() at the end of this branch.
+		_consume_pending_win_condition()
 		RunData.moves_remaining = starting_moves
 		# Joker Polish is round-scoped — clear any leftover from the previous
 		# round before the player can use a freshly-purchased Polish charge.
 		RunData.polished_joker_id = ""
-		_apply_boss_modifiers()
+		if RunData.is_boss_round():
+			# Activate the ante's pre-rolled boss for the duration of this round.
+			# Until this point, current_boss_id stays empty so in-round boss
+			# mechanics (Gold Drain swap, bomb timer, BombDefuseZone) don't fire
+			# on the ante's normal rounds.
+			RunData.current_boss_id = RunData.ante_boss_id
+			_apply_boss_modifiers()
+		else:
+			RunData.current_boss_id = ""
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
 		RunData.consume_pending_banked_swaps()
@@ -902,6 +908,28 @@ func _on_barrel_roll_used() -> void:
 # Reckless button — visible only if the passive joker is owned and the round
 func _player_has_joker_id(id: String) -> bool:
 	return RunData.joker_slots.has(id)
+
+
+# --- Win condition consumption ----------------------------------------------
+
+# Called at fresh round entry. Reads RunData.pending_win_condition (set by
+# RoundIntro or DebugMenu) and applies it via apply_win_condition(). Clears
+# pending afterward. For boss rounds, the condition is set by
+# _apply_boss_modifiers() so we only act on non-boss rounds here.
+func _consume_pending_win_condition() -> void:
+	if RunData.is_boss_round():
+		# Boss rounds skip RoundIntro — roll a random condition. _apply_boss_modifiers
+		# overrides for Minefield. Without this, last round's win_condition_type +
+		# progress carries into the boss round (e.g. cotton_candy 8/8 → instant win).
+		var pool: Array = [RunData.WIN_SCORE, RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY]
+		RunData.apply_win_condition(pool[randi() % pool.size()])
+		return
+	var pending: String = RunData.pending_win_condition
+	var color: int = RunData.pending_win_condition_color
+	RunData.pending_win_condition = ""
+	RunData.pending_win_condition_color = -1
+	# Empty pending = old save or direct scene jump; default to Score.
+	RunData.apply_win_condition(pending if pending != "" else RunData.WIN_SCORE, color)
 
 
 # --- Boss modifiers ---------------------------------------------------------
