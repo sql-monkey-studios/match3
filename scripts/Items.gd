@@ -155,6 +155,16 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	list.append({
+		"id": "joker_polish",
+		"name": "Joker Polish",
+		"description": "Pick a joker. For this round only, it counts as two copies — its effect doubles. Wears off at round end. Some jokers cannot be polished.",
+		"cost": 60,
+		"category": "consumable",
+		"effect": "joker_polish",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	list.append(_shape_mult("mult_circle",   "Circle Boost",   "Circle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   0))
 	list.append(_shape_mult("mult_square",   "Square Boost",   "Square matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).",   1))
 	list.append(_shape_mult("mult_triangle", "Triangle Boost", "Triangle matches score ×1.25 per copy (stacks: ×1.25, ×1.50, ×1.75, ...).", 2))

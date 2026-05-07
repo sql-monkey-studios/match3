@@ -439,7 +439,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# capped at STREAK_MAX. Only increments while the joker is owned; selling
 		# the joker mid-run effectively pauses accumulation.
 		if _player_has_joker("streak"):
-			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP, STREAK_MAX)
+			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP * RunData.count_joker_copies("streak"), STREAK_MAX)
 		_swap_in_progress = true
 		await _resolve_cascade()
 		_swap_in_progress = false
@@ -1177,10 +1177,17 @@ func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
 	# Free Lookahead: bank two free swaps for EVERY super candy activation while
 	# the joker is owned, regardless of what effects this candy carries.
+	# Joker Polish doubles the bank rate when Free Lookahead is the polished joker.
 	if _player_has_joker("free_lookahead"):
-		_free_move_armed_this_swap += 2
+		_free_move_armed_this_swap += 2 * RunData.count_joker_copies("free_lookahead")
 	for eid in tile.effects:
 		_dispatch_super_effect(eid, tile, cell, wave)
+		# Joker Polish: fire the polished super-effect a second time. Effect
+		# branches that write to dicts/sets (Area Bomb, Color Sweep, Row/Col
+		# Clearer, etc.) are idempotent; branches with quantitative output
+		# (Score Spike, Gold Vein, Score Nuke, etc.) double naturally.
+		if RunData.polished_joker_id == eid:
+			_dispatch_super_effect(eid, tile, cell, wave)
 
 
 # Single super effect dispatch. Kept as a match block so each effect's
@@ -1295,8 +1302,9 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 	# (cascade_depth == 0) when 2+ separate match groups exist. Cascade-driven
 	# multi-group waves don't qualify — must be a direct dual-match swap.
 	if owned.has("dual_match") and int(wave.cascade_depth) == 0 and groups.size() >= 2:
-		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS
-		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES
+		var dm_copies: int = RunData.count_joker_copies("dual_match")
+		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
+		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 	_apply_on_match_per_wave(owned, wave)
 	for group in groups:
 		_apply_on_match_per_group(owned, group, wave)
@@ -1305,38 +1313,42 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 # Effects that fire once per cascade wave regardless of group count.
 func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
 	# Grizzled — multiplies cascade mult by (1 + sqrt(round)/8), capped at ×2.
+	# Polished Grizzled compounds the factor: factor^copies. The cap still
+	# applies to the single-copy value, so polished factor is at most cap².
 	if owned.has("grizzled"):
 		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
 		factor = floor(factor * 10.0) / 10.0
 		factor = min(factor, GRIZZLED_MULT_CAP)
-		wave["grizzled_mult"] = factor
+		wave["grizzled_mult"] = pow(factor, RunData.count_joker_copies("grizzled"))
 
 
 # Effects that fire once per matched group within the wave.
+# Joker Polish doubles each copy-aware effect by polling RunData.count_joker_copies(id).
 func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dictionary) -> void:
 	# Penny — +1 gold per match group.
 	if owned.has("penny"):
-		RunData.add_gold(PENNY_PER_MATCH)
+		RunData.add_gold(PENNY_PER_MATCH * RunData.count_joker_copies("penny"))
 	# Oversize — +15 chips per tile beyond the base 3.
 	if owned.has("oversize"):
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 		if extra_tiles > 0:
-			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS
+			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize")
 	# Lucky Refund (10%) + High Roller (20%) — combined into one roll so the
 	# probabilities add (30% total) rather than compounding as two events.
 	var refund_chance: float = 0.0
 	if owned.has("lucky_refund"):
-		refund_chance += MOVE_REFUND_LUCKY
+		refund_chance += MOVE_REFUND_LUCKY * RunData.count_joker_copies("lucky_refund")
 	if owned.has("high_roller"):
-		refund_chance += MOVE_REFUND_HIGH_ROLLER
+		refund_chance += MOVE_REFUND_HIGH_ROLLER * RunData.count_joker_copies("high_roller")
 	if refund_chance > 0.0 and randf() < refund_chance:
 		wave.moves_refunded += 1
 	# Magnet — converts one random tile to the board's most common color.
 	if owned.has("magnet"):
-		_apply_magnet()
+		for _i in range(RunData.count_joker_copies("magnet")):
+			_apply_magnet()
 	# Trickle — rolling counter, +1 move per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
-		_trickle_counter += 1
+		_trickle_counter += RunData.count_joker_copies("trickle")
 		while _trickle_counter >= TRICKLE_THRESHOLD:
 			_trickle_counter -= TRICKLE_THRESHOLD
 			wave.moves_refunded += 1
@@ -1345,8 +1357,10 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		var others: int = RunData.joker_slots.size() - 1
 		var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
 		if bonus > 0:
-			wave.bonus_chips += bonus
+			wave.bonus_chips += bonus * RunData.count_joker_copies("lone_wolf")
 	# Stonks — +1 sell value per match group (carries over between rounds).
+	# Excluded from Polish (POLISH_EXCLUDED) — left as a flat +1 to preserve
+	# stable mid-round sell-value accounting.
 	if owned.has("stonks"):
 		RunData.stonks_value += 1
 	# Portfolio — chips = 1/10th of total sell value of other jokers.
@@ -1355,7 +1369,7 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		for jid in RunData.joker_slots:
 			if jid != "portfolio":
 				sell_total += RunData.get_joker_sell_price(jid)
-		wave.bonus_chips += sell_total / PORTFOLIO_CHIPS_DIVISOR
+		wave.bonus_chips += (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio")
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -1619,7 +1633,8 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 		_grant_shiny_gold(score_cells)
 	var mult: float = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
 	if _player_has_joker("patience_is_key"):
-		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER
+		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER \
+				* RunData.count_joker_copies("patience_is_key")
 	if _player_has_joker("last_stand"):
 		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
 		# rest of the round; Last Stand respects the freeze and adds nothing.
@@ -1631,7 +1646,8 @@ func _score_wave(score_cells: Array, wave: Dictionary) -> int:
 			var effective: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
 			if deficit > 0:
-				mult += float(deficit) * LAST_STAND_PER_MOVE
+				mult += float(deficit) * LAST_STAND_PER_MOVE \
+						* RunData.count_joker_copies("last_stand")
 	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
 

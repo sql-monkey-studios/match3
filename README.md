@@ -64,6 +64,8 @@ match3/
 │   ├── JellyLayer.gd    # Draws jelly overlay on board cells
 │   ├── BombDefuseZone.gd# Pulsing strip + arrows on the bottom row during Minefield boss
 │   ├── JokerHud.gd      # Shared joker slot HUD + tooltip + sell flow (Main and Shop)
+│   ├── ShapeColorPicker.gd # Modal color-picker overlay (Chromatic Bomb on use)
+│   ├── JokerPicker.gd   # Modal joker-picker overlay (Joker Polish on use)
 │   ├── GameUI.gd        # Shared static UI helpers (rarity colors/borders, shape symbols, items label)
 │   ├── Tile.gd          # Tile appearance, super candy glow, shiny sparkle
 │   ├── Shop.gd          # Shop scene controller (offers, rerolls, purchases)
