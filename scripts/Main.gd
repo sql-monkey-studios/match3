@@ -951,15 +951,16 @@ func _apply_boss_modifiers() -> void:
 			board.spawn_bomb()
 			board.spawn_bomb()
 			board.spawn_bomb()
-		Bosses.BOSS_SPREADING_CC:
+		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
 			# runs later in _ready and reads win_condition_type, so the initial
 			# board layout still gets the proper cotton-candy seeding.
+			# Both base + endless variants share this setup; the difference is
+			# whether cascade waves count toward spread (handled in Board).
 			RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
 		Bosses.BOSS_GRAVITY_SHIFT:
-			# Randomize the starting parity so the player can't tell which way
-			# gravity will fall on their first swap.
-			board.set_gravity_shift_index(randi() % 2)
+			# Direction is rolled fresh per cascade in Board — no setup needed.
+			pass
 		Bosses.BOSS_MULTI_DEBUFF:
 			# Compounded modifiers: reduced swaps + blacked out color + per-swap
 			# gold drain (the gold drain piece fires from _on_move_made).

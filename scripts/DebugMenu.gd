@@ -304,9 +304,12 @@ func _ready() -> void:
 	boss_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	vbox.add_child(boss_header)
 
-	var boss_row := HBoxContainer.new()
-	boss_row.add_theme_constant_override("separation", 12)
-	boss_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	# HFlowContainer (not HBox) so the boss button row wraps to the next line
+	# once it fills the menu width. Bosses grow over time and the menu used to
+	# trail off-screen with a plain HBox.
+	var boss_row := HFlowContainer.new()
+	boss_row.add_theme_constant_override("h_separation", 12)
+	boss_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(boss_row)
 
 	for boss in Bosses.catalog():

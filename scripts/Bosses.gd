@@ -15,13 +15,14 @@ const BOSS_GOLD_DRAIN:     String = "gold_drain"
 const BOSS_TIGHT_DEADLINE: String = "tight_deadline"
 const BOSS_BLACKOUT:       String = "blackout"
 const BOSS_BOMB_TILES:     String = "bomb_tiles"
-const BOSS_SPREADING_CC:   String = "spreading_cc"
-const BOSS_GRAVITY_SHIFT:  String = "gravity_shift"
-const BOSS_MULTI_DEBUFF:   String = "multi_debuff"
+const BOSS_SPREADING_CC:         String = "spreading_cc"
+const BOSS_SPREADING_CC_ENDLESS: String = "spreading_cc_endless"
+const BOSS_GRAVITY_SHIFT:        String = "gravity_shift"
+const BOSS_MULTI_DEBUFF:         String = "multi_debuff"
 
 # Bosses listed here are eligible only after the base 8 antes have been beaten
 # (endless mode). RunData._roll_boss filters them out for ante <= 8.
-const ENDLESS_ONLY: Array = [BOSS_MULTI_DEBUFF]
+const ENDLESS_ONLY: Array = [BOSS_MULTI_DEBUFF, BOSS_SPREADING_CC_ENDLESS]
 
 # Memoization — see Items.gd for the full contract. Catalog is immutable;
 # returned array and dicts are shared references. DO NOT mutate.
@@ -66,13 +67,19 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_SPREADING_CC,
 		"name": "Spreading Cotton Candy",
-		"description": "Win condition is forced to Cotton Candy. Every 3 match groups, a random tile turns into cotton candy — and your target grows with it.",
+		"description": "Win condition is forced to Cotton Candy. Every 3 swap-initiated match groups, a random tile turns into cotton candy — and your target grows with it. (Cascading follow-ups don't count.)",
 		"modifier_type": BOSS_SPREADING_CC,
+	})
+	list.append({
+		"id": BOSS_SPREADING_CC_ENDLESS,
+		"name": "Spreading Cotton Candy+",
+		"description": "Endless only. Win condition forced to Cotton Candy. Every 3 match groups — INCLUDING cascades — a random tile turns into cotton candy and the target grows with it.",
+		"modifier_type": BOSS_SPREADING_CC_ENDLESS,
 	})
 	list.append({
 		"id": BOSS_GRAVITY_SHIFT,
 		"name": "Gravity Shift",
-		"description": "Gravity alternates between falling down and falling rightward — every swap flips the direction.",
+		"description": "Gravity randomly falls in one of four cardinal directions each swap. No two swaps are alike.",
 		"modifier_type": BOSS_GRAVITY_SHIFT,
 	})
 	list.append({
