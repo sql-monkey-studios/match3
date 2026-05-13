@@ -16,27 +16,9 @@ Candies that count as any color. Should not spawn naturally — only introduced 
 ### Smaller / Alternate-Shaped Board
 Board shrinks (e.g., 6×6) or changes shape (circular grid, triangle, etc.) to reduce room for maneuver.
 
-### Wave Mechanic
-Tiles do not naturally fall to repopulate after matches. Player must clear enough tiles in a single cascade to trigger a fresh wave. Wave threshold increases each wave.
-
-### Gravity-After-Every-Match
-After each non-cascade match, gravity shifts to a random direction. Any player ability that controls gravity takes priority over this effect. (Variant of Gravity Shift — that one alternates per swap; this one is per-match-group and randomizes direction.)
-
-### Boss Jelly (Multi-Hit Destruction)
-Jelly cells require multiple matches **within the same cell** before clearing (e.g., 3 layers). Each time a tile is matched on that cell, one layer is removed. Requires strategic targeting via cascades or repeated swaps.
-- Visual layer count indicator (numeric badge or color gradient)
-- Potential combo bonus for hitting the same cell consecutively
-
 ---
 
 ## Power-ups / Match-Spawned Items
-
-### Standard Match Powerups (Candy Crush style, bought in shop, slot-based)
-Powerups tied to specific match shapes — must be purchased and slotted. Stronger matches can only equip stronger powerups:
-- **4-in-a-row:** Stripe that destroys an entire row
-- **5-in-a-row:** Object that removes all tiles of a specific color
-- **T-shape:** Bomb that destroys a 3×3 grid area
-- Player starts with none; can swap them out in shop for a price
 
 ### Supercandy Converter (Unnamed Rare Item)
 A one-time-use rare item. When armed, the next candy the player clicks converts into a supercandy that inherits the ability of the player's rightmost supercandy-creating joker. Cannot be purchased or armed if the player owns no supercandy-creating jokers. High purchase cost. Needs shop gate logic to enforce the joker ownership requirement.
@@ -46,22 +28,6 @@ Turns all tiles adjacent to it into copies of a specified color (or directly clo
 
 ### Grid Expansion
 Voluntarily expand the board from 8×8 to 9×9 at the cost of starting turns. Could extend to 10×10 at even greater turn penalty. High risk, high reward.
-
----
-
-## Scoring System Ideas
-
-### Per-Color Base Values
-Each candy color has a base chip/score value. Players can purchase upgrades to increase the base value of specific colors.
-
----
-
-## Currency Ideas
-
-### Coin-Embedded Tiles (Possible Powerup)
-Tiles have a chance to spawn with a coin inside. Collecting that tile gathers the coin. This could be a natural mechanic or locked behind a purchasable powerup. Related powerup ideas:
-- Duplicate a tile's coin to adjacent tiles
-- Throw coins into random tiles around the grid
 
 ---
 

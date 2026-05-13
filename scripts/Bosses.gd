@@ -19,6 +19,8 @@ const BOSS_SPREADING_CC:         String = "spreading_cc"
 const BOSS_SPREADING_CC_ENDLESS: String = "spreading_cc_endless"
 const BOSS_GRAVITY_SHIFT:        String = "gravity_shift"
 const BOSS_MULTI_DEBUFF:         String = "multi_debuff"
+const BOSS_JELLY:                String = "jelly_boss"
+const BOSS_WAVE:                 String = "wave"
 
 # Bosses listed here are eligible only after the base 8 antes have been beaten
 # (endless mode). RunData._roll_boss filters them out for ante <= 8.
@@ -87,6 +89,18 @@ static func _build_catalog() -> Array:
 		"name": "Multi-Debuff",
 		"description": "Endless only. Three modifiers stacked: 12 swaps to start, one color blacked out, and 5g drained per swap.",
 		"modifier_type": BOSS_MULTI_DEBUFF,
+	})
+	list.append({
+		"id": BOSS_JELLY,
+		"name": "Layered Jelly",
+		"description": "Win condition is forced to Jelly. Jelly cells start with 3 layers each — every match on a jelly cell peels one layer.",
+		"modifier_type": BOSS_JELLY,
+	})
+	list.append({
+		"id": BOSS_WAVE,
+		"name": "Drought",
+		"description": "New tiles stop falling. Clear 6+ tiles in one cascade to earn a refill — the threshold climbs by 2 with each refill earned.",
+		"modifier_type": BOSS_WAVE,
 	})
 	return list
 

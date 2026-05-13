@@ -47,6 +47,12 @@ signal bomb_defused
 # AND bumps RunData.cotton_candy_target. Main listens to refresh the progress
 # label so the new target is visible immediately.
 signal cotton_candy_target_changed
+# Drought boss (BOSS_WAVE): emitted at the end of every swap-initiated cascade
+# with the current wave state. `cleared` = tiles still banked toward the next
+# refill (0 to threshold-1 after refills resolve). `threshold` = the next
+# threshold to beat. `refilled_this_cascade` = whether at least one refill
+# fired during this cascade (used by the HUD to flash a notice).
+signal wave_state_changed(cleared: int, threshold: int, refilled_this_cascade: bool)
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -170,6 +176,16 @@ var _spread_cc_match_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
+# Drought boss (BOSS_WAVE): in-cascade refills are suppressed. The player must
+# clear at least _wave_threshold tiles within a single cascade chain to earn
+# a refill; each refill earned bumps the threshold for the next one. Threshold
+# persists across swaps within a round (Board reloads per round). Overflow
+# within a single cascade carries over (clear 14, threshold 6 → earn refill,
+# 8 banked toward the new threshold of 8 → earn second refill, 0 leftover).
+const WAVE_BASE_THRESHOLD: int = 6
+const WAVE_THRESHOLD_INCREMENT: int = 2
+var _wave_threshold: int = WAVE_BASE_THRESHOLD
+var _wave_cleared_this_cascade: int = 0
 
 
 func _ready() -> void:
@@ -482,6 +498,13 @@ func get_streak_bonus() -> int:
 	return _streak_bonus
 
 
+# Drought boss: tiles needed in one cascade to earn the next refill. Bumped
+# by WAVE_THRESHOLD_INCREMENT every time a refill fires. Persisted across mid-
+# round saves so resuming preserves the current ramp.
+func get_wave_threshold() -> int:
+	return _wave_threshold
+
+
 # Free Lookahead helpers — polled by Main each frame to drive the HUD button.
 func get_free_moves_armed() -> int:
 	return _free_move_armed
@@ -583,18 +606,25 @@ func _initial_gravity_direction() -> String:
 
 # Place jelly under cells for the "jelly" win condition. Called by Main at round
 # start on the fresh-grid path only — deserialize restores jelly_grid on reload.
+# Layered Jelly boss concentrates the layer budget into fewer cells (3 layers
+# each) — same total layers to peel, but the player must steer matches at the
+# same cells repeatedly. JellyLayer renders darker shading for deeper stacks.
 func spawn_jelly_tiles() -> void:
 	if RunData.win_condition_type != RunData.WIN_JELLY:
 		return
-	var count: int = RunData.jelly_target
+	var layers_per_cell: int = RunData.JELLY_LAYERS_DEFAULT
+	var cell_count: int = RunData.jelly_target
+	if RunData.current_boss_id == Bosses.BOSS_JELLY:
+		layers_per_cell = RunData.JELLY_LAYERS_BOSS
+		cell_count = RunData.jelly_target / layers_per_cell
 	var all_cells: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			all_cells.append(Vector2i(x, y))
 	all_cells.shuffle()
-	for i in range(mini(count, all_cells.size())):
+	for i in range(mini(cell_count, all_cells.size())):
 		var cell: Vector2i = all_cells[i]
-		jelly_grid[cell.x][cell.y] = RunData.JELLY_LAYERS_DEFAULT
+		jelly_grid[cell.x][cell.y] = layers_per_cell
 	if has_node("JellyLayer"):
 		$JellyLayer.queue_redraw()
 
@@ -1060,9 +1090,26 @@ func _resolve_cascade() -> void:
 	# Gravity Flip super still flips it via wave.gravity_flipped as before.
 	var gravity_direction: String = _initial_gravity_direction()
 	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	# Drought boss: refills are suppressed inside the cascade and only fire once
+	# the player has cleared at least _wave_threshold tiles during the chain.
+	# Tracked across iterations; reset to 0 per cascade (so each swap is its own
+	# judgement, not a run-long accumulator).
+	var wave_boss_active: bool = RunData.current_boss_id == Bosses.BOSS_WAVE
+	_wave_cleared_this_cascade = 0
+	var wave_refilled_this_cascade: bool = false
 	while true:
 		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
 		if matches.is_empty():
+			# Drought boss: if the player banked enough cleared tiles, fire a
+			# refill, deduct the threshold, bump it for next time, and let the
+			# loop continue so newly spawned tiles can form fresh matches. Multi-
+			# refill swaps are possible if the cascade was strong enough.
+			if wave_boss_active and _wave_cleared_this_cascade >= _wave_threshold:
+				await _refill(gravity_direction)
+				_wave_cleared_this_cascade -= _wave_threshold
+				_wave_threshold += WAVE_THRESHOLD_INCREMENT
+				wave_refilled_this_cascade = true
+				continue
 			break
 		# Classify shapes BEFORE popping so super candy anchors can survive.
 		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
@@ -1194,17 +1241,30 @@ func _resolve_cascade() -> void:
 			if tile != null:
 				var info: Dictionary = spawn_plan[cell]
 				(tile as Tile).mark_super(info.shape, info.effect_ids)
+		# Drought boss: every scored tile counts toward the wave threshold. A
+		# refill is earned when the loop next sees an empty match list (see the
+		# top of the while). Accumulate here (not at scoring time) so consumable
+		# cascades that route through _execute_cherry_pick etc. don't double-count.
+		if wave_boss_active:
+			_wave_cleared_this_cascade += score_cells.size()
 		# Gravity + refill, unless Freeze Frame has paused them for the rest
 		# of this cascade. Gravity direction may have been flipped by Gravity
 		# Flip (intersection); resets to "down" once the cascade ends.
+		# Drought boss suppresses the in-cascade refill — tiles still fall to
+		# fill gaps, but no new tiles spawn from above until the threshold is hit.
 		if not wave.skip_gravity:
 			await _apply_gravity(gravity_direction)
 			while await _pop_blackout_bottom_row():
 				await _apply_gravity(gravity_direction)
 			while await _check_bomb_defuses():
 				await _apply_gravity(gravity_direction)
-			await _refill(gravity_direction)
+			if not wave_boss_active:
+				await _refill(gravity_direction)
 		cascade_depth += 1
+	# Drought boss: emit the final wave state so the HUD reflects how close the
+	# player is to the next refill. Fires even on no-match swaps (cleared=0).
+	if wave_boss_active:
+		wave_state_changed.emit(_wave_cleared_this_cascade, _wave_threshold, wave_refilled_this_cascade)
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 
@@ -1894,6 +1954,7 @@ func serialize() -> Dictionary:
 		"trickle":   _trickle_counter,
 		"mult_lock": _round_mult_lock,
 		"free_move": _free_move_armed,
+		"wave_threshold": _wave_threshold,
 	}
 
 
@@ -1953,6 +2014,9 @@ func deserialize(data: Dictionary) -> void:
 	_round_mult_lock = float(data.get("mult_lock", 0.0))
 	# free_move was a bool in older saves; int() of true/false = 1/0, so backwards-compatible.
 	_free_move_armed = int(data.get("free_move", 0))
+	# Drought boss threshold persists across mid-round saves. Old saves predating
+	# this field fall back to the base threshold (no progress to preserve).
+	_wave_threshold  = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
 
 
 # Score and pop any blackout-colored tiles that have settled on the bottom row.
