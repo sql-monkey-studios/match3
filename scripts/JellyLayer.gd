@@ -1,11 +1,12 @@
 extends Node2D
 class_name JellyLayer
 
-# Draws a translucent overlay on every cell that currently has ≥1 jelly layer.
-# Deeper layers render with stronger color + a numeric badge so the player can
-# immediately tell a 3-layer cell from a 1-layer one during Layered Jelly boss
-# rounds. Board adds this as a child in _ready() and calls queue_redraw()
-# whenever jelly_grid changes.
+# Draws a translucent color tint on every cell that currently has ≥1 jelly
+# layer. Deeper layers render with a stronger color so the player can tell
+# tiers apart at a glance during Layered Jelly boss rounds. The numeric badge
+# is drawn by a sibling JellyBadgeLayer at a higher z_index so it stays
+# readable on top of any candy. Board adds both as children in _ready() and
+# calls Board._refresh_jelly_overlay() whenever jelly_grid changes.
 
 var board: Board
 
@@ -22,8 +23,6 @@ const BORDER_BRIGHTEN: float = 0.20
 func _draw() -> void:
 	if board == null or board.jelly_grid.is_empty():
 		return
-	var font: Font = ThemeDB.fallback_font
-	var font_size: int = 16
 	for x in range(board.GRID_WIDTH):
 		for y in range(board.GRID_HEIGHT):
 			var layers: int = board.jelly_grid[x][y]
@@ -43,13 +42,3 @@ func _draw() -> void:
 				minf(color.a + 0.20, 1.0),
 			)
 			draw_rect(rect, border, false, 2.0)
-			# Numeric badge for layers > 1 — small bold number in the top-right
-			# corner of the cell. Layer 1 stays un-numbered so normal jelly
-			# rounds (single-layer cells) keep their existing clean look.
-			if layers > 1:
-				var badge_pos: Vector2 = Vector2(pos.x + half - 14.0, pos.y - half + 18.0)
-				var badge_bg_radius: float = 9.0
-				draw_circle(Vector2(badge_pos.x + 4.0, badge_pos.y - 5.0), badge_bg_radius, Color(0.05, 0.10, 0.20, 0.85))
-				draw_string(font, badge_pos, str(layers),
-						HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size,
-						Color(1.0, 1.0, 1.0, 0.95))

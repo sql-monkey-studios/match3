@@ -197,6 +197,14 @@ func _ready() -> void:
 	jelly_layer.board = self
 	jelly_layer.z_index = -1
 	add_child(jelly_layer)
+	# JellyBadgeLayer draws the layer-count number ON TOP of tiles — the colored
+	# tint sits behind (so candies stay visible), but a square candy would
+	# otherwise fully obstruct the number. Two siblings, two z indices.
+	var jelly_badges := JellyBadgeLayer.new()
+	jelly_badges.name = "JellyBadgeLayer"
+	jelly_badges.board = self
+	jelly_badges.z_index = 2
+	add_child(jelly_badges)
 	var defuse_zone := BombDefuseZone.new()
 	defuse_zone.name = "BombDefuseZone"
 	defuse_zone.z_index = 1
@@ -513,6 +521,15 @@ func get_wave_cleared() -> int:
 	return _wave_cleared
 
 
+# Redraw both jelly visual layers — the colored tint (below tiles) and the
+# numeric badges (above tiles). Called after any change to jelly_grid.
+func _refresh_jelly_overlay() -> void:
+	if has_node("JellyLayer"):
+		$JellyLayer.queue_redraw()
+	if has_node("JellyBadgeLayer"):
+		$JellyBadgeLayer.queue_redraw()
+
+
 # Free Lookahead helpers — polled by Main each frame to drive the HUD button.
 func get_free_moves_armed() -> int:
 	return _free_move_armed
@@ -633,8 +650,7 @@ func spawn_jelly_tiles() -> void:
 	for i in range(mini(cell_count, all_cells.size())):
 		var cell: Vector2i = all_cells[i]
 		jelly_grid[cell.x][cell.y] = layers_per_cell
-	if has_node("JellyLayer"):
-		$JellyLayer.queue_redraw()
+	_refresh_jelly_overlay()
 
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.
@@ -1241,8 +1257,7 @@ func _resolve_cascade() -> void:
 		var _jelly_count: int = _damage_jelly_at(pop_cells)
 		if _jelly_count > 0:
 			jelly_layer_destroyed.emit(_jelly_count)
-			if has_node("JellyLayer"):
-				$JellyLayer.queue_redraw()
+			_refresh_jelly_overlay()
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -2014,8 +2029,7 @@ func deserialize(data: Dictionary) -> void:
 			var idx: int = x * GRID_HEIGHT + y
 			jelly_col.append(int(jelly_flat[idx]) if idx < jelly_flat.size() else 0)
 		jelly_grid.append(jelly_col)
-	if has_node("JellyLayer"):
-		$JellyLayer.queue_redraw()
+	_refresh_jelly_overlay()
 
 	# Restore board-scoped state vars.
 	_streak_bonus    = int(data.get("streak", 0))
