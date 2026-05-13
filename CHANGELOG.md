@@ -10,7 +10,7 @@ Added two new boss modifiers (now 9 bosses, 7 base + 2 endless-only). Also prune
 
 ### The bosses
 - **Layered Jelly** — Forces the Jelly win condition with 3 layers per cell instead of 1. Cell count scales with ante (`5 + (ante - 1)` cells) so total layers = cells × 3. Player must steer matches to the same cells repeatedly — harder than normal jelly via concentration, not raw layer count.
-- **Drought** *(BOSS_WAVE)* — New tiles stop falling. Clear 6+ tiles in one cascade chain to earn a refill; each refill bumps the threshold by 2 for the next one. Threshold persists across swaps (Board-scoped), accumulator is per-cascade only. Multi-refill swaps are possible — a big cascade can clear two or three thresholds back-to-back, with refilled tiles cascading further.
+- **Drought** *(BOSS_WAVE)* — New tiles stop falling. Every 6 tiles cleared earns a refill; threshold bumps by 2 per refill. The bank is cumulative across cascades AND swaps (chip away match-by-match), so per the playtest feedback you don't need to land a single monster cascade — just keep clearing tiles and refills arrive as the bank crosses each threshold. Threshold + bank persist across mid-round saves; both reset on Board reload (per-round). A single huge swap CAN still chain multiple refills back-to-back if the bank crosses multiple thresholds.
 
 ### Architecture
 - `Bosses.BOSS_JELLY` / `Bosses.BOSS_WAVE` constants + catalog entries. Both eligible from ante 1.

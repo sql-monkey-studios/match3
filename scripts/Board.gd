@@ -176,16 +176,17 @@ var _spread_cc_match_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
-# Drought boss (BOSS_WAVE): in-cascade refills are suppressed. The player must
-# clear at least _wave_threshold tiles within a single cascade chain to earn
-# a refill; each refill earned bumps the threshold for the next one. Threshold
-# persists across swaps within a round (Board reloads per round). Overflow
-# within a single cascade carries over (clear 14, threshold 6 → earn refill,
-# 8 banked toward the new threshold of 8 → earn second refill, 0 leftover).
+# Drought boss (BOSS_WAVE): in-cascade refills are suppressed. The player banks
+# every tile they clear (across cascades AND across swaps) until they reach the
+# current threshold — at that point a refill fires, the threshold bumps for
+# the next one, and the bank deducts the threshold amount (overflow carries).
+# Both threshold and bank are round-scoped: Board reloads per round so they
+# reset naturally, and both are persisted in serialize/deserialize so mid-
+# round saves preserve progress.
 const WAVE_BASE_THRESHOLD: int = 6
 const WAVE_THRESHOLD_INCREMENT: int = 2
 var _wave_threshold: int = WAVE_BASE_THRESHOLD
-var _wave_cleared_this_cascade: int = 0
+var _wave_cleared: int = 0
 
 
 func _ready() -> void:
@@ -498,11 +499,18 @@ func get_streak_bonus() -> int:
 	return _streak_bonus
 
 
-# Drought boss: tiles needed in one cascade to earn the next refill. Bumped
-# by WAVE_THRESHOLD_INCREMENT every time a refill fires. Persisted across mid-
+# Drought boss: tiles needed for the next refill (the threshold). Bumped by
+# WAVE_THRESHOLD_INCREMENT every time a refill fires. Persisted across mid-
 # round saves so resuming preserves the current ramp.
 func get_wave_threshold() -> int:
 	return _wave_threshold
+
+
+# Drought boss: tiles currently banked toward the next refill. Cumulative
+# across cascades and swaps within a round; deducted by the current threshold
+# each time a refill fires.
+func get_wave_cleared() -> int:
+	return _wave_cleared
 
 
 # Free Lookahead helpers — polled by Main each frame to drive the HUD button.
@@ -1090,23 +1098,22 @@ func _resolve_cascade() -> void:
 	# Gravity Flip super still flips it via wave.gravity_flipped as before.
 	var gravity_direction: String = _initial_gravity_direction()
 	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
-	# Drought boss: refills are suppressed inside the cascade and only fire once
-	# the player has cleared at least _wave_threshold tiles during the chain.
-	# Tracked across iterations; reset to 0 per cascade (so each swap is its own
-	# judgement, not a run-long accumulator).
+	# Drought boss: refills are suppressed inside the cascade. The cleared
+	# count is cumulative across the whole round — every match adds to it,
+	# every refill earned deducts the current threshold. Refills fire at the
+	# end of each cascade (and loop while bank still ≥ threshold so a single
+	# big swap can chain multiple refills).
 	var wave_boss_active: bool = RunData.current_boss_id == Bosses.BOSS_WAVE
-	_wave_cleared_this_cascade = 0
 	var wave_refilled_this_cascade: bool = false
 	while true:
 		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
 		if matches.is_empty():
-			# Drought boss: if the player banked enough cleared tiles, fire a
-			# refill, deduct the threshold, bump it for next time, and let the
-			# loop continue so newly spawned tiles can form fresh matches. Multi-
-			# refill swaps are possible if the cascade was strong enough.
-			if wave_boss_active and _wave_cleared_this_cascade >= _wave_threshold:
+			# Drought boss: if the cumulative bank has reached the threshold,
+			# fire a refill, deduct the threshold, bump it for next time, and
+			# loop so newly spawned tiles can form fresh matches.
+			if wave_boss_active and _wave_cleared >= _wave_threshold:
 				await _refill(gravity_direction)
-				_wave_cleared_this_cascade -= _wave_threshold
+				_wave_cleared -= _wave_threshold
 				_wave_threshold += WAVE_THRESHOLD_INCREMENT
 				wave_refilled_this_cascade = true
 				continue
@@ -1241,12 +1248,12 @@ func _resolve_cascade() -> void:
 			if tile != null:
 				var info: Dictionary = spawn_plan[cell]
 				(tile as Tile).mark_super(info.shape, info.effect_ids)
-		# Drought boss: every scored tile counts toward the wave threshold. A
-		# refill is earned when the loop next sees an empty match list (see the
-		# top of the while). Accumulate here (not at scoring time) so consumable
-		# cascades that route through _execute_cherry_pick etc. don't double-count.
+		# Drought boss: every scored tile counts toward the wave threshold.
+		# Accumulated cumulatively (across cascades and swaps) — bank carries
+		# until enough is banked to cross the current threshold. A refill is
+		# checked when the loop next sees an empty match list (see top of while).
 		if wave_boss_active:
-			_wave_cleared_this_cascade += score_cells.size()
+			_wave_cleared += score_cells.size()
 		# Gravity + refill, unless Freeze Frame has paused them for the rest
 		# of this cascade. Gravity direction may have been flipped by Gravity
 		# Flip (intersection); resets to "down" once the cascade ends.
@@ -1262,9 +1269,10 @@ func _resolve_cascade() -> void:
 				await _refill(gravity_direction)
 		cascade_depth += 1
 	# Drought boss: emit the final wave state so the HUD reflects how close the
-	# player is to the next refill. Fires even on no-match swaps (cleared=0).
+	# player is to the next refill. Fires even on no-match swaps (cleared
+	# unchanged from previous emit but threshold may have moved).
 	if wave_boss_active:
-		wave_state_changed.emit(_wave_cleared_this_cascade, _wave_threshold, wave_refilled_this_cascade)
+		wave_state_changed.emit(_wave_cleared, _wave_threshold, wave_refilled_this_cascade)
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 
@@ -1955,6 +1963,7 @@ func serialize() -> Dictionary:
 		"mult_lock": _round_mult_lock,
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
+		"wave_cleared":   _wave_cleared,
 	}
 
 
@@ -2014,9 +2023,10 @@ func deserialize(data: Dictionary) -> void:
 	_round_mult_lock = float(data.get("mult_lock", 0.0))
 	# free_move was a bool in older saves; int() of true/false = 1/0, so backwards-compatible.
 	_free_move_armed = int(data.get("free_move", 0))
-	# Drought boss threshold persists across mid-round saves. Old saves predating
-	# this field fall back to the base threshold (no progress to preserve).
-	_wave_threshold  = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
+	# Drought boss threshold + cleared bank persist across mid-round saves. Old
+	# saves predating these fields fall back to defaults (no progress to keep).
+	_wave_threshold = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
+	_wave_cleared   = int(data.get("wave_cleared", 0))
 
 
 # Score and pop any blackout-colored tiles that have settled on the bottom row.

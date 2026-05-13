@@ -99,7 +99,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_WAVE,
 		"name": "Drought",
-		"description": "New tiles stop falling. Clear 6+ tiles in one cascade to earn a refill — the threshold climbs by 2 with each refill earned.",
+		"description": "New tiles stop falling. Every 6 tiles you clear earns a refill — threshold climbs by 2 with each refill earned. Tiles bank across swaps.",
 		"modifier_type": BOSS_WAVE,
 	})
 	return list

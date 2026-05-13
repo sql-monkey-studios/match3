@@ -567,13 +567,13 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 	if RunData.current_boss_id != Bosses.BOSS_WAVE:
 		wave_progress_label.hide()
 		return
-	# When called without explicit args (e.g. _refresh_ui after deserialize), show
-	# 0 / current_threshold so the label has sensible initial content before the
-	# first cascade emits its state.
+	# When called without explicit args (e.g. _refresh_ui after deserialize),
+	# pull the live bank + threshold from Board so the label reflects whatever
+	# was restored from save instead of resetting to 0.
 	if threshold < 0:
 		threshold = board.get_wave_threshold()
 	if cleared < 0:
-		cleared = 0
+		cleared = board.get_wave_cleared()
 	wave_progress_label.text = "[color=#aaccff]🌊 Wave[/color]  %d / %d" % [cleared, threshold]
 	wave_progress_label.show()
 
