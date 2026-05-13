@@ -62,7 +62,8 @@ match3/
 │   ├── Board.gd         # Swap logic, cascade pipeline, joker effect dispatch
 │   ├── BoardMatcher.gd  # Pure static match detection (find_all_matches, classify shapes)
 │   ├── BoardScorer.gd   # Pure scoring formulas (shape_multiplier, cascade_multiplier)
-│   ├── JellyLayer.gd    # Draws jelly overlay on board cells
+│   ├── JellyLayer.gd    # Draws colored jelly tint under board cells (z=-1)
+│   ├── JellyBadgeLayer.gd# Draws numeric layer-count badge on top of cells (z=+2, Layered Jelly boss)
 │   ├── BombDefuseZone.gd# Pulsing strip + arrows on the bottom row during Minefield boss
 │   ├── JokerHud.gd      # Shared joker slot HUD + tooltip + sell flow (Main and Shop)
 │   ├── ShapeColorPicker.gd # Modal color-picker overlay (Chromatic Bomb on use)
