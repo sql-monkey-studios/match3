@@ -42,6 +42,7 @@ var _joker_hud: JokerHud
 @onready var cotton_candy_progress_label: RichTextLabel = $UI/CottonCandyProgressLabel
 @onready var jelly_progress_label: RichTextLabel = $UI/JellyProgressLabel
 @onready var bomb_progress_label: RichTextLabel = $UI/BombProgressLabel
+@onready var wave_progress_label: RichTextLabel = $UI/WaveProgressLabel
 @onready var score_burst_button: Button = $UI/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/CherryPickButton
@@ -122,6 +123,7 @@ func _ready() -> void:
 	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
 	board.cotton_candy_target_changed.connect(_refresh_cotton_candy_label)
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
+	board.wave_state_changed.connect(_on_wave_state_changed)
 	board.bomb_detonated.connect(_on_bomb_detonated)
 	board.bomb_defused.connect(_on_bomb_defused)
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
@@ -242,6 +244,18 @@ func _on_jelly_layer_destroyed(count: int) -> void:
 		pending_win = true
 
 
+# Drought boss progress. Board emits at the end of every cascade with the
+# bank toward the next refill, the threshold itself, and whether a refill
+# fired this cascade. Refresh the persistent label; flash the hint label when
+# at least one refill landed so the player gets visible feedback.
+func _on_wave_state_changed(cleared: int, threshold: int, refilled_this_cascade: bool) -> void:
+	if round_over:
+		return
+	_refresh_wave_label(cleared, threshold)
+	if refilled_this_cascade:
+		hint_label.text = "🌊 Wave refilled! Next threshold: %d tiles" % threshold
+
+
 func _on_bomb_defused() -> void:
 	if round_over or RunData.win_condition_type != RunData.WIN_DEFUSE_BOMBS:
 		return
@@ -356,6 +370,7 @@ func _end_round(won: bool) -> void:
 	cotton_candy_progress_label.hide()
 	jelly_progress_label.hide()
 	bomb_progress_label.hide()
+	wave_progress_label.hide()
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
@@ -503,6 +518,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_cotton_candy_label()
 	_refresh_jelly_label()
 	_refresh_bomb_label()
+	_refresh_wave_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
@@ -545,6 +561,21 @@ func _refresh_jelly_label() -> void:
 	jelly_progress_label.text = "[color=#88ccff]Jelly[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	jelly_progress_label.show()
+
+
+func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
+	if RunData.current_boss_id != Bosses.BOSS_WAVE:
+		wave_progress_label.hide()
+		return
+	# When called without explicit args (e.g. _refresh_ui after deserialize),
+	# pull the live bank + threshold from Board so the label reflects whatever
+	# was restored from save instead of resetting to 0.
+	if threshold < 0:
+		threshold = board.get_wave_threshold()
+	if cleared < 0:
+		cleared = board.get_wave_cleared()
+	wave_progress_label.text = "[color=#aaccff]🌊 Wave[/color]  %d / %d" % [cleared, threshold]
+	wave_progress_label.show()
 
 
 func _refresh_bomb_label() -> void:
@@ -966,6 +997,18 @@ func _apply_boss_modifiers() -> void:
 			# gold drain (the gold drain piece fires from _on_move_made).
 			RunData.moves_remaining = 12
 			RunData.blackout_color = randi() % 6
+		Bosses.BOSS_JELLY:
+			# Force the jelly win condition with multi-layer cells. spawn_jelly_tiles
+			# runs later in _ready and adapts its layer count based on this boss id.
+			# Target = cells * layers so the win bar still counts each peeled layer.
+			var ante: int = RunData.get_ante()
+			var cells: int = 5 + (ante - 1)
+			RunData.apply_win_condition(RunData.WIN_JELLY)
+			RunData.jelly_target = cells * RunData.JELLY_LAYERS_BOSS
+		Bosses.BOSS_WAVE:
+			# No setup needed — Board reads current_boss_id during cascade and
+			# suppresses in-cascade refills, then refills once per cleared threshold.
+			pass
 
 
 func _show_boss_banner() -> void:

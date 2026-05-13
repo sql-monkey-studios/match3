@@ -34,6 +34,9 @@ const COTTON_CANDY_PER_ANTE: int = 1
 const BASE_JELLY_COUNT: int = 12
 const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
+# Layers per jelly cell during the Layered Jelly boss. Each layer requires one
+# match-clear on that cell to peel. Total target = boss_jelly_cells * layers.
+const JELLY_LAYERS_BOSS: int = 3
 
 # Negative joker modifier — rare offer-time roll on a joker in the shop.
 # Negative jokers cost more, but don't count against the slot limit.
