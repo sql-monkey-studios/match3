@@ -196,7 +196,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "match_mulligan",
 		"name": "Match Mulligan",
-		"description": "Use to forgive your next failed swap — it won't cost a swap.",
+		"description": "Arm it, then make a swap that doesn't match — it stays in place and costs no swap. Use for board positioning.",
 		"cost": 25,
 		"category": "consumable",
 		"effect": "match_mulligan",

@@ -484,22 +484,32 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				_free_swap_queued = false
 				move_refunded.emit(1)
 			move_made.emit()
+		# Match Mulligan: explicit player arm — commits the matchless swap at
+		# 0 swap cost regardless of Reckless ownership. Fires BEFORE the Reckless
+		# branch so a Reckless player's MM use upgrades from a forced revert to
+		# a free commit. Banked swap is preserved (MM handles the cost waiver
+		# itself via the move_refunded(+1) / move_made pair).
+		elif RunData.mulligan_armed:
+			RunData.mulligan_armed = false
+			_streak_bonus = 0
+			move_refunded.emit(1)   # +1 pre-cancel
+			move_made.emit()        # -1 base → net 0
+			# Board is now in a non-match state; check for deadlock just like
+			# the Reckless commit path.
+			await _resolve_deadlock()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
 		elif RunData.joker_slots.has("reckless"):
-			# Match Mulligan / Buffer both turn a Reckless commit into a revert
-			# (no cost). MM is a consumable (per-arm); Buffer is a passive joker
-			# with a once-per-round budget. MM takes priority — using it up first
-			# preserves Buffer for a later failure. Without Reckless, the swap
-			# already reverts, so neither flag fires on the non-Reckless path.
-			if RunData.mulligan_armed:
-				RunData.mulligan_armed = false
-				_streak_bonus = 0
-				await _swap_tiles(a, b)
-			elif RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
+			# Buffer is the Reckless-coupled fallback: passive, once-per-round
+			# budget. With Reckless + Buffer, the first matchless commit of the
+			# round is converted into a revert. Without Reckless, Buffer is a
+			# no-op (matchless swaps already revert at 0 cost — see the else
+			# branch below). MM has already been checked above, so this branch
+			# only runs when MM isn't armed.
+			if RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
 				_buffer_used_this_round = true
 				_streak_bonus = 0
 				await _swap_tiles(a, b)

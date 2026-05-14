@@ -21,7 +21,7 @@ Shipped Austin's half of the IMPLEMENTATION_PLAN.md pack on `feature/content-pac
 ### The 6 items (4 consumables + 2 permanents)
 - **Loose Pockets** (permanent, $80) — One-line change in `RunData.get_starting_moves()` adding `count_permanent("loose_pockets")` to the base.
 - **Easy Money** (permanent, $55) — +1 gold per gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike). 5 dispatch-site edits in `Board.gd`.
-- **Match Mulligan** (consumable, $25) — New `RunData.mulligan_armed` flag. Button consumes inventory + sets flag. In `Board._try_swap` Reckless branch: if armed, override the commit and revert (Reckless-counter). Without Reckless, the flag is effectively a no-op since matchless swaps already revert.
+- **Match Mulligan** (consumable, $25) — New `RunData.mulligan_armed` flag. Button consumes inventory + sets flag. In `Board._try_swap`'s matchless branch (BEFORE the Reckless check), an armed MM commits the swap at 0 cost regardless of Reckless ownership — the swap stays in place, no decrement, banked swap preserved. Useful for board positioning even on a non-Reckless build.
 - **Mystery Box** (consumable, $50) — Rolls a random uncommon item (95%) or rare (5%) from `Items.catalog()`. Filters out shape multipliers, spawn tilts, and Mystery Box itself.
 - **Detonator** (consumable, $55) — Cherry Pick clone with "+" shape blast (center + 4 cardinals). Bombs and cotton candy in the + skip silently (consumable stays armed). Supers pop and let the cascade chain re-activate them via existing `wave.extra_destroys` logic.
 - **Color Convert** (consumable, $25) — Two-step `ShapeColorPicker.show_modal` sequence in Main (pick FROM, pick TO). One random tile of FROM color converts to TO via `Tile.set_type()`. Skips bombs/supers/cotton candy/wildcards. Runs `_resolve_cascade()` since the conversion can create a match.
@@ -51,7 +51,9 @@ All 4 deferred features stay in `FUTURE_IDEAS.md` with notes on what's blocking 
 ### Synergies / interactions
 - **Quick Hands + Banked Swap** — Player-favoring +1 swap net (banked refunds the cost, QH skips its own decrement). Acceptable; both buffs consumed.
 - **Quick Hands + Reckless matchless** — QH only consumes the base move_made decrement (-1); Reckless's -1 extra still fires. So a Reckless matchless with QH costs 1 swap instead of 2.
-- **Match Mulligan + Buffer + Reckless** — MM consumes first (it's the explicit player action), Buffer is the passive backstop. Player can chain both to forgive 2 Reckless matchless swaps in a round.
+- **Match Mulligan + Reckless** — MM fires before Reckless: a Reckless matchless commit that would cost 2 swaps becomes a 0-cost commit when MM is armed. Strictly better than the old "MM = revert" semantics.
+- **Match Mulligan + Buffer + Reckless** — Resolution order is now MM → Buffer → Reckless. MM commits at 0 cost (consumes the item). Without MM, Buffer's first-of-round reverts the Reckless commit (different behavior from MM — Buffer is the player-passive backstop, MM is the explicit positioning tool).
+- **Match Mulligan + Banked Swap** — MM handles its own cost waiver via the `move_refunded(+1)` / `move_made` pair, so a queued banked swap is preserved for the next swap.
 - **Crystal Ball + buying mid-ante** — `apply_purchase` rolls `next_ante_boss_id` immediately on purchase so the player sees the next ante's boss in the same ante's remaining shops + RoundIntros, not just from the next ante onward.
 - **Bargain Hunter + Shape Library** — Stack multiplicatively. A shape-multiplier item at base 25g costs `25 × 0.5 × 0.75 = 9g`.
 - **Bargain Hunter + Negative modifier** — Negative applies AFTER Bargain Hunter (same order as Shape Library). Negative joker cost = `base × 0.75 × NEGATIVE_COST_MULT`.
