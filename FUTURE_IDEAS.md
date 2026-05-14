@@ -55,6 +55,96 @@ Super-candy thresholds drop by 1 (4-in-a-row super becomes 3-in-a-row, 5-in-a-ro
 
 ---
 
+## Item Brainstorm — 2026-05-14
+
+Batch generated to fill gaps in the current catalog: no defense/save items, no risk-reward downsides, no win-condition-specific assists, no boss-specific counters besides Bomb Diffuser, no temporary-buff items besides Joker Polish. Surviving items below; the scrapped-from-this-batch list at the bottom records what was rejected and why so neither dev re-proposes them.
+
+### Design notes (read before implementing any of these)
+
+- **Don't duplicate native systems.** Leftover-swap gold already pays 10g/swap natively (`RunData.effective_leftover_swap_gold`), and Generous Pension voucher bumps it to 12 — any "unused swaps → gold" item is dead on arrival. Check `RunData` helpers before adding economy items.
+- **Don't duplicate Banked Swap.** Any "free swap" or "+N swaps" consumable that's strictly stronger than Banked Swap ($16, +1 swap) is just power creep at a different price.
+- **Don't duplicate stacking permanents.** Cascade Bonus and Sweet Glaze already scale linearly with copies. "Booster" items that multiply their per-copy value are redundant — players just buy more copies.
+- **Permanent items with marginal effects fail.** Anything worth a permanent slot needs a clear identity. "+1 swap once per round" doesn't clear that bar.
+- **Cursed/downside items need real costs.** A −1 swap penalty is too cheap; first draft of Greed Token (+50% gold, −1 swap) was net positive on most builds.
+
+### Score / multiplier
+
+**Sugar Rush** (consumable, ~$22) — Next 3 swaps score +50%. Burst window. Pairs with Mult Lock setup.
+
+**First Strike** (permanent, ~$55) — First match of every round scores 2×. Front-loads the opener.
+
+**Sweet Spot** (permanent, ~$70) — Tiles scored from the inner 4×4 of the board get +25%. Spatial bonus, weird and flavorful.
+
+**Compound Sweetness** (permanent, ~$80) — Within a single cascade, each successive wave gets +5% global multiplier (independent of Cascade Bonus). Resets per swap. Distinct from Cascade Bonus because it scales with cascade *length within a swap*, not depth-stacks-across-the-run.
+
+### Board manipulation (consumables)
+
+**Sticky Candy** (~$22) — Click two adjacent tiles and swap them without requiring a match. Free repositioning.
+
+**Swap Anywhere** (~$45) — Pick any two tiles on the board (not necessarily adjacent) and swap them. Resulting swap still has to produce a match. Big setup tool.
+
+**Sugar Crusher** (~$28) — Destroy a full row or column. Scores destroyed tiles, does not activate supers.
+
+### Economy
+
+**Cash Cascade** (permanent, ~$75) — End-of-round +1 gold per cascade depth ≥ 2 reached during the round. Pays for cascade-heavy play independent of leftover-swap gold.
+
+### Joker meta
+
+**Joker Wax** (consumable, ~$25) — Like Joker Polish but only doubles the chosen joker's effect for the NEXT match, not the whole round. Cheap, surgical version.
+
+**Apprentice** (permanent, ~$130, rare) — Once per round, your leftmost joker's on_match effect fires twice on the first match of the round. Encourages slot-ordering decisions.
+
+### Info / visibility
+
+**Color Sense** (consumable, ~$15) — *Revised from $20 + 3-second timer.* Highlights every available match on the current board. Highlight persists until the player makes any match, then clears. Cheap utility pick for new players or stuck boards.
+
+### Risk / cursed (downside items)
+
+**Spice Up** (permanent, ~$40) — All matches score +25%, but −1 max swap per round.
+
+**Greed Token** (permanent, ~$0 or paid as a cursed/free slot) — *Needs rebalance — original draft (+50% gold, −1 swap) was too cheap.* Tommy's note: lessen the gold and/or take more swaps. Starting point for tuning: +25% gold from all sources, −2 swaps per round. Could also try +50% gold, −3 swaps. Treat the exact numbers as TBD; the design call is "real downside that bites on tight boss rounds."
+
+### Boss-specific counters
+
+**Antidote** (consumable, ~$35) — Clears all cotton candy on the board. Does NOT count toward Cotton Candy win goal. Bandage for Spreading Cotton Candy boss when the board gets out of control.
+
+**Blackout Buster** (consumable, ~$30) — Converts every blackout-color tile on the board to a random non-blackout color. Doesn't change the blackout color itself; new spawns still come in blackout.
+
+**Gravity Wedge** (consumable, ~$25) — Next cascade resolves with gravity flipped. One-shot counter to Gravity Shift boss / super-setup tool elsewhere.
+
+### Win-condition assists
+
+**Jelly Solvent** (consumable, ~$30) — Removes 1 jelly layer from every jellied cell. Big with Layered Jelly boss (which uses 3 layers per cell).
+
+**Cotton Spinner** (consumable, ~$22) — Spawns 3 cotton candies in random spots on the board. Design question: does this help or hurt? Helps if the player needs more targets to destroy and the board is starved; hurts if they're already drowning. Could be situationally great or trap-card-bad — revisit during balance.
+
+### Rare / dramatic
+
+**Echo** (permanent, ~$140, rare) — The first super candy activation each round triggers twice in a row. Massive with any super-creating joker.
+
+### Synergy & balance flags (worth modeling before any of these ship)
+
+- **Compound Sweetness + Cascade Bonus + Cascade Boost voucher + Mult Lock joker** stacks 4 different cascade-amplifiers. Math could explode.
+- **Spice Up / Greed Token + Loose Pockets (backlog)** = explicit "undo the curse" loop. Could be intentional design.
+- **Apprentice + Joker Polish on the leftmost joker** = double-fire on a doubled joker on the first match. Both are round-scoped so it's bounded, but model it.
+- **Echo + Sniper (Austin's backlog joker)** = first super fires twice AND chains to a nearby super. Likely the biggest power-spike combo in this batch.
+- **Cash Cascade + Cascade Bonus** double-dips on cascading play (score AND gold). Probably fine — that's just engine-building working.
+
+### Scrapped from this batch (do not re-propose)
+
+- **Final Blow** — original idea: last swap of round scores 3×. Tommy: flavor doesn't make sense, doesn't pull its weight.
+- **Tile Sculptor** — original idea: click 4 adjacent tiles, paint them to a chosen color, instant match. Strictly worse than Wildcard Candy.
+- **Stockpile** — original idea: unused swaps → +2g each. Game already pays 10g/leftover-swap natively (`RunData.effective_leftover_swap_gold`), and Generous Pension voucher already exists to boost the payout. Fully redundant.
+- **Lucky Streak** — original idea: every 3rd successful matching swap banks a free swap. Tommy: way too OP.
+- **Pep Talk** — original idea: consumable +3 swaps mid-round. Strictly stronger Banked Swap at a similar price — just power creep.
+- **Lucky Charm** — original idea: once per round, refund the final swap that would leave you at 0 unmet. Essentially "+1 swap once per round," overlaps with Saving Grace voucher (backlog) which fills the "save me" niche better; Tommy also dislikes it as a permanent.
+- **Coin Magnet** — original idea: +1 gold per 4+ match group. Too weak to be worth a permanent slot.
+- **Cascade Engineer** — original idea: Cascade Bonus stacks worth +0.30× each instead of +0.25×. Cascade Bonus already stacks linearly per copy — players just buy more copies. Redundant.
+- **Sugar Refinery** — original idea: Sweet Glaze copies worth +0.10× each instead of +0.05×. Same problem as Cascade Engineer.
+
+---
+
 ## Win Conditions
 
 Current pool: Score (always offered) + 3 alts (Collect Color, Cotton Candy, Jelly) + 1 boss-locked (Defuse Bombs). With Branching Path drawing 2 alts per round out of a 3-card pool, players see the entire alt pool every non-boss round — adding 4–6 more alts is the highest-leverage variety gap in the game right now.
