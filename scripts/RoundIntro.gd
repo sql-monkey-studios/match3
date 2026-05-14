@@ -82,9 +82,18 @@ func _populate_boss_preview() -> void:
 	if boss.is_empty():
 		boss_preview.hide()
 		return
-	boss_preview.text = "[center][color=#ff6655]⚠ Upcoming Boss: [b]%s[/b][/color]\n[color=#ddbbaa]%s[/color][/center]" % [
+	var text: String = "[center][color=#ff6655]⚠ Upcoming Boss: [b]%s[/b][/color]\n[color=#ddbbaa]%s[/color][/center]" % [
 		boss.get("name", ""), boss.get("description", ""),
 	]
+	# Crystal Ball voucher: pre-roll of the next ante's boss is shown below
+	# the current ante's preview. Empty string = voucher not owned.
+	if RunData.next_ante_boss_id != "":
+		var next_boss: Dictionary = Bosses.by_id(RunData.next_ante_boss_id)
+		if not next_boss.is_empty():
+			text += "\n[center][color=#88ccff]🔮 Next Ante: [b]%s[/b][/color]\n[color=#aaddee]%s[/color][/center]" % [
+				next_boss.get("name", ""), next_boss.get("description", ""),
+			]
+	boss_preview.text = text
 	boss_preview.show()
 
 

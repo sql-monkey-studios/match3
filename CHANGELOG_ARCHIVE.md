@@ -4,6 +4,33 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 13, 2026 — Two new bosses: Layered Jelly, Drought
+
+Added two new boss modifiers (now 9 bosses, 7 base + 2 endless-only). Also pruned `FUTURE_IDEAS.md` of ideas already covered by existing systems (standard match powerups → super candy jokers; per-color base values → shape multipliers; coin-embedded tiles → Shiny Candy; per-match gravity → Gravity Shift boss).
+
+### The bosses
+- **Layered Jelly** — Forces the Jelly win condition with 3 layers per cell instead of 1. Cell count scales with ante (`5 + (ante - 1)` cells) so total layers = cells × 3. Player must steer matches to the same cells repeatedly — harder than normal jelly via concentration, not raw layer count.
+- **Drought** *(BOSS_WAVE)* — New tiles stop falling. Every 6 tiles cleared earns a refill; threshold bumps by 2 per refill. The bank is cumulative across cascades AND swaps (chip away match-by-match), so per the playtest feedback you don't need to land a single monster cascade — just keep clearing tiles and refills arrive as the bank crosses each threshold. Threshold + bank persist across mid-round saves; both reset on Board reload (per-round). A single huge swap CAN still chain multiple refills back-to-back if the bank crosses multiple thresholds.
+
+### Architecture
+- `Bosses.BOSS_JELLY` / `Bosses.BOSS_WAVE` constants + catalog entries. Both eligible from ante 1.
+- `RunData.JELLY_LAYERS_BOSS = 3` — read by `Board.spawn_jelly_tiles()` which now derives cell count from `jelly_target / layers_per_cell` when the boss is active. `Main._apply_boss_modifiers` forces `WIN_JELLY` + ante-scaled target via `apply_win_condition` then overrides `jelly_target = cells * 3`.
+- `Board._wave_threshold` (round-scoped, persisted in `serialize`/`deserialize` so mid-round saves preserve the ramp) + `_wave_cleared_this_cascade` (per-cascade transient, reset at top of every `_resolve_cascade`).
+- `_resolve_cascade()` got two surgical changes: (1) the in-cascade `_refill()` call is gated on `not wave_boss_active`, and (2) when the loop's match-search comes back empty, if the wave threshold has been met, a refill fires, the threshold bumps, and the loop continues so refilled tiles can cascade. The wave refill direction matches the cascade's current `gravity_direction` so Gravity Flip super stays consistent.
+- New Board signal `wave_state_changed(cleared, threshold, refilled_this_cascade)`. Emitted only at end-of-cascade when wave boss is active.
+- New `WaveProgressLabel` UI node + `Main._refresh_wave_label()` for a persistent "🌊 Wave X / N" indicator. Hint label flashes when a refill lands.
+- Jelly visuals reworked for boss readability: `JellyLayer` now draws three distinct color tiers (light cyan → medium blue → deep saturated blue) at z=-1 (below tiles, so candies stay visible), and a new sibling `JellyBadgeLayer` draws a numeric layer-count pill at z=+2 (above tiles, so opaque candies like the square shape don't obstruct the number). Single-layer cells get no badge — normal jelly rounds keep their existing clean look. Three call sites that mutate `jelly_grid` route through `Board._refresh_jelly_overlay()` so both layers stay in sync.
+- DebugMenu picks up both new bosses automatically (it iterates `Bosses.catalog()`).
+
+### Synergies / interactions
+- **Drought + Cherry Pick / Barrel Roll / Chromatic Bomb** — consumable cascades route through their own `_refill` outside `_resolve_cascade`, so consumables still refill the cells they emptied (only the player's match cascades are suppressed). Acceptable: consumables cost gold to buy, so they aren't a free bypass.
+- **Drought + Gravity Flip super** — wave refill uses the cascade's current gravity direction, so a Gravity Flip-armed swap that earns a refill spawns tiles from the correct side.
+- **Drought + Last Stand / Reckless / Free Lookahead** — all unchanged. Drought only touches refill timing, not swap/score mechanics.
+- **Layered Jelly + Cherry Pick** — clearing one tile on a 3-layer cell still only peels 1 layer (per-match-clear, not per-tile). Same as normal jelly.
+- **Layered Jelly + Color Bomb / Demolisher / large-radius super effects** — these clear many tiles in one wave, peeling many layers fast. Counts each cleared cell-with-jelly as one layer (existing `_damage_jelly_at` behavior).
+
+---
+
 ## [Tommy] May 6, 2026 — Three new bosses: Spreading CC, Gravity Shift, Multi-Debuff
 
 Added three new boss modifiers, doubling the boss pool from 4 to 7. Multi-Debuff is gated to endless mode (post-ante-8) since it stacks three penalties simultaneously.

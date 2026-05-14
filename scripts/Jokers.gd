@@ -166,6 +166,26 @@ static func _build_catalog() -> Array:
 	stonks.sell_price = 0
 	list.append(stonks)
 
+	# --- Austin's content pack: jokers ---
+	list.append(_make("risk_taker",     "Risk Taker",
+			"While you have 3 or fewer swaps remaining, every match earns +50% base chips.",
+			110, "on_match", "uncommon"))
+	list.append(_make("color_hoarder",  "Color Hoarder",
+			"After you've matched a color 5+ times this round, every additional match of that color adds +20 base chips.",
+			35,  "on_match", "common"))
+	list.append(_make("sniper",         "Sniper",
+			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
+			60,  "shape_4", "common"))
+	list.append(_make("magpie",         "Magpie",
+			"When the super candy activates, +2 gold for every destroyed tile that matches the super's color.",
+			75,  "shape_4", "uncommon"))
+	list.append(_make("buffer",          "Buffer",
+			"The first failed swap each round doesn't cost a swap.",
+			130, "passive", "rare"))
+	list.append(_make("connoisseur",     "Connoisseur",
+			"Each unique candy color you've matched this round adds +0.05× to the cascade multiplier (max +0.30×).",
+			90,  "passive", "uncommon"))
+
 	return list
 
 

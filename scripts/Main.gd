@@ -52,7 +52,12 @@ var _joker_hud: JokerHud
 @onready var bomb_diffuser_button: Button = $UI/ConsumableButtons/BombDiffuserButton
 @onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
 @onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
+@onready var match_mulligan_button: Button = $UI/ConsumableButtons/MatchMulliganButton
+@onready var mystery_box_button: Button = $UI/ConsumableButtons/MysteryBoxButton
+@onready var detonator_button: Button = $UI/ConsumableButtons/DetonatorButton
+@onready var color_convert_button: Button = $UI/ConsumableButtons/ColorConvertButton
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
+@onready var skip_token_button: Button = $UI/SkipTokenButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -106,6 +111,16 @@ func _ready() -> void:
 		RunData.consume_pending_bonus_moves()
 		board.add_banked_swaps(RunData.pending_banked_swaps)
 		RunData.consume_pending_banked_swaps()
+		# Endowment: gift 20g at the start of every round.
+		if RunData.purchased_vouchers.has(Vouchers.VOUCHER_ENDOWMENT):
+			RunData.add_gold(20)
+		# Quick Hands: arm the first-swap-free flag at the start of every round.
+		# (Reset on mid-round reload would erase a flag the player already used,
+		# so only the fresh-entry branch touches it.)
+		RunData.quick_hands_available = RunData.purchased_vouchers.has(Vouchers.VOUCHER_QUICK_HANDS)
+		# Match Mulligan is consumable-armed within a round; clear any stale arm
+		# state carried over from the previous round.
+		RunData.mulligan_armed = false
 	else:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
@@ -135,6 +150,8 @@ func _ready() -> void:
 	board.reshuffle_used.connect(_on_consumable_used)
 	board.wildcard_candy_used.connect(_on_consumable_used)
 	board.wildcard_candy_placement.connect(_on_wildcard_candy_placement)
+	board.detonator_used.connect(_on_consumable_used)
+	board.color_convert_used.connect(_on_consumable_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -145,7 +162,12 @@ func _ready() -> void:
 	bomb_diffuser_button.pressed.connect(_on_bomb_diffuser_pressed)
 	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
 	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
+	match_mulligan_button.pressed.connect(_on_match_mulligan_button_pressed)
+	mystery_box_button.pressed.connect(_on_mystery_box_button_pressed)
+	detonator_button.pressed.connect(_on_detonator_button_pressed)
+	color_convert_button.pressed.connect(_on_color_convert_button_pressed)
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
+	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
@@ -286,7 +308,14 @@ func _on_move_made() -> void:
 	if round_over:
 		return
 	boss_banner.hide()
-	RunData.moves_remaining -= 1
+	# Quick Hands: the first swap of every round that would consume a move
+	# is refunded. Match Mulligan handles failed swaps separately (it lives
+	# in the matchless-commit path, not here).
+	if RunData.quick_hands_available:
+		RunData.quick_hands_available = false
+		hint_label.text = "Quick Hands — first swap free"
+	else:
+		RunData.moves_remaining -= 1
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
@@ -355,6 +384,17 @@ func _on_score_burst_pressed() -> void:
 
 
 func _end_round(won: bool) -> void:
+	# Saving Grace: once per run, the first round you would lose grants +3 swaps
+	# and continues silently. Locked design decision (2026-05-13). Returns
+	# without touching round_over so the player keeps playing the same round.
+	if not won and RunData.purchased_vouchers.has(Vouchers.VOUCHER_SAVING_GRACE) \
+			and not RunData.saving_grace_used:
+		RunData.saving_grace_used = true
+		RunData.moves_remaining = 3
+		moves_label.text = "Swaps: %d" % RunData.moves_remaining
+		hint_label.text = "🛡 Saving Grace — +3 swaps to keep playing!"
+		_save_mid_round()
+		return
 	round_over = true
 	won_this_round = won
 	board.disable()
@@ -367,7 +407,12 @@ func _end_round(won: bool) -> void:
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
+	_refresh_match_mulligan_button()
+	_refresh_mystery_box_button()
+	_refresh_detonator_button()
+	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
+	_refresh_skip_token_button()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -382,7 +427,7 @@ func _end_round(won: bool) -> void:
 		var earned: int = RunData.moves_remaining * RunData.effective_leftover_swap_gold()
 		RunData.add_gold(earned)
 		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
-		var interest: int = min((gold_before / 50) * 10, interest_cap)
+		var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
 		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
 		# Carry unused banked swaps into the next round. The queued flag means
@@ -536,7 +581,12 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
+	_refresh_match_mulligan_button()
+	_refresh_mystery_box_button()
+	_refresh_detonator_button()
+	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
+	_refresh_skip_token_button()
 
 
 func _refresh_cotton_candy_label() -> void:
@@ -964,6 +1014,161 @@ func _refresh_joker_polish_button() -> void:
 		joker_polish_button.visible = false
 
 
+# --- Austin content-pack consumable buttons -----------------------------------
+# All follow the same shape: refresh tracks (count > 0 OR armed flag); handler
+# consumes inventory + arms/applies effect; Board hook (where needed) revokes
+# the armed state on a click or matchless-swap event.
+
+func _refresh_match_mulligan_button() -> void:
+	if RunData.mulligan_armed:
+		match_mulligan_button.visible = true
+		match_mulligan_button.text = "Mulligan: ARMED"
+		match_mulligan_button.disabled = true
+		return
+	var n: int = RunData.count_consumable("match_mulligan")
+	if n > 0 and not round_over:
+		match_mulligan_button.visible = true
+		match_mulligan_button.text = "Match Mulligan (%d)" % n
+		match_mulligan_button.disabled = false
+	else:
+		match_mulligan_button.visible = false
+
+
+func _on_match_mulligan_button_pressed() -> void:
+	if round_over or RunData.mulligan_armed:
+		return
+	if RunData.count_consumable("match_mulligan") <= 0:
+		return
+	RunData.consume("match_mulligan")
+	RunData.mulligan_armed = true
+	hint_label.text = "Match Mulligan armed — next failed swap forgiven"
+	_on_consumable_used()
+
+
+func _refresh_mystery_box_button() -> void:
+	var n: int = RunData.count_consumable("mystery_box")
+	if n > 0 and not round_over:
+		mystery_box_button.visible = true
+		mystery_box_button.text = "Mystery Box (%d)" % n
+		mystery_box_button.disabled = false
+	else:
+		mystery_box_button.visible = false
+
+
+func _on_mystery_box_button_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("mystery_box") <= 0:
+		return
+	# Roll a random reward from the uncommon pool by default; 5% chance to roll
+	# from the rare pool instead. Vouchers and shape-tilt items are excluded
+	# (vouchers aren't items; tilt/shape multipliers feel underwhelming as a
+	# surprise reward).
+	var rarity: String = "rare" if randf() < 0.05 else "uncommon"
+	var pool: Array = []
+	for it in Items.catalog():
+		if it.get("rarity", "") != rarity:
+			continue
+		var eff: String = it.get("effect", "")
+		if eff == "spawn_tilt" or eff == "shape_multiplier":
+			continue
+		# Mystery Box can't yield another Mystery Box — would deadlock the joke.
+		if it.get("id", "") == "mystery_box":
+			continue
+		pool.append(it)
+	if pool.is_empty():
+		hint_label.text = "Mystery Box: nothing to unwrap"
+		return
+	var reward: Dictionary = pool[randi() % pool.size()]
+	RunData.consume("mystery_box")
+	RunData.apply_purchase(reward)
+	hint_label.text = "Mystery Box → %s!" % reward.get("name", "?")
+	_on_consumable_used()
+
+
+func _refresh_detonator_button() -> void:
+	if board.is_detonator_armed():
+		detonator_button.visible = true
+		detonator_button.text = "Detonator: click target"
+		detonator_button.disabled = false
+		return
+	var n: int = RunData.count_consumable("detonator")
+	if n > 0 and not round_over:
+		detonator_button.visible = true
+		detonator_button.text = "Detonator (%d)" % n
+		detonator_button.disabled = false
+	else:
+		detonator_button.visible = false
+
+
+func _on_detonator_button_pressed() -> void:
+	if round_over:
+		return
+	board.arm_detonator()
+	_refresh_detonator_button()
+
+
+func _refresh_color_convert_button() -> void:
+	if board.is_color_convert_armed():
+		color_convert_button.visible = true
+		color_convert_button.text = "Color Convert: click a tile"
+		color_convert_button.disabled = false
+		return
+	var n: int = RunData.count_consumable("color_convert")
+	if n > 0 and not round_over:
+		color_convert_button.visible = true
+		color_convert_button.text = "Color Convert (%d)" % n
+		color_convert_button.disabled = false
+	else:
+		color_convert_button.visible = false
+
+
+func _on_color_convert_button_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("color_convert") <= 0:
+		return
+	if board.busy:
+		return
+	# Pick the TO color first, then click the tile to convert.
+	ShapeColorPicker.show_modal(self,
+		func(to_color: int) -> void:
+			board.arm_color_convert(to_color)
+			_refresh_color_convert_button(),
+		Callable(), "Convert TO color")
+
+
+func _refresh_skip_token_button() -> void:
+	if round_over \
+			or not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN) \
+			or RunData.is_boss_round() \
+			or RunData.skip_tokens_used_this_ante >= 1:
+		skip_token_button.visible = false
+		return
+	skip_token_button.visible = true
+	skip_token_button.text = "Skip Round (auto-clear)"
+
+
+func _on_skip_token_pressed() -> void:
+	if round_over:
+		return
+	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN):
+		return
+	if RunData.is_boss_round():
+		return
+	if RunData.skip_tokens_used_this_ante >= 1:
+		return
+	RunData.skip_tokens_used_this_ante += 1
+	# Locked design (2026-05-13): auto-clear at minimum target with 0 leftover
+	# swap gold. Zero swaps before calling _end_round(true) so
+	# effective_leftover_swap_gold pays nothing; nudge score up to the target
+	# so the result label reads cleanly.
+	RunData.moves_remaining = 0
+	if board.score < target_score:
+		board.add_score(target_score - board.score)
+	_end_round(true)
+
+
 # All consumable-used signals share identical post-use logic: refresh every
 # consumable button, refresh the items label, then save or end the round.
 func _on_consumable_used() -> void:
@@ -974,7 +1179,12 @@ func _on_consumable_used() -> void:
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
+	_refresh_match_mulligan_button()
+	_refresh_mystery_box_button()
+	_refresh_detonator_button()
+	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
+	_refresh_skip_token_button()
 	_refresh_left_items_label()
 	if round_over:
 		return

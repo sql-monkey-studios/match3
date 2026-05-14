@@ -59,6 +59,11 @@ signal cotton_candy_target_changed
 # threshold to beat. `refilled_this_cascade` = whether at least one refill
 # fired during this cascade (used by the HUD to flash a notice).
 signal wave_state_changed(cleared: int, threshold: int, refilled_this_cascade: bool)
+# --- Austin content-pack signals ---
+# Detonator: click to destroy a 5-tile + shape; emitted after the cascade resolves.
+signal detonator_used
+# Color Convert: emitted after a successful conversion + any cascade resolution.
+signal color_convert_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -178,6 +183,17 @@ var _armed_consumable: String = ""
 # consumed and _armed_consumable clears.
 const WILDCARD_PLACEMENTS_PER_USE: int = 3
 var _wildcard_charges_remaining: int = 0
+
+# --- Austin content-pack joker state (per-round, resets on Board reload) ---
+# Color Hoarder: per-color match count this round. Once a color has been
+# matched ≥5 times, every additional match of that color adds +20 base chips.
+var _color_match_count: Dictionary = {}
+# Connoisseur: distinct colors matched this round. Each unique color adds
+# +0.05× to cascade multiplier (cap +0.30× at all 6 colors).
+var _connoisseur_colors_seen: Dictionary = {}
+# Buffer: round-scoped one-shot. First failed swap of the round that would
+# trigger Reckless's commit cost is forgiven (revert path, no commit).
+var _buffer_used_this_round: bool = false
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -336,7 +352,7 @@ func _in_bounds(c: Vector2i) -> bool:
 
 # --- Input ------------------------------------------------------------------
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var local: Vector2 = get_local_mouse_position()
 		var cell: Vector2i = _pos_to_grid(local)
@@ -349,6 +365,8 @@ func _input(event: InputEvent) -> void:
 					"super_cherry_pick": _handle_super_cherry_pick_click(cell)
 					"barrel_roll":       _handle_barrel_roll_click(cell)
 					"wildcard_candy":    _handle_wildcard_candy_click(cell)
+					"detonator":         _handle_detonator_click(cell)
+					"color_convert":     _handle_color_convert_click(cell)
 			return
 		if not _in_bounds(cell):
 			return
@@ -467,25 +485,49 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				_free_swap_queued = false
 				move_refunded.emit(1)
 			move_made.emit()
+		# Match Mulligan: explicit player arm — commits the matchless swap at
+		# 0 swap cost regardless of Reckless ownership. Fires BEFORE the Reckless
+		# branch so a Reckless player's MM use upgrades from a forced revert to
+		# a free commit. Banked swap is preserved (MM handles the cost waiver
+		# itself via the move_refunded(+1) / move_made pair).
+		elif RunData.mulligan_armed:
+			RunData.mulligan_armed = false
+			_streak_bonus = 0
+			move_refunded.emit(1)   # +1 pre-cancel
+			move_made.emit()        # -1 base → net 0
+			# Board is now in a non-match state; check for deadlock just like
+			# the Reckless commit path.
+			await _resolve_deadlock()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
 		elif RunData.joker_slots.has("reckless"):
-			_streak_bonus = 0
-			if _free_swap_queued:
-				_free_swap_queued = false
-				move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
-				move_made.emit()
+			# Buffer is the Reckless-coupled fallback: passive, once-per-round
+			# budget. With Reckless + Buffer, the first matchless commit of the
+			# round is converted into a revert. Without Reckless, Buffer is a
+			# no-op (matchless swaps already revert at 0 cost — see the else
+			# branch below). MM has already been checked above, so this branch
+			# only runs when MM isn't armed.
+			if RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
+				_buffer_used_this_round = true
+				_streak_bonus = 0
+				await _swap_tiles(a, b)
 			else:
-				move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
-				move_made.emit()        # -1 base → net -2
-			# No cascade to resolve, but run deadlock check in case the board is
-			# now stuck. (The swap only changed positions, not types, so normally
-			# this is fine — but a shuffled board adjacent to an edge case might
-			# benefit.)
-			await _resolve_deadlock()
+				_streak_bonus = 0
+				if _free_swap_queued:
+					_free_swap_queued = false
+					move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
+					move_made.emit()
+				else:
+					move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
+					move_made.emit()        # -1 base → net -2
+				# No cascade to resolve, but run deadlock check in case the board is
+				# now stuck. (The swap only changed positions, not types, so normally
+				# this is fine — but a shuffled board adjacent to an edge case might
+				# benefit.)
+				await _resolve_deadlock()
 		else:
 			# Invalid swap — revert, no move consumed.
 			await _swap_tiles(a, b)
@@ -1149,6 +1191,112 @@ func _execute_reshuffle() -> void:
 		await tween2.finished
 
 
+# --- Detonator --------------------------------------------------------------
+# Click any tile → destroy the 5-tile "+" shape (center + 4 cardinals) and score
+# normally. Bombs and cotton candy inside the + are skipped (no defuse, no spread).
+# Supers in the + pop and let their cascade effects fire via _resolve_cascade.
+
+func is_detonator_armed() -> bool:
+	return _armed_consumable == "detonator"
+
+
+func arm_detonator() -> bool:
+	return _arm_consumable("detonator")
+
+
+func _handle_detonator_click(cell: Vector2i) -> void:
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return
+	var t: Tile = tile as Tile
+	# Don't target bombs / cotton candy directly — leave armed so the player can
+	# pick a different center.
+	if t.is_bomb or t.is_cotton_candy:
+		return
+	_armed_consumable = ""
+	RunData.consume("detonator")
+	busy = true
+	await _execute_detonator(cell)
+	busy = false
+	detonator_used.emit()
+
+
+func _execute_detonator(center: Vector2i) -> void:
+	var cells: Array = []
+	var color_counts: Dictionary = {}
+	var gained: int = 0
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var c: Vector2i = center + offset
+		if not _in_bounds(c):
+			continue
+		var tile = grid[c.x][c.y]
+		if tile == null:
+			continue
+		var t: Tile = tile as Tile
+		if t.is_bomb or t.is_cotton_candy:
+			continue
+		var scoring_color: int = -1 if t.is_wildcard else t.type
+		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color))
+		if scoring_color >= 0:
+			color_counts[scoring_color] = color_counts.get(scoring_color, 0) + 1
+		if _player_has_joker("shiny_candy") and t.is_shiny:
+			RunData.add_gold(SHINY_GOLD_PER_TILE)
+		cells.append(c)
+	if cells.is_empty():
+		return
+	await _pop_matches(cells, {})
+	score += gained
+	score_changed.emit(score)
+	if not color_counts.is_empty():
+		tiles_scored.emit(color_counts)
+	await _apply_gravity("down")
+	await _refill("down")
+	await _resolve_cascade()
+
+
+# --- Color Convert ----------------------------------------------------------
+# Two-color picker (Main shows ShapeColorPicker twice). Converts one random
+# tile of from_color into to_color, then runs a cascade (the converted tile
+# may join a match). Skips bombs, supers, cotton candy, and wildcards.
+
+func is_color_convert_armed() -> bool:
+	return _armed_consumable == "color_convert"
+
+
+# Player picks the TO color first (via ShapeColorPicker in Main), then clicks
+# the specific tile they want to convert. Board click dispatches to _handle_color_convert_click.
+var _color_convert_target: int = -1
+
+func arm_color_convert(to_color: int) -> void:
+	if RunData.count_consumable("color_convert") <= 0:
+		return
+	if selected != Vector2i(-1, -1):
+		_set_highlight(selected, false)
+		selected = Vector2i(-1, -1)
+	_color_convert_target = to_color
+	_armed_consumable = "color_convert"
+
+
+func _handle_color_convert_click(cell: Vector2i) -> void:
+	var t = grid[cell.x][cell.y]
+	if t == null:
+		return
+	var tile: Tile = t as Tile
+	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
+		return
+	if tile.type == _color_convert_target:
+		return
+	_armed_consumable = ""
+	RunData.consume("color_convert")
+	busy = true
+	tile.set_type(_color_convert_target)
+	_color_convert_target = -1
+	# Conversion can directly create a match — cascade to resolve it.
+	await _resolve_cascade()
+	busy = false
+	color_convert_used.emit()
+
+
 # Called by Main to freeze the board at round end.
 func disable() -> void:
 	busy = true
@@ -1482,17 +1630,31 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"move_refund_j":
 			wave.moves_refunded += 1
 		"gold_vein":
-			RunData.add_gold(GOLD_VEIN_AMOUNT)
+			RunData.add_gold(GOLD_VEIN_AMOUNT + RunData.count_permanent("easy_money"))
+		"sniper":
+			# Sniper: detonate the nearest other super on the board by queueing
+			# its cell into extra_destroys. The cascade chain logic at the call
+			# site picks it up and activates it (if unactivated) or just pops it.
+			var sniper_target: Vector2i = _find_nearest_other_super(cell)
+			if sniper_target != Vector2i(-1, -1):
+				wave.extra_destroys[sniper_target] = true
+		"magpie":
+			# Magpie: +2 gold per on-board tile matching the super's color, scaled
+			# by joker copies. Easy Money adds +1 per copy to the trigger.
+			var magpie_copies: int = RunData.count_joker_copies("magpie")
+			RunData.add_gold(_count_tiles_of_type(tile.type) * 2 * magpie_copies + RunData.count_permanent("easy_money"))
 		# --- Square (Phase 2) ---
 		"gold_cube":
-			RunData.add_gold(RunData.round_number * GOLD_CUBE_PER_ROUND)
+			RunData.add_gold(RunData.round_number * GOLD_CUBE_PER_ROUND + RunData.count_permanent("easy_money"))
 		"interest_spike":
-			# Same formula Main uses at round end: +10g per 50g held, capped 50g.
-			# Per design this double-dips — round-end interest still pays too.
+			# Same formula Main uses at round end: +10g per Compound Interest divisor,
+			# capped 50g. Per design this double-dips — round-end interest still pays too.
+			# Easy Money adds +1 per copy regardless of interest amount.
 			var gold_before: int = RunData.gold
-			var interest: int = min((gold_before / 50) * 10, 50)
-			if interest > 0:
-				RunData.add_gold(interest)
+			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, 50)
+			var total: int = interest + RunData.count_permanent("easy_money")
+			if total > 0:
+				RunData.add_gold(total)
 		"score_mirror":
 			# Multiplies the accumulated score snapshot — NOT this wave's match
 			# score (which hasn't been added yet). Equivalent to granting a flat
@@ -1532,7 +1694,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"move_surge":
 			wave.moves_refunded += MOVE_SURGE_COUNT
 		"jackpot":
-			RunData.add_gold(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE)
+			RunData.add_gold(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE + RunData.count_permanent("easy_money"))
 		"full_cross":
 			_collect_row_destroys(cell.y, wave)
 			_collect_column_destroys(cell.x, wave)
@@ -1600,9 +1762,9 @@ func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
 # Effects that fire once per matched group within the wave.
 # Joker Polish doubles each copy-aware effect by polling RunData.count_joker_copies(id).
 func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dictionary) -> void:
-	# Penny — +1 gold per match group.
+	# Penny — +1 gold per match group. Easy Money adds +1 per copy on top.
 	if owned.has("penny"):
-		RunData.add_gold(PENNY_PER_MATCH * RunData.count_joker_copies("penny"))
+		RunData.add_gold(PENNY_PER_MATCH * RunData.count_joker_copies("penny") + RunData.count_permanent("easy_money"))
 	# Oversize — +15 chips per tile beyond the base 3.
 	if owned.has("oversize"):
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
@@ -1645,6 +1807,18 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 			if jid != "portfolio":
 				sell_total += RunData.get_joker_sell_price(jid)
 		wave.bonus_chips += (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio")
+	# --- Austin content-pack on-match jokers ---
+	# Color Hoarder: after 5+ matches of a color this round, every additional
+	# match of that color adds +20 base chips. The 5th match itself counts.
+	# Connoisseur: track distinct colors matched this round (used by _score_wave).
+	# Both feed off the same group.type so they share an extracted color.
+	var group_color: int = int(group.type)
+	if group_color >= 0:
+		var prev: int = int(_color_match_count.get(group_color, 0))
+		_color_match_count[group_color] = prev + 1
+		if owned.has("color_hoarder") and prev + 1 >= 5:
+			wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
+		_connoisseur_colors_seen[group_color] = true
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -1822,6 +1996,27 @@ func _count_tiles_of_type(t: int) -> int:
 	return n
 
 
+# Sniper joker: find the on-board super candy nearest to `from` (Euclidean
+# distance, ties broken by scan order). Returns Vector2i(-1, -1) if no other
+# supers exist. `from` itself is excluded.
+func _find_nearest_other_super(from: Vector2i) -> Vector2i:
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_d: float = INF
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile == null or not (tile as Tile).is_super:
+				continue
+			var c: Vector2i = Vector2i(x, y)
+			if c == from:
+				continue
+			var d: float = float(c.distance_squared_to(from))
+			if d < best_d:
+				best_d = d
+				best = c
+	return best
+
+
 # Cotton candy adjacency destruction: after a match wave, any cotton candy tile
 # that is an N/S/E/W neighbor of a cleared cell is destroyed and refilled
 # normally. Deduped so a tile adjacent to multiple cleared cells only counts once.
@@ -1916,6 +2111,13 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
 		base_total += BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color)
 	base_total += float(wave.bonus_chips)
+	# Risk Taker: +50% base chips per copy while moves_remaining ≤ 3. The
+	# pending swap-cost decrement hasn't applied yet in _swap_in_progress
+	# cascades, so subtract 1 for parity with Last Stand's check.
+	if _player_has_joker("risk_taker"):
+		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
+		if rt_moves <= 3:
+			base_total *= (1.0 + 0.5 * RunData.count_joker_copies("risk_taker"))
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
@@ -1938,6 +2140,14 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			if deficit > 0:
 				mult += float(deficit) * LAST_STAND_PER_MOVE \
 						* RunData.count_joker_copies("last_stand")
+	# Connoisseur: +0.05× per unique color matched this round, per joker copy,
+	# capped at +0.30× per copy (full set of 6 colors). Mult Lock freezes the
+	# cascade multiplier — Connoisseur respects the freeze (same as Last Stand).
+	if _player_has_joker("connoisseur"):
+		if _round_mult_lock <= 0.0:
+			var unique: int = _connoisseur_colors_seen.size()
+			var per_copy: float = min(0.3, float(unique) * 0.05)
+			mult += per_copy * float(RunData.count_joker_copies("connoisseur"))
 	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
 

@@ -188,6 +188,71 @@ static func _build_catalog() -> Array:
 	list.append(_spawn_tilt("tilt_diamond",  "Diamond Tilt",  "Diamonds spawn slightly more often (+5% spawn weight per copy). Stacks.",  3))
 	list.append(_spawn_tilt("tilt_cross",    "Cross Tilt",    "Crosses spawn slightly more often (+5% spawn weight per copy). Stacks.",   4))
 	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
+	# --- Austin's content pack: items ---
+	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI.
+	# Scaffolded in FUTURE_IDEAS for follow-up.
+	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
+	# logic. Scaffolded in FUTURE_IDEAS for follow-up.
+	list.append({
+		"id": "match_mulligan",
+		"name": "Match Mulligan",
+		"description": "Arm it, then make a swap that doesn't match — it stays in place and costs no swap. Use for board positioning.",
+		"cost": 25,
+		"category": "consumable",
+		"effect": "match_mulligan",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "detonator",
+		"name": "Detonator",
+		"description": "Arm it, then click any tile to destroy the 5-tile + shape centered on it. Costs no swaps.",
+		"cost": 55,
+		"category": "consumable",
+		"effect": "detonator",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
+	list.append({
+		"id": "mystery_box",
+		"name": "Mystery Box",
+		"description": "Use to receive a random uncommon item — 5% chance for a rare instead.",
+		"cost": 50,
+		"category": "consumable",
+		"effect": "mystery_box",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
+	list.append({
+		"id": "color_convert",
+		"name": "Color Convert",
+		"description": "Pick two colors. One random tile of the first color becomes the second. Costs no swaps.",
+		"cost": 25,
+		"category": "consumable",
+		"effect": "color_convert",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	list.append({
+		"id": "loose_pockets",
+		"name": "Loose Pockets",
+		"description": "+1 starting swap every round. Stacks.",
+		"cost": 80,
+		"category": "permanent",
+		"effect": "loose_pockets",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "easy_money",
+		"name": "Easy Money",
+		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1 extra. Stacks.",
+		"cost": 55,
+		"category": "permanent",
+		"effect": "easy_money",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	return list
 
 

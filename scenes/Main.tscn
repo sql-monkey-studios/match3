@@ -404,11 +404,57 @@ offset_bottom = 732.0
 theme_override_font_sizes/font_size = 16
 text = "Joker Polish"
 
+[node name="SkipTokenButton" type="Button" parent="UI"]
+visible = false
+offset_left = 312.0
+offset_top = 738.0
+offset_right = 592.0
+offset_bottom = 778.0
+theme_override_colors/font_color = Color(0.85, 0.75, 0.55, 1)
+theme_override_font_sizes/font_size = 16
+text = "Skip Round"
+
 [node name="WildcardCandyButton" type="Button" parent="UI/ConsumableButtons"]
 visible = false
 custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Wildcard Candy"
+
+[node name="MatchMulliganButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Match Mulligan"
+
+[node name="MysteryBoxButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Mystery Box"
+
+[node name="DetonatorButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Detonator"
+
+[node name="ColorConvertButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Color Convert"
+
+[node name="TileFreezeButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Tile Freeze"
+
+[node name="ForesightButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Foresight"
 
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0
