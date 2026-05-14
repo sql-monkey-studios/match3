@@ -4,6 +4,39 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 14, 2026 — Win conditions pack: 6 new alts
+
+### Conditions shipped
+- **Cascade Chain** — triggers on cascade follow-on waves (`cascade_depth > 0`). Base 10, +3/ante. Consumable cascades count. Texture conflict with Drought boss (allowed, not excluded).
+- **Super Activation** — single chokepoint in `_activate_super_candy`. Base 4, +1/ante. Joker Polish on a super-creating joker doubles the rate. Universally compatible.
+- **Long Match** — counts match groups with ≥4 cells per wave. Square 2×2 counts (size 4). Base 4, +1/ante. Blackout makes the blackout-color hard but doesn't block.
+- **Rainbow** — tracks `rainbow_color_counts[0..5]` per wave. Win requires all 6 candy types ≥ K (K = base 3, +1/ante). **Hard-excluded from roll_alt_offer and boss-round pool when BOSS_BLACKOUT or BOSS_MULTI_DEBUFF active.** 6-color BBCode tally widget in HUD.
+- **Wave Score** — best single-wave `_score_wave` result this round. Target = ANTE_BASE_TARGETS × 0.25 (no round-in-ante multiplier). Texture conflict with Drought boss (allowed). Perfect synergy with Mult Lock + Cascade Bonus.
+- **Big Pop** — max `pop_cells.size()` across all `_resolve_cascade` waves this round. Base 10, +2/ante. Counts score_cells + void_destroys. Cherry Pick / Barrel Roll / consumable-only paths NOT counted (they have their own `_refill` paths). Synergizes with Demolisher, Color Bomb, Void super.
+
+### Architecture / implementation
+- All 6 conditions follow the standard plumbing: `WIN_*` constant + `compute_target_for` case + `apply_win_condition` reset + `roll_alt_offer` pool entry + `advance_round` picks tracking + `save_game/load_game` persist/backfill.
+- `roll_alt_offer` expanded from 3 to 9 alts. Pool now large enough that `ante_alt_offers_used` prevents repeats within a 2-round ante without exhausting the pool.
+- Branching Path voucher Branching Path pool also updated to 9-alt pool with same Blackout exclusion.
+- Boss-round random roll pool expanded to all 10 types (9 alts + Score), minus Rainbow on Blackout/Multi-Debuff.
+- `is_rainbow_complete()` helper in RunData — checks all 6 color entries ≥ target.
+- `bump_cascade_events / bump_supers_activated / bump_long_matches / bump_rainbow_color / update_best_wave_score / update_best_pop_size` — 6 new RunData helpers called directly from Board.
+- Win detection for all 6 new conditions hooked into `Main._on_score_changed` (fires after every wave) — no new signals needed.
+- 6 new RichTextLabel HUD nodes added to Main.tscn (same position as other alt progress labels — mutually exclusive show/hide).
+
+### Design calls documented
+- A 5-in-a-row that creates a super counts BOTH as a Long Match (size 5 ≥ 4) AND a Super Activation when activated — different conditions, both fire independently.
+- Cotton Spinner spawns cotton candy tiles (no pop); Antidote clears CC tiles via direct pop, NOT `_pop_matches`; neither affects Big Pop counts.
+- Cherry Pick / Barrel Roll / Chromatic Bomb do NOT count for Big Pop or Long Match (consumable cascades, not match groups). They DO count for Cascade Chain (each calls `_resolve_cascade` which can generate cascade events).
+
+### Synergies noted
+- Cascade Chain: Cascade Bonus, Cascade Boost, Mult Lock, Connoisseur, Reckless, Free Lookahead.
+- Super Activation: every super-creating joker, Sniper, Magpie, Free Lookahead, Joker Polish.
+- Long Match: shape multiplier jokers, Long Reach, Diagonal Hop, Patience is Key, Stonks.
+- Rainbow: Connoisseur (perfect — unique colors feed cascade mult AND count here), Color Convert. Anti-synergy: Color Hoarder, Color Bomb, Chromatic Bomb.
+- Wave Score: Mult Lock, Cascade Bonus, Cascade Boost, Joker Polish on multiplier joker.
+- Big Pop: Demolisher, Color Bomb, Area Bomb, Full Cross, Void, Sniper, Magpie.
+
 ## [Austin] May 14, 2026 — Content pack: 8 vouchers + 6 items + 6 jokers (+ post-wrapup polish)
 
 > **Post-wrapup fixes included in the same PR:** Match Mulligan behavior changed from Reckless-counter to commit-at-no-cost; Color Convert redesigned to tile-click targeting; ShapeColorPicker updated to render real Tile vector shapes instead of unicode symbols; `Board._input` changed to `_unhandled_input` so modal overlays correctly block board clicks.

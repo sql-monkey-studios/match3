@@ -42,6 +42,17 @@ const JELLY_LAYERS_DEFAULT: int = 1
 # Layers per jelly cell during the Layered Jelly boss. Each layer requires one
 # match-clear on that cell to peel. Total target = boss_jelly_cells * layers.
 const JELLY_LAYERS_BOSS: int = 3
+# Win conditions pack — May 14 2026
+const BASE_CASCADE_EVENTS: int = 10
+const CASCADE_EVENTS_PER_ANTE: int = 3
+const BASE_SUPER_ACTIVATIONS: int = 4
+const SUPER_ACTIVATIONS_PER_ANTE: int = 1
+const BASE_LONG_MATCHES: int = 4
+const LONG_MATCHES_PER_ANTE: int = 1
+const BASE_RAINBOW_PER_COLOR: int = 3
+const RAINBOW_PER_COLOR_PER_ANTE: int = 1
+const BASE_BIG_POP: int = 10
+const BIG_POP_PER_ANTE: int = 2
 
 # Negative joker modifier — rare offer-time roll on a joker in the shop.
 # Negative jokers cost more, but don't count against the slot limit.
@@ -117,10 +128,16 @@ func count_joker_copies(joker_id: String) -> int:
 # Drives the (1 + 0.5 * picks) difficulty multiplier applied to that
 # condition's target the next time it is offered.
 var win_condition_picks: Dictionary = {
-	WIN_SCORE:         0,
-	WIN_COLLECT_COLOR: 0,
-	WIN_COTTON_CANDY:  0,
-	WIN_JELLY:         0,
+	WIN_SCORE:            0,
+	WIN_COLLECT_COLOR:    0,
+	WIN_COTTON_CANDY:     0,
+	WIN_JELLY:            0,
+	WIN_CASCADE_CHAIN:    0,
+	WIN_SUPER_ACTIVATION: 0,
+	WIN_LONG_MATCH:       0,
+	WIN_RAINBOW:          0,
+	WIN_WAVE_SCORE:       0,
+	WIN_BIG_POP:          0,
 }
 
 # Set by RoundIntro when the player picks a condition. Consumed (and cleared)
@@ -147,11 +164,18 @@ var ante_alt_offers_used: Array = []
 # Win condition discriminators. Stored on `win_condition_type`; compared with
 # == / match across Main / Board / DebugMenu. Use these constants instead of
 # raw strings so a typo fails at parse time.
-const WIN_SCORE:         String = "score"
-const WIN_COLLECT_COLOR: String = "collect_color"
-const WIN_COTTON_CANDY:  String = "cotton_candy"
-const WIN_JELLY:         String = "jelly"
-const WIN_DEFUSE_BOMBS:  String = "defuse_bombs"
+const WIN_SCORE:            String = "score"
+const WIN_COLLECT_COLOR:    String = "collect_color"
+const WIN_COTTON_CANDY:     String = "cotton_candy"
+const WIN_JELLY:            String = "jelly"
+const WIN_DEFUSE_BOMBS:     String = "defuse_bombs"
+# Win conditions pack — May 14 2026
+const WIN_CASCADE_CHAIN:    String = "cascade_chain"
+const WIN_SUPER_ACTIVATION: String = "super_activation"
+const WIN_LONG_MATCH:       String = "long_match"
+const WIN_RAINBOW:          String = "rainbow"
+const WIN_WAVE_SCORE:       String = "wave_score"
+const WIN_BIG_POP:          String = "big_pop"
 
 # Win condition for the current round.
 #   WIN_SCORE         — reach target_score (default)
@@ -169,6 +193,20 @@ var jelly_target: int = 0
 var jelly_destroyed: int = 0
 var bombs_to_defuse: int = 0
 var bombs_defused: int = 0
+# Win conditions pack — May 14 2026
+var cascade_events_this_round: int = 0
+var cascade_events_target: int = 0
+var supers_activated_this_round: int = 0
+var supers_activated_target: int = 0
+var long_matches_this_round: int = 0
+var long_matches_target: int = 0
+# rainbow_color_counts: tile_type (0..5) → match count this round
+var rainbow_color_counts: Dictionary = {}
+var rainbow_color_target: int = 0
+var best_wave_score_this_round: int = 0
+var wave_score_target: int = 0
+var best_pop_size_this_round: int = 0
+var big_pop_target: int = 0
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -225,13 +263,31 @@ func start_new_run() -> void:
 	jelly_destroyed = 0
 	bombs_to_defuse = 0
 	bombs_defused = 0
+	cascade_events_this_round = 0
+	cascade_events_target = 0
+	supers_activated_this_round = 0
+	supers_activated_target = 0
+	long_matches_this_round = 0
+	long_matches_target = 0
+	rainbow_color_counts = {}
+	rainbow_color_target = 0
+	best_wave_score_this_round = 0
+	wave_score_target = 0
+	best_pop_size_this_round = 0
+	big_pop_target = 0
 	stonks_value = 0
 	polished_joker_id = ""
 	win_condition_picks = {
-		WIN_SCORE:         0,
-		WIN_COLLECT_COLOR: 0,
-		WIN_COTTON_CANDY:  0,
-		WIN_JELLY:         0,
+		WIN_SCORE:            0,
+		WIN_COLLECT_COLOR:    0,
+		WIN_COTTON_CANDY:     0,
+		WIN_JELLY:            0,
+		WIN_CASCADE_CHAIN:    0,
+		WIN_SUPER_ACTIVATION: 0,
+		WIN_LONG_MATCH:       0,
+		WIN_RAINBOW:          0,
+		WIN_WAVE_SCORE:       0,
+		WIN_BIG_POP:          0,
 	}
 	pending_win_condition = ""
 	pending_win_condition_color = -1
@@ -335,6 +391,27 @@ func compute_target_for(type: String) -> int:
 			raw = int(float(BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE) * mult)
 		WIN_JELLY:
 			raw = int(float(BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE) * mult)
+		# Win conditions pack — May 14 2026
+		WIN_CASCADE_CHAIN:
+			raw = int(float(BASE_CASCADE_EVENTS + (ante - 1) * CASCADE_EVENTS_PER_ANTE) * mult)
+		WIN_SUPER_ACTIVATION:
+			raw = int(float(BASE_SUPER_ACTIVATIONS + (ante - 1) * SUPER_ACTIVATIONS_PER_ANTE) * mult)
+		WIN_LONG_MATCH:
+			raw = int(float(BASE_LONG_MATCHES + (ante - 1) * LONG_MATCHES_PER_ANTE) * mult)
+		WIN_RAINBOW:
+			# K = required matches per color; win requires all 5 colors reach K.
+			raw = int(float(BASE_RAINBOW_PER_COLOR + (ante - 1) * RAINBOW_PER_COLOR_PER_ANTE) * mult)
+		WIN_WAVE_SCORE:
+			# Scale at ~25% of the round's Score target. No round-in-ante multiplier —
+			# a single big wave should be achievable on any round of the ante.
+			var base_ws: int
+			if ante <= ANTE_BASE_TARGETS.size():
+				base_ws = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.25)
+			else:
+				base_ws = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.25)
+			raw = int(float(base_ws) * mult)
+		WIN_BIG_POP:
+			raw = int(float(BASE_BIG_POP + (ante - 1) * BIG_POP_PER_ANTE) * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = int(float(raw) * 0.9)
@@ -356,6 +433,20 @@ func apply_win_condition(type: String, color_override: int = -1) -> void:
 	win_condition_color_target = 0
 	cotton_candy_target = 0
 	jelly_target = 0
+	# Win conditions pack — May 14 2026: reset all new progress fields on every
+	# condition switch (idempotent; harmless when the type isn't one of these).
+	cascade_events_this_round = 0
+	cascade_events_target = 0
+	supers_activated_this_round = 0
+	supers_activated_target = 0
+	long_matches_this_round = 0
+	long_matches_target = 0
+	rainbow_color_counts = {}
+	rainbow_color_target = 0
+	best_wave_score_this_round = 0
+	wave_score_target = 0
+	best_pop_size_this_round = 0
+	big_pop_target = 0
 	match type:
 		WIN_COLLECT_COLOR:
 			win_condition_color = color_override if color_override >= 0 else randi() % 6
@@ -364,19 +455,88 @@ func apply_win_condition(type: String, color_override: int = -1) -> void:
 			cotton_candy_target = compute_target_for(type)
 		WIN_JELLY:
 			jelly_target = compute_target_for(type)
+		# Win conditions pack — May 14 2026
+		WIN_CASCADE_CHAIN:
+			cascade_events_target = compute_target_for(type)
+		WIN_SUPER_ACTIVATION:
+			supers_activated_target = compute_target_for(type)
+		WIN_LONG_MATCH:
+			long_matches_target = compute_target_for(type)
+		WIN_RAINBOW:
+			rainbow_color_target = compute_target_for(type)
+			rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+		WIN_WAVE_SCORE:
+			wave_score_target = compute_target_for(type)
+		WIN_BIG_POP:
+			big_pop_target = compute_target_for(type)
 
 
-# Returns a randomly chosen alt win condition (collect_color, cotton_candy,
-# or jelly) that has NOT been offered yet this ante. Returns "" if all three
-# have been used (should not happen with 2 normal rounds per ante of 3).
+# Returns a randomly chosen alt win condition that has NOT been offered yet
+# this ante. Returns "" if all options exhausted (falls back to WIN_COLLECT_COLOR).
+# Win conditions pack — May 14 2026: expanded pool to 9 alts.
+# Rainbow is excluded when the Blackout boss is active (one color unmatchable →
+# condition is impossible). All others are universally compatible.
 func roll_alt_offer() -> String:
-	var pool: Array = [WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY]
+	var pool: Array = [
+		WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY,
+		WIN_CASCADE_CHAIN, WIN_SUPER_ACTIVATION, WIN_LONG_MATCH,
+		WIN_RAINBOW, WIN_WAVE_SCORE, WIN_BIG_POP,
+	]
+	# Hard-exclude Rainbow when a Blackout-type boss is active this ante — one
+	# color will be unmatchable, making the all-5-colors requirement impossible.
+	if ante_boss_id == Bosses.BOSS_BLACKOUT or ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+		pool.erase(WIN_RAINBOW)
 	var available: Array = pool.filter(func(t: String) -> bool:
 		return not ante_alt_offers_used.has(t)
 	)
 	if available.is_empty():
 		return WIN_COLLECT_COLOR  # fallback
 	return available[randi() % available.size()]
+
+
+# --- Win conditions pack helpers — May 14 2026 -----------------------------
+
+# True when every color's match count meets the rainbow target.
+func is_rainbow_complete() -> bool:
+	if rainbow_color_target <= 0:
+		return false
+	for c in range(6):
+		if int(rainbow_color_counts.get(c, 0)) < rainbow_color_target:
+			return false
+	return true
+
+
+# Called by Board to increment cascade event count (for WIN_CASCADE_CHAIN).
+func bump_cascade_events() -> void:
+	cascade_events_this_round += 1
+
+
+# Called by Board per super activation (for WIN_SUPER_ACTIVATION).
+func bump_supers_activated() -> void:
+	supers_activated_this_round += 1
+
+
+# Called by Board per long match group (size >= 4) (for WIN_LONG_MATCH).
+func bump_long_matches() -> void:
+	long_matches_this_round += 1
+
+
+# Called by Board for each color matched in a wave (for WIN_RAINBOW).
+# color_type: int 0..5.
+func bump_rainbow_color(color_type: int) -> void:
+	rainbow_color_counts[color_type] = int(rainbow_color_counts.get(color_type, 0)) + 1
+
+
+# Called by Board at end of each wave (for WIN_WAVE_SCORE).
+func update_best_wave_score(wave_total: int) -> void:
+	if wave_total > best_wave_score_this_round:
+		best_wave_score_this_round = wave_total
+
+
+# Called by Board after popping a match resolution (for WIN_BIG_POP).
+func update_best_pop_size(pop_count: int) -> void:
+	if pop_count > best_pop_size_this_round:
+		best_pop_size_this_round = pop_count
 
 
 # --- Derived values ---------------------------------------------------------
@@ -850,6 +1010,19 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"saving_grace_used": saving_grace_used,
 		"skip_tokens_used_this_ante": skip_tokens_used_this_ante,
 		"mulligan_armed": mulligan_armed,
+		# Win conditions pack — May 14 2026
+		"cascade_events_this_round": cascade_events_this_round,
+		"cascade_events_target": cascade_events_target,
+		"supers_activated_this_round": supers_activated_this_round,
+		"supers_activated_target": supers_activated_target,
+		"long_matches_this_round": long_matches_this_round,
+		"long_matches_target": long_matches_target,
+		"rainbow_color_counts": rainbow_color_counts.duplicate(),
+		"rainbow_color_target": rainbow_color_target,
+		"best_wave_score_this_round": best_wave_score_this_round,
+		"wave_score_target": wave_score_target,
+		"best_pop_size_this_round": best_pop_size_this_round,
+		"big_pop_target": big_pop_target,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -931,13 +1104,23 @@ func load_game() -> String:
 	var wcp = data.get("win_condition_picks", null)
 	if wcp is Dictionary:
 		win_condition_picks = {
-			WIN_SCORE:         int(wcp.get(WIN_SCORE, 0)),
-			WIN_COLLECT_COLOR: int(wcp.get(WIN_COLLECT_COLOR, 0)),
-			WIN_COTTON_CANDY:  int(wcp.get(WIN_COTTON_CANDY, 0)),
-			WIN_JELLY:         int(wcp.get(WIN_JELLY, 0)),
+			WIN_SCORE:            int(wcp.get(WIN_SCORE, 0)),
+			WIN_COLLECT_COLOR:    int(wcp.get(WIN_COLLECT_COLOR, 0)),
+			WIN_COTTON_CANDY:     int(wcp.get(WIN_COTTON_CANDY, 0)),
+			WIN_JELLY:            int(wcp.get(WIN_JELLY, 0)),
+			WIN_CASCADE_CHAIN:    int(wcp.get(WIN_CASCADE_CHAIN, 0)),
+			WIN_SUPER_ACTIVATION: int(wcp.get(WIN_SUPER_ACTIVATION, 0)),
+			WIN_LONG_MATCH:       int(wcp.get(WIN_LONG_MATCH, 0)),
+			WIN_RAINBOW:          int(wcp.get(WIN_RAINBOW, 0)),
+			WIN_WAVE_SCORE:       int(wcp.get(WIN_WAVE_SCORE, 0)),
+			WIN_BIG_POP:          int(wcp.get(WIN_BIG_POP, 0)),
 		}
 	else:
-		win_condition_picks = {WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0}
+		win_condition_picks = {
+			WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
+			WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
+			WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0,
+		}
 	pending_win_condition       = str(data.get("pending_win_condition", ""))
 	pending_win_condition_color = int(data.get("pending_win_condition_color", -1))
 	current_round_chosen_type   = str(data.get("current_round_chosen_type", ""))
@@ -947,6 +1130,25 @@ func load_game() -> String:
 	saving_grace_used          = bool(data.get("saving_grace_used", false))
 	skip_tokens_used_this_ante = int(data.get("skip_tokens_used_this_ante", 0))
 	mulligan_armed             = bool(data.get("mulligan_armed", false))
+	# Win conditions pack — May 14 2026: backfill with 0 for old saves.
+	cascade_events_this_round   = int(data.get("cascade_events_this_round", 0))
+	cascade_events_target       = int(data.get("cascade_events_target", 0))
+	supers_activated_this_round = int(data.get("supers_activated_this_round", 0))
+	supers_activated_target     = int(data.get("supers_activated_target", 0))
+	long_matches_this_round     = int(data.get("long_matches_this_round", 0))
+	long_matches_target         = int(data.get("long_matches_target", 0))
+	var rcc = data.get("rainbow_color_counts", null)
+	if rcc is Dictionary:
+		rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+		for k in rcc.keys():
+			rainbow_color_counts[int(k)] = int(rcc[k])
+	else:
+		rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	rainbow_color_target        = int(data.get("rainbow_color_target", 0))
+	best_wave_score_this_round  = int(data.get("best_wave_score_this_round", 0))
+	wave_score_target           = int(data.get("wave_score_target", 0))
+	best_pop_size_this_round    = int(data.get("best_pop_size_this_round", 0))
+	big_pop_target              = int(data.get("big_pop_target", 0))
 	# If loading and the ante's boss preview was never rolled (old save predating
 	# this system), roll one now so RoundIntro has something to show.
 	if ante_boss_id == "" and not Bosses.catalog().is_empty():

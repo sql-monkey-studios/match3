@@ -1376,6 +1376,14 @@ func _resolve_cascade() -> void:
 				wave_refilled_this_cascade = true
 				continue
 			break
+		# Win conditions pack — May 14 2026: Cascade Chain counts each wave that
+		# fires as a follow-on cascade (cascade_depth > 0). depth 0 is the
+		# direct player-swap match; depth 1+ are the cascade events.
+		# A swap with a 3-deep chain contributes 2 events (depths 1 and 2).
+		# Consumable cascades that call _resolve_cascade separately also count
+		# (spec says Cherry Pick / Barrel Roll / Chromatic Bomb DO count).
+		if cascade_depth > 0 and RunData.win_condition_type == RunData.WIN_CASCADE_CHAIN:
+			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
 		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
 		# Spreading Cotton Candy boss: every SPREAD_CC_THRESHOLD match groups,
@@ -1391,6 +1399,13 @@ func _resolve_cascade() -> void:
 			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
 				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
 				_spread_one_cotton_candy(matches)
+		# Win conditions pack — May 14 2026: count long match groups (size >= 4).
+		# Square 2×2 is 4 tiles and counts. Super Activation owns the "supers"
+		# axis — we do NOT exclude groups that will produce a super here.
+		if RunData.win_condition_type == RunData.WIN_LONG_MATCH:
+			for _grp in groups:
+				if int(_grp.cells.size()) >= 4:
+					RunData.bump_long_matches()
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
@@ -1491,10 +1506,17 @@ func _resolve_cascade() -> void:
 					_type_counts[_tc] = _type_counts.get(_tc, 0) + 1
 		if not _type_counts.is_empty():
 			tiles_scored.emit(_type_counts)
+			# Win conditions pack — May 14 2026: track per-color matches for Rainbow.
+			if RunData.win_condition_type == RunData.WIN_RAINBOW:
+				for _rc in _type_counts.keys():
+					RunData.bump_rainbow_color(int(_rc))
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
 		score_changed.emit(score)
+		# Win conditions pack — May 14 2026: track best single-wave score.
+		if RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
+			RunData.update_best_wave_score(gained)
 		# Forward any refunded moves to Main so the HUD updates.
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
@@ -1509,6 +1531,11 @@ func _resolve_cascade() -> void:
 			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 				_direct_cc += 1
 		await _pop_matches(pop_cells, spawn_plan)
+		# Win conditions pack — May 14 2026: track best single resolution destroy count.
+		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
+		# full count for this resolution, matching the Big Pop design spec.
+		if RunData.win_condition_type == RunData.WIN_BIG_POP:
+			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
 		var _adj_cc: int = await _destroy_adjacent_cotton_candy(pop_cells)
 		var _cc_count: int = _direct_cc + _adj_cc
@@ -1598,6 +1625,11 @@ func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 # Effects not yet implemented (Phase 3 shape categories — intersection / 5+,
 # plus Jackpot / Transmute / etc.) print a log and no-op.
 func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
+	# Win conditions pack — May 14 2026: Super Activation — single chokepoint.
+	# Increments once per activation regardless of Joker Polish doubling or how
+	# many effects the candy carries.
+	if RunData.win_condition_type == RunData.WIN_SUPER_ACTIVATION:
+		RunData.bump_supers_activated()
 	# Free Lookahead: bank two free swaps for EVERY super candy activation while
 	# the joker is owned, regardless of what effects this candy carries.
 	# Joker Polish doubles the bank rate when Free Lookahead is the polished joker.
