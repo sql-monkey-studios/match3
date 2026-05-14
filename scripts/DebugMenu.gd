@@ -300,28 +300,33 @@ func _ready() -> void:
 	reset_picks_btn.text = "Reset Pick Counts"
 	reset_picks_btn.add_theme_color_override("font_color", Color(0.85, 0.70, 0.50, 1))
 	reset_picks_btn.pressed.connect(func():
-		RunData.win_condition_picks = {
-			RunData.WIN_SCORE:         0,
-			RunData.WIN_COLLECT_COLOR: 0,
-			RunData.WIN_COTTON_CANDY:  0,
-			RunData.WIN_JELLY:         0,
-		}
+		for key in RunData.win_condition_picks.keys():
+			RunData.win_condition_picks[key] = 0
 		RunData.ante_alt_offers_used = []
 		_set_status("Win condition pick counts reset.")
 	)
 	wc_header_row.add_child(reset_picks_btn)
 
-	var wc_row := HBoxContainer.new()
-	wc_row.add_theme_constant_override("separation", 12)
-	wc_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	# HFlowContainer (not HBox) — the alt pool grew past 5 in the May-14 win
+	# conditions pack and a plain row trails off-screen. Same fix as boss /
+	# voucher rows above.
+	var wc_row := HFlowContainer.new()
+	wc_row.add_theme_constant_override("h_separation", 12)
+	wc_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(wc_row)
 
 	for wc in [
-			["Score",         RunData.WIN_SCORE],
-			["Collect Color", RunData.WIN_COLLECT_COLOR],
-			["Cotton Candy",  RunData.WIN_COTTON_CANDY],
-			["Jelly",         RunData.WIN_JELLY],
-			["Defuse Bombs",  RunData.WIN_DEFUSE_BOMBS],
+			["Score",            RunData.WIN_SCORE],
+			["Collect Color",    RunData.WIN_COLLECT_COLOR],
+			["Cotton Candy",     RunData.WIN_COTTON_CANDY],
+			["Jelly",            RunData.WIN_JELLY],
+			["Defuse Bombs",     RunData.WIN_DEFUSE_BOMBS],
+			["Cascade Chain",    RunData.WIN_CASCADE_CHAIN],
+			["Super Activation", RunData.WIN_SUPER_ACTIVATION],
+			["Long Match",       RunData.WIN_LONG_MATCH],
+			["Rainbow",          RunData.WIN_RAINBOW],
+			["Wave Score",       RunData.WIN_WAVE_SCORE],
+			["Big Pop",          RunData.WIN_BIG_POP],
 		]:
 		var btn := Button.new()
 		btn.text = wc[0]
