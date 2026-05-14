@@ -70,6 +70,12 @@ const POP_TIME: float = 0.15
 const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
 
+
+# Scales a base tween duration by RunData.animation_speed_multiplier. Lets the
+# DebugMenu slow down cascades for inspecting match correctness.
+func _anim(d: float) -> float:
+	return d * RunData.animation_speed_multiplier
+
 const BOMB_TIMER_START: int = 10      # moves before a bomb detonates
 const BOMB_DETONATE_MOVES_LOST: int = 3
 const BOMB_SPAWN_INTERVAL: int = 4    # a new bomb drops every N moves
@@ -958,7 +964,7 @@ func _execute_barrel_roll(center: Vector2i) -> void:
 		var a1: float = a0 + PI / 2.0
 		tween.tween_method(
 			_barrel_roll_arc.bind(tile, center_pos, r, a0, a1),
-			0.0, 1.0, FALL_TIME
+			0.0, 1.0, _anim(FALL_TIME)
 		)
 		any_animated = true
 
@@ -1166,9 +1172,9 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 	grid[b.x][b.y] = ta
 	var tween: Tween = create_tween().set_parallel(true)
 	if ta != null:
-		tween.tween_property(ta, "position", _grid_to_pos(b.x, b.y), SWAP_TIME)
+		tween.tween_property(ta, "position", _grid_to_pos(b.x, b.y), _anim(SWAP_TIME))
 	if tb != null:
-		tween.tween_property(tb, "position", _grid_to_pos(a.x, a.y), SWAP_TIME)
+		tween.tween_property(tb, "position", _grid_to_pos(a.x, a.y), _anim(SWAP_TIME))
 	await tween.finished
 
 
@@ -1837,8 +1843,8 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 	for c in to_destroy.keys():
 		var tile: Node2D = grid[c.x][c.y]
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, POP_TIME)
-		tween.tween_callback(tile.queue_free).set_delay(POP_TIME)
+		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 	await tween.finished
 	return to_destroy.size()
 
@@ -1950,8 +1956,8 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		if tile == null:
 			continue
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, POP_TIME)
-		tween.tween_callback(tile.queue_free).set_delay(POP_TIME)
+		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
 	if any:
 		await tween.finished
@@ -1977,7 +1983,7 @@ func _apply_gravity(direction: String = "down") -> void:
 					if write_y != y:
 						grid[x][write_y] = grid[x][y]
 						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), FALL_TIME)
+						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
 						any = true
 					write_y -= 1
 		"up":
@@ -1989,7 +1995,7 @@ func _apply_gravity(direction: String = "down") -> void:
 					if write_y != y:
 						grid[x][write_y] = grid[x][y]
 						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), FALL_TIME)
+						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
 						any = true
 					write_y += 1
 		"right":
@@ -2001,7 +2007,7 @@ func _apply_gravity(direction: String = "down") -> void:
 					if write_x != x:
 						grid[write_x][y] = grid[x][y]
 						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), FALL_TIME)
+						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
 						any = true
 					write_x -= 1
 		"left":
@@ -2013,7 +2019,7 @@ func _apply_gravity(direction: String = "down") -> void:
 					if write_x != x:
 						grid[write_x][y] = grid[x][y]
 						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), FALL_TIME)
+						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
 						any = true
 					write_x += 1
 	if any:
@@ -2052,7 +2058,7 @@ func _refill(direction: String = "down") -> void:
 				"left":
 					tile.position = _grid_to_pos(GRID_WIDTH, y)
 			grid[x][y] = tile
-			tween.tween_property(tile, "position", _grid_to_pos(x, y), REFILL_TIME)
+			tween.tween_property(tile, "position", _grid_to_pos(x, y), _anim(REFILL_TIME))
 			any = true
 	if any:
 		await tween.finished

@@ -23,6 +23,11 @@ extends Node
 
 const DEBUG_MENU_ENABLED: bool = true
 
+# Multiplier applied to swap / pop / fall / refill tween durations. 1.0 = normal,
+# 2.0 = half-speed (longer animations, easier to watch cascades for debugging),
+# 0.5 = double-speed. Runtime-only (not persisted). Set via DebugMenu.
+var animation_speed_multiplier: float = 1.0
+
 const ROUNDS_PER_ANTE: int = 3
 const ANTE_BASE_TARGETS: Array = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]
 const STARTING_MOVES: int = 20
