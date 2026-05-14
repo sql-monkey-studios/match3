@@ -6,7 +6,7 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 ## Vouchers
 
-The voucher pool is intentionally thin right now (3 in `Vouchers.gd`). These would expand the run-long meta choices.
+The voucher pool currently sits at 15 entries (Tommy's 12-voucher pack + Austin's 8-voucher pack, minus 4 deferred). The notes below cover what's still on the backlog.
 
 ### Design notes (read before implementing more)
 
@@ -55,11 +55,11 @@ Super-candy thresholds drop by 1 (4-in-a-row super becomes 3-in-a-row, 5-in-a-ro
 
 ---
 
-## Item Brainstorm — 2026-05-14
+## Item Brainstorm — 2026-05-14 — SHIPPED
 
-Batch generated to fill gaps in the current catalog: no defense/save items, no risk-reward downsides, no win-condition-specific assists, no boss-specific counters besides Bomb Diffuser, no temporary-buff items besides Joker Polish. Surviving items below; the scrapped-from-this-batch list at the bottom records what was rejected and why so neither dev re-proposes them.
+All 19 items from this batch shipped in `feature/items-pack-tommy` (May 14, 2026). See CHANGELOG.md for implementation details. The design notes, synergy flags, and scrapped list are kept below for reference.
 
-### Design notes (read before implementing any of these)
+### Design notes (read before adding more items)
 
 - **Don't duplicate native systems.** Leftover-swap gold already pays 10g/swap natively (`RunData.effective_leftover_swap_gold`), and Generous Pension voucher bumps it to 12 — any "unused swaps → gold" item is dead on arrival. Check `RunData` helpers before adding economy items.
 - **Don't duplicate Banked Swap.** Any "free swap" or "+N swaps" consumable that's strictly stronger than Banked Swap ($16, +1 swap) is just power creep at a different price.
@@ -67,68 +67,12 @@ Batch generated to fill gaps in the current catalog: no defense/save items, no r
 - **Permanent items with marginal effects fail.** Anything worth a permanent slot needs a clear identity. "+1 swap once per round" doesn't clear that bar.
 - **Cursed/downside items need real costs.** A −1 swap penalty is too cheap; first draft of Greed Token (+50% gold, −1 swap) was net positive on most builds.
 
-### Score / multiplier
-
-**Sugar Rush** (consumable, ~$22) — Next 3 swaps score +50%. Burst window. Pairs with Mult Lock setup.
-
-**First Strike** (permanent, ~$55) — First match of every round scores 2×. Front-loads the opener.
-
-**Sweet Spot** (permanent, ~$70) — Tiles scored from the inner 4×4 of the board get +25%. Spatial bonus, weird and flavorful.
-
-**Compound Sweetness** (permanent, ~$80) — Within a single cascade, each successive wave gets +5% global multiplier (independent of Cascade Bonus). Resets per swap. Distinct from Cascade Bonus because it scales with cascade *length within a swap*, not depth-stacks-across-the-run.
-
-### Board manipulation (consumables)
-
-**Sticky Candy** (~$22) — Click two adjacent tiles and swap them without requiring a match. Free repositioning.
-
-**Swap Anywhere** (~$45) — Pick any two tiles on the board (not necessarily adjacent) and swap them. Resulting swap still has to produce a match. Big setup tool.
-
-**Sugar Crusher** (~$28) — Destroy a full row or column. Scores destroyed tiles, does not activate supers.
-
-### Economy
-
-**Cash Cascade** (permanent, ~$75) — End-of-round +1 gold per cascade depth ≥ 2 reached during the round. Pays for cascade-heavy play independent of leftover-swap gold.
-
-### Joker meta
-
-**Joker Wax** (consumable, ~$25) — Like Joker Polish but only doubles the chosen joker's effect for the NEXT match, not the whole round. Cheap, surgical version.
-
-**Apprentice** (permanent, ~$130, rare) — Once per round, your leftmost joker's on_match effect fires twice on the first match of the round. Encourages slot-ordering decisions.
-
-### Info / visibility
-
-**Color Sense** (consumable, ~$15) — *Revised from $20 + 3-second timer.* Highlights every available match on the current board. Highlight persists until the player makes any match, then clears. Cheap utility pick for new players or stuck boards.
-
-### Risk / cursed (downside items)
-
-**Spice Up** (permanent, ~$40) — All matches score +25%, but −1 max swap per round.
-
-**Greed Token** (permanent, ~$0 or paid as a cursed/free slot) — *Needs rebalance — original draft (+50% gold, −1 swap) was too cheap.* Tommy's note: lessen the gold and/or take more swaps. Starting point for tuning: +25% gold from all sources, −2 swaps per round. Could also try +50% gold, −3 swaps. Treat the exact numbers as TBD; the design call is "real downside that bites on tight boss rounds."
-
-### Boss-specific counters
-
-**Antidote** (consumable, ~$35) — Clears all cotton candy on the board. Does NOT count toward Cotton Candy win goal. Bandage for Spreading Cotton Candy boss when the board gets out of control.
-
-**Blackout Buster** (consumable, ~$30) — Converts every blackout-color tile on the board to a random non-blackout color. Doesn't change the blackout color itself; new spawns still come in blackout.
-
-**Gravity Wedge** (consumable, ~$25) — Next cascade resolves with gravity flipped. One-shot counter to Gravity Shift boss / super-setup tool elsewhere.
-
-### Win-condition assists
-
-**Jelly Solvent** (consumable, ~$30) — Removes 1 jelly layer from every jellied cell. Big with Layered Jelly boss (which uses 3 layers per cell).
-
-**Cotton Spinner** (consumable, ~$22) — Spawns 3 cotton candies in random spots on the board. Design question: does this help or hurt? Helps if the player needs more targets to destroy and the board is starved; hurts if they're already drowning. Could be situationally great or trap-card-bad — revisit during balance.
-
-### Rare / dramatic
-
-**Echo** (permanent, ~$140, rare) — The first super candy activation each round triggers twice in a row. Massive with any super-creating joker.
-
 ### Synergy & balance flags (worth modeling before any of these ship)
 
 - **Compound Sweetness + Cascade Bonus + Cascade Boost voucher + Mult Lock joker** stacks 4 different cascade-amplifiers. Math could explode.
-- **Spice Up / Greed Token + Loose Pockets (backlog)** = explicit "undo the curse" loop. Could be intentional design.
+- **Spice Up / Greed Token + Loose Pockets** = explicit "undo the curse" loop. Could be intentional design.
 - **Apprentice + Joker Polish on the leftmost joker** = double-fire on a doubled joker on the first match. Both are round-scoped so it's bounded, but model it.
-- **Echo + Sniper (Austin's backlog joker)** = first super fires twice AND chains to a nearby super. Likely the biggest power-spike combo in this batch.
+- **Echo + Sniper** = first super fires twice AND chains to a nearby super. Likely the biggest power-spike combo in this batch.
 - **Cash Cascade + Cascade Bonus** double-dips on cascading play (score AND gold). Probably fine — that's just engine-building working.
 
 ### Scrapped from this batch (do not re-propose)
@@ -145,149 +89,18 @@ Batch generated to fill gaps in the current catalog: no defense/save items, no r
 
 ---
 
-## Win Conditions
+## Win Conditions — SHIPPED 2026-05-14
 
-Current pool: Score (always offered) + 3 alts (Collect Color, Cotton Candy, Jelly) + 1 boss-locked (Defuse Bombs). With Branching Path drawing 2 alts per round out of a 3-card pool, players see the entire alt pool every non-boss round — adding 4–6 more alts is the highest-leverage variety gap in the game right now.
+Pool as of May 14 2026: Score + 10 alts (Collect Color, Cotton Candy, Jelly, Cascade Chain, Super Activation, Long Match, Rainbow, Wave Score, Big Pop, Cascade Score) + 1 boss-locked (Defuse Bombs). Cascade Score was added post-PR after playtesting showed Wave Score is too punishing at low antes — Wave Score is now gated to ante ≥ `WAVE_SCORE_MIN_ANTE` (= 4), and Cascade Score is the friendlier always-available equivalent (sum across a cascade chain at ~40% of Score target).
 
-### Design notes (read before implementing more)
+### Design notes (read before adding more)
 
 - **Pool size matters more than per-condition novelty.** The bug isn't that existing alts are boring; it's that there are only 3. Adding more alts of similar shape (collect-something tally) is fine. Each new alt should add a new RoundIntro pool entry and respect `ante_alt_offers_used` so we don't repeat within an ante.
 - **Targets all flow through `RunData.compute_target_for`.** The pattern is `base + (ante - 1) × per_ante_growth`, multiplied by `1 + 0.5 × picks` (Steady Hand zeros picks; Modest Goals applies a final 0.9×). New conditions slot in as new `match` cases plus a constant pair (`BASE_X / X_PER_ANTE`).
-- **Per-round progress lives in RunData fields and `current_round_progress` dict.** Don't put round-scoped counters in Board — Board reloads each round and RunData is the single source of truth.
+- **Per-round progress lives in RunData fields.** Don't put round-scoped counters in Board — Board reloads each round and RunData is the single source of truth.
 - **Each new alt needs a `WIN_*` constant in RunData** and an entry in `roll_alt_offer()`'s pool. Also add the constant to the CLAUDE.md cheat-sheet so neither dev fat-fingers it.
-- **Boss compatibility.** Most alts are universally compatible; Rainbow conflicts with Blackout boss (one color unmatchable). When adding an alt, explicitly think about every boss in `Bosses.gd` and exclude incompatible pairs from `roll_alt_offer()` when the relevant boss is active.
-- **UI: progress display.** RoundIntro/HUD currently shows a single "X / Y" target line per condition. Counter-style alts (Cascade Chain, Super Activation, Long Match, Big Pop) fit that mold. Rainbow needs a 5-color tally widget — biggest UI lift in this pack.
-
-### Cascade Chain
-**Mechanic.** Each time a match resolves and triggers further matches, that's +1 cascade event. Tally across all swaps in the round (NOT per-swap — it accumulates). A swap that produces a 3-deep cascade contributes 2 events (depth 1→2, 2→3). Consumable-driven cascades (Cherry Pick / Barrel Roll / Chromatic Bomb) DO count.
-
-**Target scaling.** Base ~10 at ante 1, +3 per ante. `BASE_CASCADE_EVENTS = 10`, `CASCADE_EVENTS_PER_ANTE = 3`.
-
-**Synergies.**
-- Cascade Bonus (item), Cascade Boost (voucher) — bigger cascades trivially clear this.
-- Mult Lock (joker) — chase a chain to lock high multiplier; condition aligns with the playstyle.
-- Connoisseur (after Austin's pack) — also rewards cascade depth indirectly.
-- Reckless, Free Lookahead, Patience is Key — extra swaps to set up cascade-prone boards.
-- Wave Score alt (below) — same playstyle, two different success criteria.
-
-**Implementation.**
-- Add `RunData.cascade_events_this_round: int`, reset in `apply_win_condition(WIN_CASCADE_CHAIN)` and at round start.
-- Hook: in `Board._resolve_cascade`, where `virtual_depth` increments, emit `cascade_event` signal (or call `RunData.bump_cascade_events()` directly).
-- Add `WIN_CASCADE_CHAIN: String = "cascade_chain"` constant, case in `compute_target_for`, entry in `roll_alt_offer` pool, branch in `apply_win_condition` to reset `cascade_events_this_round` and set `cascade_events_target`.
-- Update `current_round_progress` dict and serialize/deserialize.
-- HUD: progress line "Cascades: X / Y".
-
-**Conflicts.**
-- **Drought boss (BOSS_WAVE)** — suppresses in-cascade refills, which throttles cascade depth. Texture conflict, not hard incompatible. Recommend: allow but flag as a hard round; if playtests show it's brutal, exclude.
-
-### Super Activation
-**Mechanic.** Count every super-candy activation this round (shape_4, shape_5, intersection, square — all four types). Each pop = +1.
-
-**Target scaling.** Base 4 at ante 1, +1 per ante. `BASE_SUPER_ACTIVATIONS = 4`, `SUPER_ACTIVATIONS_PER_ANTE = 1`.
-
-**Synergies.**
-- Every super-creating joker — 28 of 52 jokers (post-Austin) explicitly create or modify supers. This condition makes the entire super-build archetype legible.
-- Sniper (Austin's joker) — chains supers, every chain = +1 activation toward this target.
-- Magpie, Super Catalyst (future), Reckless, Free Lookahead — all enable more super setups.
-- Joker Polish on a super-creating joker — doubles the rate.
-
-**Implementation.**
-- Add `RunData.supers_activated_this_round: int`.
-- Hook: `Board._activate_super_candy` is the single chokepoint — increment there.
-- Add `WIN_SUPER_ACTIVATION: String = "super_activation"` constant + standard plumbing (compute_target_for case, roll_alt_offer pool, apply_win_condition reset, current_round_progress, serialize).
-- HUD: "Supers: X / Y".
-
-**Conflicts.** None hard. Blackout makes one color slightly harder to build shapes in but doesn't block the strategy. Universally shippable.
-
-### Long Match
-**Mechanic.** Count match groups of size 4+ this round. A standard 3-in-a-row does NOT count. A 4-in-a-row, T/L/+, 5-in-a-row, intersection, or 2×2 square (which is 4 tiles) all count.
-
-**Target scaling.** Base 4 at ante 1, +1 per ante. `BASE_LONG_MATCHES = 4`, `LONG_MATCHES_PER_ANTE = 1`.
-
-**Synergies.**
-- Every shape-multiplier joker — bigger matches = more score, this condition piggybacks.
-- Long Reach, Diagonal Hop, Free Lookahead — swap-bank effects make setup easier.
-- Stonks — bigger matches feed the chip-stacking joker.
-- Patience is Key — extra-swap setups are now justified by an explicit reward.
-
-**Implementation.**
-- Add `RunData.long_matches_this_round: int`.
-- Hook: `Board._resolve_cascade` where match groups are processed (before `_pop_matches` consumes them). For each match group in `matches`, if `group.cells.size() >= 4`, increment. Same for square matches and super activations (if you want supers to count separately; recommend NOT counting them since Super Activation owns that axis).
-- Add `WIN_LONG_MATCH: String = "long_match"` constant + standard plumbing.
-- Design call: does a 5-in-a-row that produces a 5-tile super count as ONE long-match-of-5, or one long-match-of-5 PLUS one super activation (under the other condition)? Recommend: yes to both — different conditions, both fire independently.
-- HUD: "Long matches: X / Y".
-
-**Conflicts.** None hard. Blackout makes long matches in the blackout color impossible but four other colors still work.
-
-### Rainbow
-**Mechanic.** Match every color at least K times this round. Tracked per-color; win requires every color's count ≥ K.
-
-**Target scaling.** K scales with ante. `BASE_RAINBOW_PER_COLOR = 3`, `RAINBOW_PER_COLOR_PER_ANTE = 1`. Total tiles required is K × 5 colors (so ante 1 = 15 matches spread across colors).
-
-**Synergies.**
-- Connoisseur (Austin) — unique colors matched feed cascade mult; condition aligns perfectly.
-- Color Convert consumable — buy your way to the last needed color.
-- Generalist builds, color-spread playstyle.
-
-**Anti-synergies.**
-- Color Hoarder (Austin's joker) — tunneling one color is now wrong play.
-- Color Bomb joker, Chromatic Bomb consumable — wipe one color, useless here unless used for the LAST needed color.
-
-**Implementation.**
-- Add `RunData.rainbow_color_counts: Dictionary` (int color → int count) and `RunData.rainbow_color_target: int` (the K value).
-- Hook: same match-resolution site as collect_color — for each color matched, increment the dict entry.
-- Add `WIN_RAINBOW: String = "rainbow"` constant + standard plumbing.
-- Win check is non-trivial (not a single counter ≥ target): all 5 entries in dict ≥ K. Add a `is_rainbow_complete()` helper.
-- HUD: 5-color tally widget (5 small progress chips, one per color). New UI piece — biggest implementation cost in this pack.
-- `roll_alt_offer()` must exclude `WIN_RAINBOW` when `current_boss_id == BOSS_BLACKOUT` (the blackout color can't be matched, condition is impossible).
-- `apply_win_condition` resets the dict and sets target.
-
-**Conflicts.**
-- **Blackout boss** — HARD incompatible. Exclude from pool when active.
-- Cotton Candy boss-round (forces WIN_COTTON_CANDY) — irrelevant, boss rounds skip RoundIntro entirely.
-
-### Wave Score
-**Mechanic.** Score N in a single wave (one swap's full cascade chain). Total round score doesn't matter — only the max-wave value this round counts. Win when `best_wave_score >= target`.
-
-**Target scaling.** Base ~800 at ante 1, scales like Score but at ~25% of the round Score target. Could reuse `ANTE_BASE_TARGETS` × 0.25 with no round-in-ante multiplier.
-
-**Synergies.**
-- Mult Lock — perfect. Lock a high mult during build-up, fire one massive wave.
-- Cascade Bonus, Cascade Boost — bigger cascade multipliers = bigger waves.
-- Joker Polish on a multiplier joker — doubles the rate.
-- Setup tools: Tile Freeze, Wildcard Candy, Cherry Pick — build the perfect detonation.
-- Stonks — chip-banking pays off in one wave.
-
-**Implementation.**
-- Add `RunData.best_wave_score_this_round: int`, reset on round start and in `apply_win_condition`.
-- Hook: end of `Board._resolve_cascade` — compute the wave_total (Board already calculates this for the score-changed signal). `if wave_total > RunData.best_wave_score_this_round: RunData.best_wave_score_this_round = wave_total`.
-- Add `WIN_WAVE_SCORE: String = "wave_score"` constant + standard plumbing.
-- HUD: "Best wave: X / Y" with the "X" updating only when surpassed (not after every swap that produces a wave). Visually distinct from "Score" total to avoid confusion.
-
-**Conflicts.**
-- **Drought boss** — suppresses in-cascade refills, throttling max wave size. Texture conflict. Recommend allow but expect playtests to flag it as hard.
-- Universally compatible otherwise.
-
-### Big Pop
-**Mechanic.** Single match resolution that destroys N+ tiles, counting super-adjacency destroys (Color Bomb wiping all reds, Demolisher 3×3, etc.). Track the max-pop-count this round.
-
-**Target scaling.** Base 10 at ante 1, +2 per ante. `BASE_BIG_POP = 10`, `BIG_POP_PER_ANTE = 2`.
-
-**Synergies.**
-- Every super-creating joker.
-- Cherry Pick, Demolisher, Color Bomb, Area Bomb, Void — explicit big-pop tools.
-- Magpie (Austin) — gold per destroyed tile in a super activation; condition shares the playstyle.
-- Sniper — chain detonations stack destroyed-tile counts.
-
-**Implementation.**
-- Add `RunData.best_pop_size_this_round: int`.
-- Hook: `Board._resolve_cascade` — after `_pop_matches` computes `pop_cells.size()`, compare against `best_pop_size_this_round`. Same site that emits `cotton_candy_destroyed` already counts pop_cells, so this is a one-line add.
-- Add `WIN_BIG_POP: String = "big_pop"` constant + standard plumbing.
-- HUD: "Best pop: X / Y".
-
-**Conflicts.**
-- **Note overlap with Wave Score.** Both reward one-big-swap play. The difference: Big Pop counts tiles destroyed (additive), Wave Score counts score (multiplicative — cascade multiplier amplifies). They reward similar strategies but the math is different (Wave Score loves multipliers, Big Pop loves adjacency-clears). Could ship both, or pick one — leaning toward Big Pop being the more accessible of the two.
-- Otherwise universally compatible.
+- **Boss compatibility.** Most alts are universally compatible; Rainbow conflicts with Blackout and Multi-Debuff bosses (one color unmatchable). When adding an alt, explicitly think about every boss and exclude incompatible pairs from `roll_alt_offer()` when the relevant boss is active.
+- **UI: progress display.** RoundIntro/HUD shows a single "X / Y" target line per condition. Rainbow uses a 6-color tally widget (one chip per candy type) implemented as a single `RichTextLabel` with BBCode color segments.
 
 ---
 
@@ -302,7 +115,7 @@ Explore: L-shapes, zigzags, or other formations.
 ## Balance & Tuning
 
 ### Playtest Round
-Full playtest pass of all 46 jokers + 18 items. Barrel Roll feel/price tuning.
+Full playtest pass of the current catalog (see README "Content at a glance" for current counts). Barrel Roll feel/price tuning. Validate the new May-14 packs end-to-end: Greed Token / Spice Up balance, Echo + Sniper power spike, Rainbow win-condition pace at higher antes, Branching Path's expanded 9-alt pool.
 
 ---
 

@@ -98,6 +98,83 @@ bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 16
 text = ""
 
+; Win conditions pack — May 14 2026
+[node name="CascadeChainProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
+[node name="SuperActivationProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
+[node name="LongMatchProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
+[node name="RainbowProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 16
+text = ""
+
+[node name="WaveScoreProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
+[node name="BigPopProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+
+[node name="CascadeScoreProgressLabel" type="RichTextLabel" parent="UI"]
+visible = false
+offset_left = 24.0
+offset_top = 68.0
+offset_right = 340.0
+offset_bottom = 116.0
+mouse_filter = 2
+bbcode_enabled = true
+theme_override_font_sizes/normal_font_size = 28
+text = ""
+
 [node name="LeftItemsHeaderLabel" type="Label" parent="UI"]
 offset_left = 24.0
 offset_top = 178.0
@@ -455,6 +532,72 @@ visible = false
 custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Foresight"
+
+[node name="SugarRushButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sugar Rush"
+
+[node name="StickyCandyButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sticky Candy"
+
+[node name="SwapAnywhereButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Swap Anywhere"
+
+[node name="SugarCrusherButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sugar Crusher"
+
+[node name="JokerWaxButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Joker Wax"
+
+[node name="ColorSenseButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Color Sense"
+
+[node name="AntidoteButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Antidote"
+
+[node name="BlackoutBusterButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Blackout Buster"
+
+[node name="GravityWedgeButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Gravity Wedge"
+
+[node name="JellySolventButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Jelly Solvent"
+
+[node name="CottonSpinnerButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Cotton Spinner"
 
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0

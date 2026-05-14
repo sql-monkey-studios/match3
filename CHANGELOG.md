@@ -4,6 +4,105 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 14, 2026 — Items pack: 19 items
+
+Shipped Tommy's items content pack on `feature/items-pack-tommy`. All 19 items from the May 14 brainstorm implemented across Items.gd, RunData.gd, BoardScorer.gd, Board.gd, Main.gd, Main.tscn, and a new ColorSenseOverlay.gd.
+
+### Score / multiplier items (4)
+- **Sugar Rush** (consumable, $22) — Grants 3 charges on purchase. Each charge gives +50% score on the next successful swap, auto-consuming one charge per match. Charges persist across rounds.
+- **First Strike** (permanent, uncommon, $55) — First match of every round scores 2×. Round-scoped `RunData.first_strike_used` flag prevents double-fire; cleared at fresh round start.
+- **Sweet Spot** (permanent, uncommon, $70) — Tiles in the inner 4×4 of the board (cols/rows 2–5) get +25% per copy, applied per-tile in `_score_wave`. New `BoardScorer.sweet_spot_mult(cell)` static helper. Works in all scoring paths (cascade, Cherry Pick, Detonator, etc.).
+- **Compound Sweetness** (permanent, uncommon, $80) — Each successive wave within the same swap cascade gets +5% × copies per wave index. Added as 3rd param to `BoardScorer.cascade_multiplier(depth, lock, wave_index=0)` — backward-compatible default keeps all existing callers untouched.
+
+### Board manipulation (4 consumables)
+- **Sticky Candy** (consumable, $22) — Next swap has no match requirement. Fires FIRST in the matchless branch (before Match Mulligan, before Reckless) to properly short-circuit. `RunData.sticky_candy_armed` flag.
+- **Swap Anywhere** (consumable, $45) — Two-click flow: click any cell, then any other non-adjacent cell to swap them. Resulting swap must produce a match (standard rules apply). Armed-click state in Board.
+- **Sugar Crusher** (consumable, $28) — Destroy a full row or column. Player picks via row/col picker; scores all destroyed non-bomb non-CC tiles without activating supers. Uses two-array iteration pattern to avoid mutation-during-traversal.
+- **Cotton Spinner** (consumable, $22) — Spawns 3 cotton candies at random non-bomb, non-CC, non-wildcard cells. Bumps cotton-candy win target when `WIN_COTTON_CANDY` is active.
+
+### Economy item (1 permanent)
+- **Cash Cascade** (permanent, uncommon, $75) — End-of-round +1g per cascade depth ≥ 2 reached during the round, scaled by `gold_gain_multiplier()`. Tracked by `RunData.max_cascade_depth_this_round` (updated in `_resolve_cascade` after each `cascade_depth += 1`). Paid out in `Main._end_round(true)`.
+
+### Joker meta (2)
+- **Joker Wax** (consumable, $25) — Arms a specific on_match joker (selected via inline picker) to fire twice on the next match only. Uses `RunData.wax_joker_id` flag + `_dispatch_joker_wax_effects()` helper. Joker Polish picker only shows polishable jokers, so Joker Wax uses a custom `_show_joker_wax_picker()` that pre-filters to on_match jokers.
+- **Apprentice** (permanent, rare, $130) — Once per round, the leftmost joker's on_match effect fires twice on the first match. Round-scoped `RunData.apprentice_used` flag.
+
+### Info / visibility (1 consumable)
+- **Color Sense** (consumable, $15) — Highlights every available match on the board. New `ColorSenseOverlay.gd` (child Node2D of Board, same pattern as BombDefuseZone) with pulsing yellow fill+border. Highlight cleared on the next successful swap.
+
+### Risk / cursed permanents (2)
+- **Spice Up** (permanent, uncommon, $40) — +25% flat score multiplier per copy, −1 max swap per round. `RunData.spice_up_mult()` applied in `_score_wave`. Swap penalty baked into `get_starting_moves()`.
+- **Greed Token** (permanent, $0 buy-in) — +25% gold from all gold-paying sources, −2 max swaps per round per copy. `RunData.gold_gain_multiplier()` applied at all 6 gold-award sites in Board.gd. Swap penalty baked into `get_starting_moves()`.
+
+### Boss-specific counters (3 consumables)
+- **Antidote** (consumable, $35) — Destroys all cotton candy on the board. Does NOT count toward cotton-candy win goal. Cascades after clearing.
+- **Blackout Buster** (consumable, $30) — Converts every blackout-color tile to a random non-blackout color, then runs a cascade.
+- **Gravity Wedge** (consumable, $25) — Next cascade resolves with gravity direction flipped. One-shot counter to Gravity Shift boss. `RunData.gravity_wedge_armed` checked at start of `_resolve_cascade`; clears after the first cascade.
+
+### Win-condition assists (2)
+- **Jelly Solvent** (consumable, $30) — Removes 1 jelly layer from every jellied cell. Massive value vs. Layered Jelly boss (3 layers per cell).
+- **Echo** (permanent, rare, $140) — First super-candy activation each round triggers twice. Round-scoped `RunData.echo_used` flag. Joker Polish on a super-creating joker + Echo = 4 dispatches total (Polish doubles inside `_activate_super_candy`; Echo doubles on the outside).
+
+### Architecture
+- **`RunData` state vars** (8 new): `sugar_rush_charges`, `first_strike_used`, `echo_used`, `apprentice_used`, `wax_joker_id`, `gravity_wedge_armed`, `sticky_candy_armed`, `max_cascade_depth_this_round`. All wired into `start_new_run()`, `save_game()`, and `load_game()`.
+- **`RunData.gold_gain_multiplier()`** — new helper; returns `pow(1.25, copies)`. Applied at all 6 gold-award sites: gold_vein, gold_cube, interest_spike, magpie, jackpot, penny.
+- **`RunData.spice_up_mult()`** — returns `1 + 0.25 × copies`. Applied as a flat multiplier in `_score_wave`.
+- **`BoardScorer.sweet_spot_mult(cell)`** — new static. Returns `1 + 0.25 × copies` when cell is in the inner 4×4; `1.0` otherwise.
+- **`BoardScorer.cascade_multiplier` signature** extended with optional `compound_sweetness_wave_index: int = 0`. Default keeps all existing callers untouched.
+- **`RunData.get_starting_moves()`** now subtracts `count_permanent("spice_up") + count_permanent("greed_token") * 2` from the base.
+- **`ColorSenseOverlay.gd`** — new file, same Node2D + `_draw()` + `queue_redraw()` pattern as BombDefuseZone. `highlighted_cells: Dictionary` set by Board; pulsing yellow fill + border per cell.
+- **Board signals** (11 new): `sugar_rush_used`, `sticky_candy_used`, `swap_anywhere_used`, `sugar_crusher_used`, `joker_wax_used`, `color_sense_used`, `antidote_used`, `blackout_buster_used`, `gravity_wedge_used`, `jelly_solvent_used`, `cotton_spinner_used`.
+- **Main.tscn** — 11 new Button nodes added to `UI/ConsumableButtons` VBoxContainer.
+
+### Synergies / interactions
+- **Compound Sweetness + Cascade Bonus + Cascade Boost voucher + Mult Lock** — All 4 cascade amplifiers stack. Flag for balance tuning at high investment.
+- **Echo + Joker Polish on a super-creating joker** — 4 dispatches total. Polish doubles inside `_activate_super_candy`; Echo doubles on the outside. Intentional but watch for scoring spikes.
+- **Echo + Sniper** — First super fires twice AND chains to a nearby super. Biggest power-spike combo in the pack; leave for balance tuning.
+- **Apprentice + Joker Polish on the leftmost joker** — Double-fire on a doubled joker on the first match. Both round-scoped so bounded; acceptable.
+- **Spice Up + Greed Token together** — Score boost + gold boost at the cost of 3 swaps/round. Intentional tension; each copy tightens the swap budget.
+- **Cash Cascade + Cascade Bonus** — Double-dip on cascade builds (score AND gold). Intentional engine-building synergy.
+- **Greed Token + Easy Money** — Easy Money gives +1g per dispatch; Greed Token multiplies ALL gold sources. Combined payout at 1 copy each: `(1+1) × 1.25 = 2.5g` per gold-paying joker trigger.
+- **Sugar Rush + Mult Lock** — Sugar Rush's +50% applies in `_score_wave` before the cascade multiplier; Mult Lock freezes the wave multiplier. Combined burst on the setup wave.
+- **Sticky Candy + free positioning** — Bypasses all matchless logic (Reckless, Match Mulligan, Buffer). Fires first in the matchless branch.
+- **Cotton Spinner + Cotton Candy win condition** — Spawning 3 CC tiles bumps the `WIN_COTTON_CANDY` target. Risky if board is flooded; cheap CC credit if starved.
+
+---
+
+## [Tommy] May 14, 2026 — Win conditions pack: 6 new alts
+
+### Conditions shipped
+- **Cascade Chain** — triggers on cascade follow-on waves (`cascade_depth > 0`). Base 10, +3/ante. Consumable cascades count. Texture conflict with Drought boss (allowed, not excluded).
+- **Super Activation** — single chokepoint in `_activate_super_candy`. Base 4, +1/ante. Joker Polish on a super-creating joker doubles the rate. Universally compatible.
+- **Long Match** — counts match groups with ≥4 cells per wave. Square 2×2 counts (size 4). Base 4, +1/ante. Blackout makes the blackout-color hard but doesn't block.
+- **Rainbow** — tracks `rainbow_color_counts[0..5]` per wave. Win requires all 6 candy types ≥ K (K = base 3, +1/ante). **Hard-excluded from roll_alt_offer and boss-round pool when BOSS_BLACKOUT or BOSS_MULTI_DEBUFF active.** 6-color BBCode tally widget in HUD.
+- **Wave Score** — best single-wave `_score_wave` result this round. Target = ANTE_BASE_TARGETS × 0.25 (no round-in-ante multiplier). Texture conflict with Drought boss (allowed). Perfect synergy with Mult Lock + Cascade Bonus.
+- **Big Pop** — max `pop_cells.size()` across all `_resolve_cascade` waves this round. Base 10, +2/ante. Counts score_cells + void_destroys. Cherry Pick / Barrel Roll / consumable-only paths NOT counted (they have their own `_refill` paths). Synergizes with Demolisher, Color Bomb, Void super.
+
+### Architecture / implementation
+- All 6 conditions follow the standard plumbing: `WIN_*` constant + `compute_target_for` case + `apply_win_condition` reset + `roll_alt_offer` pool entry + `advance_round` picks tracking + `save_game/load_game` persist/backfill.
+- `roll_alt_offer` expanded from 3 to 9 alts. Pool now large enough that `ante_alt_offers_used` prevents repeats within a 2-round ante without exhausting the pool.
+- Branching Path voucher Branching Path pool also updated to 9-alt pool with same Blackout exclusion.
+- Boss-round random roll pool expanded to all 10 types (9 alts + Score), minus Rainbow on Blackout/Multi-Debuff.
+- `is_rainbow_complete()` helper in RunData — checks all 6 color entries ≥ target.
+- `bump_cascade_events / bump_supers_activated / bump_long_matches / bump_rainbow_color / update_best_wave_score / update_best_pop_size` — 6 new RunData helpers called directly from Board.
+- Win detection for all 6 new conditions hooked into `Main._on_score_changed` (fires after every wave) — no new signals needed.
+- 6 new RichTextLabel HUD nodes added to Main.tscn (same position as other alt progress labels — mutually exclusive show/hide).
+
+### Design calls documented
+- A 5-in-a-row that creates a super counts BOTH as a Long Match (size 5 ≥ 4) AND a Super Activation when activated — different conditions, both fire independently.
+- Cotton Spinner spawns cotton candy tiles (no pop); Antidote clears CC tiles via direct pop, NOT `_pop_matches`; neither affects Big Pop counts.
+- Cherry Pick / Barrel Roll / Chromatic Bomb do NOT count for Big Pop or Long Match (consumable cascades, not match groups). They DO count for Cascade Chain (each calls `_resolve_cascade` which can generate cascade events).
+
+### Synergies noted
+- Cascade Chain: Cascade Bonus, Cascade Boost, Mult Lock, Connoisseur, Reckless, Free Lookahead.
+- Super Activation: every super-creating joker, Sniper, Magpie, Free Lookahead, Joker Polish.
+- Long Match: shape multiplier jokers, Long Reach, Diagonal Hop, Patience is Key, Stonks.
+- Rainbow: Connoisseur (perfect — unique colors feed cascade mult AND count here), Color Convert. Anti-synergy: Color Hoarder, Color Bomb, Chromatic Bomb.
+- Wave Score: Mult Lock, Cascade Bonus, Cascade Boost, Joker Polish on multiplier joker.
+- Big Pop: Demolisher, Color Bomb, Area Bomb, Full Cross, Void, Sniper, Magpie.
+
+---
+
 ## [Austin] May 14, 2026 — Content pack: 8 vouchers + 6 items + 6 jokers (+ post-wrapup polish)
 
 > **Post-wrapup fixes included in the same PR:** Match Mulligan behavior changed from Reckless-counter to commit-at-no-cost; Color Convert redesigned to tile-click targeting; ShapeColorPicker updated to render real Tile vector shapes instead of unicode symbols; `Board._input` changed to `_unhandled_input` so modal overlays correctly block board clicks.
@@ -123,73 +222,6 @@ Spec was "refund 50% of last shop's spend on round loss." But losing a round in 
 
 ### Debug aid (added during playtest)
 - **Animation speed multiplier** — new `RunData.animation_speed_multiplier` (runtime-only, default 1.0) scales all swap/pop/fall/refill tween durations via a `Board._anim()` helper. Exposed in DebugMenu as a SpinBox (0.25× to 8×, step 0.25) plus a Reset 1× button. Lets you crank cascades down to 4–8× speed to visually inspect match-group correctness — used to verify the matcher fix above.
-
----
-
-## [Tommy] May 13, 2026 — Voucher brainstorm + parallel implementation plan
-
-Captured 13 new voucher ideas (added to `FUTURE_IDEAS.md` after deduping against Austin's 10), wrote a parallel implementation plan for both devs to use Sonnet agents in parallel tomorrow, and staged scaffolding to minimize merge conflicts.
-
-### Added to FUTURE_IDEAS
-- **Vouchers (13):** Stable Rerolls, Rare Magnet, Negative Mirror, Generous Pension, Pawn Shop, Branching Path, Steady Hand, Modest Goals, Cascade Boost, Shape Library, Lucky Spawn, Ante Stipend, Skip Insurance.
-- **Design notes** block at the top of the Vouchers section: reroll stacking warning, per-ante roster sizing, "don't duplicate joker effects," discount compounding.
-
-### Catalog stats now in README
-- New "Content at a glance" block in `README.md` between `<!-- CONTENT-STATS:START -->` / `<!-- CONTENT-STATS:END -->` markers — auto-refreshed by `/wrapup`. Fixed a stale "9 bosses" reference. (Also caught a count error from earlier in the session: 46 jokers, not 47; rarity split 9/21/16, not 23/14/10.)
-
-### Tomorrow's implementation plan
-- Created `IMPLEMENTATION_PLAN.md` at repo root — coordination doc for Tommy + Austin to implement the full voucher/item/joker pack in parallel via Sonnet agents. Includes file ownership matrix, per-feature implementation notes, code anchor file:line citations, agent prompts, locked design decisions (Saving Grace = silent restore, Skip Token = instant-win at target, Super Catalyst CUT, reroll vouchers stack with 0g floor).
-
-### Pre-staged scaffolding for tomorrow
-- `scripts/Vouchers.gd`: added 23 new voucher ID constants (Tommy's 13 + Austin's 10) so helpers can reference them. Catalog dict entries still belong to the implementation PRs.
-- `scripts/RunData.gd`: added 7 voucher-effect helpers (`effective_leftover_swap_gold`, `effective_interest_divisor`, `effective_sell_refund_pct`, `effective_shop_offer_count`, `effective_negative_chance`, `effective_cascade_bonus_stacks`, `effective_reroll_cost`) with vanilla defaults and TODO markers per dev. The reroll-cost helper is the only shared-write zone — Tommy fills Stable Rerolls, Austin fills Free Reroll, both apply in documented order.
-
-### Wrapup process updates
-- `.claude/commands/wrapup.md`: added Step 5b to refresh the CONTENT-STATS block in README on every wrapup. Verified the count commands against current source.
-- `CLAUDE.md`: added one-line pointer to the CONTENT-STATS block in the Session Protocol section.
-
----
-
-## [Austin] May 13, 2026 — FUTURE_IDEAS brainstorm: 10 vouchers, 9 items, 6 jokers
-
-Logged a batch of design ideas into `FUTURE_IDEAS.md`. No code changes. The voucher pool got the deepest expansion since `Vouchers.gd` currently only has 3 entries — the thinnest catalog in the game. Pushed direct to main (doc-only, branch protection overridden for this commit).
-
-### Added to FUTURE_IDEAS
-- **Vouchers (10):** Crystal Ball, Foresight Permit, Bargain Hunter, Compound Interest, Endowment, Wider Selection, Free Reroll, Quick Hands, Saving Grace, Skip Token.
-- **Items (9):** Foresight, Tile Freeze, Match Mulligan, Detonator, Mystery Box, Color Convert, Loose Pockets, Easy Money, Super Catalyst.
-- **Jokers (6):** Risk Taker, Color Hoarder, Sniper, Magpie, Buffer, Connoisseur.
-
-Each entry has a one-paragraph spec including approximate cost, category/rarity (for jokers and items), and noted synergies with existing systems (Last Stand, Patience is Key, Half-Price Rerolls, Raised Interest Cap, Drought boss, etc.). Ready to pick from when either of us wants a small implementation task.
-
----
-
-## [Tommy] May 13, 2026 — Wildcard Candy item + dynamic consumable-button stack
-
-Added the first item from the FUTURE_IDEAS "Power-ups / Match-Spawned Items" section: a rare $42 consumable that lets the player arm a 3-tile placement, converting normal candies into wildcards that count as any color in match detection. Persist until matched. This is the first time a tile flag has needed to mutate the matcher itself (vs. cotton candy / bomb / blackout which just block matching). Also refactored the left-column consumable-button stack into a `VBoxContainer` so visible buttons auto-stack from the top instead of leaving gaps where unowned items would sit.
-
-### The item
-- **Wildcard Candy** — Rare consumable, $42. Click the button → cursor goes into a 3-charge "place a wildcard" mode → click 3 normal candies. They become rainbow wildcards. Wildcards count as any color in match detection, persist until matched, fall with gravity normally. Cannot be placed on bombs, super candies, cotton candy, or existing wildcards. The item is consumed on the FIRST placement (matches Chromatic Bomb's "you committed" pattern) — pressing the button again before any placement disarms with a full refund; after the first placement, no cancel.
-
-### Architecture
-- `Tile.is_wildcard` flag + `set_wildcard()` setter + `_draw_wildcard()` (rotating rainbow wedges inside a pulsing halo, dark hex outline). Draws at top of `_draw` (above the super glow + shape passes) and short-circuits the normal candy shape — wildcards never show a single underlying color.
-- `BoardMatcher` rewritten for wildcards: a new `_scan_line_runs(grid, horizontal)` is the single source of truth for run detection, used by both `find_all_matches` (via `_collect_line_matches`) and `classify_match_shapes`. Tracks `run_color` separately from `run_start` — a wildcard extends a run without anchoring its color, the first non-wildcard sets it, a different non-wildcard breaks it. Pure-wildcard runs DON'T match (need an anchor color to score as). Square 2×2 matches use a new `_resolve_square_color()` helper with the same anchor-required rule. `_is_matchable()` short-circuits to `true` for wildcards (bypassing the blackout-color check, since their underlying `type` is meaningless). Has-valid-move + swap simulator use a new `WILD_COLOR = -2` sentinel + `_run_along()` helper that treats wildcards as "matches any."
-- **Non-backtracking.** A wildcard glued to a failed run (e.g. `R W B B B` — the W joins the failed RW run) stays with it; it doesn't re-attach to the BBB. Players place wildcards manually for $30, so the optimal alignment is expected.
-- `BoardScorer.shape_multiplier` accepts a `tile_type < 0` for "no resolved color" (neutral 1.0× + Sweet Glaze, no shape boost). `Board._scoring_color_for(cell, tile, cell_colors)` does the wildcard-aware lookup. `_score_wave` now takes an optional `cell_colors: Dictionary` arg mapping `Vector2i -> resolved_color`. The cascade resolver builds this from the `groups` array before scoring + emitting `tiles_scored`.
-- `Board._wildcard_charges_remaining` + `arm_wildcard_candy()` + `_handle_wildcard_candy_click()` flow. Two new signals (`wildcard_candy_used`, `wildcard_candy_placement`) — the second fires per click so the HUD can update the countdown.
-- `Main.gd`: button now lives inside `$UI/ConsumableButtons` (the new VBoxContainer). Custom refresh shows "Place N candies" countdown while armed instead of the generic "Armed!" text. Left items label shows `Wildcard Candy ×N` in pink-magenta.
-- Serialize/deserialize: new `wc` cell key persists the wildcard flag across mid-round saves.
-
-### Consumable-button layout refactor
-All 9 left-column consumable buttons (ScoreBurst, FreeLookahead, CherryPick, SuperCherryPick, BarrelRoll, ChromaticBomb, BombDiffuser, Reshuffle, WildcardCandy) moved into a new `ConsumableButtons` `VBoxContainer` at (24, 404)–(304, 800) with 4px separation and `custom_minimum_size.y = 40` on each button. Hidden buttons no longer reserve their slot, so a player who only owns Wildcard Candy sees one button right at the top of the column instead of an isolated button at the bottom. `Main.gd` @onready paths updated to `$UI/ConsumableButtons/...`.
-
-### Synergies / interactions
-- **Wildcard + Blackout boss** — Wildcards bypass blackout's `_is_matchable` filter entirely, so they can be used to match the blacked-out color through. Feature, not bug: you bought the counter.
-- **Wildcard + Layered Jelly / Cotton Candy spread / Bomb spawning** — Wildcards are skipped by the boss's "pick a tile to convert" passes (bombs, CC spread); they CAN be cleared by adjacent matches (cotton candy adjacency, jelly damage) since those are position-based.
-- **Wildcard + super candy anchor** — If a wildcard happens to land on a super-candy anchor cell, it's promoted in-place: `set_wildcard(false)` + `set_type(group.type)` before `mark_super()`. Otherwise the wildcard's draw priority would mask the super's color.
-- **Wildcard + Chromatic Bomb** — Chromatic Bomb explicitly skips wildcards (color-agnostic tiles can't be the target of a single-color obliteration).
-- **Wildcard + Re-shuffle** — Already skipped (same exclusion list as super / bomb / cotton candy).
-- **Wildcard + Cherry Pick / Super Cherry Pick** — Allowed. The wildcard scores neutrally (1.0× shape mult, no color-collection credit) since it never joined a match.
-- **Wildcard + Drought boss** — Each scored wildcard counts toward `_wave_cleared` normally. Refills never spawn wildcards (they only come from this item).
 
 ---
 
