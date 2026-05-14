@@ -4,6 +4,30 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 13, 2026 — Voucher brainstorm + parallel implementation plan
+
+Captured 13 new voucher ideas (added to `FUTURE_IDEAS.md` after deduping against Austin's 10), wrote a parallel implementation plan for both devs to use Sonnet agents in parallel tomorrow, and staged scaffolding to minimize merge conflicts.
+
+### Added to FUTURE_IDEAS
+- **Vouchers (13):** Stable Rerolls, Rare Magnet, Negative Mirror, Generous Pension, Pawn Shop, Branching Path, Steady Hand, Modest Goals, Cascade Boost, Shape Library, Lucky Spawn, Ante Stipend, Skip Insurance.
+- **Design notes** block at the top of the Vouchers section: reroll stacking warning, per-ante roster sizing, "don't duplicate joker effects," discount compounding.
+
+### Catalog stats now in README
+- New "Content at a glance" block in `README.md` between `<!-- CONTENT-STATS:START -->` / `<!-- CONTENT-STATS:END -->` markers — auto-refreshed by `/wrapup`. Fixed a stale "9 bosses" reference. (Also caught a count error from earlier in the session: 46 jokers, not 47; rarity split 9/21/16, not 23/14/10.)
+
+### Tomorrow's implementation plan
+- Created `IMPLEMENTATION_PLAN.md` at repo root — coordination doc for Tommy + Austin to implement the full voucher/item/joker pack in parallel via Sonnet agents. Includes file ownership matrix, per-feature implementation notes, code anchor file:line citations, agent prompts, locked design decisions (Saving Grace = silent restore, Skip Token = instant-win at target, Super Catalyst CUT, reroll vouchers stack with 0g floor).
+
+### Pre-staged scaffolding for tomorrow
+- `scripts/Vouchers.gd`: added 23 new voucher ID constants (Tommy's 13 + Austin's 10) so helpers can reference them. Catalog dict entries still belong to the implementation PRs.
+- `scripts/RunData.gd`: added 7 voucher-effect helpers (`effective_leftover_swap_gold`, `effective_interest_divisor`, `effective_sell_refund_pct`, `effective_shop_offer_count`, `effective_negative_chance`, `effective_cascade_bonus_stacks`, `effective_reroll_cost`) with vanilla defaults and TODO markers per dev. The reroll-cost helper is the only shared-write zone — Tommy fills Stable Rerolls, Austin fills Free Reroll, both apply in documented order.
+
+### Wrapup process updates
+- `.claude/commands/wrapup.md`: added Step 5b to refresh the CONTENT-STATS block in README on every wrapup. Verified the count commands against current source.
+- `CLAUDE.md`: added one-line pointer to the CONTENT-STATS block in the Session Protocol section.
+
+---
+
 ## [Austin] May 13, 2026 — FUTURE_IDEAS brainstorm: 10 vouchers, 9 items, 6 jokers
 
 Logged a batch of design ideas into `FUTURE_IDEAS.md`. No code changes. The voucher pool got the deepest expansion since `Vouchers.gd` currently only has 3 entries — the thinnest catalog in the game. Pushed direct to main (doc-only, branch protection overridden for this commit).

@@ -475,6 +475,82 @@ func apply_purchase(item: Dictionary) -> bool:
 	return true
 
 
+# --- Voucher effect helpers -------------------------------------------------
+#
+# Scaffolded 2026-05-13 for the voucher-pack PRs. Each helper returns the
+# *effective* value of a knob the vouchers tune, defaulting to vanilla
+# behavior. The voucher-pack agents fill in their branch(es) — see
+# IMPLEMENTATION_PLAN.md for ownership.
+#
+# Callers should prefer these helpers over inline `purchased_vouchers.has()`
+# checks so all voucher logic for a given knob lives in one place.
+
+# End-of-round gold paid per leftover swap. Vanilla: 10.
+# Used by: Main._end_round (Main.gd:382).
+func effective_leftover_swap_gold() -> int:
+	# TODO Tommy (Generous Pension): +2 if VOUCHER_GENEROUS_PENSION owned.
+	return 10
+
+
+# Divisor for the interest formula: interest = (gold / divisor) * 10.
+# Vanilla: 50. Lower divisor = more generous interest.
+# Used by: Main._end_round (Main.gd:385).
+func effective_interest_divisor() -> int:
+	# TODO Austin (Compound Interest): return 40 if VOUCHER_COMPOUND_INTEREST owned.
+	return 50
+
+
+# Fraction of original cost refunded when selling a joker/item. Vanilla: 0.5.
+# Used by: get_joker_sell_price + item-sell logic.
+func effective_sell_refund_pct() -> float:
+	# TODO Tommy (Pawn Shop): return 0.75 if VOUCHER_PAWN_SHOP owned.
+	return 0.5
+
+
+# Number of item/joker offers shown in the shop. Vanilla: 3 (Shop.NUM_OFFERS).
+# Used by: Shop._roll_offers, Shop._ready.
+func effective_shop_offer_count() -> int:
+	# TODO Austin (Wider Selection): return 4 if VOUCHER_WIDER_SELECTION owned.
+	return 3
+
+
+# Per-offer chance of a "Negative" modifier rolling. Vanilla: NEGATIVE_OFFER_CHANCE (0.08).
+# Used by: Shop._roll_negative_offers (Shop.gd:240).
+func effective_negative_chance() -> float:
+	# TODO Tommy (Negative Mirror): double if VOUCHER_NEGATIVE_MIRROR owned.
+	return NEGATIVE_OFFER_CHANCE
+
+
+# Additional cascade-bonus stacks granted by vouchers, on top of the
+# `cascade_bonus` items the player owns. Vanilla: 0.
+# Used by: BoardScorer.cascade_multiplier (combined with permanent_items.count("cascade_bonus")).
+func effective_cascade_bonus_stacks() -> int:
+	# TODO Tommy (Cascade Boost): return 1 if VOUCHER_CASCADE_BOOST owned.
+	return 0
+
+
+# Effective reroll cost, applying all reroll-related voucher effects in order.
+# Vanilla: base + reroll_count * increment.
+#
+# Stacking rule (locked in 2026-05-13):
+#   1) Free Reroll → first reroll of each shop visit is free (reroll_count == 0).
+#   2) Stable Rerolls → drops escalation; base only, no increment.
+#   3) Half-Price Rerolls → halves the result.
+#   4) Floored at 0.
+#
+# CONCURRENT-EDIT ZONE: Tommy fills Stable Rerolls, Austin fills Free Reroll.
+# Half-Price Rerolls is existing (read here, not in Shop._current_reroll_cost).
+# Used by: Shop._current_reroll_cost (Shop.gd:319).
+func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
+	# TODO Austin (Free Reroll): if reroll_count == 0 and VOUCHER_FREE_REROLL owned, return 0.
+	var effective_increment: int = increment
+	# TODO Tommy (Stable Rerolls): if VOUCHER_STABLE_REROLLS owned, set effective_increment = 0.
+	var cost: int = base + reroll_count * effective_increment
+	if purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
+		cost = cost / 2
+	return max(0, cost)
+
+
 # --- Jokers -----------------------------------------------------------------
 
 func is_joker_negative(joker_id: String) -> bool:

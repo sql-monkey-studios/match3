@@ -22,6 +22,40 @@ const VOUCHER_EXTRA_JOKER_SLOT:    String = "extra_joker_slot"
 const VOUCHER_HALF_PRICE_REROLLS:  String = "half_price_rerolls"
 const VOUCHER_RAISED_INTEREST_CAP: String = "raised_interest_cap"
 
+# --- Voucher pack constants (scaffolded 2026-05-13, catalog entries pending) ---
+# These IDs are pre-declared so RunData helpers + cross-file checks can reference
+# them. Catalog entries (the actual dicts in _build_catalog) are added by the
+# voucher-pack PRs — until then, by_id() returns {} for these IDs which is safe
+# (purchased_vouchers.has() still works, and the offer pool can't surface them).
+# See IMPLEMENTATION_PLAN.md for ownership.
+
+# Tommy's voucher pack
+const VOUCHER_STABLE_REROLLS:    String = "stable_rerolls"
+const VOUCHER_RARE_MAGNET:       String = "rare_magnet"
+const VOUCHER_NEGATIVE_MIRROR:   String = "negative_mirror"
+const VOUCHER_GENEROUS_PENSION:  String = "generous_pension"
+const VOUCHER_PAWN_SHOP:         String = "pawn_shop"
+const VOUCHER_BRANCHING_PATH:    String = "branching_path"
+const VOUCHER_STEADY_HAND:       String = "steady_hand"
+const VOUCHER_MODEST_GOALS:      String = "modest_goals"
+const VOUCHER_CASCADE_BOOST:     String = "cascade_boost"
+const VOUCHER_SHAPE_LIBRARY:     String = "shape_library"
+const VOUCHER_LUCKY_SPAWN:       String = "lucky_spawn"
+const VOUCHER_ANTE_STIPEND:      String = "ante_stipend"
+const VOUCHER_SKIP_INSURANCE:    String = "skip_insurance"
+
+# Austin's voucher pack
+const VOUCHER_CRYSTAL_BALL:      String = "crystal_ball"
+const VOUCHER_FORESIGHT_PERMIT:  String = "foresight_permit"
+const VOUCHER_BARGAIN_HUNTER:    String = "bargain_hunter"
+const VOUCHER_COMPOUND_INTEREST: String = "compound_interest"
+const VOUCHER_ENDOWMENT:         String = "endowment"
+const VOUCHER_WIDER_SELECTION:   String = "wider_selection"
+const VOUCHER_FREE_REROLL:       String = "free_reroll"
+const VOUCHER_QUICK_HANDS:       String = "quick_hands"
+const VOUCHER_SAVING_GRACE:      String = "saving_grace"
+const VOUCHER_SKIP_TOKEN:        String = "skip_token"
+
 # Memoization — see Items.gd for the full contract. Catalog is immutable;
 # returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
