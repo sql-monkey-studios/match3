@@ -4,7 +4,9 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
-## [Austin] May 14, 2026 — Content pack: 8 vouchers + 6 items + 6 jokers
+## [Austin] May 14, 2026 — Content pack: 8 vouchers + 6 items + 6 jokers (+ post-wrapup polish)
+
+> **Post-wrapup fixes included in the same PR:** Match Mulligan behavior changed from Reckless-counter to commit-at-no-cost; Color Convert redesigned to tile-click targeting; ShapeColorPicker updated to render real Tile vector shapes instead of unicode symbols; `Board._input` changed to `_unhandled_input` so modal overlays correctly block board clicks.
 
 Shipped Austin's half of the IMPLEMENTATION_PLAN.md pack on `feature/content-pack-austin`. 4 items + 4 vouchers deferred to follow-up because of UI surface (Card4 scene work, RoundIntro reroll button, Tile.frozen_remaining + gravity skip, spawn-queue preview overlay). The deferred features stay in `FUTURE_IDEAS.md` with notes on what's blocking them.
 
@@ -24,7 +26,7 @@ Shipped Austin's half of the IMPLEMENTATION_PLAN.md pack on `feature/content-pac
 - **Match Mulligan** (consumable, $25) — New `RunData.mulligan_armed` flag. Button consumes inventory + sets flag. In `Board._try_swap`'s matchless branch (BEFORE the Reckless check), an armed MM commits the swap at 0 cost regardless of Reckless ownership — the swap stays in place, no decrement, banked swap preserved. Useful for board positioning even on a non-Reckless build.
 - **Mystery Box** (consumable, $50) — Rolls a random uncommon item (95%) or rare (5%) from `Items.catalog()`. Filters out shape multipliers, spawn tilts, and Mystery Box itself.
 - **Detonator** (consumable, $55) — Cherry Pick clone with "+" shape blast (center + 4 cardinals). Bombs and cotton candy in the + skip silently (consumable stays armed). Supers pop and let the cascade chain re-activate them via existing `wave.extra_destroys` logic.
-- **Color Convert** (consumable, $25) — Two-step `ShapeColorPicker.show_modal` sequence in Main (pick FROM, pick TO). One random tile of FROM color converts to TO via `Tile.set_type()`. Skips bombs/supers/cotton candy/wildcards. Runs `_resolve_cascade()` since the conversion can create a match.
+- **Color Convert** (consumable, $25) — Player picks a destination color via `ShapeColorPicker`, then clicks the exact tile to convert. `board.arm_color_convert(to_color)` stores the target and sets `_armed_consumable = "color_convert"`; `_handle_color_convert_click(cell)` consumes the item, calls `Tile.set_type()`, and runs `_resolve_cascade()`. Skips bombs/supers/cotton candy/wildcards and same-color tiles (no-op click).
 
 ### The 6 jokers
 - **Risk Taker** (on_match, uncommon, $110) — `_score_wave` multiplies `base_total` by `1.0 + 0.5 × copies` while effective moves ≤ 3 (subtracts 1 during `_swap_in_progress`, matching Last Stand's parity check).
@@ -45,7 +47,7 @@ All 4 deferred features stay in `FUTURE_IDEAS.md` with notes on what's blocking 
 ### Architecture
 - **`RunData` state vars** (4 new, all save/load wired): `quick_hands_available` (round-scoped, set at round start), `saving_grace_used` (run-scoped, one-shot), `skip_tokens_used_this_ante` (ante-scoped, reset on ante crossover), `mulligan_armed` (round-scoped, cleared at fresh round entry). Plus `next_ante_boss_id` (Crystal Ball pre-roll).
 - **`_pick_boss_for_ante(target_ante)` helper** in RunData extracts the endless-only gating logic from the old monolithic `_roll_boss()`. Both Crystal Ball's pre-roll and the standard roll go through it.
-- **Buffer / Match Mulligan are Reckless-counters by design.** Without Reckless, matchless swaps already revert at no cost — the flags only "fire" inside the Reckless branch where they convert the commit into a revert. Documented inline.
+- **Match Mulligan fires BEFORE the Reckless check** — it commits the swap at 0 net cost (move_refunded +1 then move_made −1) regardless of whether the player owns Reckless. This makes it a general board-positioning tool, not a Reckless-specific counter. **Buffer** is still a Reckless-counter: its flag only fires inside the Reckless branch and reverts the commit (first matchless of the round is free). Resolution order on a Reckless matchless: MM (0-cost commit, consumes item) → Buffer (revert, flag consumed) → Reckless (2-swap commit).
 - **Saving Grace returns early from `_end_round`** before `round_over = true` fires, so all subsequent round-end refresh/disable logic is skipped. Mid-round save fires so the +3 swaps persist across quit/resume.
 
 ### Synergies / interactions
