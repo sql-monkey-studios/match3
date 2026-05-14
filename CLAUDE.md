@@ -46,13 +46,18 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 
 ## Scoring Formula
 ```
-wave_base = Σ (BASE_SCORE_PER_TILE × shape_multiplier(tile.type)) over scored tiles
+wave_base = Σ (BASE_SCORE_PER_TILE × shape_multiplier(tile.type) × sweet_spot_mult(cell)) over scored tiles
 wave_base += bonus_chips
-wave_total = int(wave_base × cascade_multiplier(virtual_depth))
+wave_base *= spice_up_mult()          # flat Spice Up multiplier (1.0 if no copies)
+wave_base *= 1.5 if sugar_rush active # one charge consumed per wave
+wave_base *= 2.0 if first_strike      # first match of round, then first_strike_used = true
+wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock, compound_sweetness_wave_index))
 ```
 - `BASE_SCORE_PER_TILE = 10` const in `BoardScorer.gd`
 - `shape_multiplier` = 1 + 0.25×(shape boost copies) + 0.05×(Sweet Glaze copies)
-- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth
+- `sweet_spot_mult(cell)` = 1 + 0.25×(sweet_spot copies) when cell is in inner 4×4 (cols/rows 2–5), else 1.0
+- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth + 0.05×(Compound Sweetness copies)×wave_index
+- `spice_up_mult()` = 1 + 0.25×(Spice Up copies)
 - Square matches only exist when a `shape_square` joker is owned — 2×2 clusters are invisible otherwise.
 
 ## Non-Obvious Mechanics
@@ -78,3 +83,17 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth))
 **Layered Jelly boss (`BOSS_JELLY`):** Forces `WIN_JELLY` with `JELLY_LAYERS_BOSS = 3` layers per cell instead of 1. `Board.spawn_jelly_tiles()` reads `current_boss_id` and derives cell count as `jelly_target / layers_per_cell`. Existing `_damage_jelly_at()` already counts each cleared-cell-with-jelly as one layer peeled — no scoring or rendering changes needed. `JellyLayer.gd` already darkens cells based on remaining layer count.
 
 **Wildcard candies (`wildcard_candy` item):** `Tile.is_wildcard` flag — count as any color in match detection. Only ever placed via the Wildcard Candy consumable (never spawn naturally, never via refill). `BoardMatcher._scan_line_runs` tracks `run_color` separately from `run_start`; wildcards extend a run without anchoring its color, first non-wildcard sets it, a different non-wildcard breaks it, pure-wildcard runs DON'T match. Square 2×2 uses `_resolve_square_color()` with the same anchor-required rule. **Scoring is run-color-aware:** `_score_wave` takes a `cell_colors: Dictionary` mapping `Vector2i -> resolved_color`; wildcards score under their resolved color (or 1.0× neutral if not in any group) and contribute to `tiles_scored` (collect-color win condition) under the resolved color. `BoardScorer.shape_multiplier` treats `tile_type < 0` as neutral (Sweet Glaze still applies, no shape boost). Wildcard placement is a 3-charge "armed click" flow consumed on first placement (mid-use cancel impossible). Wildcard anchors of super-candy groups are promoted in-place (`set_wildcard(false)` + `set_type(group.type)` before `mark_super`) so the super doesn't draw as a rainbow tile. Chromatic Bomb, Re-shuffle, Bomb spawn, and Cotton Candy spread all skip wildcards. `_is_matchable` short-circuits `true` for wildcards (bypasses blackout-color check) since their underlying `type` is meaningless.
+
+**Sticky Candy ordering:** Must fire FIRST in `_try_swap`'s matchless branch, before Match Mulligan and before the Reckless check. It commits the swap at 0 net cost (no decrement), emits `sticky_candy_used`, clears the `RunData.sticky_candy_armed` flag. The armed state lives in RunData (not Board) so it survives a mid-round save/load.
+
+**Compound Sweetness wave index:** `Board._compound_sweetness_wave_index` is a per-swap counter reset to 0 at the top of `_try_swap`, incremented after each wave in `_resolve_cascade`. Passed as the 3rd arg to `BoardScorer.cascade_multiplier`. Default value 0 = no bonus. Wave 0 (first wave of the first cascade in a swap) never gets a bonus; wave ≥ 1 starts accumulating.
+
+**Echo + Joker Polish interaction:** Echo doubles the OUTSIDE (fires `_activate_super_candy` twice on the first super activation per round, guarded by `RunData.echo_used`). Joker Polish doubles the INSIDE (fires `_dispatch_super_effect` twice inside a single `_activate_super_candy` call). Combined with both: 4 dispatches total on the first super activation. This is intentional — both are bounded by round scope.
+
+**Greed Token gold sites:** `RunData.gold_gain_multiplier()` returns `pow(1.25, copies)` (1 copy = ×1.25, 2 copies = ×1.5625, etc.). Applied at exactly 6 sites in Board.gd: gold_vein, gold_cube, interest_spike, magpie, jackpot, penny. Also applied to leftover-swap gold and Cash Cascade payouts in `Main._end_round`. When adding new gold-paying effects, multiply by `RunData.gold_gain_multiplier()` at the pay site.
+
+**Cash Cascade tracking:** `RunData.max_cascade_depth_this_round` is updated inside `_resolve_cascade` immediately after `cascade_depth += 1`. Since Board reloads each round, it's safe to hold in RunData and reset on `start_new_run()`. Paid out at `Main._end_round(true)` as `(max_depth - 1) × copies × gold_gain_multiplier()` — the `-1` because depth 0 is the first wave (no cascade yet).
+
+**ColorSenseOverlay:** New `scripts/ColorSenseOverlay.gd`, child of Board added in `_ready()` with `z_index = 3`. `highlighted_cells: Dictionary` (Vector2i → true) is set by `Board._use_color_sense()` which calls `BoardMatcher.find_all_matches()` to populate it. The dictionary is cleared at the start of the next successful swap in `_try_swap`. Same render pattern as BombDefuseZone: `_process()` calls `queue_redraw()` when non-empty; `_draw()` draws pulsing yellow fill + border.
+
+**Joker Wax picker:** The standard `JokerPicker` (used for Polish) filters to polishable jokers only. Joker Wax needs on_match jokers specifically. `Main._show_joker_wax_picker(jokers: Array)` is an inline modal (CanvasLayer + Panel + VBox + buttons) that takes a pre-filtered list of on_match joker IDs passed from Board's `joker_wax_used` signal handler. Sets `RunData.wax_joker_id`. Board's `_dispatch_joker_wax_effects()` fires the selected joker's on_match effect twice on the next match, then clears `wax_joker_id`.

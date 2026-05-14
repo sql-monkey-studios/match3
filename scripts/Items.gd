@@ -253,6 +253,206 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# --- Tommy's items pack — May 14 2026 ---
+	# Score / multiplier
+	list.append({
+		"id": "sugar_rush",
+		"name": "Sugar Rush",
+		"description": "Next 3 swaps score +50%. Each successful swap consumes one charge.",
+		"cost": 22,
+		"category": "consumable",
+		"effect": "sugar_rush",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	list.append({
+		"id": "first_strike",
+		"name": "First Strike",
+		"description": "The first match of every round scores 2×. Stacks.",
+		"cost": 55,
+		"category": "permanent",
+		"effect": "first_strike",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "sweet_spot",
+		"name": "Sweet Spot",
+		"description": "Tiles scored in the inner 4×4 of the board score +25% per copy. Spatial bonus.",
+		"cost": 70,
+		"category": "permanent",
+		"effect": "sweet_spot",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "compound_sweetness",
+		"name": "Compound Sweetness",
+		"description": "Each successive wave in one cascade gets +5% score multiplier per copy. Resets per swap.",
+		"cost": 80,
+		"category": "permanent",
+		"effect": "compound_sweetness",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Board manipulation
+	list.append({
+		"id": "sticky_candy",
+		"name": "Sticky Candy",
+		"description": "Arm it, then swap any two adjacent tiles without requiring a match. No swap cost.",
+		"cost": 22,
+		"category": "consumable",
+		"effect": "sticky_candy",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	list.append({
+		"id": "swap_anywhere",
+		"name": "Swap Anywhere",
+		"description": "Arm it, pick any two tiles on the board and swap them. The swap still needs a match to count.",
+		"cost": 45,
+		"category": "consumable",
+		"effect": "swap_anywhere",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "sugar_crusher",
+		"name": "Sugar Crusher",
+		"description": "Arm it, click any tile: destroy the entire row (left half) or column (right half). Tiles score normally; supers don't activate.",
+		"cost": 28,
+		"category": "consumable",
+		"effect": "sugar_crusher",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Economy
+	list.append({
+		"id": "cash_cascade",
+		"name": "Cash Cascade",
+		"description": "End of round: +1 gold per copy for each cascade depth ≥2 reached during the round.",
+		"cost": 75,
+		"category": "permanent",
+		"effect": "cash_cascade",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Joker meta
+	list.append({
+		"id": "joker_wax",
+		"name": "Joker Wax",
+		"description": "Pick a joker. Its on-match effect doubles for the NEXT match only, then clears.",
+		"cost": 25,
+		"category": "consumable",
+		"effect": "joker_wax",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	list.append({
+		"id": "apprentice",
+		"name": "Apprentice",
+		"description": "Once per round, your leftmost joker's on-match effect fires twice on the first match.",
+		"cost": 130,
+		"category": "permanent",
+		"effect": "apprentice",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
+	# Info / visibility
+	list.append({
+		"id": "color_sense",
+		"name": "Color Sense",
+		"description": "Highlights every available match on the board. Highlight clears after any match resolves.",
+		"cost": 15,
+		"category": "consumable",
+		"effect": "color_sense",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	# Risk / cursed (downside items)
+	list.append({
+		"id": "spice_up",
+		"name": "Spice Up",
+		"description": "All matches score +25%, but −1 max swap per round. Stacks.",
+		"cost": 40,
+		"category": "permanent",
+		"effect": "spice_up",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "greed_token",
+		"name": "Greed Token",
+		"description": "Gold from all sources ×1.25, but −2 starting swaps per round. Cursed — free.",  # @balance: +25% gold, −2 swaps
+		"cost": 0,
+		"category": "permanent",
+		"effect": "greed_token",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Boss-specific counters
+	list.append({
+		"id": "antidote",
+		"name": "Antidote",
+		"description": "Clears all cotton candy on the board. Does NOT count toward Cotton Candy win goal.",
+		"cost": 35,
+		"category": "consumable",
+		"effect": "antidote",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "blackout_buster",
+		"name": "Blackout Buster",
+		"description": "Converts every blackout-color tile to a random non-blackout color. Does not change the blackout color itself.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "blackout_buster",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "gravity_wedge",
+		"name": "Gravity Wedge",
+		"description": "The next cascade resolves with gravity flipped (tiles fall sideways). One-shot.",
+		"cost": 25,
+		"category": "consumable",
+		"effect": "gravity_wedge",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	# Win-condition assists
+	list.append({
+		"id": "jelly_solvent",
+		"name": "Jelly Solvent",
+		"description": "Strip 1 jelly layer from every jellied cell. Great against Layered Jelly boss.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "jelly_solvent",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
+		"id": "cotton_spinner",
+		"name": "Cotton Spinner",
+		"description": "Spawn 3 cotton candies on random normal tiles. Use to fill targets or set up adjacency clears.",
+		"cost": 22,
+		"category": "consumable",
+		"effect": "cotton_spinner",
+		"rarity": "common",
+		"weight": WEIGHT_COMMON,
+	})
+	# Rare / dramatic
+	list.append({
+		"id": "echo",
+		"name": "Echo",
+		"description": "The first super candy activation each round triggers twice in a row. Rare and powerful.",
+		"cost": 140,
+		"category": "permanent",
+		"effect": "echo",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
 	return list
 
 

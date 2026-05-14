@@ -24,6 +24,19 @@ static func shape_multiplier(tile_type: int) -> float:
 	return 1.0 + float(count) * 0.25 + float(global_count) * 0.05
 
 
+# Sweet Spot: tiles scored in the inner 4×4 of the 8×8 board (x in [2,5],
+# y in [2,5]) get +25% per copy, applied multiplicatively to the tile's base
+# chip value. Returns the multiplier factor (1.0 if no copies or out of range).
+# Inner 4×4 = columns 2-5, rows 2-5 (0-indexed).
+static func sweet_spot_mult(cell: Vector2i) -> float:
+	var copies: int = RunData.count_permanent("sweet_spot")
+	if copies == 0:
+		return 1.0
+	if cell.x >= 2 and cell.x <= 5 and cell.y >= 2 and cell.y <= 5:
+		return 1.0 + 0.25 * float(copies)
+	return 1.0
+
+
 # Cascade multiplier for the given (virtual) depth:
 #   depth 0           → 1.0           (first match of a swap, never bonused)
 #   no Cascade Bonus  → 1.0
@@ -32,7 +45,11 @@ static func shape_multiplier(tile_type: int) -> float:
 # round_mult_lock > 0 overrides everything — Multiplier Lock (5+ super effect)
 # snapshots a wave's multiplier and forces every subsequent wave in the round
 # to use that value.
-static func cascade_multiplier(cascade_depth: int, round_mult_lock: float) -> float:
+#
+# compound_sweetness_wave_index: the 0-based wave index within the current swap's
+# cascade. Wave 0 gets no bonus; wave n ≥ 1 gets +5% × copies × n multiplicatively.
+# Passed in from Board._resolve_cascade which tracks the index per-swap.
+static func cascade_multiplier(cascade_depth: int, round_mult_lock: float, compound_sweetness_wave_index: int = 0) -> float:
 	if round_mult_lock > 0.0:
 		return round_mult_lock
 	if cascade_depth == 0:
@@ -40,4 +57,11 @@ static func cascade_multiplier(cascade_depth: int, round_mult_lock: float) -> fl
 	var stacks: int = RunData.count_permanent("cascade_bonus") + RunData.effective_cascade_bonus_stacks()
 	if stacks == 0:
 		return 1.0
-	return 1.0 + 0.25 * float(stacks) * float(cascade_depth)
+	var base: float = 1.0 + 0.25 * float(stacks) * float(cascade_depth)
+	# Compound Sweetness: each successive wave in the same swap cascade gets
+	# +5% per copy per wave index. Wave 0 = first wave of a cascade (no bonus).
+	# Distinct from Cascade Bonus depth-scaling — both can apply simultaneously.
+	var cs_copies: int = RunData.count_permanent("compound_sweetness")
+	if cs_copies > 0 and compound_sweetness_wave_index > 0:
+		base += 0.05 * float(cs_copies) * float(compound_sweetness_wave_index)
+	return base
