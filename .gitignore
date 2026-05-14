@@ -41,3 +41,4 @@ Thumbs.db
 .claude/worktrees/
 .claude/settings.local.json
 .claude/design_notes.md
+.claude/scheduled_tasks.lock
