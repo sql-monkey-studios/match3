@@ -379,7 +379,7 @@ func _end_round(won: bool) -> void:
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
-		var earned: int = RunData.moves_remaining * GOLD_PER_LEFTOVER_MOVE
+		var earned: int = RunData.moves_remaining * RunData.effective_leftover_swap_gold()
 		RunData.add_gold(earned)
 		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
 		var interest: int = min((gold_before / 50) * 10, interest_cap)

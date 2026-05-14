@@ -170,8 +170,27 @@ static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 				tile = grid[i][o] if horizontal else grid[o][i]
 			var matchable: bool = _is_matchable(tile)
 			var is_wild: bool = matchable and (tile as Tile).is_wildcard
+			# The tile sitting at run_start must itself be matchable for the run
+			# to be valid. Without this check, an unmatchable tile (cotton candy,
+			# bomb, blackout color) at index 0 — or one left behind when a
+			# previous run ended on it — would get silently swept into the next
+			# match group.
+			var rs_tile = null
+			if run_start < inner:
+				rs_tile = grid[run_start][o] if horizontal else grid[o][run_start]
+			var rs_matchable: bool = _is_matchable(rs_tile)
+			# "First non-wildcard in the run" rule: if run_start is itself a
+			# non-wildcard matchable tile, it anchors run_color. Without this,
+			# the loop would set run_color from the first non-wildcard scanned
+			# at index i, silently including a different-color non-wildcard at
+			# run_start in the emitted match (e.g. [B, R, R, R] matching as
+			# "red run [0..3]" because position 0 was never compared).
+			if rs_matchable and run_color < 0 and not (rs_tile as Tile).is_wildcard:
+				run_color = (rs_tile as Tile).type
 			var end_run: bool = false
 			if i == inner or not matchable:
+				end_run = true
+			elif not rs_matchable:
 				end_run = true
 			elif is_wild:
 				pass  # extend without changing run_color
@@ -180,7 +199,7 @@ static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 			elif (tile as Tile).type != run_color:
 				end_run = true
 			if end_run:
-				if i - run_start >= 3 and run_color >= 0:
+				if i - run_start >= 3 and run_color >= 0 and rs_matchable:
 					var cells: Array = []
 					for k in range(run_start, i):
 						cells.append(Vector2i(k, o) if horizontal else Vector2i(o, k))

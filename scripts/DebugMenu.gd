@@ -127,6 +127,40 @@ func _ready() -> void:
 	round_btn.pressed.connect(_on_set_round)
 	round_row.add_child(round_btn)
 
+	# --- Animation speed --------------------------------------------------------
+	# Multiplier on swap / pop / fall / refill tween durations. Higher = slower.
+	# Useful for visually inspecting cascades when debugging match-detection bugs.
+	var anim_row := HBoxContainer.new()
+	anim_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(anim_row)
+
+	var anim_lbl := Label.new()
+	anim_lbl.text = "Anim ×:"
+	anim_lbl.custom_minimum_size = Vector2(100, 0)
+	anim_lbl.add_theme_font_size_override("font_size", 18)
+	anim_row.add_child(anim_lbl)
+
+	var anim_spinbox := SpinBox.new()
+	anim_spinbox.min_value = 0.25
+	anim_spinbox.max_value = 8.0
+	anim_spinbox.step = 0.25
+	anim_spinbox.value = RunData.animation_speed_multiplier
+	anim_spinbox.custom_minimum_size = Vector2(160, 0)
+	anim_spinbox.value_changed.connect(func(v: float):
+		RunData.animation_speed_multiplier = v
+		_set_status("Animation multiplier: ×%0.2f" % v)
+	)
+	anim_row.add_child(anim_spinbox)
+
+	var anim_reset_btn := Button.new()
+	anim_reset_btn.text = "Reset 1×"
+	anim_reset_btn.pressed.connect(func():
+		RunData.animation_speed_multiplier = 1.0
+		anim_spinbox.value = 1.0
+		_set_status("Animation multiplier reset to 1.0×.")
+	)
+	anim_row.add_child(anim_reset_btn)
+
 	vbox.add_child(_separator())
 
 	# --- Jokers -----------------------------------------------------------------
@@ -359,8 +393,12 @@ func _ready() -> void:
 	)
 	voucher_header_row.add_child(clear_vouchers_btn)
 
-	var voucher_row := HBoxContainer.new()
-	voucher_row.add_theme_constant_override("separation", 12)
+	# HFlowContainer (not HBox) so the voucher button row wraps to the next
+	# line once it fills the menu width. The catalog grew past 10 entries
+	# and a plain HBox now trails off-screen — same fix as the boss row.
+	var voucher_row := HFlowContainer.new()
+	voucher_row.add_theme_constant_override("h_separation", 12)
+	voucher_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(voucher_row)
 
 	for voucher in Vouchers.catalog():

@@ -45,44 +45,8 @@ Once per run, the first round you would lose instead grants +3 swaps and continu
 ### Skip Token (~$150)
 Each ante, you may skip ONE non-boss round (auto-clears at minimum score, no shop reward). Triage tool for bad win-condition rolls.
 
-### Stable Rerolls (~$150)
-Reroll cost stops escalating — stays at base 5g per reroll for the run. Stacks (potentially over-strongly) with Half-Price Rerolls.
-
-### Rare Magnet (~$175)
-Doubles the shop weight of rare jokers and items (10 → 20). Doesn't guarantee rares, just biases the rolls.
-
-### Negative Mirror (~$125)
-Doubles `NEGATIVE_OFFER_CHANCE` (8% → 16%). For builds fishing for negative jokers.
-
-### Generous Pension (~$150)
-End-of-round leftover swaps pay +12g each instead of +10g (`GOLD_PER_LEFTOVER_MOVE`). Rewards efficient play.
-
-### Pawn Shop (~$150)
-Selling jokers and items refunds 75% instead of 50%. Enables aggressive mid-run swapping.
-
-### Branching Path (~$125)
-RoundIntro offers 3 win-condition cards instead of 2. Useful when one condition counters your build.
-
-### Steady Hand (~$175)
-Win-condition picks no longer increase difficulty — disables the `1 + 0.5 × picks` bump in `RunData.compute_target_for`. Big reward for variety runs.
-
-### Modest Goals (~$200)
-Score targets reduced by 10% for the rest of the run. Powerful and clean — probably the most expensive voucher.
-
-### Cascade Boost (~$150)
-Grants an implicit +1 Cascade Bonus stack (without occupying an item slot). Hooks the existing scoring formula directly.
-
-### Shape Library (~$125)
-Shape Boost and Spawn Tilt items cost 50% less. Encourages shape-focused builds; targets the 12 shape-keyed permanents.
-
-### Lucky Spawn (~$100)
-Small chance (~5%) of spawning a shiny tile, even without owning the Shiny Candy joker. Doubles up on shinies if you do own it.
-
-### Ante Stipend (~$125)
-Receive 1 free random common item at the start of each ante. Slight power creep — tune rarity if too strong.
-
-### Skip Insurance (~$175)
-If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Different mechanic from Saving Grace (gold refund vs swap grant) — could coexist or be merged. Implementation needs per-shop spend tracking.
+### Skip Insurance (~$175) — needs survivable-loss path
+If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Implementation needs per-shop spend tracking. **Cut from Tommy's May 14 voucher pack PR** because losing a round currently calls `delete_save()` and ends the run — there's no continue path for the refund to land at the next shop. Revisit once Austin's Saving Grace (or another continue-from-loss mechanic) lands.
 
 ---
 

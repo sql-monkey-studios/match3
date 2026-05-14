@@ -37,7 +37,7 @@ static func cascade_multiplier(cascade_depth: int, round_mult_lock: float) -> fl
 		return round_mult_lock
 	if cascade_depth == 0:
 		return 1.0
-	var stacks: int = RunData.count_permanent("cascade_bonus")
+	var stacks: int = RunData.count_permanent("cascade_bonus") + RunData.effective_cascade_bonus_stacks()
 	if stacks == 0:
 		return 1.0
 	return 1.0 + 0.25 * float(stacks) * float(cascade_depth)

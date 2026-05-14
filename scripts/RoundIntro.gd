@@ -3,9 +3,14 @@ extends Control
 # Two-card win-condition choice screen shown between shop and Main for
 # non-boss rounds. Card 1 = Score (always). Card 2 = a random alt
 # (collect_color / cotton_candy / jelly) that hasn't been offered this ante.
+# With Branching Path voucher: three cards — Score + 2 distinct alts.
 
 var _alt_type: String = ""
 var _alt_color: int = -1  # pre-rolled color shown on collect_color card
+var _alt_type2: String = ""
+var _alt_color2: int = -1
+var _has_branching_path: bool = false
+var _alt_card2: Panel = null  # dynamically created when Branching Path is owned
 
 @onready var round_label: Label = $RoundLabel
 @onready var boss_preview: RichTextLabel = $BossPreview
@@ -24,11 +29,22 @@ var _alt_color: int = -1  # pre-rolled color shown on collect_color card
 
 
 func _ready() -> void:
-	_alt_type = RunData.roll_alt_offer()
-	if _alt_type == RunData.WIN_COLLECT_COLOR:
-		_alt_color = randi() % 6
+	_has_branching_path = RunData.purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH)
+
+	if _has_branching_path:
+		# Branching Path draws 2 distinct alts from the full pool every round —
+		# ignores ante history so the player always sees 2 different options.
+		var fresh_pool: Array = [RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY]
+		fresh_pool.shuffle()
+		_alt_type = fresh_pool[0]
+		_alt_type2 = fresh_pool[1]
+		_alt_color = randi() % 6 if _alt_type == RunData.WIN_COLLECT_COLOR else -1
+		_alt_color2 = randi() % 6 if _alt_type2 == RunData.WIN_COLLECT_COLOR else -1
+		_build_alt_card2()
+		_apply_three_card_layout()
 	else:
-		_alt_color = -1
+		_alt_type = RunData.roll_alt_offer()
+		_alt_color = randi() % 6 if _alt_type == RunData.WIN_COLLECT_COLOR else -1
 
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
@@ -37,9 +53,28 @@ func _ready() -> void:
 	_populate_boss_preview()
 	_populate_score_card()
 	_populate_alt_card()
+	if _has_branching_path:
+		_populate_alt_card2()
 
 	score_btn.pressed.connect(_on_score_chosen)
 	alt_btn.pressed.connect(_on_alt_chosen)
+
+
+# Duplicate the existing AltCard node to create a third card.
+func _build_alt_card2() -> void:
+	_alt_card2 = alt_card.duplicate() as Panel
+	add_child(_alt_card2)
+	(_alt_card2.get_node("ChooseButton") as Button).pressed.connect(_on_alt2_chosen)
+
+
+# Three-card layout: Score at 90, Alt1 at 490, Alt2 at 890 (each 300px wide).
+func _apply_three_card_layout() -> void:
+	var card_width: float = score_card.offset_right - score_card.offset_left
+	var positions: Array = [90.0, 490.0, 890.0]
+	for card in [score_card, alt_card, _alt_card2]:
+		var left: float = positions.pop_front()
+		card.offset_left = left
+		card.offset_right = left + card_width
 
 
 func _populate_boss_preview() -> void:
@@ -60,20 +95,53 @@ func _populate_score_card() -> void:
 
 
 func _populate_alt_card() -> void:
-	var target: int = RunData.compute_target_for(_alt_type)
-	match _alt_type:
+	_fill_alt_card_nodes(
+		alt_name,
+		alt_target,
+		alt_picks,
+		alt_hint,
+		alt_btn,
+		_alt_type,
+		_alt_color,
+	)
+
+
+func _populate_alt_card2() -> void:
+	_fill_alt_card_nodes(
+		_alt_card2.get_node("NameLabel") as RichTextLabel,
+		_alt_card2.get_node("TargetLabel") as Label,
+		_alt_card2.get_node("PicksLabel") as Label,
+		_alt_card2.get_node("HintLabel") as Label,
+		_alt_card2.get_node("ChooseButton") as Button,
+		_alt_type2,
+		_alt_color2,
+	)
+
+
+func _fill_alt_card_nodes(
+	name_lbl: RichTextLabel,
+	target_lbl: Label,
+	picks_lbl: Label,
+	hint_lbl: Label,
+	btn: Button,
+	alt_type: String,
+	alt_color: int,
+) -> void:
+	var target: int = RunData.compute_target_for(alt_type)
+	match alt_type:
 		RunData.WIN_COLLECT_COLOR:
-			var sym: String = GameUI.shape_symbol(_alt_color)
-			var hex: String = GameUI.shape_color_hex(_alt_color)
-			alt_name.text = "[center][color=%s]%s[/color] Collect[/center]" % [hex, sym]
-			alt_target.text = "Collect %d %s tiles" % [target, sym]
+			var sym: String = GameUI.shape_symbol(alt_color)
+			var hex: String = GameUI.shape_color_hex(alt_color)
+			name_lbl.text = "[center][color=%s]%s[/color] Collect[/center]" % [hex, sym]
+			target_lbl.text = "Collect %d %s tiles" % [target, sym]
 		RunData.WIN_COTTON_CANDY:
-			alt_name.text = "[center]Cotton Candy[/center]"
-			alt_target.text = "Destroy %d cotton candy" % target
+			name_lbl.text = "[center]Cotton Candy[/center]"
+			target_lbl.text = "Destroy %d cotton candy" % target
 		RunData.WIN_JELLY:
-			alt_name.text = "[center]Jelly[/center]"
-			alt_target.text = "Clear %d jelly cells" % target
-	_apply_picks_hint(alt_picks, alt_hint, _alt_type)
+			name_lbl.text = "[center]Jelly[/center]"
+			target_lbl.text = "Clear %d jelly cells" % target
+	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
+	btn.text = "Choose"
 
 
 func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> void:
@@ -90,16 +158,23 @@ func _on_alt_chosen() -> void:
 	_commit_choice(_alt_type, _alt_color)
 
 
-# Records the player's choice and transitions to Main. The offered alt is
-# recorded regardless of which card was picked — the alt slot was "used up"
-# by being offered, so round 2's alt rolls from the remaining types.
+func _on_alt2_chosen() -> void:
+	_commit_choice(_alt_type2, _alt_color2)
+
+
+# Records the player's choice and transitions to Main. Without Branching Path,
+# the offered alt is recorded regardless of which card was picked — the alt
+# slot was "used up" by being offered, so round 2's alt rolls from the
+# remaining types. With Branching Path, the per-round draw is independent of
+# ante history so nothing is recorded.
 # current_round_chosen_type drives advance_round's pick-bump (decoupled from
 # apply_win_condition so Restart Round / mid-round saves don't double-bump).
 func _commit_choice(type: String, color: int) -> void:
 	RunData.pending_win_condition = type
 	RunData.pending_win_condition_color = color
 	RunData.current_round_chosen_type = type
-	if not RunData.ante_alt_offers_used.has(_alt_type):
-		RunData.ante_alt_offers_used.append(_alt_type)
+	if not _has_branching_path:
+		if not RunData.ante_alt_offers_used.has(_alt_type):
+			RunData.ante_alt_offers_used.append(_alt_type)
 	RunData.save_game("round_intro")
 	get_tree().change_scene_to_file("res://scenes/Main.tscn")

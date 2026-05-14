@@ -23,6 +23,11 @@ extends Node
 
 const DEBUG_MENU_ENABLED: bool = true
 
+# Multiplier applied to swap / pop / fall / refill tween durations. 1.0 = normal,
+# 2.0 = half-speed (longer animations, easier to watch cascades for debugging),
+# 0.5 = double-speed. Runtime-only (not persisted). Set via DebugMenu.
+var animation_speed_multiplier: float = 1.0
+
 const ROUNDS_PER_ANTE: int = 3
 const ANTE_BASE_TARGETS: Array = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]
 const STARTING_MOVES: int = 20
@@ -235,6 +240,11 @@ func advance_round() -> void:
 		_roll_ante_voucher()
 		_roll_boss()
 		ante_alt_offers_used = []
+		# Ante Stipend: grant one free common item at the start of each new ante.
+		if purchased_vouchers.has(Vouchers.VOUCHER_ANTE_STIPEND):
+			var stipend_item: Dictionary = Items.get_random_common()
+			if not stipend_item.is_empty():
+				apply_purchase(stipend_item)
 
 
 func _roll_boss() -> void:
@@ -275,7 +285,10 @@ func _roll_ante_voucher() -> void:
 func compute_target_for(type: String) -> int:
 	var ante: int = get_ante()
 	var picks: int = int(win_condition_picks.get(type, 0))
-	var mult: float = 1.0 + 0.5 * float(picks)
+	# Steady Hand: ignore the repeat-difficulty multiplier entirely.
+	var effective_picks: int = 0 if purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND) else picks
+	var mult: float = 1.0 + 0.5 * float(effective_picks)
+	var raw: int = 0
 	match type:
 		WIN_SCORE:
 			var base: int
@@ -284,14 +297,17 @@ func compute_target_for(type: String) -> int:
 			else:
 				base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
 			var round_mults: Array = [0.8, 1.0, 1.25]
-			return int(float(base) * round_mults[get_round_in_ante() - 1] * mult)
+			raw = int(float(base) * round_mults[get_round_in_ante() - 1] * mult)
 		WIN_COLLECT_COLOR:
-			return int(float(BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE) * mult)
+			raw = int(float(BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE) * mult)
 		WIN_COTTON_CANDY:
-			return int(float(BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE) * mult)
+			raw = int(float(BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE) * mult)
 		WIN_JELLY:
-			return int(float(BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE) * mult)
-	return 0
+			raw = int(float(BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE) * mult)
+	# Modest Goals: reduce final target by 10%, after all other scaling.
+	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
+		raw = int(float(raw) * 0.9)
+	return raw
 
 
 # Apply a win condition, resetting progress fields and setting all relevant
@@ -488,7 +504,8 @@ func apply_purchase(item: Dictionary) -> bool:
 # End-of-round gold paid per leftover swap. Vanilla: 10.
 # Used by: Main._end_round (Main.gd:382).
 func effective_leftover_swap_gold() -> int:
-	# TODO Tommy (Generous Pension): +2 if VOUCHER_GENEROUS_PENSION owned.
+	if purchased_vouchers.has(Vouchers.VOUCHER_GENEROUS_PENSION):
+		return 12
 	return 10
 
 
@@ -503,7 +520,8 @@ func effective_interest_divisor() -> int:
 # Fraction of original cost refunded when selling a joker/item. Vanilla: 0.5.
 # Used by: get_joker_sell_price + item-sell logic.
 func effective_sell_refund_pct() -> float:
-	# TODO Tommy (Pawn Shop): return 0.75 if VOUCHER_PAWN_SHOP owned.
+	if purchased_vouchers.has(Vouchers.VOUCHER_PAWN_SHOP):
+		return 0.75
 	return 0.5
 
 
@@ -517,7 +535,8 @@ func effective_shop_offer_count() -> int:
 # Per-offer chance of a "Negative" modifier rolling. Vanilla: NEGATIVE_OFFER_CHANCE (0.08).
 # Used by: Shop._roll_negative_offers (Shop.gd:240).
 func effective_negative_chance() -> float:
-	# TODO Tommy (Negative Mirror): double if VOUCHER_NEGATIVE_MIRROR owned.
+	if purchased_vouchers.has(Vouchers.VOUCHER_NEGATIVE_MIRROR):
+		return NEGATIVE_OFFER_CHANCE * 2.0
 	return NEGATIVE_OFFER_CHANCE
 
 
@@ -525,7 +544,8 @@ func effective_negative_chance() -> float:
 # `cascade_bonus` items the player owns. Vanilla: 0.
 # Used by: BoardScorer.cascade_multiplier (combined with permanent_items.count("cascade_bonus")).
 func effective_cascade_bonus_stacks() -> int:
-	# TODO Tommy (Cascade Boost): return 1 if VOUCHER_CASCADE_BOOST owned.
+	if purchased_vouchers.has(Vouchers.VOUCHER_CASCADE_BOOST):
+		return 1
 	return 0
 
 
@@ -544,7 +564,8 @@ func effective_cascade_bonus_stacks() -> int:
 func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
 	# TODO Austin (Free Reroll): if reroll_count == 0 and VOUCHER_FREE_REROLL owned, return 0.
 	var effective_increment: int = increment
-	# TODO Tommy (Stable Rerolls): if VOUCHER_STABLE_REROLLS owned, set effective_increment = 0.
+	if purchased_vouchers.has(Vouchers.VOUCHER_STABLE_REROLLS):
+		effective_increment = 0
 	var cost: int = base + reroll_count * effective_increment
 	if purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
 		cost = cost / 2
@@ -640,10 +661,11 @@ func remove_joker_at(index: int) -> bool:
 func get_joker_sell_price(joker_id: String) -> int:
 	if joker_id == "stonks":
 		return stonks_value
-	var base: int = int(Jokers.by_id(joker_id).get("sell_price", 0))
+	var catalog_cost: int = int(Jokers.by_id(joker_id).get("cost", 0))
+	var effective_cost: float = float(catalog_cost)
 	if is_joker_negative(joker_id):
-		base = int(round(float(base) * NEGATIVE_COST_MULT))
-	return base
+		effective_cost *= NEGATIVE_COST_MULT
+	return int(effective_cost * effective_sell_refund_pct())
 
 
 # Sell the joker at the given slot index. Refunds its sell_price to gold

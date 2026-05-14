@@ -16,7 +16,7 @@ A match-3 puzzle game with roguelike meta-progression, built in Godot 4. Inspire
   - Consumable (used on demand from inventory): 9
   - Permanent (passive, persist for run): 14
   - Instant (apply on purchase, never enter inventory): 2
-- **Vouchers:** 3
+- **Vouchers:** 15
 - **Jokers — 46 total**
   - On every match: 12
   - 4-in-a-row super: 6

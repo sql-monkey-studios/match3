@@ -4,6 +4,65 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 14, 2026 — Voucher pack (12 of 13 implemented)
+
+Shipped the bulk of Tommy's voucher pack from yesterday's parallel implementation plan. 12 of 13 vouchers on `feature/voucher-pack-tommy`; Skip Insurance cut from the PR (needs a survivable-loss path that doesn't exist yet — will revisit once Austin's Saving Grace lands).
+
+### The vouchers (12)
+- **Stable Rerolls** ($150) — Reroll cost stops escalating; stays at base 5g per reroll for the run.
+- **Rare Magnet** ($175) — Doubles the shop weight of rare jokers/items before each roll.
+- **Negative Mirror** ($125) — Doubles `NEGATIVE_OFFER_CHANCE` (8% → 16%).
+- **Generous Pension** ($150) — End-of-round leftover swaps pay 12g each (vs vanilla 10g).
+- **Pawn Shop** ($150) — Sell refunds 75% of cost instead of 50%, **including negative jokers** (1.5× catalog cost instead of 1× catalog vanilla).
+- **Branching Path** ($125) — RoundIntro shows 3 cards instead of 2. Draws 2 distinct alts from the full pool every round (ignores `ante_alt_offers_used` history so Round 2 always shows 2 different types).
+- **Steady Hand** ($175) — `effective_picks = 0` in `compute_target_for`; difficulty no longer scales with repeated picks.
+- **Modest Goals** ($200) — Final win-condition target multiplied by 0.9 after all other scaling.
+- **Cascade Boost** ($150) — Implicit +1 Cascade Bonus stack via `effective_cascade_bonus_stacks()`.
+- **Shape Library** ($125) — Halves cost of `shape_multiplier` and `spawn_tilt` items at roll time.
+- **Lucky Spawn** ($100) — OR'd into the shiny spawn check so tiles can spawn shiny without Shiny Candy ownership (no double-roll if you own both).
+- **Ante Stipend** ($125) — Grants one random common item at the start of each new ante.
+
+### Architecture
+- All 12 catalog entries appended to `Vouchers.catalog()`. Constants were pre-staged on `main` yesterday.
+- 5 of the 7 pre-staged `effective_*` helpers in `RunData` filled in: `effective_leftover_swap_gold`, `effective_sell_refund_pct`, `effective_negative_chance`, `effective_cascade_bonus_stacks`, `effective_reroll_cost` (Tommy half — Free Reroll stub remains for Austin).
+- `Shop._roll_offers` mutates duplicate pool entries (Rare Magnet weight, Shape Library cost). `_combined_pool()` already deep-duplicates so the catalog stays clean.
+- `RunData.get_joker_sell_price` rewritten — reads catalog `cost` directly, computes `cost × NEGATIVE_COST_MULT (if negative) × effective_sell_refund_pct()`. Pawn Shop now boosts negatives too (matches literal "75% on all jokers" spec).
+- `RoundIntro.gd` extended to support 3-card layout: duplicates the AltCard Panel at runtime, repositions cards at 90/490/890 px. Branching Path draws fresh from full pool each round (doesn't read/write `ante_alt_offers_used`).
+
+### Skip Insurance cut
+Spec was "refund 50% of last shop's spend on round loss." But losing a round in this game ends the run via `delete_save()` — there's no continue path for the refund to land at the next shop. All Skip Insurance infrastructure (gold tracking, refund grant in `Shop._ready`, state vars) was removed from this PR. The voucher idea remains in `FUTURE_IDEAS.md` flagged for a future revival once a survivable-loss path exists (e.g. Saving Grace).
+
+### Design choices made this session
+- **Branching Path Round 2 with empty alt pool** → BP ignores `ante_alt_offers_used` entirely (draws fresh per round). Trades cross-round non-repeat for guaranteed within-round distinctness.
+- **Pawn Shop × negative jokers** → apply the 0.75 boost (negatives now sell for 1.5× catalog cost). Matches the literal spec; previous implementation skipped negatives unnecessarily.
+- **Skip Insurance** → cut entirely from this PR.
+
+### Synergies
+- **Cascade Boost × Mult Lock** — Boost raises the cascading baseline that Lock snapshots. Powerful.
+- **Steady Hand × Branching Path** — Pick the best alt every round with no difficulty penalty. Strong variety enabler.
+- **Steady Hand × Modest Goals** — Stack cleanly: always play at 0.9× of base ante target regardless of repeats.
+- **Generous Pension × Reckless** — More banked swaps = more 12g end-of-round payout.
+- **Rare Magnet × Negative Mirror** — Orthogonal effects, both boost shop variety.
+- **Lucky Spawn + Shiny Candy** — OR'd so the chance fires if either is present (no double-rolling).
+- **Pawn Shop × Stonks** — Stonks correctly excluded via its own `stonks_value` path.
+
+### Process notes
+- Implementation done by a single background Sonnet agent (not 13 parallel agents — they'd have stomped each other on shared files). Two cron-scheduled resume fallbacks were set in case of usage-window stalls but weren't needed.
+- Skip-playtest mode initially, then bundled three runtime bug fixes (below) after the user caught them during a real playthrough.
+
+### Bug fixes bundled in this PR (caught during post-implementation playtest)
+- **`BoardMatcher._scan_line_runs` regression from the May 13 Wildcard PR (#39)** — the new wildcard-aware loop dropped the OLD code's `_is_matchable(grid[run_start])` guard AND the OLD code's `grid[x].type != grid[run_start].type` comparison. Effect: any tile at `run_start` whose color or matchability didn't match the rest of the run was silently swept into the emitted match group. Two specific symptoms:
+  - Unmatchable tile (cotton candy / bomb / blackout-color) at line start, or left at `run_start` after a previous match ended on it, would be popped as part of the next match. This produced the "cotton candy not counting" complaint (CC popped via match path instead of `_destroy_adjacent_cotton_candy`, so the signal never fired).
+  - Non-wildcard tile of a *different color* at run_start (e.g. `[B, R, R, R]`) would emit cells `[0,1,2,3]` as a "red match" because `run_color` was set from the first non-wildcard scanned at index `i`, never compared against the B at run_start.
+  - Fix is in two parts: (a) added an `rs_matchable` check that force-ends a run whose run_start is unmatchable and gates emission on `rs_matchable`; (b) when run_start is itself a non-wildcard matchable tile, anchor `run_color` from it (the OLD matcher's invariant). Together these restore the property that every cell in an emitted run shares run_start's color, with wildcards allowed to extend without anchoring.
+- **Cotton candy destroyed by super effects didn't count toward the win condition** — Color Bomb, Color Sweep, Area Bomb / Demolisher, Row/Column Clearer, and Void all add tiles to `wave.extra_destroys` / `wave.void_destroys` without checking `is_cotton_candy`. Those CCs went into `pop_cells`, got popped silently, and were never credited. Fix: count cotton candies in `pop_cells` BEFORE `_pop_matches` runs, in both pop sites (`_resolve_cascade` and `_execute_super_candy_cherry_pick`), and emit `cotton_candy_destroyed` with the combined direct + adjacency count.
+- **DebugMenu voucher row overflow** — `Vouchers.gd` grew from 3 → 15 entries this PR. The voucher row was a plain `HBoxContainer` (no wrap) with 200px buttons + 12px separation, totalling ~3168px wide vs 1280px viewport. Swapped to `HFlowContainer` to match the existing wrapping boss row pattern.
+
+### Debug aid (added during playtest)
+- **Animation speed multiplier** — new `RunData.animation_speed_multiplier` (runtime-only, default 1.0) scales all swap/pop/fall/refill tween durations via a `Board._anim()` helper. Exposed in DebugMenu as a SpinBox (0.25× to 8×, step 0.25) plus a Reset 1× button. Lets you crank cascades down to 4–8× speed to visually inspect match-group correctness — used to verify the matcher fix above.
+
+---
+
 ## [Tommy] May 13, 2026 — Voucher brainstorm + parallel implementation plan
 
 Captured 13 new voucher ideas (added to `FUTURE_IDEAS.md` after deduping against Austin's 10), wrote a parallel implementation plan for both devs to use Sonnet agents in parallel tomorrow, and staged scaffolding to minimize merge conflicts.
@@ -95,67 +154,6 @@ Added two new boss modifiers (now 9 bosses, 7 base + 2 endless-only). Also prune
 - **Drought + Last Stand / Reckless / Free Lookahead** — all unchanged. Drought only touches refill timing, not swap/score mechanics.
 - **Layered Jelly + Cherry Pick** — clearing one tile on a 3-layer cell still only peels 1 layer (per-match-clear, not per-tile). Same as normal jelly.
 - **Layered Jelly + Color Bomb / Demolisher / large-radius super effects** — these clear many tiles in one wave, peeling many layers fast. Counts each cleared cell-with-jelly as one layer (existing `_damage_jelly_at` behavior).
-
----
-
-## [Tommy] May 6, 2026 — Three new bosses: Spreading CC, Gravity Shift, Multi-Debuff
-
-Added three new boss modifiers, doubling the boss pool from 4 to 7. Multi-Debuff is gated to endless mode (post-ante-8) since it stacks three penalties simultaneously.
-
-### The bosses
-- **Spreading Cotton Candy** — Forces the Cotton Candy win condition. Every 3 match groups (counted across cascades and consumable activations), one random non-CC tile converts to cotton candy AND `cotton_candy_target` ticks up by 1. Per the user's spec, the win bar grows in lockstep with the spread so the player can never just outrun it.
-- **Gravity Shift** — Initial cascade gravity alternates between "down" and "right" each successful matched swap. Initial parity is randomized per round so the first swap's direction is unpredictable. Reuses the existing 2-direction `_apply_gravity` (already used by Gravity Flip joker), no new gravity engine needed.
-- **Multi-Debuff** *(endless only)* — Stacks Tight Deadline (12 swaps) + Blackout (one color unmatchable) + Gold Drain (5g/swap). Filtered out of `RunData._roll_boss()` for any ante ≤ 8 via a new `Bosses.ENDLESS_ONLY` array + `is_endless_only(id)` static helper.
-
-### Architecture notes
-- Three new `Bosses.BOSS_*` constants and catalog entries. `is_endless_only(id)` static helper. `RunData._roll_boss` filters endless-only bosses out for the base 8 antes.
-- New Board signal `cotton_candy_target_changed` so Spreading CC's target bumps trigger an immediate label refresh in Main without polling.
-- Two new round-scoped Board vars: `_spread_cc_match_count` and `_gravity_shift_swap_index`. Both reset on Board scene reload (per-round) — not persisted across mid-round saves (acceptable: at most one wave's worth of progress lost on resume).
-- `_initial_gravity_direction()` helper centralizes the boss-aware gravity start. Existing `wave.gravity_flipped` (from Gravity Flip joker) still applies on top — when the boss already set "right", the joker's flip becomes a no-op (acceptable interaction).
-- Boss banner blackout-color note is now driven by `RunData.blackout_color >= 0` instead of `current_boss_id == BOSS_BLACKOUT`, so Multi-Debuff also displays the locked color.
-- DebugMenu picks up the new bosses automatically (it iterates `Bosses.catalog()`).
-
-### Synergies / interactions
-- Cherry Pick can still adjacency-clear cotton candy during Spreading CC, giving the player a counterplay tool against the spread.
-- Gravity Flip joker becomes a partial no-op during the boss's "right" phase — wasted activation but no break.
-- Multi-Debuff in endless mode stacks intentionally with whatever items/jokers the player has accumulated. It's meant to be brutal.
-
----
-
-## [Austin] May 6, 2026 — Player-chosen win conditions + start-of-ante boss reveal
-
-Replaced the random per-round win-condition roll with a two-card RoundIntro screen between Shop and Main. Boss rounds remain random and untouched. The boss for an ante is now rolled at the **start** of the ante so RoundIntro can preview it (full modifier description, not just the name).
-
-### How it plays
-- **Card 1: Score** (always present). **Card 2: random alt** from `{collect_color, cotton_candy, jelly}`. The alt offered cannot repeat within the same ante — round 2's alt rolls from whatever round 1 didn't offer.
-- **Difficulty curve**: each pick of a condition raises ITS target the next time it appears via `1 + 0.5 × picks` multiplier (Balatro 1×/1.5×/2× cadence). Picks accumulate run-long. Score's multiplier stacks on top of the existing ante curve.
-- **collect_color** color is rolled randomly when chosen (player doesn't pick the color).
-- **First round of a new run** skips RoundIntro and defaults to Score.
-
-### Architecture
-- New `scripts/RoundIntro.gd` + `scenes/RoundIntro.tscn`. Shop's "Next Round" routes through RoundIntro for non-boss rounds; boss rounds go straight to Main.
-- New `RunData` fields: `win_condition_picks` (Dictionary), `pending_win_condition` (+color), `ante_alt_offers_used` (per-ante non-repeat tracker), `current_round_chosen_type` (drives the pick-bump in `advance_round`), `ante_boss_id`.
-- New `RunData.compute_target_for(type)` and `apply_win_condition(type, color)`. `apply_win_condition` is idempotent — pick-bump is decoupled and runs once per round transition in `advance_round` (only when `current_round_chosen_type` is set), so Restart Round / mid-round saves can't double-bump difficulty.
-- `_roll_boss()` now writes to `ante_boss_id`. `current_boss_id` (the active boss for in-round mechanics: Gold Drain swap, bomb timer, BombDefuseZone, Blackout color) is set only on boss-round entry by Main copying `ante_boss_id`. Cleared on non-boss rounds. Without this split, all boss mechanics would fire on the ante's normal rounds.
-
-### Bugs caught and fixed during testing
-- Boss modifier applying to every round (root: shared `current_boss_id`).
-- BossPreview banner appearing in Shop and over the play board → removed entirely (per Austin: less is more).
-- Win-condition state (e.g. cotton_candy 8/8) carrying into the next round and granting an instant win on the first move of the boss round.
-- Score target inflating every Restart Round / DebugMenu close because `apply_win_condition` was bumping picks on every fresh-entry call.
-- RoundIntro boss banner showing a scrollbar — widened to full width, set `fit_content = true`.
-
-### Save migration
-Old saves backfill `win_condition_picks` to all-zero, `ante_alt_offers_used` to `[]`, `pending_win_condition` to `""`, and roll `ante_boss_id` if missing.
-
-### Cleanup pass (post-implementation)
-Three-agent simplify review caught a few wins: deleted the now-stale `roll_win_condition()` (its inline targets diverged from `compute_target_for` — boss-round path now uses `apply_win_condition` with a random type for unified scaling), deleted one-line wrapper `get_target_score()`, simplified `apply_win_condition` defaults, collapsed near-duplicate handlers in RoundIntro into `_commit_choice` + `_apply_picks_hint`, collapsed redundant branching in `DebugMenu._on_force_win_condition`. Net `−73 lines` from the cleanup commit.
-
-### DebugMenu
-- Force Win Condition now sets `pending_win_condition` (consumed by Main on Restart Round) and treats the choice as a real player pick for bump tracking.
-- New "Reset Pick Counts" button.
-
-PR pending.
 
 ---
 
