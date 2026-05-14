@@ -4,6 +4,19 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 13, 2026 — FUTURE_IDEAS brainstorm: 10 vouchers, 9 items, 6 jokers
+
+Logged a batch of design ideas into `FUTURE_IDEAS.md`. No code changes. The voucher pool got the deepest expansion since `Vouchers.gd` currently only has 3 entries — the thinnest catalog in the game. Pushed direct to main (doc-only, branch protection overridden for this commit).
+
+### Added to FUTURE_IDEAS
+- **Vouchers (10):** Crystal Ball, Foresight Permit, Bargain Hunter, Compound Interest, Endowment, Wider Selection, Free Reroll, Quick Hands, Saving Grace, Skip Token.
+- **Items (9):** Foresight, Tile Freeze, Match Mulligan, Detonator, Mystery Box, Color Convert, Loose Pockets, Easy Money, Super Catalyst.
+- **Jokers (6):** Risk Taker, Color Hoarder, Sniper, Magpie, Buffer, Connoisseur.
+
+Each entry has a one-paragraph spec including approximate cost, category/rarity (for jokers and items), and noted synergies with existing systems (Last Stand, Patience is Key, Half-Price Rerolls, Raised Interest Cap, Drought boss, etc.). Ready to pick from when either of us wants a small implementation task.
+
+---
+
 ## [Tommy] May 13, 2026 — Wildcard Candy item + dynamic consumable-button stack
 
 Added the first item from the FUTURE_IDEAS "Power-ups / Match-Spawned Items" section: a rare $42 consumable that lets the player arm a 3-tile placement, converting normal candies into wildcards that count as any color in match detection. Persist until matched. This is the first time a tile flag has needed to mutate the matcher itself (vs. cotton candy / bomb / blackout which just block matching). Also refactored the left-column consumable-button stack into a `VBoxContainer` so visible buttons auto-stack from the top instead of leaving gaps where unowned items would sit.
