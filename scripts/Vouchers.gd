@@ -99,6 +99,115 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_RAISED_INTEREST_CAP,
 		"is_voucher": true,
 	})
+	# --- Tommy's voucher pack ---
+	list.append({
+		"id": VOUCHER_STABLE_REROLLS,
+		"name": "Stable Rerolls",
+		"description": "Shop rerolls no longer increase in cost. Every reroll costs the base amount.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_STABLE_REROLLS,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_RARE_MAGNET,
+		"name": "Rare Magnet",
+		"description": "Rare items and jokers are twice as likely to appear in the shop.",
+		"cost": 175,
+		"category": "voucher",
+		"effect": VOUCHER_RARE_MAGNET,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_NEGATIVE_MIRROR,
+		"name": "Negative Mirror",
+		"description": "Negative jokers appear in the shop twice as often.",
+		"cost": 125,
+		"category": "voucher",
+		"effect": VOUCHER_NEGATIVE_MIRROR,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_GENEROUS_PENSION,
+		"name": "Generous Pension",
+		"description": "Each leftover swap at round end pays +2 bonus gold.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_GENEROUS_PENSION,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_PAWN_SHOP,
+		"name": "Pawn Shop",
+		"description": "Selling jokers refunds 75% of cost instead of 50%.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_PAWN_SHOP,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_BRANCHING_PATH,
+		"name": "Branching Path",
+		"description": "The goal selection screen shows 3 choices instead of 2.",
+		"cost": 125,
+		"category": "voucher",
+		"effect": VOUCHER_BRANCHING_PATH,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_STEADY_HAND,
+		"name": "Steady Hand",
+		"description": "Win condition targets no longer scale up the more you pick the same type.",
+		"cost": 175,
+		"category": "voucher",
+		"effect": VOUCHER_STEADY_HAND,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_MODEST_GOALS,
+		"name": "Modest Goals",
+		"description": "All win condition targets are reduced by 10%.",
+		"cost": 200,
+		"category": "voucher",
+		"effect": VOUCHER_MODEST_GOALS,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_CASCADE_BOOST,
+		"name": "Cascade Boost",
+		"description": "Cascades score as if you own one extra Cascade Bonus item.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_CASCADE_BOOST,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_SHAPE_LIBRARY,
+		"name": "Shape Library",
+		"description": "Shape Boost and Spawn Tilt items cost half price.",
+		"cost": 125,
+		"category": "voucher",
+		"effect": VOUCHER_SHAPE_LIBRARY,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_LUCKY_SPAWN,
+		"name": "Lucky Spawn",
+		"description": "Each tile that spawns has a chance to be shiny, even without Shiny Candy.",
+		"cost": 100,
+		"category": "voucher",
+		"effect": VOUCHER_LUCKY_SPAWN,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_ANTE_STIPEND,
+		"name": "Ante Stipend",
+		"description": "At the start of each new ante, receive one random common item for free.",
+		"cost": 125,
+		"category": "voucher",
+		"effect": VOUCHER_ANTE_STIPEND,
+		"is_voucher": true,
+	})
 	return list
 
 

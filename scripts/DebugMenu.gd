@@ -359,8 +359,12 @@ func _ready() -> void:
 	)
 	voucher_header_row.add_child(clear_vouchers_btn)
 
-	var voucher_row := HBoxContainer.new()
-	voucher_row.add_theme_constant_override("separation", 12)
+	# HFlowContainer (not HBox) so the voucher button row wraps to the next
+	# line once it fills the menu width. The catalog grew past 10 entries
+	# and a plain HBox now trails off-screen — same fix as the boss row.
+	var voucher_row := HFlowContainer.new()
+	voucher_row.add_theme_constant_override("h_separation", 12)
+	voucher_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(voucher_row)
 
 	for voucher in Vouchers.catalog():

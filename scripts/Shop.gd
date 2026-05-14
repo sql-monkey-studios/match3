@@ -178,11 +178,22 @@ func _offer_from_id(id: String) -> Dictionary:
 		return {}
 	var item: Dictionary = Items.by_id(id)
 	if not item.is_empty():
-		return item.duplicate(true)
+		var out: Dictionary = item.duplicate(true)
+		_apply_shape_library_discount(out)
+		return out
 	var joker: Dictionary = Jokers.by_id(id)
 	if joker.is_empty():
 		return {}
 	return joker.duplicate(true)
+
+
+# Shape Library: halve the cost of shape_multiplier / spawn_tilt items in-place.
+func _apply_shape_library_discount(offer: Dictionary) -> void:
+	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY):
+		return
+	var eff: String = offer.get("effect", "")
+	if eff == "shape_multiplier" or eff == "spawn_tilt":
+		offer["cost"] = int(offer.get("cost", 0)) / 2
 
 
 # --- Pool & weighted random -------------------------------------------------
@@ -210,6 +221,18 @@ func _combined_pool() -> Array:
 # a positive `weight` field. Returns up to n unique entries.
 func _roll_offers(n: int) -> Array:
 	var pool: Array = _combined_pool()
+	# Shape Library: halve cost of shape_multiplier / spawn_tilt items (round down).
+	# Pool entries are fresh duplicates so mutation is safe.
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY):
+		for entry in pool:
+			var eff: String = entry.get("effect", "")
+			if eff == "shape_multiplier" or eff == "spawn_tilt":
+				entry["cost"] = int(entry.get("cost", 0)) / 2
+	# Rare Magnet: double the weight of rare entries before rolling.
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RARE_MAGNET):
+		for entry in pool:
+			if entry.get("rarity", "") == "rare":
+				entry["weight"] = int(entry.get("weight", 1)) * 2
 	var out: Array = []
 	for i in range(min(n, pool.size())):
 		var total_weight: int = 0
@@ -237,7 +260,7 @@ func _roll_negative_offers(offers: Array) -> void:
 	for offer in offers:
 		if offer.is_empty() or not offer.get("is_joker", false):
 			continue
-		if randf() < RunData.NEGATIVE_OFFER_CHANCE:
+		if randf() < RunData.effective_negative_chance():
 			_apply_negative_modifier(offer)
 
 
@@ -317,10 +340,7 @@ func _refresh_items_label() -> void:
 
 
 func _current_reroll_cost() -> int:
-	var base: int = REROLL_BASE_COST + _reroll_count * REROLL_COST_INCREMENT
-	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
-		return max(1, base / 2)
-	return base
+	return RunData.effective_reroll_cost(_reroll_count, REROLL_BASE_COST, REROLL_COST_INCREMENT)
 
 
 func _refresh_reroll_button() -> void:

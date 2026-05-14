@@ -306,7 +306,7 @@ func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
 	# Shiny Candy (passive): the starting board also rolls shiny chance per tile
 	# when the joker is owned, so entering a round with shiny_candy equipped gives
 	# you some shiny tiles right away, not just after refills.
-	if _player_has_joker("shiny_candy") and randf() < SHINY_SPAWN_CHANCE:
+	if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 		(tile as Tile).set_shiny(true)
 	tile.position = _grid_to_pos(x, y)
 	grid[x][y] = tile
@@ -826,7 +826,16 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	score_changed.emit(score)
 	if wave.moves_refunded > 0:
 		move_refunded.emit(wave.moves_refunded)
+	# Count cotton candies popped by this Cherry Pick / Super Cherry Pick wave
+	# so they credit toward the win condition (mirrors the cascade resolver).
+	var _direct_cc: int = 0
+	for cc_cell in pop_cells:
+		var cc_tile = grid[cc_cell.x][cc_cell.y]
+		if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
+			_direct_cc += 1
 	await _pop_matches(pop_cells, {})
+	if _direct_cc > 0:
+		cotton_candy_destroyed.emit(_direct_cc)
 	if not wave.skip_gravity:
 		var gdir: String = "right" if wave.gravity_flipped else "down"
 		await _apply_gravity(gdir)
@@ -1336,9 +1345,19 @@ func _resolve_cascade() -> void:
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
 		# Pop everything except super candy anchors (those are promoted below).
+		# Count cotton candies that will get directly popped this wave (via super
+		# effects: Color Bomb, area bombs, row/col clears, color sweep, void).
+		# Without this, those CC destructions never fire cotton_candy_destroyed
+		# and the player gets no win-condition credit for them.
+		var _direct_cc: int = 0
+		for cc_cell in pop_cells:
+			var cc_tile = grid[cc_cell.x][cc_cell.y]
+			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
+				_direct_cc += 1
 		await _pop_matches(pop_cells, spawn_plan)
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
-		var _cc_count: int = await _destroy_adjacent_cotton_candy(pop_cells)
+		var _adj_cc: int = await _destroy_adjacent_cotton_candy(pop_cells)
+		var _cc_count: int = _direct_cc + _adj_cc
 		if _cc_count > 0:
 			cotton_candy_destroyed.emit(_cc_count)
 		# Jelly: decrement layers under each popped cell this wave.
@@ -2020,7 +2039,7 @@ func _refill(direction: String = "down") -> void:
 			# Shiny Candy (passive): each newly spawned tile rolls the shiny
 			# chance if the joker is owned. Visual highlight is driven by
 			# Tile._draw based on the flag.
-			if _player_has_joker("shiny_candy") and randf() < SHINY_SPAWN_CHANCE:
+			if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 				(tile as Tile).set_shiny(true)
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:

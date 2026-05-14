@@ -170,8 +170,19 @@ static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 				tile = grid[i][o] if horizontal else grid[o][i]
 			var matchable: bool = _is_matchable(tile)
 			var is_wild: bool = matchable and (tile as Tile).is_wildcard
+			# The tile sitting at run_start must itself be matchable for the run
+			# to be valid. Without this check, an unmatchable tile (cotton candy,
+			# bomb, blackout color) at index 0 — or one left behind when a
+			# previous run ended on it — would get silently swept into the next
+			# match group.
+			var rs_tile = null
+			if run_start < inner:
+				rs_tile = grid[run_start][o] if horizontal else grid[o][run_start]
+			var rs_matchable: bool = _is_matchable(rs_tile)
 			var end_run: bool = false
 			if i == inner or not matchable:
+				end_run = true
+			elif not rs_matchable:
 				end_run = true
 			elif is_wild:
 				pass  # extend without changing run_color
@@ -180,7 +191,7 @@ static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 			elif (tile as Tile).type != run_color:
 				end_run = true
 			if end_run:
-				if i - run_start >= 3 and run_color >= 0:
+				if i - run_start >= 3 and run_color >= 0 and rs_matchable:
 					var cells: Array = []
 					for k in range(run_start, i):
 						cells.append(Vector2i(k, o) if horizontal else Vector2i(o, k))
