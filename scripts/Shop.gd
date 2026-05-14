@@ -102,10 +102,10 @@ func _ready() -> void:
 					and bool((offer_mods[i] as Dictionary).get("is_negative", false)):
 				_apply_negative_modifier(offer)
 			current_offers.append(offer)
-		while current_offers.size() < NUM_OFFERS:
+		while current_offers.size() < RunData.effective_shop_offer_count():
 			current_offers.append({})
 	else:
-		current_offers = _roll_offers(NUM_OFFERS)
+		current_offers = _roll_offers(RunData.effective_shop_offer_count())
 		_roll_negative_offers(current_offers)
 	# Voucher offer is sourced from RunData (per-ante) every shop, not from
 	# saved shop state. If it's already been purchased this ante, treat as empty.
@@ -180,11 +180,14 @@ func _offer_from_id(id: String) -> Dictionary:
 	if not item.is_empty():
 		var out: Dictionary = item.duplicate(true)
 		_apply_shape_library_discount(out)
+		_apply_bargain_hunter_discount(out)
 		return out
 	var joker: Dictionary = Jokers.by_id(id)
 	if joker.is_empty():
 		return {}
-	return joker.duplicate(true)
+	var jout: Dictionary = joker.duplicate(true)
+	_apply_bargain_hunter_discount(jout)
+	return jout
 
 
 # Shape Library: halve the cost of shape_multiplier / spawn_tilt items in-place.
@@ -194,6 +197,15 @@ func _apply_shape_library_discount(offer: Dictionary) -> void:
 	var eff: String = offer.get("effect", "")
 	if eff == "shape_multiplier" or eff == "spawn_tilt":
 		offer["cost"] = int(offer.get("cost", 0)) / 2
+
+
+# Bargain Hunter: 25% off non-voucher offers (items + jokers). Discounts
+# the cost only — sell_price is computed from the catalog at sell time, so
+# selling refunds the catalog price untouched by the voucher.
+func _apply_bargain_hunter_discount(offer: Dictionary) -> void:
+	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_BARGAIN_HUNTER):
+		return
+	offer["cost"] = int(float(offer.get("cost", 0)) * 0.75)
 
 
 # --- Pool & weighted random -------------------------------------------------
@@ -233,6 +245,13 @@ func _roll_offers(n: int) -> Array:
 		for entry in pool:
 			if entry.get("rarity", "") == "rare":
 				entry["weight"] = int(entry.get("weight", 1)) * 2
+	# Bargain Hunter: 25% off all item/joker offers (rounded down). Stacks
+	# multiplicatively with Shape Library. Negative modifier applies on top
+	# (in _roll_negative_offers) so the 2× negative cost is taken AFTER the
+	# discount — same order as Shape Library.
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_BARGAIN_HUNTER):
+		for entry in pool:
+			entry["cost"] = int(float(entry.get("cost", 0)) * 0.75)
 	var out: Array = []
 	for i in range(min(n, pool.size())):
 		var total_weight: int = 0
@@ -501,7 +520,7 @@ func _on_reroll_pressed() -> void:
 		status_label.text = "Not enough gold to reroll."
 		return
 	_reroll_count += 1
-	current_offers = _roll_offers(NUM_OFFERS)
+	current_offers = _roll_offers(RunData.effective_shop_offer_count())
 	_roll_negative_offers(current_offers)
 	status_label.text = "Rerolled."
 	_save_shop_state()

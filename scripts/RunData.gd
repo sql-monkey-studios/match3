@@ -65,6 +65,9 @@ var current_boss_id: String = ""
 # from `ante_boss_id`) — keeps in-round modifier checks (Gold Drain swap,
 # bomb timer, BombDefuseZone, Blackout color) from firing on normal rounds.
 var ante_boss_id: String = ""
+# Crystal Ball voucher: pre-rolls the next ante's boss alongside this one so
+# RoundIntro can preview ante N+1's boss too. Empty when voucher not owned.
+var next_ante_boss_id: String = ""
 var purchased_vouchers: Array = []
 # Voucher offered for the current ante. Rolled at run start and re-rolled
 # whenever a new ante begins (advance_round detects round-in-ante == 1).
@@ -172,6 +175,21 @@ var stonks_value: int = 0
 # save; cleared by advance_round() so a fresh shop is rolled each new round.
 var _shop_state: Dictionary = {}
 
+# --- Austin voucher pack state ---
+# quick_hands_available — round-scoped. Set true at round start by Main when
+#                         VOUCHER_QUICK_HANDS is owned; consumed by the first
+#                         swap that would cost a move (refunds the swap).
+# saving_grace_used     — run-scoped. Once per run, when the player would lose
+#                         a round, Saving Grace auto-restores +3 swaps and sets
+#                         this to true. Reset only on start_new_run.
+# skip_tokens_used_this_ante — ante-scoped counter. Reset on ante crossover.
+# mulligan_armed        — round-scoped. Set when Match Mulligan is used;
+#                         consumed by the next failed swap.
+var quick_hands_available: bool = false
+var saving_grace_used: bool = false
+var skip_tokens_used_this_ante: int = 0
+var mulligan_armed: bool = false
+
 
 func _ready() -> void:
 	randomize()
@@ -191,6 +209,7 @@ func start_new_run() -> void:
 	_shop_state = {}
 	current_boss_id = ""
 	ante_boss_id = ""
+	next_ante_boss_id = ""
 	purchased_vouchers.clear()
 	ante_voucher_id = ""
 	bonus_joker_slots = 0
@@ -218,6 +237,10 @@ func start_new_run() -> void:
 	pending_win_condition_color = -1
 	current_round_chosen_type = ""
 	ante_alt_offers_used = []
+	quick_hands_available = false
+	saving_grace_used = false
+	skip_tokens_used_this_ante = 0
+	mulligan_armed = false
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -240,6 +263,7 @@ func advance_round() -> void:
 		_roll_ante_voucher()
 		_roll_boss()
 		ante_alt_offers_used = []
+		skip_tokens_used_this_ante = 0
 		# Ante Stipend: grant one free common item at the start of each new ante.
 		if purchased_vouchers.has(Vouchers.VOUCHER_ANTE_STIPEND):
 			var stipend_item: Dictionary = Items.get_random_common()
@@ -248,22 +272,29 @@ func advance_round() -> void:
 
 
 func _roll_boss() -> void:
+	ante_boss_id = _pick_boss_for_ante(get_ante())
+	# Crystal Ball: also pre-roll the next ante's boss for RoundIntro preview.
+	if purchased_vouchers.has(Vouchers.VOUCHER_CRYSTAL_BALL):
+		next_ante_boss_id = _pick_boss_for_ante(get_ante() + 1)
+	else:
+		next_ante_boss_id = ""
+
+
+# Picks a boss id for the given ante, respecting endless-only gating.
+# Endless-only bosses (e.g. Multi-Debuff) are excluded for any ante ≤ 8.
+# Returns "" if the catalog is empty.
+func _pick_boss_for_ante(target_ante: int) -> String:
 	var catalog: Array = Bosses.catalog()
 	if catalog.is_empty():
-		ante_boss_id = ""
-		return
-	# Endless-only bosses (e.g. Multi-Debuff) are gated behind ante 8. round_number
-	# may not be set yet during start_new_run (we're at round 1 by then), so we
-	# compute the ante from whatever round we're crossing into.
-	var ante: int = get_ante()
+		return ""
 	var pool: Array = catalog
-	if ante <= ANTE_BASE_TARGETS.size():
+	if target_ante <= ANTE_BASE_TARGETS.size():
 		pool = catalog.filter(func(b: Dictionary) -> bool:
 			return not Bosses.is_endless_only(b.get("id", ""))
 		)
 		if pool.is_empty():
 			pool = catalog
-	ante_boss_id = pool[randi() % pool.size()].get("id", "")
+	return pool[randi() % pool.size()].get("id", "")
 
 
 # Roll the voucher offered for the current ante. Called by start_new_run
@@ -363,7 +394,7 @@ func is_boss_round() -> bool:
 
 
 func get_starting_moves() -> int:
-	return STARTING_MOVES + pending_bonus_moves
+	return STARTING_MOVES + pending_bonus_moves + count_permanent("loose_pockets")
 
 
 # Called by Main at round start so the Extra Turns bonus only applies once.
@@ -488,6 +519,11 @@ func apply_purchase(item: Dictionary) -> bool:
 			purchased_vouchers.append(item_id)
 			if item_id == Vouchers.VOUCHER_EXTRA_JOKER_SLOT:
 				bonus_joker_slots += 1
+			elif item_id == Vouchers.VOUCHER_CRYSTAL_BALL:
+				# Roll the next ante's boss now so the player sees it
+				# immediately in this ante's remaining shops + RoundIntros.
+				if next_ante_boss_id == "":
+					next_ante_boss_id = _pick_boss_for_ante(get_ante() + 1)
 	return true
 
 
@@ -513,7 +549,8 @@ func effective_leftover_swap_gold() -> int:
 # Vanilla: 50. Lower divisor = more generous interest.
 # Used by: Main._end_round (Main.gd:385).
 func effective_interest_divisor() -> int:
-	# TODO Austin (Compound Interest): return 40 if VOUCHER_COMPOUND_INTEREST owned.
+	if purchased_vouchers.has(Vouchers.VOUCHER_COMPOUND_INTEREST):
+		return 40
 	return 50
 
 
@@ -529,6 +566,9 @@ func effective_sell_refund_pct() -> float:
 # Used by: Shop._roll_offers, Shop._ready.
 func effective_shop_offer_count() -> int:
 	# TODO Austin (Wider Selection): return 4 if VOUCHER_WIDER_SELECTION owned.
+	# Deferred — Shop.tscn only has 3 Card panels. Wiring this without scene work
+	# means the 4th rolled offer never renders. Implement alongside the runtime
+	# Card4 duplicate / layout pass.
 	return 3
 
 
@@ -562,7 +602,10 @@ func effective_cascade_bonus_stacks() -> int:
 # Half-Price Rerolls is existing (read here, not in Shop._current_reroll_cost).
 # Used by: Shop._current_reroll_cost (Shop.gd:319).
 func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
-	# TODO Austin (Free Reroll): if reroll_count == 0 and VOUCHER_FREE_REROLL owned, return 0.
+	# Free Reroll: first reroll of each shop visit is free. Applied before
+	# escalation and Half-Price Rerolls so the discount is unambiguous.
+	if reroll_count == 0 and purchased_vouchers.has(Vouchers.VOUCHER_FREE_REROLL):
+		return 0
 	var effective_increment: int = increment
 	if purchased_vouchers.has(Vouchers.VOUCHER_STABLE_REROLLS):
 		effective_increment = 0
@@ -793,6 +836,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"polished_joker_id": polished_joker_id,
 		"current_boss_id": current_boss_id,
 		"ante_boss_id": ante_boss_id,
+		"next_ante_boss_id": next_ante_boss_id,
 		"current_round_chosen_type": current_round_chosen_type,
 		"purchased_vouchers": purchased_vouchers.duplicate(),
 		"ante_voucher_id": ante_voucher_id,
@@ -802,6 +846,10 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"pending_win_condition": pending_win_condition,
 		"pending_win_condition_color": pending_win_condition_color,
 		"ante_alt_offers_used": ante_alt_offers_used.duplicate(),
+		"quick_hands_available": quick_hands_available,
+		"saving_grace_used": saving_grace_used,
+		"skip_tokens_used_this_ante": skip_tokens_used_this_ante,
+		"mulligan_armed": mulligan_armed,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -868,8 +916,9 @@ func load_game() -> String:
 	bombs_defused   = int(data.get("bombs_defused", 0))
 	stonks_value      = int(data.get("stonks_value", 0))
 	polished_joker_id = str(data.get("polished_joker_id", ""))
-	current_boss_id   = str(data.get("current_boss_id", ""))
-	ante_boss_id      = str(data.get("ante_boss_id", ""))
+	current_boss_id     = str(data.get("current_boss_id", ""))
+	ante_boss_id        = str(data.get("ante_boss_id", ""))
+	next_ante_boss_id   = str(data.get("next_ante_boss_id", ""))
 	purchased_vouchers = Array(data.get("purchased_vouchers", []))
 	ante_voucher_id   = str(data.get("ante_voucher_id", ""))
 	# Backfill for saves written before vouchers became per-ante: roll one
@@ -894,6 +943,10 @@ func load_game() -> String:
 	current_round_chosen_type   = str(data.get("current_round_chosen_type", ""))
 	var aao = data.get("ante_alt_offers_used", [])
 	ante_alt_offers_used = Array(aao) if aao is Array else []
+	quick_hands_available      = bool(data.get("quick_hands_available", false))
+	saving_grace_used          = bool(data.get("saving_grace_used", false))
+	skip_tokens_used_this_ante = int(data.get("skip_tokens_used_this_ante", 0))
+	mulligan_armed             = bool(data.get("mulligan_armed", false))
 	# If loading and the ante's boss preview was never rolled (old save predating
 	# this system), roll one now so RoundIntro has something to show.
 	if ante_boss_id == "" and not Bosses.catalog().is_empty():

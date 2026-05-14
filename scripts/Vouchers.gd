@@ -208,6 +208,83 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_ANTE_STIPEND,
 		"is_voucher": true,
 	})
+	# --- Austin's voucher pack ---
+	list.append({
+		"id": VOUCHER_CRYSTAL_BALL,
+		"name": "Crystal Ball",
+		"description": "At the start of each ante, the next ante's boss is also revealed.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_CRYSTAL_BALL,
+		"is_voucher": true,
+	})
+	# Foresight Permit deferred — needs RoundIntro reroll-alt button (Branching
+	# Path's 3-card layout makes the integration tricky). Scaffolded in FUTURE_IDEAS.
+	list.append({
+		"id": VOUCHER_BARGAIN_HUNTER,
+		"name": "Bargain Hunter",
+		"description": "All shop items and jokers cost 25% less. Vouchers excluded.",
+		"cost": 175,
+		"category": "voucher",
+		"effect": VOUCHER_BARGAIN_HUNTER,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_COMPOUND_INTEREST,
+		"name": "Compound Interest",
+		"description": "Interest pays 1g per 4g held instead of 1g per 5g.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_COMPOUND_INTEREST,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_ENDOWMENT,
+		"name": "Endowment",
+		"description": "Gain 20 gold at the start of every round.",
+		"cost": 200,
+		"category": "voucher",
+		"effect": VOUCHER_ENDOWMENT,
+		"is_voucher": true,
+	})
+	# Wider Selection deferred — Shop.tscn only has 3 Card panels. Needs a
+	# runtime Card4 duplicate + layout pass. Scaffolded in FUTURE_IDEAS.
+	list.append({
+		"id": VOUCHER_FREE_REROLL,
+		"name": "Free Reroll",
+		"description": "The first reroll in each shop visit is free.",
+		"cost": 75,
+		"category": "voucher",
+		"effect": VOUCHER_FREE_REROLL,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_QUICK_HANDS,
+		"name": "Quick Hands",
+		"description": "The first swap of every round doesn't consume a swap.",
+		"cost": 125,
+		"category": "voucher",
+		"effect": VOUCHER_QUICK_HANDS,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_SAVING_GRACE,
+		"name": "Saving Grace",
+		"description": "Once per run, when you would lose a round, instead gain +3 swaps and keep playing.",
+		"cost": 200,
+		"category": "voucher",
+		"effect": VOUCHER_SAVING_GRACE,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_SKIP_TOKEN,
+		"name": "Skip Token",
+		"description": "Once per ante, skip a non-boss round — auto-clears at the target score with no leftover gold.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_SKIP_TOKEN,
+		"is_voucher": true,
+	})
 	return list
 
 
