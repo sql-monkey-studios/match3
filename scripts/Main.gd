@@ -43,14 +43,15 @@ var _joker_hud: JokerHud
 @onready var jelly_progress_label: RichTextLabel = $UI/JellyProgressLabel
 @onready var bomb_progress_label: RichTextLabel = $UI/BombProgressLabel
 @onready var wave_progress_label: RichTextLabel = $UI/WaveProgressLabel
-@onready var score_burst_button: Button = $UI/ScoreBurstButton
-@onready var free_lookahead_button: Button = $UI/FreeLookaheadButton
-@onready var cherry_pick_button: Button = $UI/CherryPickButton
-@onready var super_cherry_pick_button: Button = $UI/SuperCherryPickButton
-@onready var barrel_roll_button: Button = $UI/BarrelRollButton
-@onready var chromatic_bomb_button: Button = $UI/ChromaticBombButton
-@onready var bomb_diffuser_button: Button = $UI/BombDiffuserButton
-@onready var reshuffle_button: Button = $UI/ReshuffleButton
+@onready var score_burst_button: Button = $UI/ConsumableButtons/ScoreBurstButton
+@onready var free_lookahead_button: Button = $UI/ConsumableButtons/FreeLookaheadButton
+@onready var cherry_pick_button: Button = $UI/ConsumableButtons/CherryPickButton
+@onready var super_cherry_pick_button: Button = $UI/ConsumableButtons/SuperCherryPickButton
+@onready var barrel_roll_button: Button = $UI/ConsumableButtons/BarrelRollButton
+@onready var chromatic_bomb_button: Button = $UI/ConsumableButtons/ChromaticBombButton
+@onready var bomb_diffuser_button: Button = $UI/ConsumableButtons/BombDiffuserButton
+@onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
+@onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
@@ -132,6 +133,8 @@ func _ready() -> void:
 	board.chromatic_bomb_used.connect(_on_consumable_used)
 	board.bomb_diffuser_used.connect(_on_consumable_used)
 	board.reshuffle_used.connect(_on_consumable_used)
+	board.wildcard_candy_used.connect(_on_consumable_used)
+	board.wildcard_candy_placement.connect(_on_wildcard_candy_placement)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -141,6 +144,7 @@ func _ready() -> void:
 	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
 	bomb_diffuser_button.pressed.connect(_on_bomb_diffuser_pressed)
 	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
+	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
@@ -362,6 +366,7 @@ func _end_round(won: bool) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_wildcard_candy_button()
 	_refresh_joker_polish_button()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
@@ -530,6 +535,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_wildcard_candy_button()
 	_refresh_joker_polish_button()
 
 
@@ -658,6 +664,9 @@ func _refresh_left_items_label() -> void:
 	var reshuffle_count: int = RunData.count_consumable("reshuffle")
 	if reshuffle_count > 0:
 		lines.append("[color=#aaaaff]Re-shuffle ×%d[/color]" % reshuffle_count)
+	var wildcard_count: int = RunData.count_consumable("wildcard_candy")
+	if wildcard_count > 0:
+		lines.append("[color=#ffaadd]Wildcard Candy ×%d[/color]" % wildcard_count)
 	var polish_count: int = RunData.count_consumable("joker_polish")
 	if polish_count > 0:
 		lines.append("[color=#ffd070]Joker Polish ×%d[/color]" % polish_count)
@@ -774,6 +783,26 @@ func _refresh_barrel_roll_button() -> void:
 		barrel_roll_button, "barrel_roll", "Barrel Roll", board.is_barrel_roll_armed)
 
 
+# Wildcard Candy displays a placement countdown while armed (e.g. "Place 2
+# more") instead of the generic "Armed!" since the player needs to track
+# how many clicks remain in the multi-placement sequence.
+func _refresh_wildcard_candy_button() -> void:
+	var count: int = RunData.count_consumable("wildcard_candy")
+	if board.is_wildcard_candy_armed():
+		wildcard_candy_button.visible = true
+		var left: int = board.wildcard_charges_remaining()
+		var noun: String = "candy" if left == 1 else "candies"
+		wildcard_candy_button.text = "Place %d %s" % [left, noun]
+		wildcard_candy_button.disabled = false
+		return
+	if count > 0 and not round_over:
+		wildcard_candy_button.visible = true
+		wildcard_candy_button.text = "Wildcard Candy (%d)" % count
+		wildcard_candy_button.disabled = false
+	else:
+		wildcard_candy_button.visible = false
+
+
 func _on_cherry_pick_button_pressed() -> void:
 	if round_over:
 		return
@@ -822,6 +851,33 @@ func _on_bomb_diffuser_pressed() -> void:
 		hint_label.text = "No bombs to defuse"
 		return
 	board.use_bomb_diffuser()
+
+
+# Wildcard Candy: arms the next 3 board clicks to convert tiles to wildcards.
+# Toggle off (refund) only while no placements have been made; once the player
+# clicks the first tile, the item is consumed by Board (see Board.arm_wildcard
+# _candy / _handle_wildcard_candy_click for the consume-on-first-placement
+# rule). Per-placement HUD refresh comes through `wildcard_candy_placement`.
+func _on_wildcard_candy_button_pressed() -> void:
+	if round_over:
+		return
+	if board.busy:
+		return
+	if not board.is_wildcard_candy_armed():
+		if RunData.count_consumable("wildcard_candy") <= 0:
+			return
+		board.arm_wildcard_candy()
+	else:
+		# Toggle attempt — Board honors only if no placements have been made.
+		board.arm_wildcard_candy()
+	_refresh_wildcard_candy_button()
+
+
+# Each successful wildcard placement fires this with the charges left. The
+# button label shows the countdown so the player knows how many tiles remain.
+func _on_wildcard_candy_placement(_charges_left: int) -> void:
+	_refresh_wildcard_candy_button()
+	_save_mid_round()
 
 
 # Re-shuffle: randomizes every non-special tile's color. Consumed immediately
@@ -917,6 +973,7 @@ func _on_consumable_used() -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
+	_refresh_wildcard_candy_button()
 	_refresh_joker_polish_button()
 	_refresh_left_items_label()
 	if round_over:

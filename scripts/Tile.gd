@@ -63,7 +63,25 @@ var bomb_timer: int = 0
 func set_bomb(on: bool, timer: int = 5) -> void:
 	is_bomb = on
 	bomb_timer = timer
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
+	queue_redraw()
+
+
+# --- Wildcard state ---------------------------------------------------------
+# Wildcards count as any color in match detection — see BoardMatcher's run
+# scanner, which lets wildcards extend a run without setting its color.
+# Placed only via the "Wildcard Candy" shop consumable; never spawns naturally.
+# Falls with gravity normally, persists until matched. Underlying `type` is
+# left set to whatever it was when converted (unused for matching, but kept so
+# serialize/deserialize survives a round-trip without special-casing).
+var is_wildcard: bool = false
+
+
+func set_wildcard(on: bool) -> void:
+	if is_wildcard == on:
+		return
+	is_wildcard = on
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
 	queue_redraw()
 
 
@@ -109,11 +127,11 @@ func set_shiny(s: bool) -> void:
 
 
 func _ready() -> void:
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
 
 
 func _process(_delta: float) -> void:
-	if is_super or is_shiny or is_cotton_candy or is_bomb:
+	if is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard:
 		queue_redraw()
 
 
@@ -123,6 +141,9 @@ func _draw() -> void:
 		return
 	if is_cotton_candy:
 		_draw_cotton_candy()
+		return
+	if is_wildcard:
+		_draw_wildcard()
 		return
 	if is_super:
 		_draw_super_glow()
@@ -284,3 +305,43 @@ func _draw_bomb() -> void:
 	var num_color: Color = Color(1.0, 0.25, 0.1) if urgent else Color(1.0, 0.92, 0.92)
 	draw_string(ThemeDB.fallback_font, Vector2(-8.0 if bomb_timer >= 10 else -5.0, 9.0),
 			timer_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, num_color)
+
+
+# --- Wildcard visual --------------------------------------------------------
+# Six rainbow wedges (one per candy color) rotated slowly inside a pulsing
+# white halo. The hexagon outline echoes the standard hex tile so wildcards
+# read as "candy-shaped" rather than "alien object." Distinct at a glance from
+# super candy (yellow ring + normal shape) and shiny (gold sparkle corner).
+func _draw_wildcard() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 3.0)
+
+	# Outer halo — pulsing white glow.
+	draw_arc(Vector2.ZERO, HALF * (1.18 + 0.05 * pulse), 0.0, TAU, 32,
+			Color(1.0, 1.0, 1.0, 0.30 + 0.20 * pulse), 4.0, true)
+
+	# Rainbow wedges — six pie slices, each colored with one candy color,
+	# rotating at ~12°/s so the whole tile reads as "all colors at once."
+	var spin: float = t * deg_to_rad(12.0)
+	var slice: float = TAU / 6.0
+	for i in range(6):
+		var a0: float = spin + i * slice
+		var a1: float = a0 + slice + 0.005
+		var pts: PackedVector2Array = PackedVector2Array()
+		pts.append(Vector2.ZERO)
+		var steps: int = 6
+		for s in range(steps + 1):
+			var a: float = a0 + (a1 - a0) * float(s) / float(steps)
+			pts.append(Vector2(cos(a), sin(a)) * HALF)
+		draw_colored_polygon(pts, COLORS[i])
+
+	# White center dot — keeps the tile readable when the wedges blur together.
+	draw_circle(Vector2.ZERO, HALF * 0.22, Color(1.0, 1.0, 1.0, 0.92))
+
+	# Crisp dark hexagonal outline to define the tile boundary.
+	var outline: PackedVector2Array = PackedVector2Array()
+	for i in range(6):
+		var angle: float = deg_to_rad(60.0 * i - 30.0)
+		outline.append(Vector2(cos(angle), sin(angle)) * HALF)
+	outline.append(outline[0])
+	draw_polyline(outline, Color(0.10, 0.10, 0.14, 0.65), 2.0, true)

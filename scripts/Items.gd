@@ -156,6 +156,16 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	list.append({
+		"id": "wildcard_candy",
+		"name": "Wildcard Candy",
+		"description": "Arm it, then click 3 candies to convert them into wildcards. Wildcards count as any color in matches. Persist until matched. Costs no swaps.",
+		"cost": 42,
+		"category": "consumable",
+		"effect": "wildcard_candy",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
+	list.append({
 		"id": "joker_polish",
 		"name": "Joker Polish",
 		"description": "Pick a joker. For this round only, it counts as two copies — its effect doubles. Wears off at round end. Some jokers cannot be polished.",
