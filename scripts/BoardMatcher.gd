@@ -15,6 +15,12 @@ const SHAPE_5: String = "5+"
 const SHAPE_INTERSECTION: String = "intersection"
 const SHAPE_SQUARE: String = "square"
 
+# Sentinels for the flat type-grid used by has_valid_move / _swap_creates_match:
+#   -1 = unmatchable (cotton candy, bomb, blackout color, empty)
+#   -2 = wildcard (counts as any color)
+const WILD_COLOR: int = -2
+const NO_COLOR: int = -1
+
 
 # Returns a deduplicated flat array of Vector2i cells currently in any match
 # on the board. Used by swap validation (empty result = invalid swap) and by
@@ -36,36 +42,8 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 	var h: int = grid[0].size() if w > 0 else 0
 
 	# Raw line runs (length >= 3) with orientation tag.
-	var h_runs: Array = []
-	for y in range(h):
-		var run_start: int = 0
-		for x in range(1, w + 1):
-			var end_run: bool = x == w \
-					or not _is_matchable(grid[x][y]) \
-					or not _is_matchable(grid[run_start][y]) \
-					or grid[x][y].type != grid[run_start][y].type
-			if end_run:
-				if x - run_start >= 3 and _is_matchable(grid[run_start][y]):
-					var cells: Array = []
-					for k in range(run_start, x):
-						cells.append(Vector2i(k, y))
-					h_runs.append({"cells": cells, "type": grid[run_start][y].type, "orientation": "H"})
-				run_start = x
-	var v_runs: Array = []
-	for x in range(w):
-		var run_start: int = 0
-		for y in range(1, h + 1):
-			var end_run: bool = y == h \
-					or not _is_matchable(grid[x][y]) \
-					or not _is_matchable(grid[x][run_start]) \
-					or grid[x][y].type != grid[x][run_start].type
-			if end_run:
-				if y - run_start >= 3 and _is_matchable(grid[x][run_start]):
-					var cells: Array = []
-					for k in range(run_start, y):
-						cells.append(Vector2i(x, k))
-					v_runs.append({"cells": cells, "type": grid[x][run_start].type, "orientation": "V"})
-				run_start = y
+	var h_runs: Array = _scan_line_runs(grid, true)
+	var v_runs: Array = _scan_line_runs(grid, false)
 
 	# Union-find over all runs. Two runs merge if they share a cell.
 	var all_runs: Array = h_runs + v_runs
@@ -138,7 +116,8 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 				var d = grid[x + 1][y + 1]
 				if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
 					continue
-				if a.type != b.type or a.type != c.type or a.type != d.type:
+				var sq_color: int = _resolve_square_color(a, b, c, d)
+				if sq_color < 0:
 					continue
 				var sq_cells: Array = [
 					Vector2i(x, y), Vector2i(x + 1, y),
@@ -156,14 +135,88 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 				groups.append({
 					"shape": SHAPE_SQUARE,
 					"cells": sq_cells,
-					"type": a.type,
+					"type": sq_color,
 					"anchor": Vector2i(x + 1, y + 1),   # bottom-right of the cluster
 				})
 	return groups
 
 
+# Walks rows (horizontal=true) or columns (horizontal=false) and emits every
+# line run of length >= 3 as a dict {cells, type, orientation}.
+#
+# Wildcards (`Tile.is_wildcard`) extend a run without anchoring its color:
+# the run's color is set by the first non-wildcard in the run, and any
+# subsequent non-wildcard with a different color breaks the run. A pure
+# all-wildcards run does NOT match — it has no anchor color, so we'd have
+# nothing to score it as.
+#
+# This is intentionally non-backtracking: if a wildcard glued itself to a
+# failed run (e.g. R W B B B), it stays with the failed run rather than
+# re-attaching to the BBB. The player places wildcards manually for $25 —
+# they're expected to drop them where the optimal run already lines up.
+static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
+	var w: int = grid.size()
+	var h: int = grid[0].size() if w > 0 else 0
+	var outer: int = h if horizontal else w
+	var inner: int = w if horizontal else h
+	var runs: Array = []
+	for o in range(outer):
+		var run_start: int = 0
+		var run_color: int = -1   # -1 = no non-wildcard seen yet
+		for i in range(1, inner + 1):
+			# Get tile at the current step; null past the end.
+			var tile = null
+			if i < inner:
+				tile = grid[i][o] if horizontal else grid[o][i]
+			var matchable: bool = _is_matchable(tile)
+			var is_wild: bool = matchable and (tile as Tile).is_wildcard
+			var end_run: bool = false
+			if i == inner or not matchable:
+				end_run = true
+			elif is_wild:
+				pass  # extend without changing run_color
+			elif run_color < 0:
+				run_color = (tile as Tile).type
+			elif (tile as Tile).type != run_color:
+				end_run = true
+			if end_run:
+				if i - run_start >= 3 and run_color >= 0:
+					var cells: Array = []
+					for k in range(run_start, i):
+						cells.append(Vector2i(k, o) if horizontal else Vector2i(o, k))
+					runs.append({
+						"cells": cells,
+						"type": run_color,
+						"orientation": "H" if horizontal else "V",
+					})
+				run_start = i
+				run_color = -1
+				# The breaking tile (if matchable + non-wildcard) seeds the new run.
+				if i < inner and matchable and not is_wild:
+					run_color = (tile as Tile).type
+	return runs
+
+
+# Square 2×2 helper: returns the resolved color (>= 0) if the four tiles form
+# a valid match, or -1 if they don't. Wildcards adopt the color of the non-
+# wildcards; a 2×2 with two different non-wildcard colors does NOT match. A
+# 2×2 of four wildcards does NOT match (no anchor color).
+static func _resolve_square_color(a, b, c, d) -> int:
+	var color: int = -1
+	for t in [a, b, c, d]:
+		if (t as Tile).is_wildcard:
+			continue
+		var ct: int = (t as Tile).type
+		if color < 0:
+			color = ct
+		elif ct != color:
+			return -1
+	return color
+
+
 # Returns true if any swap on the current board would create a match.
 # Simulates every horizontal+vertical adjacency swap on a flat type grid.
+# Cell values: -1 = unmatchable, WILD_COLOR (-2) = wildcard, >= 0 = color.
 static func has_valid_move(grid: Array, include_squares: bool) -> bool:
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
@@ -171,16 +224,22 @@ static func has_valid_move(grid: Array, include_squares: bool) -> bool:
 	for x in range(w):
 		var col: Array = []
 		for y in range(h):
-			col.append(grid[x][y].type if _is_matchable(grid[x][y]) else -1)
+			var tile = grid[x][y]
+			if not _is_matchable(tile):
+				col.append(NO_COLOR)
+			elif (tile as Tile).is_wildcard:
+				col.append(WILD_COLOR)
+			else:
+				col.append((tile as Tile).type)
 		types.append(col)
 	for x in range(w):
 		for y in range(h):
-			if types[x][y] < 0:
+			if types[x][y] == NO_COLOR:
 				continue  # obstacle or empty — not swappable
-			if x + 1 < w and types[x + 1][y] >= 0:
+			if x + 1 < w and types[x + 1][y] != NO_COLOR:
 				if _swap_creates_match(types, x, y, x + 1, y, include_squares):
 					return true
-			if y + 1 < h and types[x][y + 1] >= 0:
+			if y + 1 < h and types[x][y + 1] != NO_COLOR:
 				if _swap_creates_match(types, x, y, x, y + 1, include_squares):
 					return true
 	return false
@@ -201,6 +260,8 @@ static func shape_to_joker_category(shape: String) -> String:
 
 # True when a tile exists and is eligible for match detection.
 # Cotton candy tiles and the active blackout color are never part of match groups.
+# Wildcards are always matchable — their underlying `type` field is unused for
+# matching, so they bypass the blackout-color check.
 static func _is_matchable(tile) -> bool:
 	if tile == null:
 		return false
@@ -209,38 +270,23 @@ static func _is_matchable(tile) -> bool:
 		return false
 	if t.is_bomb:
 		return false
+	if t.is_wildcard:
+		return true
 	if RunData.blackout_color >= 0 and t.type == RunData.blackout_color:
 		return false
 	return true
 
 
 static func _collect_line_matches(grid: Array, matched: Dictionary) -> void:
-	var w: int = grid.size()
-	var h: int = grid[0].size() if w > 0 else 0
-	for y in range(h):
-		var run_start: int = 0
-		for x in range(1, w + 1):
-			var end_run: bool = x == w \
-					or not _is_matchable(grid[x][y]) \
-					or not _is_matchable(grid[run_start][y]) \
-					or grid[x][y].type != grid[run_start][y].type
-			if end_run:
-				if x - run_start >= 3 and _is_matchable(grid[run_start][y]):
-					for k in range(run_start, x):
-						matched[Vector2i(k, y)] = true
-				run_start = x
-	for x in range(w):
-		var run_start: int = 0
-		for y in range(1, h + 1):
-			var end_run: bool = y == h \
-					or not _is_matchable(grid[x][y]) \
-					or not _is_matchable(grid[x][run_start]) \
-					or grid[x][y].type != grid[x][run_start].type
-			if end_run:
-				if y - run_start >= 3 and _is_matchable(grid[x][run_start]):
-					for k in range(run_start, y):
-						matched[Vector2i(x, k)] = true
-				run_start = y
+	# Reuse the same run scanner classify_match_shapes uses, just flatten the
+	# results into the matched-cells dict. Avoids drift between the two paths
+	# (find_all_matches vs. classify_match_shapes) when the wildcard rules grow.
+	for run in _scan_line_runs(grid, true):
+		for c in run.cells:
+			matched[c] = true
+	for run in _scan_line_runs(grid, false):
+		for c in run.cells:
+			matched[c] = true
 
 
 static func _collect_square_matches(grid: Array, matched: Dictionary) -> void:
@@ -256,11 +302,12 @@ static func _collect_square_matches(grid: Array, matched: Dictionary) -> void:
 			var d = grid[x + 1][y + 1]
 			if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
 				continue
-			if a.type == b.type and a.type == c.type and a.type == d.type:
-				matched[Vector2i(x,     y)]     = true
-				matched[Vector2i(x + 1, y)]     = true
-				matched[Vector2i(x,     y + 1)] = true
-				matched[Vector2i(x + 1, y + 1)] = true
+			if _resolve_square_color(a, b, c, d) < 0:
+				continue
+			matched[Vector2i(x,     y)]     = true
+			matched[Vector2i(x + 1, y)]     = true
+			matched[Vector2i(x,     y + 1)] = true
+			matched[Vector2i(x + 1, y + 1)] = true
 
 
 static func _dsu_find(parent: Array, i: int) -> int:
@@ -306,40 +353,64 @@ static func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int
 	return result
 
 
-static func _type_in_match(types: Array, x: int, y: int) -> bool:
+# Two flat-grid cells "agree" if neither is unmatchable and either both share
+# a color OR at least one is a wildcard. Used by the swap-simulator scans.
+static func _cells_agree(a: int, b: int) -> bool:
+	if a == NO_COLOR or b == NO_COLOR:
+		return false
+	return a == b or a == WILD_COLOR or b == WILD_COLOR
+
+
+# Walks outward from (x,y) along (dx,dy) and counts how many consecutive cells
+# share a color (wildcards match either side). Returns the length of the run
+# including the starting cell, along with the resolved non-wildcard color, or
+# -1 if every cell in the run was a wildcard (no anchor).
+static func _run_along(types: Array, x: int, y: int, dx: int, dy: int) -> Array:
 	var w: int = types.size()
 	var h: int = types[0].size() if w > 0 else 0
-	var t: int = types[x][y]
-	if t < 0:
+	var anchor_color: int = types[x][y]
+	if anchor_color == NO_COLOR:
+		return [0, -1]
+	var run_color: int = -1 if anchor_color == WILD_COLOR else anchor_color
+	var length: int = 1
+	# Sweep both directions.
+	for sign in [-1, 1]:
+		var i: int = x + sign * dx
+		var j: int = y + sign * dy
+		while i >= 0 and j >= 0 and i < w and j < h:
+			var c: int = types[i][j]
+			if c == NO_COLOR:
+				break
+			if c == WILD_COLOR:
+				length += 1
+			elif run_color < 0:
+				run_color = c
+				length += 1
+			elif c == run_color:
+				length += 1
+			else:
+				break
+			i += sign * dx
+			j += sign * dy
+	return [length, run_color]
+
+
+static func _type_in_match(types: Array, x: int, y: int) -> bool:
+	if types[x][y] == NO_COLOR:
 		return false
-	var run: int = 1
-	var i: int = x - 1
-	while i >= 0 and types[i][y] == t:
-		run += 1
-		i -= 1
-	i = x + 1
-	while i < w and types[i][y] == t:
-		run += 1
-		i += 1
-	if run >= 3:
+	# Horizontal sweep.
+	var h_run: Array = _run_along(types, x, y, 1, 0)
+	if h_run[0] >= 3 and h_run[1] >= 0:
 		return true
-	run = 1
-	var j: int = y - 1
-	while j >= 0 and types[x][j] == t:
-		run += 1
-		j -= 1
-	j = y + 1
-	while j < h and types[x][j] == t:
-		run += 1
-		j += 1
-	return run >= 3
+	# Vertical sweep.
+	var v_run: Array = _run_along(types, x, y, 0, 1)
+	return v_run[0] >= 3 and v_run[1] >= 0
 
 
 static func _type_in_square(types: Array, x: int, y: int) -> bool:
 	var w: int = types.size()
 	var h: int = types[0].size() if w > 0 else 0
-	var t: int = types[x][y]
-	if t < 0:
+	if types[x][y] == NO_COLOR:
 		return false
 	for dx in [-1, 0]:
 		for dy in [-1, 0]:
@@ -347,9 +418,26 @@ static func _type_in_square(types: Array, x: int, y: int) -> bool:
 			var ay: int = y + dy
 			if ax < 0 or ay < 0 or ax + 1 >= w or ay + 1 >= h:
 				continue
-			if types[ax][ay]     == t \
-					and types[ax + 1][ay]     == t \
-					and types[ax][ay + 1]     == t \
-					and types[ax + 1][ay + 1] == t:
+			var cells: Array = [
+				types[ax][ay], types[ax + 1][ay],
+				types[ax][ay + 1], types[ax + 1][ay + 1],
+			]
+			# All four must be matchable, and the non-wildcards must agree on a
+			# single color (at least one non-wildcard required — pure-wildcard
+			# squares have no anchor, same as line runs).
+			var bad: bool = false
+			var sq_color: int = -1
+			for c in cells:
+				if c == NO_COLOR:
+					bad = true
+					break
+				if c == WILD_COLOR:
+					continue
+				if sq_color < 0:
+					sq_color = c
+				elif c != sq_color:
+					bad = true
+					break
+			if not bad and sq_color >= 0:
 				return true
 	return false

@@ -4,13 +4,6 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 ---
 
-## Win Conditions
-
-### Neutral / Wildcard Candies
-Candies that count as any color. Should not spawn naturally — only introduced via a high-cost item or powerup. Very expensive to purchase.
-
----
-
 ## Boss Round Ideas (Balatro Boss Blind Inspired)
 
 ### Smaller / Alternate-Shaped Board
