@@ -1111,7 +1111,7 @@ func _on_detonator_button_pressed() -> void:
 func _refresh_color_convert_button() -> void:
 	if board.is_color_convert_armed():
 		color_convert_button.visible = true
-		color_convert_button.text = "Color Convert: picking"
+		color_convert_button.text = "Color Convert: click a tile"
 		color_convert_button.disabled = false
 		return
 	var n: int = RunData.count_consumable("color_convert")
@@ -1130,13 +1130,12 @@ func _on_color_convert_button_pressed() -> void:
 		return
 	if board.busy:
 		return
-	# Two-step ShapeColorPicker: pick FROM color, then pick TO color.
-	# Cancelling either picker aborts without consuming the item.
+	# Pick the TO color first, then click the tile to convert.
 	ShapeColorPicker.show_modal(self,
-		func(from_color: int) -> void:
-			ShapeColorPicker.show_modal(self,
-				func(to_color: int) -> void:
-					board.use_color_convert(from_color, to_color)))
+		func(to_color: int) -> void:
+			board.arm_color_convert(to_color)
+			_refresh_color_convert_button(),
+		Callable(), "Convert TO color")
 
 
 func _refresh_skip_token_button() -> void:

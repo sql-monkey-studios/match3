@@ -352,7 +352,7 @@ func _in_bounds(c: Vector2i) -> bool:
 
 # --- Input ------------------------------------------------------------------
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		var local: Vector2 = get_local_mouse_position()
 		var cell: Vector2i = _pos_to_grid(local)
@@ -366,6 +366,7 @@ func _input(event: InputEvent) -> void:
 					"barrel_roll":       _handle_barrel_roll_click(cell)
 					"wildcard_candy":    _handle_wildcard_candy_click(cell)
 					"detonator":         _handle_detonator_click(cell)
+					"color_convert":     _handle_color_convert_click(cell)
 			return
 		if not _in_bounds(cell):
 			return
@@ -1259,46 +1260,38 @@ func _execute_detonator(center: Vector2i) -> void:
 # may join a match). Skips bombs, supers, cotton candy, and wildcards.
 
 func is_color_convert_armed() -> bool:
-	# Color Convert uses Main-driven color pickers, not a board click, so no
-	# armed-on-board flag. is_X_armed exists so the button label can flip into
-	# "picking" mode while the modal is up — Main controls that path now via
-	# button.text directly.
-	return false
+	return _armed_consumable == "color_convert"
 
 
-func arm_color_convert() -> void:
-	# Wrapper just so Main's button handler can stay symmetric with the others.
-	# Main launches the ShapeColorPicker; this function is a hook for parity.
-	pass
+# Player picks the TO color first (via ShapeColorPicker in Main), then clicks
+# the specific tile they want to convert. Board click dispatches to _handle_color_convert_click.
+var _color_convert_target: int = -1
 
-
-func use_color_convert(from_color: int, to_color: int) -> void:
+func arm_color_convert(to_color: int) -> void:
 	if RunData.count_consumable("color_convert") <= 0:
 		return
-	if busy:
+	if selected != Vector2i(-1, -1):
+		_set_highlight(selected, false)
+		selected = Vector2i(-1, -1)
+	_color_convert_target = to_color
+	_armed_consumable = "color_convert"
+
+
+func _handle_color_convert_click(cell: Vector2i) -> void:
+	var t = grid[cell.x][cell.y]
+	if t == null:
 		return
-	if from_color == to_color:
+	var tile: Tile = t as Tile
+	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
 		return
-	var candidates: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var t = grid[x][y]
-			if t == null:
-				continue
-			var tile: Tile = t as Tile
-			if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
-				continue
-			if tile.type == from_color:
-				candidates.append(Vector2i(x, y))
-	if candidates.is_empty():
+	if tile.type == _color_convert_target:
 		return
+	_armed_consumable = ""
 	RunData.consume("color_convert")
 	busy = true
-	var target: Vector2i = candidates[randi() % candidates.size()]
-	var picked: Tile = grid[target.x][target.y] as Tile
-	picked.set_type(to_color)
-	# Conversion can directly create a match. Run a cascade to score it; no
-	# pre-pop or gravity because no tile was destroyed.
+	tile.set_type(_color_convert_target)
+	_color_convert_target = -1
+	# Conversion can directly create a match — cascade to resolve it.
 	await _resolve_cascade()
 	busy = false
 	color_convert_used.emit()
