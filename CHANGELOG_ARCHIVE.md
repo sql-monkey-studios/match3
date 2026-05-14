@@ -4,6 +4,73 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 13, 2026 — Voucher brainstorm + parallel implementation plan
+
+Captured 13 new voucher ideas (added to `FUTURE_IDEAS.md` after deduping against Austin's 10), wrote a parallel implementation plan for both devs to use Sonnet agents in parallel tomorrow, and staged scaffolding to minimize merge conflicts.
+
+### Added to FUTURE_IDEAS
+- **Vouchers (13):** Stable Rerolls, Rare Magnet, Negative Mirror, Generous Pension, Pawn Shop, Branching Path, Steady Hand, Modest Goals, Cascade Boost, Shape Library, Lucky Spawn, Ante Stipend, Skip Insurance.
+- **Design notes** block at the top of the Vouchers section: reroll stacking warning, per-ante roster sizing, "don't duplicate joker effects," discount compounding.
+
+### Catalog stats now in README
+- New "Content at a glance" block in `README.md` between `<!-- CONTENT-STATS:START -->` / `<!-- CONTENT-STATS:END -->` markers — auto-refreshed by `/wrapup`. Fixed a stale "9 bosses" reference. (Also caught a count error from earlier in the session: 46 jokers, not 47; rarity split 9/21/16, not 23/14/10.)
+
+### Tomorrow's implementation plan
+- Created `IMPLEMENTATION_PLAN.md` at repo root — coordination doc for Tommy + Austin to implement the full voucher/item/joker pack in parallel via Sonnet agents. Includes file ownership matrix, per-feature implementation notes, code anchor file:line citations, agent prompts, locked design decisions (Saving Grace = silent restore, Skip Token = instant-win at target, Super Catalyst CUT, reroll vouchers stack with 0g floor).
+
+### Pre-staged scaffolding for tomorrow
+- `scripts/Vouchers.gd`: added 23 new voucher ID constants (Tommy's 13 + Austin's 10) so helpers can reference them. Catalog dict entries still belong to the implementation PRs.
+- `scripts/RunData.gd`: added 7 voucher-effect helpers (`effective_leftover_swap_gold`, `effective_interest_divisor`, `effective_sell_refund_pct`, `effective_shop_offer_count`, `effective_negative_chance`, `effective_cascade_bonus_stacks`, `effective_reroll_cost`) with vanilla defaults and TODO markers per dev. The reroll-cost helper is the only shared-write zone — Tommy fills Stable Rerolls, Austin fills Free Reroll, both apply in documented order.
+
+### Wrapup process updates
+- `.claude/commands/wrapup.md`: added Step 5b to refresh the CONTENT-STATS block in README on every wrapup. Verified the count commands against current source.
+- `CLAUDE.md`: added one-line pointer to the CONTENT-STATS block in the Session Protocol section.
+
+---
+
+## [Austin] May 13, 2026 — FUTURE_IDEAS brainstorm: 10 vouchers, 9 items, 6 jokers
+
+Logged a batch of design ideas into `FUTURE_IDEAS.md`. No code changes. The voucher pool got the deepest expansion since `Vouchers.gd` currently only has 3 entries — the thinnest catalog in the game. Pushed direct to main (doc-only, branch protection overridden for this commit).
+
+### Added to FUTURE_IDEAS
+- **Vouchers (10):** Crystal Ball, Foresight Permit, Bargain Hunter, Compound Interest, Endowment, Wider Selection, Free Reroll, Quick Hands, Saving Grace, Skip Token.
+- **Items (9):** Foresight, Tile Freeze, Match Mulligan, Detonator, Mystery Box, Color Convert, Loose Pockets, Easy Money, Super Catalyst.
+- **Jokers (6):** Risk Taker, Color Hoarder, Sniper, Magpie, Buffer, Connoisseur.
+
+Each entry has a one-paragraph spec including approximate cost, category/rarity (for jokers and items), and noted synergies with existing systems (Last Stand, Patience is Key, Half-Price Rerolls, Raised Interest Cap, Drought boss, etc.). Ready to pick from when either of us wants a small implementation task.
+
+---
+
+## [Tommy] May 13, 2026 — Wildcard Candy item + dynamic consumable-button stack
+
+Added the first item from the FUTURE_IDEAS "Power-ups / Match-Spawned Items" section: a rare $42 consumable that lets the player arm a 3-tile placement, converting normal candies into wildcards that count as any color in match detection. Persist until matched. This is the first time a tile flag has needed to mutate the matcher itself (vs. cotton candy / bomb / blackout which just block matching). Also refactored the left-column consumable-button stack into a `VBoxContainer` so visible buttons auto-stack from the top instead of leaving gaps where unowned items would sit.
+
+### The item
+- **Wildcard Candy** — Rare consumable, $42. Click the button → cursor goes into a 3-charge "place a wildcard" mode → click 3 normal candies. They become rainbow wildcards. Wildcards count as any color in match detection, persist until matched, fall with gravity normally. Cannot be placed on bombs, super candies, cotton candy, or existing wildcards. The item is consumed on the FIRST placement (matches Chromatic Bomb's "you committed" pattern) — pressing the button again before any placement disarms with a full refund; after the first placement, no cancel.
+
+### Architecture
+- `Tile.is_wildcard` flag + `set_wildcard()` setter + `_draw_wildcard()` (rotating rainbow wedges inside a pulsing halo, dark hex outline). Draws at top of `_draw` (above the super glow + shape passes) and short-circuits the normal candy shape — wildcards never show a single underlying color.
+- `BoardMatcher` rewritten for wildcards: a new `_scan_line_runs(grid, horizontal)` is the single source of truth for run detection, used by both `find_all_matches` (via `_collect_line_matches`) and `classify_match_shapes`. Tracks `run_color` separately from `run_start` — a wildcard extends a run without anchoring its color, the first non-wildcard sets it, a different non-wildcard breaks it. Pure-wildcard runs DON'T match (need an anchor color to score as). Square 2×2 matches use a new `_resolve_square_color()` helper with the same anchor-required rule. `_is_matchable()` short-circuits to `true` for wildcards (bypassing the blackout-color check, since their underlying `type` is meaningless). Has-valid-move + swap simulator use a new `WILD_COLOR = -2` sentinel + `_run_along()` helper that treats wildcards as "matches any."
+- **Non-backtracking.** A wildcard glued to a failed run (e.g. `R W B B B` — the W joins the failed RW run) stays with it; it doesn't re-attach to the BBB. Players place wildcards manually for $30, so the optimal alignment is expected.
+- `BoardScorer.shape_multiplier` accepts a `tile_type < 0` for "no resolved color" (neutral 1.0× + Sweet Glaze, no shape boost). `Board._scoring_color_for(cell, tile, cell_colors)` does the wildcard-aware lookup. `_score_wave` now takes an optional `cell_colors: Dictionary` arg mapping `Vector2i -> resolved_color`. The cascade resolver builds this from the `groups` array before scoring + emitting `tiles_scored`.
+- `Board._wildcard_charges_remaining` + `arm_wildcard_candy()` + `_handle_wildcard_candy_click()` flow. Two new signals (`wildcard_candy_used`, `wildcard_candy_placement`) — the second fires per click so the HUD can update the countdown.
+- `Main.gd`: button now lives inside `$UI/ConsumableButtons` (the new VBoxContainer). Custom refresh shows "Place N candies" countdown while armed instead of the generic "Armed!" text. Left items label shows `Wildcard Candy ×N` in pink-magenta.
+- Serialize/deserialize: new `wc` cell key persists the wildcard flag across mid-round saves.
+
+### Consumable-button layout refactor
+All 9 left-column consumable buttons (ScoreBurst, FreeLookahead, CherryPick, SuperCherryPick, BarrelRoll, ChromaticBomb, BombDiffuser, Reshuffle, WildcardCandy) moved into a new `ConsumableButtons` `VBoxContainer` at (24, 404)–(304, 800) with 4px separation and `custom_minimum_size.y = 40` on each button. Hidden buttons no longer reserve their slot, so a player who only owns Wildcard Candy sees one button right at the top of the column instead of an isolated button at the bottom. `Main.gd` @onready paths updated to `$UI/ConsumableButtons/...`.
+
+### Synergies / interactions
+- **Wildcard + Blackout boss** — Wildcards bypass blackout's `_is_matchable` filter entirely, so they can be used to match the blacked-out color through. Feature, not bug: you bought the counter.
+- **Wildcard + Layered Jelly / Cotton Candy spread / Bomb spawning** — Wildcards are skipped by the boss's "pick a tile to convert" passes (bombs, CC spread); they CAN be cleared by adjacent matches (cotton candy adjacency, jelly damage) since those are position-based.
+- **Wildcard + super candy anchor** — If a wildcard happens to land on a super-candy anchor cell, it's promoted in-place: `set_wildcard(false)` + `set_type(group.type)` before `mark_super()`. Otherwise the wildcard's draw priority would mask the super's color.
+- **Wildcard + Chromatic Bomb** — Chromatic Bomb explicitly skips wildcards (color-agnostic tiles can't be the target of a single-color obliteration).
+- **Wildcard + Re-shuffle** — Already skipped (same exclusion list as super / bomb / cotton candy).
+- **Wildcard + Cherry Pick / Super Cherry Pick** — Allowed. The wildcard scores neutrally (1.0× shape mult, no color-collection credit) since it never joined a match.
+- **Wildcard + Drought boss** — Each scored wildcard counts toward `_wave_cleared` normally. Refills never spawn wildcards (they only come from this item).
+
+---
+
 ## [Tommy] May 13, 2026 — Two new bosses: Layered Jelly, Drought
 
 Added two new boss modifiers (now 9 bosses, 7 base + 2 endless-only). Also pruned `FUTURE_IDEAS.md` of ideas already covered by existing systems (standard match powerups → super candy jokers; per-color base values → shape multipliers; coin-embedded tiles → Shiny Candy; per-match gravity → Gravity Shift boss).

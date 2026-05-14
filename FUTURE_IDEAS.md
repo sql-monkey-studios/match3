@@ -6,7 +6,7 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 ## Vouchers
 
-The voucher pool is intentionally thin right now (3 in `Vouchers.gd`). These would expand the run-long meta choices.
+The voucher pool currently sits at 15 entries (Tommy's 12-voucher pack + Austin's 8-voucher pack, minus 4 deferred). The notes below cover what's still on the backlog.
 
 ### Design notes (read before implementing more)
 
@@ -70,9 +70,9 @@ All 19 items from this batch shipped in `feature/items-pack-tommy` (May 14, 2026
 ### Synergy & balance flags (worth modeling before any of these ship)
 
 - **Compound Sweetness + Cascade Bonus + Cascade Boost voucher + Mult Lock joker** stacks 4 different cascade-amplifiers. Math could explode.
-- **Spice Up / Greed Token + Loose Pockets (backlog)** = explicit "undo the curse" loop. Could be intentional design.
+- **Spice Up / Greed Token + Loose Pockets** = explicit "undo the curse" loop. Could be intentional design.
 - **Apprentice + Joker Polish on the leftmost joker** = double-fire on a doubled joker on the first match. Both are round-scoped so it's bounded, but model it.
-- **Echo + Sniper (Austin's backlog joker)** = first super fires twice AND chains to a nearby super. Likely the biggest power-spike combo in this batch.
+- **Echo + Sniper** = first super fires twice AND chains to a nearby super. Likely the biggest power-spike combo in this batch.
 - **Cash Cascade + Cascade Bonus** double-dips on cascading play (score AND gold). Probably fine — that's just engine-building working.
 
 ### Scrapped from this batch (do not re-propose)
@@ -115,7 +115,7 @@ Explore: L-shapes, zigzags, or other formations.
 ## Balance & Tuning
 
 ### Playtest Round
-Full playtest pass of all 46 jokers + 18 items. Barrel Roll feel/price tuning.
+Full playtest pass of the current catalog (see README "Content at a glance" for current counts). Barrel Roll feel/price tuning. Validate the new May-14 packs end-to-end: Greed Token / Spice Up balance, Echo + Sniper power spike, Rainbow win-condition pace at higher antes, Branching Path's expanded 9-alt pool.
 
 ---
 
