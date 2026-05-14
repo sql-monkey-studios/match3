@@ -456,6 +456,72 @@ custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Foresight"
 
+[node name="SugarRushButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sugar Rush"
+
+[node name="StickyCandyButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sticky Candy"
+
+[node name="SwapAnywhereButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Swap Anywhere"
+
+[node name="SugarCrusherButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Sugar Crusher"
+
+[node name="JokerWaxButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Joker Wax"
+
+[node name="ColorSenseButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Color Sense"
+
+[node name="AntidoteButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Antidote"
+
+[node name="BlackoutBusterButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Blackout Buster"
+
+[node name="GravityWedgeButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Gravity Wedge"
+
+[node name="JellySolventButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Jelly Solvent"
+
+[node name="CottonSpinnerButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Cotton Spinner"
+
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0
 offset_top = 694.0

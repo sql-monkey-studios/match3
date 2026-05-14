@@ -56,6 +56,18 @@ var _joker_hud: JokerHud
 @onready var mystery_box_button: Button = $UI/ConsumableButtons/MysteryBoxButton
 @onready var detonator_button: Button = $UI/ConsumableButtons/DetonatorButton
 @onready var color_convert_button: Button = $UI/ConsumableButtons/ColorConvertButton
+# Tommy's items pack consumable buttons
+@onready var sugar_rush_button: Button = $UI/ConsumableButtons/SugarRushButton
+@onready var sticky_candy_button: Button = $UI/ConsumableButtons/StickyCandyButton
+@onready var swap_anywhere_button: Button = $UI/ConsumableButtons/SwapAnywhereButton
+@onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
+@onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
+@onready var color_sense_button: Button = $UI/ConsumableButtons/ColorSenseButton
+@onready var antidote_button: Button = $UI/ConsumableButtons/AntidoteButton
+@onready var blackout_buster_button: Button = $UI/ConsumableButtons/BlackoutBusterButton
+@onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
+@onready var jelly_solvent_button: Button = $UI/ConsumableButtons/JellySolventButton
+@onready var cotton_spinner_button: Button = $UI/ConsumableButtons/CottonSpinnerButton
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
 @onready var quit_button: Button = $UI/QuitButton
@@ -152,6 +164,18 @@ func _ready() -> void:
 	board.wildcard_candy_placement.connect(_on_wildcard_candy_placement)
 	board.detonator_used.connect(_on_consumable_used)
 	board.color_convert_used.connect(_on_consumable_used)
+	# Tommy's items pack signals
+	board.sugar_rush_used.connect(_on_consumable_used)
+	board.sticky_candy_used.connect(_on_sticky_candy_used)
+	board.swap_anywhere_used.connect(_on_consumable_used)
+	board.sugar_crusher_used.connect(_on_consumable_used)
+	board.joker_wax_used.connect(_on_consumable_used)
+	board.color_sense_used.connect(_on_consumable_used)
+	board.antidote_used.connect(_on_consumable_used)
+	board.blackout_buster_used.connect(_on_consumable_used)
+	board.gravity_wedge_used.connect(_on_consumable_used)
+	board.jelly_solvent_used.connect(_on_jelly_solvent_used)
+	board.cotton_spinner_used.connect(_on_consumable_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -166,6 +190,18 @@ func _ready() -> void:
 	mystery_box_button.pressed.connect(_on_mystery_box_button_pressed)
 	detonator_button.pressed.connect(_on_detonator_button_pressed)
 	color_convert_button.pressed.connect(_on_color_convert_button_pressed)
+	# Tommy's items pack buttons
+	sugar_rush_button.pressed.connect(_on_sugar_rush_pressed)
+	sticky_candy_button.pressed.connect(_on_sticky_candy_pressed)
+	swap_anywhere_button.pressed.connect(_on_swap_anywhere_pressed)
+	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
+	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
+	color_sense_button.pressed.connect(_on_color_sense_pressed)
+	antidote_button.pressed.connect(_on_antidote_pressed)
+	blackout_buster_button.pressed.connect(_on_blackout_buster_pressed)
+	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
+	jelly_solvent_button.pressed.connect(_on_jelly_solvent_pressed)
+	cotton_spinner_button.pressed.connect(_on_cotton_spinner_pressed)
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -413,6 +449,7 @@ func _end_round(won: bool) -> void:
 	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
 	_refresh_skip_token_button()
+	_refresh_tommy_consumable_buttons()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -424,11 +461,16 @@ func _end_round(won: bool) -> void:
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
-		var earned: int = RunData.moves_remaining * RunData.effective_leftover_swap_gold()
+		var earned: int = int(float(RunData.moves_remaining * RunData.effective_leftover_swap_gold()) * RunData.gold_gain_multiplier())
 		RunData.add_gold(earned)
+		# Cash Cascade: +1 gold per copy for each cascade depth ≥2 reached.
+		var cash_cascade_copies: int = RunData.count_permanent("cash_cascade")
+		if cash_cascade_copies > 0 and RunData.max_cascade_depth_this_round >= 2:
+			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
+			RunData.add_gold(cc_gold)
 		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
 		var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
-		RunData.add_gold(interest)
+		RunData.add_gold(int(float(interest) * RunData.gold_gain_multiplier()))
 		gold_label.text = "Gold: %d" % RunData.gold
 		# Carry unused banked swaps into the next round. The queued flag means
 		# one was armed but not used — include it in the carry-over count.
@@ -587,6 +629,8 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
 	_refresh_skip_token_button()
+	# Tommy's items pack
+	_refresh_tommy_consumable_buttons()
 
 
 func _refresh_cotton_candy_label() -> void:
@@ -726,6 +770,16 @@ func _refresh_left_items_label() -> void:
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
+	# Tommy's items pack consumable status
+	if RunData.sugar_rush_charges > 0:
+		lines.append("[color=#ffee44]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges)
+	if RunData.sticky_candy_armed:
+		lines.append("[color=#ffbb88]Sticky: ARMED[/color]")
+	if RunData.gravity_wedge_armed:
+		lines.append("[color=#88aaff]Gravity Wedge: ARMED[/color]")
+	if RunData.wax_joker_id != "":
+		var wax_name: String = Jokers.by_id(RunData.wax_joker_id).get("name", RunData.wax_joker_id)
+		lines.append("[color=#ffcc88]Wax: %s[/color]" % wax_name)
 	if lines.is_empty():
 		left_items_label.text = "[color=#445566](none yet)[/color]"
 	else:
@@ -1185,6 +1239,7 @@ func _on_consumable_used() -> void:
 	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
 	_refresh_skip_token_button()
+	_refresh_tommy_consumable_buttons()
 	_refresh_left_items_label()
 	if round_over:
 		return
@@ -1203,6 +1258,310 @@ func _on_super_cherry_pick_used() -> void:
 
 
 func _on_barrel_roll_used() -> void:
+	_on_consumable_used()
+
+
+# --- Tommy's items pack — May 14 2026 -----------------------------------------
+
+# Single call refreshes all Tommy consumable buttons. Called from _refresh_ui,
+# _end_round, and _on_consumable_used.
+func _refresh_tommy_consumable_buttons() -> void:
+	_refresh_sugar_rush_button()
+	_refresh_sticky_candy_button()
+	_refresh_swap_anywhere_button()
+	_refresh_sugar_crusher_button()
+	_refresh_joker_wax_button()
+	_refresh_color_sense_button()
+	_refresh_antidote_button()
+	_refresh_blackout_buster_button()
+	_refresh_gravity_wedge_button()
+	_refresh_jelly_solvent_button()
+	_refresh_cotton_spinner_button()
+
+
+func _refresh_sugar_rush_button() -> void:
+	var charges: int = RunData.sugar_rush_charges
+	if charges > 0 and not round_over:
+		sugar_rush_button.visible = true
+		sugar_rush_button.text = "Sugar Rush (%d swaps)" % charges
+		sugar_rush_button.disabled = true  # auto-consumed; button is info-only
+	else:
+		sugar_rush_button.visible = false
+
+
+func _on_sugar_rush_pressed() -> void:
+	pass  # Sugar Rush is auto-consumed on swap; button is info display only.
+
+
+func _refresh_sticky_candy_button() -> void:
+	if RunData.sticky_candy_armed:
+		sticky_candy_button.visible = true
+		sticky_candy_button.text = "Sticky: ARMED"
+		sticky_candy_button.disabled = true
+		return
+	var n: int = RunData.count_consumable("sticky_candy")
+	if n > 0 and not round_over:
+		sticky_candy_button.visible = true
+		sticky_candy_button.text = "Sticky Candy (%d)" % n
+		sticky_candy_button.disabled = false
+	else:
+		sticky_candy_button.visible = false
+
+
+func _on_sticky_candy_pressed() -> void:
+	if round_over or RunData.sticky_candy_armed:
+		return
+	if RunData.count_consumable("sticky_candy") <= 0:
+		return
+	if board.arm_sticky_candy():
+		hint_label.text = "Sticky Candy armed — next swap forgiven regardless of match"
+		_refresh_tommy_consumable_buttons()
+		_save_mid_round()
+
+
+func _on_sticky_candy_used() -> void:
+	_refresh_tommy_consumable_buttons()
+	_refresh_left_items_label()
+	if not round_over:
+		_save_mid_round()
+
+
+func _refresh_swap_anywhere_button() -> void:
+	_refresh_armed_consumable_button(
+		swap_anywhere_button, "swap_anywhere", "Swap Anywhere", board.is_swap_anywhere_armed)
+
+
+func _on_swap_anywhere_pressed() -> void:
+	if round_over:
+		return
+	board.arm_swap_anywhere()
+	_refresh_swap_anywhere_button()
+
+
+func _refresh_sugar_crusher_button() -> void:
+	_refresh_armed_consumable_button(
+		sugar_crusher_button, "sugar_crusher", "Sugar Crusher", board.is_sugar_crusher_armed)
+
+
+func _on_sugar_crusher_pressed() -> void:
+	if round_over:
+		return
+	board.arm_sugar_crusher()
+	_refresh_sugar_crusher_button()
+
+
+func _refresh_joker_wax_button() -> void:
+	if board.is_joker_wax_armed():
+		joker_wax_button.visible = true
+		joker_wax_button.text = "Wax: armed"
+		joker_wax_button.disabled = true
+		return
+	var n: int = RunData.count_consumable("joker_wax")
+	if n > 0 and not round_over:
+		joker_wax_button.visible = true
+		joker_wax_button.text = "Joker Wax (%d)" % n
+		joker_wax_button.disabled = false
+	else:
+		joker_wax_button.visible = false
+
+
+func _on_joker_wax_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("joker_wax") <= 0:
+		return
+	if board.busy:
+		return
+	if RunData.wax_joker_id != "":
+		hint_label.text = "Joker Wax already armed for this match"
+		return
+	# Build a list of owned on_match jokers to pick from.
+	var on_match_jokers: Array = []
+	for jid in RunData.joker_slots:
+		if Jokers.by_id(jid).get("category", "") == "on_match" and not on_match_jokers.has(jid):
+			on_match_jokers.append(jid)
+	if on_match_jokers.is_empty():
+		hint_label.text = "No on-match jokers owned to wax"
+		return
+	# Reuse JokerPicker's show_modal flow but feed on_match jokers only.
+	# JokerPicker filters by can_polish; we need a different filter, so build
+	# our own inline modal using the same CanvasLayer approach.
+	_show_joker_wax_picker(on_match_jokers)
+
+
+func _show_joker_wax_picker(jokers: Array) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	var catcher := Control.new()
+	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(catcher)
+	var panel_w: float = 520.0
+	var row_h: float = 48.0
+	var header_h: float = 36.0
+	var panel_h: float = header_h + 12.0 + (row_h + 6.0) * jokers.size()
+	var panel := Panel.new()
+	panel.size = Vector2(panel_w, panel_h)
+	panel.position = Vector2((1280 - panel_w) * 0.5, (800 - panel_h) * 0.5)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(panel)
+	var title := Label.new()
+	title.text = "Wax a joker (doubles next match)"
+	title.add_theme_font_size_override("font_size", 16)
+	title.position = Vector2(12, 8)
+	panel.add_child(title)
+	for i in range(jokers.size()):
+		var jid: String = jokers[i]
+		var btn := Button.new()
+		btn.size = Vector2(panel_w - 24, row_h)
+		btn.position = Vector2(12, header_h + i * (row_h + 6.0))
+		btn.text = Jokers.by_id(jid).get("name", jid)
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var picked_id: String = jid
+		btn.pressed.connect(func() -> void:
+			layer.queue_free()
+			if board.arm_joker_wax(picked_id):
+				var jname: String = Jokers.by_id(picked_id).get("name", picked_id)
+				hint_label.text = "%s waxed — effect doubles for the next match" % jname
+				_refresh_tommy_consumable_buttons()
+				_refresh_left_items_label()
+				_save_mid_round())
+		panel.add_child(btn)
+	catcher.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			layer.queue_free())
+
+
+func _refresh_color_sense_button() -> void:
+	var n: int = RunData.count_consumable("color_sense")
+	if n > 0 and not round_over:
+		color_sense_button.visible = true
+		color_sense_button.text = "Color Sense (%d)" % n
+		color_sense_button.disabled = false
+	else:
+		color_sense_button.visible = false
+
+
+func _on_color_sense_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("color_sense") <= 0:
+		return
+	board.use_color_sense()
+	hint_label.text = "Color Sense — matches highlighted until your next match"
+	_on_consumable_used()
+
+
+func _refresh_antidote_button() -> void:
+	var n: int = RunData.count_consumable("antidote")
+	if n > 0 and not round_over:
+		antidote_button.visible = true
+		antidote_button.text = "Antidote (%d)" % n
+		antidote_button.disabled = false
+	else:
+		antidote_button.visible = false
+
+
+func _on_antidote_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("antidote") <= 0:
+		return
+	if board.busy:
+		return
+	board.use_antidote()
+
+
+func _refresh_blackout_buster_button() -> void:
+	var n: int = RunData.count_consumable("blackout_buster")
+	if n > 0 and not round_over:
+		blackout_buster_button.visible = true
+		blackout_buster_button.text = "Blackout Buster (%d)" % n
+		blackout_buster_button.disabled = false
+	else:
+		blackout_buster_button.visible = false
+
+
+func _on_blackout_buster_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("blackout_buster") <= 0:
+		return
+	if board.busy:
+		return
+	board.use_blackout_buster()
+
+
+func _refresh_gravity_wedge_button() -> void:
+	if RunData.gravity_wedge_armed:
+		gravity_wedge_button.visible = true
+		gravity_wedge_button.text = "Gravity Wedge: ARMED"
+		gravity_wedge_button.disabled = true
+		return
+	var n: int = RunData.count_consumable("gravity_wedge")
+	if n > 0 and not round_over:
+		gravity_wedge_button.visible = true
+		gravity_wedge_button.text = "Gravity Wedge (%d)" % n
+		gravity_wedge_button.disabled = false
+	else:
+		gravity_wedge_button.visible = false
+
+
+func _on_gravity_wedge_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("gravity_wedge") <= 0:
+		return
+	if board.arm_gravity_wedge():
+		hint_label.text = "Gravity Wedge armed — next cascade gravity flipped"
+		_on_consumable_used()
+
+
+func _refresh_jelly_solvent_button() -> void:
+	var n: int = RunData.count_consumable("jelly_solvent")
+	if n > 0 and not round_over:
+		jelly_solvent_button.visible = true
+		jelly_solvent_button.text = "Jelly Solvent (%d)" % n
+		jelly_solvent_button.disabled = false
+	else:
+		jelly_solvent_button.visible = false
+
+
+func _on_jelly_solvent_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("jelly_solvent") <= 0:
+		return
+	if board.busy:
+		return
+	board.use_jelly_solvent()
+
+
+func _on_jelly_solvent_used() -> void:
+	_on_consumable_used()
+	_refresh_jelly_label()
+
+
+func _refresh_cotton_spinner_button() -> void:
+	var n: int = RunData.count_consumable("cotton_spinner")
+	if n > 0 and not round_over:
+		cotton_spinner_button.visible = true
+		cotton_spinner_button.text = "Cotton Spinner (%d)" % n
+		cotton_spinner_button.disabled = false
+	else:
+		cotton_spinner_button.visible = false
+
+
+func _on_cotton_spinner_pressed() -> void:
+	if round_over:
+		return
+	if RunData.count_consumable("cotton_spinner") <= 0:
+		return
+	if board.busy:
+		return
+	board.use_cotton_spinner()
 	_on_consumable_used()
 
 

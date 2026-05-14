@@ -190,6 +190,31 @@ var saving_grace_used: bool = false
 var skip_tokens_used_this_ante: int = 0
 var mulligan_armed: bool = false
 
+# --- Tommy's items pack state — May 14 2026 ---
+# sugar_rush_charges      — how many +50%-score swaps remain (0 = inactive).
+#                           Decremented on each successful swap-initiated cascade.
+# first_strike_used       — round-scoped. True once the first match of the round
+#                           has fired, so the 2× bonus only applies once per round.
+# echo_used               — round-scoped. True once Echo's double-activation has
+#                           fired this round (first super activation only).
+# apprentice_used         — round-scoped. True once the Apprentice double-fire has
+#                           triggered this round (first match only).
+# wax_joker_id            — the joker id armed by Joker Wax; doubles its on-match
+#                           effect once on next match, then clears.
+# gravity_wedge_armed     — consumable flag: next cascade gravity flipped.
+# sticky_candy_armed      — consumable flag: next swap has no match requirement.
+# swap_anywhere_first     — first-click cell for Swap Anywhere (Vector2i(-1,-1) = unset).
+# max_cascade_depth_this_round — tracks the deepest cascade this round for Cash Cascade.
+#                                Updated by Board; reset at round start (Board reload).
+var sugar_rush_charges: int = 0
+var first_strike_used: bool = false
+var echo_used: bool = false
+var apprentice_used: bool = false
+var wax_joker_id: String = ""
+var gravity_wedge_armed: bool = false
+var sticky_candy_armed: bool = false
+var max_cascade_depth_this_round: int = 0
+
 
 func _ready() -> void:
 	randomize()
@@ -241,6 +266,15 @@ func start_new_run() -> void:
 	saving_grace_used = false
 	skip_tokens_used_this_ante = 0
 	mulligan_armed = false
+	# Tommy's items pack
+	sugar_rush_charges = 0
+	first_strike_used = false
+	echo_used = false
+	apprentice_used = false
+	wax_joker_id = ""
+	gravity_wedge_armed = false
+	sticky_candy_armed = false
+	max_cascade_depth_this_round = 0
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -394,7 +428,9 @@ func is_boss_round() -> bool:
 
 
 func get_starting_moves() -> int:
-	return STARTING_MOVES + pending_bonus_moves + count_permanent("loose_pockets")
+	# Spice Up: −1 swap per copy.  Greed Token: −2 swaps per copy.  @balance
+	var penalty: int = count_permanent("spice_up") + count_permanent("greed_token") * 2  # @balance
+	return STARTING_MOVES + pending_bonus_moves + count_permanent("loose_pockets") - penalty
 
 
 # Called by Main at round start so the Extra Turns bonus only applies once.
@@ -513,6 +549,10 @@ func apply_purchase(item: Dictionary) -> bool:
 				pending_banked_swaps += 1
 		"consumable":
 			consumables.append(item_id)
+			# Sugar Rush: immediately grant 3 charges so Board can read them
+			# without scanning the consumables list every swap.
+			if item_id == "sugar_rush":
+				sugar_rush_charges += 3
 		"permanent":
 			permanent_items.append(item_id)
 		"voucher":
@@ -613,6 +653,28 @@ func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
 	if purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
 		cost = cost / 2
 	return max(0, cost)
+
+
+# --- Tommy's items pack helpers — May 14 2026 --------------------------------
+
+# Greed Token: multiplicative gold-gain bonus. 1.0 = no bonus, 1.25 = +25%.
+# Applied at every gold-gain site (Penny, Gold Vein, etc.) after Easy Money's
+# flat additive bonus so the order is: base + easy_money flat → × greed_token.
+# Stacks multiplicatively per copy — 2 copies = ×1.25² ≈ ×1.5625.  @balance
+func gold_gain_multiplier() -> float:
+	var copies: int = count_permanent("greed_token")
+	if copies == 0:
+		return 1.0
+	return pow(1.25, float(copies))  # @balance
+
+
+# Spice Up: flat +25% score multiplier applied to wave base, per copy.
+# Additive within itself (2 copies = +50%), then combined with other multipliers.
+func spice_up_mult() -> float:
+	var copies: int = count_permanent("spice_up")
+	if copies == 0:
+		return 1.0
+	return 1.0 + 0.25 * float(copies)
 
 
 # --- Jokers -----------------------------------------------------------------
@@ -850,6 +912,15 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"saving_grace_used": saving_grace_used,
 		"skip_tokens_used_this_ante": skip_tokens_used_this_ante,
 		"mulligan_armed": mulligan_armed,
+		# Tommy's items pack
+		"sugar_rush_charges": sugar_rush_charges,
+		"first_strike_used": first_strike_used,
+		"echo_used": echo_used,
+		"apprentice_used": apprentice_used,
+		"wax_joker_id": wax_joker_id,
+		"gravity_wedge_armed": gravity_wedge_armed,
+		"sticky_candy_armed": sticky_candy_armed,
+		"max_cascade_depth_this_round": max_cascade_depth_this_round,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -947,6 +1018,15 @@ func load_game() -> String:
 	saving_grace_used          = bool(data.get("saving_grace_used", false))
 	skip_tokens_used_this_ante = int(data.get("skip_tokens_used_this_ante", 0))
 	mulligan_armed             = bool(data.get("mulligan_armed", false))
+	# Tommy's items pack
+	sugar_rush_charges        = int(data.get("sugar_rush_charges", 0))
+	first_strike_used         = bool(data.get("first_strike_used", false))
+	echo_used                 = bool(data.get("echo_used", false))
+	apprentice_used           = bool(data.get("apprentice_used", false))
+	wax_joker_id              = str(data.get("wax_joker_id", ""))
+	gravity_wedge_armed       = bool(data.get("gravity_wedge_armed", false))
+	sticky_candy_armed        = bool(data.get("sticky_candy_armed", false))
+	max_cascade_depth_this_round = int(data.get("max_cascade_depth_this_round", 0))
 	# If loading and the ante's boss preview was never rolled (old save predating
 	# this system), roll one now so RoundIntro has something to show.
 	if ante_boss_id == "" and not Bosses.catalog().is_empty():
