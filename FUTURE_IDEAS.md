@@ -8,6 +8,13 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 The voucher pool is intentionally thin right now (3 in `Vouchers.gd`). These would expand the run-long meta choices.
 
+### Design notes (read before implementing more)
+
+- **Reroll-related vouchers stack into "free rerolls" territory fast.** Half-Price Rerolls + Free Reroll + Stable Rerolls in one run makes the shop trivial. Decide whether overlapping vouchers stack freely or whether some pairs should be mutually exclusive in a run.
+- **Per-ante voucher rolls mean rarer is fine.** Only one voucher is offered per ante (max ~8 per run). A roster of 15–20 means players see different ones each run — don't worry about variety being "wasted."
+- **Don't duplicate joker effects.** Vouchers should hit *meta* levers (economy, shop, slots, pacing). Anything that changes tile-swap rules or per-match scoring is the jokers' job.
+- **Watch for cost compounding.** "% off everything" vouchers stack multiplicatively with sell-value vouchers (you buy at a discount, sell at a premium). Tune percentages knowing the worst case.
+
 ### Crystal Ball (~$150)
 At ante start, reveal the NEXT ante's boss too (alongside the current ante's). Information voucher — rewards planning shop builds against future bosses.
 
@@ -37,6 +44,45 @@ Once per run, the first round you would lose instead grants +3 swaps and continu
 
 ### Skip Token (~$150)
 Each ante, you may skip ONE non-boss round (auto-clears at minimum score, no shop reward). Triage tool for bad win-condition rolls.
+
+### Stable Rerolls (~$150)
+Reroll cost stops escalating — stays at base 5g per reroll for the run. Stacks (potentially over-strongly) with Half-Price Rerolls.
+
+### Rare Magnet (~$175)
+Doubles the shop weight of rare jokers and items (10 → 20). Doesn't guarantee rares, just biases the rolls.
+
+### Negative Mirror (~$125)
+Doubles `NEGATIVE_OFFER_CHANCE` (8% → 16%). For builds fishing for negative jokers.
+
+### Generous Pension (~$150)
+End-of-round leftover swaps pay +12g each instead of +10g (`GOLD_PER_LEFTOVER_MOVE`). Rewards efficient play.
+
+### Pawn Shop (~$150)
+Selling jokers and items refunds 75% instead of 50%. Enables aggressive mid-run swapping.
+
+### Branching Path (~$125)
+RoundIntro offers 3 win-condition cards instead of 2. Useful when one condition counters your build.
+
+### Steady Hand (~$175)
+Win-condition picks no longer increase difficulty — disables the `1 + 0.5 × picks` bump in `RunData.compute_target_for`. Big reward for variety runs.
+
+### Modest Goals (~$200)
+Score targets reduced by 10% for the rest of the run. Powerful and clean — probably the most expensive voucher.
+
+### Cascade Boost (~$150)
+Grants an implicit +1 Cascade Bonus stack (without occupying an item slot). Hooks the existing scoring formula directly.
+
+### Shape Library (~$125)
+Shape Boost and Spawn Tilt items cost 50% less. Encourages shape-focused builds; targets the 12 shape-keyed permanents.
+
+### Lucky Spawn (~$100)
+Small chance (~5%) of spawning a shiny tile, even without owning the Shiny Candy joker. Doubles up on shinies if you do own it.
+
+### Ante Stipend (~$125)
+Receive 1 free random common item at the start of each ante. Slight power creep — tune rarity if too strong.
+
+### Skip Insurance (~$175)
+If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Different mechanic from Saving Grace (gold refund vs swap grant) — could coexist or be merged. Implementation needs per-shop spend tracking.
 
 ---
 
