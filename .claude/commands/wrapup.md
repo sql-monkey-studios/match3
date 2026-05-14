@@ -61,6 +61,47 @@ Flag anything stale and propose edits. Don't silently rewrite CLAUDE.md — show
 
 Quickly read `README.md`. If it's a placeholder or clearly out of date with the current game state, flag it. Don't rewrite it automatically — just note it needs attention if so.
 
+## Step 5b — Refresh "Content at a glance" block in README
+
+The README has a delimited auto-generated block between `<!-- CONTENT-STATS:START -->` and `<!-- CONTENT-STATS:END -->` that summarizes the catalog sizes. Recount from source and overwrite the block. Only edit the lines between the markers — preserve the markers themselves.
+
+The convention: every catalog entry is added via a `list.append(...)` call inside `_build_catalog()`. So `grep -c 'list.append('` on a catalog file is the canonical total.
+
+Run these in parallel:
+
+```bash
+grep -c 'list.append(' scripts/Items.gd          # total items
+grep -c '"category": "consumable"' scripts/Items.gd   # consumable items
+grep -c '"category": "instant"' scripts/Items.gd      # instant items
+# permanent items = total − consumable − instant
+grep -c 'list.append(' scripts/Jokers.gd         # total jokers
+grep -c 'list.append(' scripts/Bosses.gd         # total bosses
+grep -c 'list.append(' scripts/Vouchers.gd       # vouchers
+grep -cE '^const WIN_' scripts/RunData.gd        # win conditions
+```
+
+For **joker category and rarity breakdowns**, `_make(...)` calls are 2-line — the closing line has the form `..., "<category>", "<rarity>"))`. Grep on that pattern, then remember to **add 1 to the `on_match` / `common` counts** for the Stonks joker (built via `var stonks = _make(...)` + `list.append(stonks)` and so missing the trailing `))` pattern):
+
+```bash
+# joker categories — add +1 to on_match for Stonks
+for cat in on_match shape_4 shape_intersection shape_5 shape_square passive; do
+  grep -cE "\"$cat\", \"(common|uncommon|rare)\"\)\)" scripts/Jokers.gd
+done
+
+# joker rarities — add +1 to common for Stonks
+for r in common uncommon rare; do
+  grep -cE "\"(on_match|shape_4|shape_intersection|shape_5|shape_square|passive)\", \"$r\"\)\)" scripts/Jokers.gd
+done
+```
+
+For **endless-only bosses**, read the `const ENDLESS_ONLY: Array = [...]` line from `scripts/Bosses.gd` and count items in the array. Normal bosses = total − endless-only.
+
+For **win condition names**, read the `const WIN_*` lines (around `scripts/RunData.gd:142`) and use their constant suffixes (e.g. `WIN_SCORE` → "Score").
+
+Sanity check before writing: the per-category joker counts should sum to the total joker count; same for rarity. If they don't, a new joker was probably added via a new helper — investigate before overwriting.
+
+Then overwrite the block with the new numbers. If a count changed since the last wrapup, mention it in the summary report under "🔧 Fixed". If everything matches, note "Content stats verified — no changes" under "✅ Clean".
+
 ## Step 6 — Summary Report
 
 After all checks, output a clean summary:

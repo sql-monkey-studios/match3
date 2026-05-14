@@ -14,6 +14,7 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - **End:** Append a `[Name] Date` entry to the top of `CHANGELOG.md`.
 - **New ideas:** Add brainstormed features or boss ideas to `FUTURE_IDEAS.md`.
 - **Roadmap / what's next:** see `FUTURE_IDEAS.md`.
+- **Catalog sizes** (jokers / items / bosses / vouchers / win conditions) live in the `<!-- CONTENT-STATS:START -->` block in `README.md`. Auto-refreshed by `/wrapup` (Step 5b). Read it for a quick scope snapshot.
 
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
