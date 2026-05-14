@@ -327,6 +327,7 @@ func _ready() -> void:
 			["Rainbow",          RunData.WIN_RAINBOW],
 			["Wave Score",       RunData.WIN_WAVE_SCORE],
 			["Big Pop",          RunData.WIN_BIG_POP],
+			["Cascade Score",    RunData.WIN_CASCADE_SCORE],
 		]:
 		var btn := Button.new()
 		btn.text = wc[0]

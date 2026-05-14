@@ -28,7 +28,7 @@ A match-3 puzzle game with roguelike meta-progression, built in Godot 4. Inspire
 - **Bosses — 10 total**
   - Normal (antes 1–8): 8
   - Endless-only: 2
-- **Win conditions:** 11 (Score, Collect Color, Cotton Candy, Jelly, Defuse Bombs, Cascade Chain, Super Activation, Long Match, Rainbow, Wave Score, Big Pop)
+- **Win conditions:** 12 (Score, Collect Color, Cotton Candy, Jelly, Defuse Bombs, Cascade Chain, Super Activation, Long Match, Rainbow, Wave Score, Big Pop, Cascade Score)
 <!-- CONTENT-STATS:END -->
 
 ---

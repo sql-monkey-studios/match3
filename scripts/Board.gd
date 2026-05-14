@@ -1741,6 +1741,10 @@ func _resolve_cascade() -> void:
 	var combo_seed_bonus: int = 0
 	var mult_surge_bonus: int = 0
 	var gravity_frozen: bool = false
+	# Cascade Score win condition — sum of every wave's score within this
+	# single cascade chain. Updated per-wave; we call update_best_cascade_score()
+	# once the loop exits so RunData tracks the round's best chain total.
+	var cascade_score_total: int = 0
 	# Gravity Wedge: if armed, flip gravity for this cascade only.
 	# Consumed here (cleared immediately) so only the first cascade of the swap benefits.
 	var wedge_active: bool = RunData.gravity_wedge_armed
@@ -1937,6 +1941,8 @@ func _resolve_cascade() -> void:
 		# Win conditions pack — May 14 2026: track best single-wave score.
 		if RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
 			RunData.update_best_wave_score(gained)
+		# Cascade Score post-PR: sum across all waves in this cascade chain.
+		cascade_score_total += gained
 		# Forward any refunded moves to Main so the HUD updates.
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
@@ -2009,6 +2015,12 @@ func _resolve_cascade() -> void:
 	# unchanged from previous emit but threshold may have moved).
 	if wave_boss_active:
 		wave_state_changed.emit(_wave_cleared, _wave_threshold, wave_refilled_this_cascade)
+	# Cascade Score win condition — commit this cascade's running total. We emit
+	# score_changed below via Main's _on_score_changed-driven refresh, so the
+	# HUD will pick up the new best if it bumped.
+	if RunData.win_condition_type == RunData.WIN_CASCADE_SCORE and cascade_score_total > 0:
+		RunData.update_best_cascade_score(cascade_score_total)
+		score_changed.emit(score)
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 

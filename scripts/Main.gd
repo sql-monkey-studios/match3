@@ -50,6 +50,7 @@ var _joker_hud: JokerHud
 @onready var rainbow_progress_label: RichTextLabel = $UI/RainbowProgressLabel
 @onready var wave_score_progress_label: RichTextLabel = $UI/WaveScoreProgressLabel
 @onready var big_pop_progress_label: RichTextLabel = $UI/BigPopProgressLabel
+@onready var cascade_score_progress_label: RichTextLabel = $UI/CascadeScoreProgressLabel
 @onready var score_burst_button: Button = $UI/ConsumableButtons/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/ConsumableButtons/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/ConsumableButtons/CherryPickButton
@@ -310,6 +311,10 @@ func _on_score_changed(new_score: int) -> void:
 			_refresh_big_pop_label()
 			if not pending_win and RunData.best_pop_size_this_round >= RunData.big_pop_target and RunData.big_pop_target > 0:
 				pending_win = true
+		RunData.WIN_CASCADE_SCORE:
+			_refresh_cascade_score_label()
+			if not pending_win and RunData.best_cascade_score_this_round >= RunData.cascade_score_target and RunData.cascade_score_target > 0:
+				pending_win = true
 
 
 func _on_tiles_scored(type_counts: Dictionary) -> void:
@@ -501,6 +506,7 @@ func _end_round(won: bool) -> void:
 	rainbow_progress_label.hide()
 	wave_score_progress_label.hide()
 	big_pop_progress_label.hide()
+	cascade_score_progress_label.hide()
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
@@ -570,6 +576,10 @@ func _end_round(won: bool) -> void:
 		elif RunData.win_condition_type == RunData.WIN_BIG_POP:
 			result_text = "Round %d cleared!\nBest pop: %d tiles\n" % [
 				RunData.round_number, RunData.best_pop_size_this_round,
+			] + result_text.substr(result_text.find("\n") + 1)
+		elif RunData.win_condition_type == RunData.WIN_CASCADE_SCORE:
+			result_text = "Round %d cleared!\nBest cascade: %d pts\n" % [
+				RunData.round_number, RunData.best_cascade_score_this_round,
 			] + result_text.substr(result_text.find("\n") + 1)
 		primary_button.text = "Enter Shop"
 		result_label.text = result_text
@@ -720,6 +730,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_rainbow_label()
 	_refresh_wave_score_label()
 	_refresh_big_pop_label()
+	_refresh_cascade_score_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
@@ -884,6 +895,21 @@ func _refresh_big_pop_label() -> void:
 	big_pop_progress_label.text = "[color=#ff8877]Big Pop[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	big_pop_progress_label.show()
+
+
+func _refresh_cascade_score_label() -> void:
+	if RunData.win_condition_type != RunData.WIN_CASCADE_SCORE:
+		cascade_score_progress_label.hide()
+		if RunData.win_condition_type == RunData.WIN_SCORE:
+			score_label.show()
+		return
+	var progress: int = RunData.best_cascade_score_this_round
+	var target: int = RunData.cascade_score_target
+	var done: bool = progress >= target
+	var check: String = " ✓" if done else ""
+	cascade_score_progress_label.text = "[color=#88ddaa]Best Cascade[/color]  %d / %d%s" % [progress, target, check]
+	score_label.hide()
+	cascade_score_progress_label.show()
 
 
 func _refresh_bomb_label() -> void:
@@ -1791,14 +1817,18 @@ func _consume_pending_win_condition() -> void:
 		# win_condition_type + progress carries into the boss round (instant win).
 		# Win conditions pack — May 14 2026: include the new alts, but exclude
 		# Rainbow when a Blackout-type boss is active (same rule as roll_alt_offer).
+		# Post-PR: Cascade Score added as the friendlier always-available alt;
+		# Wave Score gated to ante 4+ to keep boss rounds achievable early.
 		var pool: Array = [
 			RunData.WIN_SCORE, RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY,
 			RunData.WIN_JELLY, RunData.WIN_CASCADE_CHAIN, RunData.WIN_SUPER_ACTIVATION,
 			RunData.WIN_LONG_MATCH, RunData.WIN_RAINBOW, RunData.WIN_WAVE_SCORE,
-			RunData.WIN_BIG_POP,
+			RunData.WIN_BIG_POP, RunData.WIN_CASCADE_SCORE,
 		]
 		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 			pool.erase(RunData.WIN_RAINBOW)
+		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
+			pool.erase(RunData.WIN_WAVE_SCORE)
 		RunData.apply_win_condition(pool[randi() % pool.size()])
 		return
 	var pending: String = RunData.pending_win_condition

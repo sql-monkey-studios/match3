@@ -138,6 +138,7 @@ var win_condition_picks: Dictionary = {
 	WIN_RAINBOW:          0,
 	WIN_WAVE_SCORE:       0,
 	WIN_BIG_POP:          0,
+	WIN_CASCADE_SCORE:    0,
 }
 
 # Set by RoundIntro when the player picks a condition. Consumed (and cleared)
@@ -176,6 +177,13 @@ const WIN_LONG_MATCH:       String = "long_match"
 const WIN_RAINBOW:          String = "rainbow"
 const WIN_WAVE_SCORE:       String = "wave_score"
 const WIN_BIG_POP:          String = "big_pop"
+const WIN_CASCADE_SCORE:    String = "cascade_score"
+
+# Wave Score is the late-game version of Cascade Score (single wave, harder).
+# Excluded from the random alt pool until the player has had a chance to
+# build engine pieces. Cascade Score (sum across a cascade chain) is the
+# entry-level alternative and is always available.
+const WAVE_SCORE_MIN_ANTE: int = 4
 
 # Win condition for the current round.
 #   WIN_SCORE         — reach target_score (default)
@@ -207,6 +215,10 @@ var best_wave_score_this_round: int = 0
 var wave_score_target: int = 0
 var best_pop_size_this_round: int = 0
 var big_pop_target: int = 0
+# Cascade Score — sum of every wave's score within a single cascade chain.
+# Updated by Board at the end of each cascade; we track the best across the round.
+var best_cascade_score_this_round: int = 0
+var cascade_score_target: int = 0
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -300,6 +312,8 @@ func start_new_run() -> void:
 	wave_score_target = 0
 	best_pop_size_this_round = 0
 	big_pop_target = 0
+	best_cascade_score_this_round = 0
+	cascade_score_target = 0
 	stonks_value = 0
 	polished_joker_id = ""
 	win_condition_picks = {
@@ -313,6 +327,7 @@ func start_new_run() -> void:
 		WIN_RAINBOW:          0,
 		WIN_WAVE_SCORE:       0,
 		WIN_BIG_POP:          0,
+		WIN_CASCADE_SCORE:    0,
 	}
 	pending_win_condition = ""
 	pending_win_condition_color = -1
@@ -446,6 +461,16 @@ func compute_target_for(type: String) -> int:
 			raw = int(float(base_ws) * mult)
 		WIN_BIG_POP:
 			raw = int(float(BASE_BIG_POP + (ante - 1) * BIG_POP_PER_ANTE) * mult)
+		WIN_CASCADE_SCORE:
+			# Sum of all waves within one cascade chain. Friendlier early-game
+			# alternative to Wave Score — a 3-wave cascade contributes 3× as much
+			# as a single wave would. Scale at ~40% of the round's Score target.
+			var base_cs: int
+			if ante <= ANTE_BASE_TARGETS.size():
+				base_cs = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.40)
+			else:
+				base_cs = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.40)
+			raw = int(float(base_cs) * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = int(float(raw) * 0.9)
@@ -481,6 +506,8 @@ func apply_win_condition(type: String, color_override: int = -1) -> void:
 	wave_score_target = 0
 	best_pop_size_this_round = 0
 	big_pop_target = 0
+	best_cascade_score_this_round = 0
+	cascade_score_target = 0
 	match type:
 		WIN_COLLECT_COLOR:
 			win_condition_color = color_override if color_override >= 0 else randi() % 6
@@ -503,23 +530,31 @@ func apply_win_condition(type: String, color_override: int = -1) -> void:
 			wave_score_target = compute_target_for(type)
 		WIN_BIG_POP:
 			big_pop_target = compute_target_for(type)
+		WIN_CASCADE_SCORE:
+			cascade_score_target = compute_target_for(type)
 
 
 # Returns a randomly chosen alt win condition that has NOT been offered yet
 # this ante. Returns "" if all options exhausted (falls back to WIN_COLLECT_COLOR).
-# Win conditions pack — May 14 2026: expanded pool to 9 alts.
-# Rainbow is excluded when the Blackout boss is active (one color unmatchable →
-# condition is impossible). All others are universally compatible.
+# Win conditions pack — May 14 2026: expanded pool to 10 alts (Cascade Score
+# added post-PR after playtest showed Wave Score is too hard at low antes).
+# Rainbow is excluded when the Blackout/Multi-Debuff boss is active (one color
+# unmatchable). Wave Score is gated to ante WAVE_SCORE_MIN_ANTE+; Cascade Score
+# is the friendlier always-available alternative.
 func roll_alt_offer() -> String:
 	var pool: Array = [
 		WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY,
 		WIN_CASCADE_CHAIN, WIN_SUPER_ACTIVATION, WIN_LONG_MATCH,
-		WIN_RAINBOW, WIN_WAVE_SCORE, WIN_BIG_POP,
+		WIN_RAINBOW, WIN_WAVE_SCORE, WIN_BIG_POP, WIN_CASCADE_SCORE,
 	]
 	# Hard-exclude Rainbow when a Blackout-type boss is active this ante — one
 	# color will be unmatchable, making the all-5-colors requirement impossible.
 	if ante_boss_id == Bosses.BOSS_BLACKOUT or ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 		pool.erase(WIN_RAINBOW)
+	# Wave Score is too punishing without an established engine. Hide it until
+	# the player has had a few antes to set up.
+	if get_ante() < WAVE_SCORE_MIN_ANTE:
+		pool.erase(WIN_WAVE_SCORE)
 	var available: Array = pool.filter(func(t: String) -> bool:
 		return not ante_alt_offers_used.has(t)
 	)
@@ -571,6 +606,14 @@ func update_best_wave_score(wave_total: int) -> void:
 func update_best_pop_size(pop_count: int) -> void:
 	if pop_count > best_pop_size_this_round:
 		best_pop_size_this_round = pop_count
+
+
+# Called by Board at the end of each cascade (for WIN_CASCADE_SCORE). Pass the
+# summed wave_total across every wave in the cascade; we track the best across
+# the round.
+func update_best_cascade_score(cascade_total: int) -> void:
+	if cascade_total > best_cascade_score_this_round:
+		best_cascade_score_this_round = cascade_total
 
 
 # --- Derived values ---------------------------------------------------------
@@ -1094,6 +1137,8 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"wave_score_target": wave_score_target,
 		"best_pop_size_this_round": best_pop_size_this_round,
 		"big_pop_target": big_pop_target,
+		"best_cascade_score_this_round": best_cascade_score_this_round,
+		"cascade_score_target": cascade_score_target,
 	}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
@@ -1185,12 +1230,13 @@ func load_game() -> String:
 			WIN_RAINBOW:          int(wcp.get(WIN_RAINBOW, 0)),
 			WIN_WAVE_SCORE:       int(wcp.get(WIN_WAVE_SCORE, 0)),
 			WIN_BIG_POP:          int(wcp.get(WIN_BIG_POP, 0)),
+			WIN_CASCADE_SCORE:    int(wcp.get(WIN_CASCADE_SCORE, 0)),
 		}
 	else:
 		win_condition_picks = {
 			WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
 			WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
-			WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0,
+			WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0, WIN_CASCADE_SCORE: 0,
 		}
 	pending_win_condition       = str(data.get("pending_win_condition", ""))
 	pending_win_condition_color = int(data.get("pending_win_condition_color", -1))
@@ -1229,6 +1275,8 @@ func load_game() -> String:
 	wave_score_target           = int(data.get("wave_score_target", 0))
 	best_pop_size_this_round    = int(data.get("best_pop_size_this_round", 0))
 	big_pop_target              = int(data.get("big_pop_target", 0))
+	best_cascade_score_this_round = int(data.get("best_cascade_score_this_round", 0))
+	cascade_score_target          = int(data.get("cascade_score_target", 0))
 	# If loading and the ante's boss preview was never rolled (old save predating
 	# this system), roll one now so RoundIntro has something to show.
 	if ante_boss_id == "" and not Bosses.catalog().is_empty():

@@ -91,7 +91,7 @@ All 19 items from this batch shipped in `feature/items-pack-tommy` (May 14, 2026
 
 ## Win Conditions — SHIPPED 2026-05-14
 
-Pool as of May 14 2026: Score + 9 alts (Collect Color, Cotton Candy, Jelly, Cascade Chain, Super Activation, Long Match, Rainbow, Wave Score, Big Pop) + 1 boss-locked (Defuse Bombs).
+Pool as of May 14 2026: Score + 10 alts (Collect Color, Cotton Candy, Jelly, Cascade Chain, Super Activation, Long Match, Rainbow, Wave Score, Big Pop, Cascade Score) + 1 boss-locked (Defuse Bombs). Cascade Score was added post-PR after playtesting showed Wave Score is too punishing at low antes — Wave Score is now gated to ante ≥ `WAVE_SCORE_MIN_ANTE` (= 4), and Cascade Score is the friendlier always-available equivalent (sum across a cascade chain at ~40% of Score target).
 
 ### Design notes (read before adding more)
 
