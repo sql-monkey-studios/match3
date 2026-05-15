@@ -17,20 +17,8 @@ jobs:
         with:
           lfs: true
 
-      - name: Cache export templates
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/share/godot/export_templates
-          key: godot-templates-4.6.2
-
-      - name: Install export templates
-        run: |
-          mkdir -p ~/.local/share/godot/export_templates/4.6.2.stable
-          if [ ! -f ~/.local/share/godot/export_templates/4.6.2.stable/version.txt ]; then
-            curl -L "https://github.com/godotengine/godot/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz" -o /tmp/templates.tpz
-            cd /tmp && unzip -o templates.tpz
-            mv /tmp/templates/* ~/.local/share/godot/export_templates/4.6.2.stable/
-          fi
+      # Export templates are already bundled inside the barichello/godot-ci
+      # image, so no separate install step is needed.
 
       - name: Build web export
         run: |
@@ -41,7 +29,7 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          curl -L -o butler.zip https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
+          wget -O butler.zip https://broth.itch.ovh/butler/linux-amd64/LATEST/archive/default
           unzip butler.zip
           chmod +x butler
           ./butler push build/web tkneeland/match3:web --userversion-file /dev/stdin <<< "${{ github.sha }}"
