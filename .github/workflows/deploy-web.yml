@@ -17,8 +17,25 @@ jobs:
         with:
           lfs: true
 
-      # Export templates are already bundled inside the barichello/godot-ci
-      # image, so no separate install step is needed.
+      # The barichello/godot-ci image bundles templates under /root, but
+      # GitHub Actions runs the container with HOME=/github/home — Godot
+      # then looks under /github/home/.local/share/godot/... and finds
+      # nothing. So we download templates into that expected path. wget
+      # is in the container; curl is not.
+      - name: Cache export templates
+        uses: actions/cache@v4
+        with:
+          path: /github/home/.local/share/godot/export_templates
+          key: godot-templates-4.6.2
+
+      - name: Install export templates
+        run: |
+          mkdir -p /github/home/.local/share/godot/export_templates/4.6.2.stable
+          if [ ! -f /github/home/.local/share/godot/export_templates/4.6.2.stable/version.txt ]; then
+            wget -O /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz"
+            cd /tmp && unzip -o templates.tpz
+            mv /tmp/templates/* /github/home/.local/share/godot/export_templates/4.6.2.stable/
+          fi
 
       - name: Build web export
         run: |
