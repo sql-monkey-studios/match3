@@ -21,6 +21,9 @@ const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 const BUTTON_W: float = 110.0
 const BUTTON_H: float = 30.0
 const BUTTON_MARGIN: float = 12.0
+# Extra bottom inset so the button clears the StartMenu version label
+# (and any other scene's bottom-edge HUD) instead of overlapping it.
+const BUTTON_BOTTOM_INSET: float = 36.0
 const MODAL_W: float = 520.0
 const MODAL_H: float = 500.0
 const TOAST_SECONDS: float = 3.0
@@ -50,7 +53,7 @@ func _build_button() -> void:
 	_button.text = "Feedback"
 	_button.add_theme_font_size_override("font_size", 13)
 	_button.size = Vector2(BUTTON_W, BUTTON_H)
-	_button.position = Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_MARGIN)
+	_button.position = Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET)
 	_button.pressed.connect(_open_modal)
 	add_child(_button)
 
@@ -216,7 +219,7 @@ func _show_toast(msg: String) -> void:
 	_toast_label.add_theme_font_size_override("font_size", 13)
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
 	_toast_label.size = Vector2(240, 22)
-	_toast_label.position = Vector2(1280.0 - 240.0 - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_MARGIN - 26.0)
+	_toast_label.position = Vector2(1280.0 - 240.0 - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET - 26.0)
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
