@@ -4,6 +4,56 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 15, 2026 — Pre-EA balance pass (Austin's plan landed)
+
+Executed `BALANCE_PLAN_AUSTIN.md` end-to-end on `feature/balance-pass-austin-impl`. Rebased on top of Tommy's structural PR (#56). Pure tuning + boss-formula scaling + win-condition target adjustments — no new mechanics.
+
+### Joker cost changes (`scripts/Jokers.gd`)
+- Mult Lock $160 → $135 (endgame capstone shouldn't be priciest; setup cost justifies the lower price)
+- Free Lookahead $115 → $135 (pairs with Tommy's POLISH_EXCLUDED add — cost + Polish exclusion together kill the infinite-swap exploit)
+- Patience is Key $130 → $100 (Tommy reworked the joker to add idle-super gold income; price drop reflects the change in dominant-strategy framing)
+- Portfolio $90 → $75 (mid-range rare; was undertuned vs. Penny on most boards)
+- Risk Taker $110 → $80 (trigger window is narrow — only ≤3 swaps remaining — and not worth a rare-tier price)
+- Gravity Flip $105 → $130 (catalog-consistency with other rare intersection effects; also the natural Gravity Shift boss counter)
+- Magnet $45 → $55 (cascade-fuel chains were too cheap at $45)
+- Stonks $30 → $50 with sell floor $5 (free-$30-then-resell-for-$15-profit on round 1 was the cheapest meta-progression piece in the game; entry cost is now real and `RunData.STONKS_SELL_FLOOR = 5` floors `get_joker_sell_price` so re-selling immediately isn't pure profit)
+- Lone Wolf: kept at $45 but formula tuned (`LONE_WOLF_BASE 20 → 25`, `LONE_WOLF_PENALTY 5 → 3` in Board.gd) — at full 5-joker capacity the joker now still contributes +13 base chips instead of zeroing out
+- Score Spike $65 → $45 (weakest shape-4 effect; pay-to-play tier)
+- Gold Vein $80 → $95 (+50g per activation is run-defining economy — real-money cost now)
+- Freeze Frame $105 → $80 (niche utility)
+
+### Item cost changes (`scripts/Items.gd`)
+- Greed Token: free → $15 (was free-$30-acquisition at round-start because gold_gain_multiplier kicks in immediately on the round 1 starting gold; keeps −2 swap penalty)
+- Cherry Pick $13 → $16 (Banked Swap parity)
+- Jelly Solvent $30 → $50 (per-layer cost math; was the auto-buy against the Jelly boss)
+- Mystery Box $50 → $40
+- Color Convert $25 → $15
+- Match Mulligan $25 → $18
+- Extra Turns $70 → $50
+- Sweet Glaze (Global Boost) $32 → $40 (tier bump — all-color boost is stronger than any single-color one)
+- Spawn Tilt items (×6, factory default) $25 → $15 each
+- Bomb Diffuser $18 → $30 (boss-counter pricing)
+
+### Voucher cost changes (`scripts/Vouchers.gd`)
+- Modest Goals $200 → $300 (−10% × 24 rounds is enormous run-long value)
+- Endowment $200 → $325 ($20/round × 24 rounds = $480 of value)
+- Negative Mirror $125 → $175 (stacks aggressively with Bargain Hunter — double effective negative jokers per shop)
+
+### Boss formula changes (`scripts/Main.gd`, `scripts/Board.gd`)
+- **Tight Deadline** (+ Multi-Debuff's swap-reduction piece): `max(8, 13 - ante)` — 12 / 11 / 10 / 9 swaps at antes 1–4, then floored at 8. Was a flat 12.
+- **Minefield**: initial bombs `clamp(ante, 1, 3)` — 1 / 2 / 3 at antes 1–3+. Was a flat 3 (overwhelming at ante 1). Target formula `3 + 2*(ante-1)` is unchanged.
+- **Drought**: starting threshold `max(4, 6 - max(0, 3 - ante))` — 4 / 5 / 6 at antes 1–3+. Was a flat 6. Added `Board.set_wave_threshold_for_ante(ante)` setter, called from `Main._apply_boss_modifiers`'s BOSS_WAVE branch. Threshold increment (2) is unchanged.
+- **Gold Drain** (+ Multi-Debuff): per-round cap of 50g (`Main.GOLD_DRAIN_ROUND_CAP`), tracked via `_gold_drain_this_round` (Main-scoped, resets per-round since Main is per-round scene). 5g/swap unchanged. Stops the boss from bottoming out a long round's whole bank.
+
+### Win-condition target changes (`scripts/RunData.gd`)
+- **Rainbow**: `BASE_RAINBOW_PER_COLOR 3 → 4.0`, `RAINBOW_PER_COLOR_PER_ANTE 1 → 0.5` (both became `float`). Formula is `4 + 0.5 × (ante - 1)` per color (rounded after pick-multiplier scaling). Old `3` was easier than the Score target at ante 1 — easy pivot for "free win" picks.
+- **Cascade Score**: scale of round Score target bumped from 40% → 50%. Cascade Score was the friendliest alt — a 3-wave cascade contributed 3× a single wave's score for 40% of Score's target. New rate keeps it reachable but no longer dominant.
+
+### Files touched
+6 files, +85/−51 lines: `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Vouchers.gd`, `scripts/Main.gd`, `scripts/Board.gd`, `scripts/RunData.gd` + CLAUDE.md doc updates for Drought / Minefield / Gold Drain / Rainbow / Cascade Score.
+
+---
+
 ## [Tommy] May 15, 2026 — Pre-EA balance pass (Tommy's plan landed)
 
 Executed `BALANCE_PLAN_TOMMY.md` end-to-end on `feature/balance-pass-tommy-impl`. Lands first; Austin's cost-tuning PR rebases on top.
@@ -91,61 +141,6 @@ Overall codebase health verdict: **EA-ready with caveats** — none of the findi
 ### Process notes
 - Two agents launched in parallel as background Opus runs with 4-hour cron backups. The cron backups didn't end up needed but the safety net was right — the first deep balance pass died mid-write at the token quota limit; the file landed on disk before the death and was complete on inspection. Code review agent died with zero output and was re-run after the quota window reset.
 - Merged via PR [#52](https://github.com/tkneeland/match3/pull/52). No `/simplify` run (no code).
-
----
-
-## [Tommy] May 14, 2026 — Web deploy pipeline actually works
-
-PR #45 set up the GitHub Actions → itch.io deploy but it had never run green. Four follow-up PRs to get it working end-to-end:
-
-- **#47** — removed `curl` from the workflow (not in the `barichello/godot-ci` container); replaced with `wget`.
-- **#48** — re-added the export-templates install step, downloading into `/github/home/.local/share/godot/export_templates/4.6.2.stable/`. The barichello image bundles templates under `/root`, but GitHub Actions runs the container with `HOME=/github/home`, so Godot couldn't find them.
-- **#49** — pointed the Butler download at `broth.itch.zone` instead of the old `broth.itch.ovh` (DNS no longer resolves).
-- **#50** — replaced the `<<<` here-string passing the commit SHA to Butler with `--userversion "$SHA"`. The container shell is POSIX `sh`, not bash.
-- **One-time manual step on itch.io** — Butler's first push created a new `web` channel; on the itch.io project's Uploads page I had to mark the new file as the "play in browser" one. Subsequent pushes overwrite the same file slot, no further intervention needed.
-
----
-
-## [Tommy] May 14, 2026 — Hide Quit button on web
-
-Tiny polish pass on the start menu for the browser build.
-
-- `scripts/StartMenu.gd` — wrapped the Quit button (and its leading `HSeparator`) in `if not OS.has_feature("web")`. On web the player closes the tab; `get_tree().quit()` is a no-op in browsers anyway.
-- The in-game `Save & Quit to Menu` and shop `Quit to Menu` buttons are unchanged — they return to the start menu, which is still useful on web.
-
----
-
-## [Tommy] May 14, 2026 — Web export + candy icon refactor
-
-Got the game running in browsers as a step toward public playtest on itch.io. CI/CD auto-deploys every push to main.
-
-### Web export
-- Added single-threaded Web export preset in `export_presets.cfg` (outputs to `build/web/`). Single-threaded chosen over threaded for broader hosting/device compatibility — perf cost is negligible for a match3.
-- Installed Godot 4.6.2 web export templates locally.
-- GitHub Actions workflow at `.github/workflows/deploy-web.yml` runs on push to main, exports headless via `barichello/godot-ci:4.6.2`, pushes to itch.io via Butler. Requires `BUTLER_API_KEY` repo secret.
-- Added `/build/` to `.gitignore`.
-
-### Candy icon refactor
-- First web-build test showed candy shape glyphs (●■▲◆✚⬢) rendering as tofu boxes — Godot's bundled web font doesn't include Unicode geometric shapes (U+25A0–U+25FF).
-- Replaced Unicode symbols with SVG image files at `assets/icons/candies/` (circle, square, triangle, diamond, cross, hexagon).
-- New helpers in `GameUI.gd`: `shape_icon_path(tile_type)`, `shape_icon_bbcode(tile_type, size)`, `shape_name(tile_type)`.
-- Updated 7 call sites across Shop.gd, Main.gd, RoundIntro.gd, GameUI.gd. RichTextLabel sites use `[img=N]` BBCode; the one plain Label (round-result overlay) uses `shape_name` for plain text.
-- Foundation for replacing all art with image assets later.
-
-### Lessons learned
-- A win-condition bug appeared mid-test where alt picks always defaulted to Score; resolved after rebuild — most likely a browser cache issue.
-- Unicode glyphs that work on native (macOS supplies system font fallbacks) silently fail on web. Use images for anything non-ASCII that needs visual identity.
-
----
-
-## [Austin] May 14, 2026 — FUTURE_IDEAS brainstorm
-
-Documentation-only session. Pulled Tommy's two May 14 packs (items + win conditions), then added four ideas to `FUTURE_IDEAS.md`.
-
-- **Pre-loaded Super** (item idea, Power-ups section) — Permanent item that places a specific super candy on the board at the start of each round. One item variant per match type (4-in-a-row, 5-in-a-row, T-shape, 2×2 square); multiple copies place multiple starting supers. Synergies: Patience is Key, Mult Lock, Echo, Sniper.
-- **Candy Crush joker** (legendary, ~$200, Jokers section) — Swapping any candy adjacent to a super activates it; costs 1 swap, NOT treated as matchless (no Reckless penalty, no Buffer trigger). Adjacent tile returns to its cell. Implementation hook at the TOP of `_try_swap`'s matchless branch. Dream combo: Sniper chain.
-- **Design Philosophy section** — Two notes: (1) Jokers = gameplay-changing / rule-bending (limited slots, build-defining), items = incremental upgrades (stackable stat boosts). (2) Consider reducing base swap count and letting Loose Pockets serve as the swap-budget tool — creates meaningful shop decisions between scoring jokers and survival.
-- **Drag-to-Swap input mode** (Systems section) — Settings toggle: hold-drag-release swap as alternative to click→click. Overlay highlights candidate target cell while dragging. Consumable armed-click flows (`_armed_consumable != ""`) are exempt from drag mode.
 
 ---
 

@@ -17,6 +17,12 @@ var target_score: int = 0
 var starting_moves: int = 0
 var round_over: bool = false
 var _moves_since_bomb_spawn: int = 0
+# Total gold drained by Gold Drain / Multi-Debuff this round. Capped at
+# GOLD_DRAIN_ROUND_CAP so the boss can't bottom-out a player's whole bank in
+# a long round. Reset at round start (Main._ready scope = per-round scene).
+var _gold_drain_this_round: int = 0
+const GOLD_DRAIN_ROUND_CAP: int = 50
+const GOLD_DRAIN_PER_SWAP: int = 5
 var won_this_round: bool = false
 var pending_win: bool = false
 var _is_run_win: bool = false  # true when ante 8 boss is cleared
@@ -398,10 +404,13 @@ func _on_move_made() -> void:
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
-			and RunData.gold > 0:
-		var drain: int = min(5, RunData.gold)
-		RunData.gold -= drain
-		hint_label.text = "Gold Drain — -%dg" % drain
+			and RunData.gold > 0 and _gold_drain_this_round < GOLD_DRAIN_ROUND_CAP:
+		var remaining_cap: int = GOLD_DRAIN_ROUND_CAP - _gold_drain_this_round
+		var drain: int = min(GOLD_DRAIN_PER_SWAP, min(RunData.gold, remaining_cap))
+		if drain > 0:
+			RunData.gold -= drain
+			_gold_drain_this_round += drain
+			hint_label.text = "Gold Drain — -%dg" % drain
 	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
 		board.tick_bomb_timers()
 		_moves_since_bomb_spawn += 1
@@ -1844,7 +1853,9 @@ func _consume_pending_win_condition() -> void:
 func _apply_boss_modifiers() -> void:
 	match RunData.current_boss_id:
 		Bosses.BOSS_TIGHT_DEADLINE:
-			RunData.moves_remaining = 12
+			# Per-ante scaling: max(8, 13 - ante). 12 at ante 1, 11 at ante 2, ...
+			# floored at 8 from ante 5 onward so late-game endless stays playable.
+			RunData.moves_remaining = max(8, 13 - RunData.get_ante())
 		Bosses.BOSS_BLACKOUT:
 			RunData.blackout_color = randi() % 6
 		Bosses.BOSS_BOMB_TILES:
@@ -1852,9 +1863,12 @@ func _apply_boss_modifiers() -> void:
 			RunData.win_condition_type = RunData.WIN_DEFUSE_BOMBS
 			RunData.bombs_to_defuse = 3 + (ante - 1) * 2
 			RunData.bombs_defused = 0
-			board.spawn_bomb()
-			board.spawn_bomb()
-			board.spawn_bomb()
+			# Initial bombs scale with ante: max(1, ante). 1 at ante 1, 2 at ante 2,
+			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
+			# choke at start. Was a flat 3 — overwhelming at ante 1.
+			var initial_bombs: int = clamp(ante, 1, 3)
+			for _i in range(initial_bombs):
+				board.spawn_bomb()
 		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
 			# runs later in _ready and reads win_condition_type, so the initial
@@ -1867,8 +1881,9 @@ func _apply_boss_modifiers() -> void:
 			pass
 		Bosses.BOSS_MULTI_DEBUFF:
 			# Compounded modifiers: reduced swaps + blacked out color + per-swap
-			# gold drain (the gold drain piece fires from _on_move_made).
-			RunData.moves_remaining = 12
+			# gold drain (the gold drain piece fires from _on_move_made). Endless-
+			# only, so ante is always 9+ — the Tight Deadline formula floors at 8.
+			RunData.moves_remaining = max(8, 13 - RunData.get_ante())
 			RunData.blackout_color = randi() % 6
 		Bosses.BOSS_JELLY:
 			# Force the jelly win condition with multi-layer cells. spawn_jelly_tiles
@@ -1879,9 +1894,10 @@ func _apply_boss_modifiers() -> void:
 			RunData.apply_win_condition(RunData.WIN_JELLY)
 			RunData.jelly_target = cells * RunData.JELLY_LAYERS_BOSS
 		Bosses.BOSS_WAVE:
-			# No setup needed — Board reads current_boss_id during cascade and
-			# suppresses in-cascade refills, then refills once per cleared threshold.
-			pass
+			# Board reads current_boss_id during cascade and suppresses in-cascade
+			# refills, then refills once per cleared threshold. Set the starting
+			# threshold based on ante: 4/5/6 at antes 1/2/3+ (was a flat 6).
+			board.set_wave_threshold_for_ante(RunData.get_ante())
 
 
 func _show_boss_banner() -> void:

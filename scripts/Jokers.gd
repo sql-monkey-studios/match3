@@ -59,14 +59,14 @@ static func _build_catalog() -> Array:
 	list.append(_make("trickle",        "Trickle",          "Every 10 matches restores +1 swap.",
 			38,  "on_match", "uncommon"))
 	list.append(_make("magnet",         "Magnet",           "After every match, converts one random tile to the most common color currently on the board.",
-			45,  "on_match", "uncommon"))
+			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
-	list.append(_make("lone_wolf",      "Lone Wolf",        "+20 base chips per match. −5 for each other joker you own. (At full capacity: +0)",
+	list.append(_make("lone_wolf",      "Lone Wolf",        "+25 base chips per match. −3 for each other joker you own. (At full 5-joker capacity: +13)",
 			45,  "on_match", "uncommon"))
 
 	list.append(_make("portfolio",      "Portfolio",        "Every match earns base chips equal to 1/10th of the total sell value of your other owned jokers.",
-			90,  "on_match", "rare"))
+			75,  "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
 	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), add +250 base chips and refund 1 swap.",
@@ -80,11 +80,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("column_clearer", "Column Clearer",   "When the super candy activates, destroys every tile in its column.",
 			55,  "shape_4", "common"))
 	list.append(_make("score_spike",    "Score Spike",      "When the super candy activates, adds +75 base chips before multipliers.",
-			65,  "shape_4", "common"))
+			45,  "shape_4", "common"))
 	list.append(_make("move_refund_j",  "Swap Refund",      "When the super candy activates, restores 1 swap.",
 			70,  "shape_4", "uncommon"))
 	list.append(_make("gold_vein",      "Gold Vein",        "When the super candy activates, grants +50 gold.",
-			80,  "shape_4", "uncommon"))
+			95,  "shape_4", "uncommon"))
 
 	# --- Intersection (T/L/+) super candy effects --------------------------
 	list.append(_make("transmute",      "Transmute",        "When the super candy activates, converts all tiles of one random color into another, AND refunds 1 swap.",
@@ -92,13 +92,13 @@ static func _build_catalog() -> Array:
 	list.append(_make("area_bomb",      "Area Bomb",        "When the super candy activates, destroys all tiles in a 3×3 area centered on it.",
 			100, "shape_intersection", "uncommon"))
 	list.append(_make("gravity_flip",   "Gravity Flip",     "When the super candy activates, gravity shifts 90° for one full cascade.",
-			105, "shape_intersection", "rare"))
+			130, "shape_intersection", "rare"))
 	list.append(_make("color_sweep",    "Color Sweep",      "When the super candy activates, destroys all same-color tiles within a 5×5 area.",
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("gilded",         "Gilded",           "When the super candy activates, adds 0.25× current gold as base chips before multipliers.",
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("free_lookahead", "Free Lookahead",   "Each super candy activated in a single swap (including chains) banks 2 free swaps. Banked swaps carry over and are spent one at a time via the HUD button.",
-			115, "shape_intersection", "rare"))
+			135, "shape_intersection", "rare"))
 	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is.",
 			120, "shape_intersection", "rare"))
 
@@ -119,7 +119,7 @@ static func _build_catalog() -> Array:
 	list.append(_make("color_bomb",     "Color Bomb",       "When the super candy activates, destroys every tile on the board matching its color.",
 			135, "shape_5", "rare"))
 	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, freezes your cascade multiplier at its current value for the rest of the round.",
-			160, "shape_5", "rare"))
+			135, "shape_5", "rare"))
 
 	list.append(_make("pinata",         "Pinata",           "When the super candy activates, adds 1 random common item to your inventory.",
 			130, "shape_5", "rare"))
@@ -128,7 +128,7 @@ static func _build_catalog() -> Array:
 	list.append(_make("void",           "Void",             "When the super candy activates, removes all tiles of the least common color currently on the board.",
 			100, "shape_square", "uncommon"))
 	list.append(_make("freeze_frame",   "Freeze Frame",     "After the super candy activates, gravity pauses for one full turn (tiles don't fall after the next swap).",
-			105, "shape_square", "uncommon"))
+			80, "shape_square", "uncommon"))
 	list.append(_make("gold_cube",      "Gold Cube",        "When the super candy activates, grants gold equal to round number × 10.",
 			110, "shape_square", "uncommon"))
 	list.append(_make("score_mirror",   "Score Mirror",     "When the super candy activates, multiplies current accumulated score by ×1.25.",
@@ -146,7 +146,7 @@ static func _build_catalog() -> Array:
 
 	list.append(_make("patience_is_key", "Patience is Key",
 			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +$1 per scored wave (per copy).",
-			130, "passive", "rare"))
+			100, "passive", "rare"))
 
 	list.append(_make("last_stand",      "Last Stand",
 			"While 5 or fewer swaps remain, the cascade multiplier gains +0.10× for each swap below 5 (max +0.50× at 0 swaps).",
@@ -160,16 +160,19 @@ static func _build_catalog() -> Array:
 			140, "passive", "rare"))
 
 	# --- Investment ---------------------------------------------------------
+	# Sell price is the live `stonks_value` floored at `RunData.STONKS_SELL_FLOOR`
+	# (= 5). The catalog `sell_price` field below is informational only — the
+	# real sell math lives in `RunData.get_joker_sell_price`.
 	var stonks: Dictionary = _make("stonks", "Stonks",
-			"Gains +1 sell value after every match group. Carries over between rounds. Starts worthless.",
-			30, "on_match", "common")
-	stonks.sell_price = 0
+			"Gains +1 sell value after every match group. Carries over between rounds. Starts at $5 sell value.",
+			50, "on_match", "common")
+	stonks.sell_price = 5
 	list.append(stonks)
 
 	# --- Austin's content pack: jokers ---
 	list.append(_make("risk_taker",     "Risk Taker",
 			"While you have 3 or fewer swaps remaining, every match earns +50% base chips.",
-			110, "on_match", "uncommon"))
+			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
 			"After you've matched a color 5+ times this round, every additional match of that color adds +20 base chips.",
 			35,  "on_match", "common"))

@@ -109,8 +109,8 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # --- Phase 2 effect tuning --------------------------------------------------
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
-const LONE_WOLF_BASE: int = 20                 # lone wolf: base chips per match
-const LONE_WOLF_PENALTY: int = 5               # lone wolf: chips lost per other joker owned
+const LONE_WOLF_BASE: int = 25                 # lone wolf: base chips per match
+const LONE_WOLF_PENALTY: int = 3               # lone wolf: chips lost per other joker owned
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
@@ -639,6 +639,15 @@ func get_streak_bonus() -> int:
 # round saves so resuming preserves the current ramp.
 func get_wave_threshold() -> int:
 	return _wave_threshold
+
+
+# Drought boss: set the starting threshold for this round based on the ante.
+# Called by Main._apply_boss_modifiers when the Drought boss activates. Scales
+# the ramp's STARTING value (not the increment) — early antes get a friendlier
+# first refill cadence. max(4, 6 - max(0, 3 - ante)) = 4 at ante 1, 5 at ante 2,
+# 6 at ante 3+. Idempotent if called multiple times within a single round.
+func set_wave_threshold_for_ante(ante: int) -> void:
+	_wave_threshold = max(4, 6 - max(0, 3 - ante))
 
 
 # Drought boss: tiles currently banked toward the next refill. Cumulative

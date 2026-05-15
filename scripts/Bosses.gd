@@ -51,7 +51,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_TIGHT_DEADLINE,
 		"name": "Tight Deadline",
-		"description": "You start with only 12 swaps this round.",
+		"description": "Reduced swap budget this round: max(8, 13 - ante). 12 at ante 1, dropping by 1 per ante to a floor of 8.",
 		"modifier_type": BOSS_TIGHT_DEADLINE,
 	})
 	list.append({
@@ -99,7 +99,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_WAVE,
 		"name": "Drought",
-		"description": "New tiles stop falling. Every 6 tiles you clear earns a refill — threshold climbs by 2 with each refill earned. Tiles bank across swaps.",
+		"description": "New tiles stop falling. Earn a refill every few tiles cleared — starting threshold scales with ante (4 / 5 / 6 at antes 1 / 2 / 3+), climbs by 2 per refill. Tiles bank across swaps.",
 		"modifier_type": BOSS_WAVE,
 	})
 	return list

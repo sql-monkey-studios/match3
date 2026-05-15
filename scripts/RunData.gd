@@ -49,8 +49,8 @@ const BASE_SUPER_ACTIVATIONS: int = 4
 const SUPER_ACTIVATIONS_PER_ANTE: int = 1
 const BASE_LONG_MATCHES: int = 4
 const LONG_MATCHES_PER_ANTE: int = 1
-const BASE_RAINBOW_PER_COLOR: int = 3
-const RAINBOW_PER_COLOR_PER_ANTE: int = 1
+const BASE_RAINBOW_PER_COLOR: float = 4.0
+const RAINBOW_PER_COLOR_PER_ANTE: float = 0.5
 const BASE_BIG_POP: int = 10
 const BIG_POP_PER_ANTE: int = 2
 
@@ -58,6 +58,10 @@ const BIG_POP_PER_ANTE: int = 2
 # Negative jokers cost more, but don't count against the slot limit.
 const NEGATIVE_OFFER_CHANCE: float = 0.08
 const NEGATIVE_COST_MULT: float = 2.0
+
+# Stonks sell-value floor — even at stonks_value 0, selling refunds $5 so the
+# $50 entry cost isn't fully recoverable on round-1 resell.
+const STONKS_SELL_FLOOR: int = 5
 
 var gold: int = 0
 var round_number: int = 1
@@ -458,7 +462,8 @@ func compute_target_for(type: String) -> int:
 			raw = int(float(BASE_LONG_MATCHES + (ante - 1) * LONG_MATCHES_PER_ANTE) * mult)
 		WIN_RAINBOW:
 			# K = required matches per color; win requires all 6 colors reach K.
-			raw = int(float(BASE_RAINBOW_PER_COLOR + (ante - 1) * RAINBOW_PER_COLOR_PER_ANTE) * mult)
+			# 4 / color at ante 1, ramping +0.5 per ante (rounded to int after scaling).
+			raw = int((BASE_RAINBOW_PER_COLOR + float(ante - 1) * RAINBOW_PER_COLOR_PER_ANTE) * mult)
 		WIN_WAVE_SCORE:
 			# Scale at ~25% of the round's Score target. No round-in-ante multiplier —
 			# a single big wave should be achievable on any round of the ante.
@@ -473,12 +478,12 @@ func compute_target_for(type: String) -> int:
 		WIN_CASCADE_SCORE:
 			# Sum of all waves within one cascade chain. Friendlier early-game
 			# alternative to Wave Score — a 3-wave cascade contributes 3× as much
-			# as a single wave would. Scale at ~40% of the round's Score target.
+			# as a single wave would. Scale at ~50% of the round's Score target.
 			var base_cs: int
 			if ante <= ANTE_BASE_TARGETS.size():
-				base_cs = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.40)
+				base_cs = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.50)
 			else:
-				base_cs = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.40)
+				base_cs = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.50)
 			raw = int(float(base_cs) * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
@@ -988,10 +993,11 @@ func remove_joker_at(index: int) -> bool:
 
 
 # Returns the current sell price for a joker. For most jokers this is the
-# static catalog value; for Stonks it's the accumulated stonks_value.
+# static catalog value; for Stonks it's the accumulated stonks_value with a
+# $5 floor so re-selling immediately after purchase isn't pure profit.
 func get_joker_sell_price(joker_id: String) -> int:
 	if joker_id == "stonks":
-		return stonks_value
+		return max(STONKS_SELL_FLOOR, stonks_value)
 	var catalog_cost: int = int(Jokers.by_id(joker_id).get("cost", 0))
 	var effective_cost: float = float(catalog_cost)
 	if is_joker_negative(joker_id):
