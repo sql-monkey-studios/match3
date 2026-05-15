@@ -4,6 +4,18 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 14, 2026 — Web deploy pipeline actually works
+
+PR #45 set up the GitHub Actions → itch.io deploy but it had never run green. Four follow-up PRs to get it working end-to-end:
+
+- **#47** — removed `curl` from the workflow (not in the `barichello/godot-ci` container); replaced with `wget`.
+- **#48** — re-added the export-templates install step, downloading into `/github/home/.local/share/godot/export_templates/4.6.2.stable/`. The barichello image bundles templates under `/root`, but GitHub Actions runs the container with `HOME=/github/home`, so Godot couldn't find them.
+- **#49** — pointed the Butler download at `broth.itch.zone` instead of the old `broth.itch.ovh` (DNS no longer resolves).
+- **#50** — replaced the `<<<` here-string passing the commit SHA to Butler with `--userversion "$SHA"`. The container shell is POSIX `sh`, not bash.
+- **One-time manual step on itch.io** — Butler's first push created a new `web` channel; on the itch.io project's Uploads page I had to mark the new file as the "play in browser" one. Subsequent pushes overwrite the same file slot, no further intervention needed.
+
+---
+
 ## [Tommy] May 14, 2026 — Hide Quit button on web
 
 Tiny polish pass on the start menu for the browser build.
