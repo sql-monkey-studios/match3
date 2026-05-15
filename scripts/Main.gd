@@ -536,9 +536,9 @@ func _end_round(won: bool) -> void:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
 		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
-			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
-			result_text = "Round %d cleared!\nCollected %d %s\n" % [
-				RunData.round_number, RunData.win_condition_color_progress, sym,
+			var name: String = GameUI.shape_name(RunData.win_condition_color)
+			result_text = "Round %d cleared!\nCollected %d %ss\n" % [
+				RunData.round_number, RunData.win_condition_color_progress, name,
 			] + result_text.substr(result_text.find("\n") + 1)
 		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
 			result_text = "Round %d cleared!\nDestroyed %d cotton candy\n" % [
@@ -602,11 +602,11 @@ func _end_round(won: bool) -> void:
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
-			var sym: String = GameUI.shape_symbol(RunData.win_condition_color)
-			result_label.text = "Out of swaps!\nCollected %d / %d %s\nRound %d — Run ended." % [
+			var name: String = GameUI.shape_name(RunData.win_condition_color)
+			result_label.text = "Out of swaps!\nCollected %d / %d %ss\nRound %d — Run ended." % [
 				RunData.win_condition_color_progress,
 				RunData.win_condition_color_target,
-				sym,
+				name,
 				RunData.round_number,
 			]
 		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
@@ -858,10 +858,10 @@ func _refresh_rainbow_label() -> void:
 	for c in range(6):
 		var count: int = int(RunData.rainbow_color_counts.get(c, 0))
 		var hex: String = GameUI.shape_color_hex(c)
-		var sym: String = GameUI.shape_symbol(c)
+		var icon: String = GameUI.shape_icon_bbcode(c, 18)
 		var capped: int = mini(count, k)
 		var done_chip: String = " ✓" if count >= k else ""
-		parts.append("[color=%s]%s %d/%d%s[/color]" % [hex, sym, capped, k, done_chip])
+		parts.append("%s [color=%s]%d/%d%s[/color]" % [icon, hex, capped, k, done_chip])
 	rainbow_progress_label.text = "  ".join(parts)
 	score_label.hide()
 	rainbow_progress_label.show()
@@ -936,11 +936,10 @@ func _refresh_color_progress_label() -> void:
 	var color: int = RunData.win_condition_color
 	var progress: int = RunData.win_condition_color_progress
 	var target: int = RunData.win_condition_color_target
-	var symbol: String = GameUI.shape_symbol(color)
-	var hex: String = GameUI.shape_color_hex(color)
+	var icon: String = GameUI.shape_icon_bbcode(color, 22)
 	var done: bool = progress >= target
 	var check: String = " ✓" if done else ""
-	color_progress_label.text = "[color=%s]%s[/color]  %d / %d%s" % [hex, symbol, progress, target, check]
+	color_progress_label.text = "%s  %d / %d%s" % [icon, progress, target, check]
 	score_label.hide()
 	color_progress_label.show()
 
@@ -1893,9 +1892,8 @@ func _show_boss_banner() -> void:
 	# (currently Blackout itself + Multi-Debuff). Driven off blackout_color
 	# rather than the boss id so future blackout-flavored bosses pick it up.
 	if RunData.blackout_color >= 0:
-		var sym: String = GameUI.shape_symbol(RunData.blackout_color)
-		var hex: String = GameUI.shape_color_hex(RunData.blackout_color)
-		color_note = "\n[color=%s]%s[/color] cannot be matched this round." % [hex, sym]
+		var icon: String = GameUI.shape_icon_bbcode(RunData.blackout_color, 18)
+		color_note = "\n%s cannot be matched this round." % icon
 	boss_banner_label.text = "[center][color=#ff6655]⚠ BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
 		boss.get("name", ""), boss.get("description", ""), color_note,
 	]

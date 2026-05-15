@@ -10,6 +10,7 @@
 
 # Export templates and build output
 /export/
+/build/
 *.apk
 *.aab
 *.ipa

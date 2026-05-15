@@ -73,6 +73,12 @@ Making certain match shapes spawns a **super candy** on the board — a glowing 
 
 ```
 match3/
+├── .github/
+│   └── workflows/
+│       └── deploy-web.yml  # Auto-deploy web build to itch.io on push to main (via Butler)
+├── assets/
+│   └── icons/
+│       └── candies/     # SVG icons for HUD/Shop candy displays (circle, square, triangle, diamond, cross, hexagon)
 ├── scenes/              # Godot scene files (.tscn)
 │   ├── Main.tscn        # Gameplay scene (board + HUD)
 │   ├── Shop.tscn        # Between-round shop
@@ -105,6 +111,7 @@ match3/
 │   ├── Bosses.gd        # Static catalog of boss modifiers (see "Content at a glance" for counts)
 │   └── Vouchers.gd      # Static catalog of vouchers (see "Content at a glance" for counts)
 ├── project.godot        # Godot project config (autoloads, viewport, main scene)
+├── export_presets.cfg   # Web export preset (single-threaded, outputs to build/web/)
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work
 ├── CHANGELOG_ARCHIVE.md # Older session entries (load on demand)
 ├── CLAUDE.md            # Shared Claude context file for both collaborators

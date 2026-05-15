@@ -394,16 +394,16 @@ func _refresh_card(i: int) -> void:
 		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color][/font_size][/center]%s" % [GameUI.NEGATIVE_HEX, rarity_line]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
-		var symbol: String = GameUI.shape_symbol(tile_type)
-		var hex: String = GameUI.shape_color_hex(tile_type)
-		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Boost[/font_size][/center]%s" % [hex, symbol, rarity_line]
-		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [hex, symbol]
+		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 38)
+		var icon_small: String = GameUI.shape_icon_bbcode(tile_type, 22)
+		card.name_label.text = "[center]%s  [font_size=18]Boost[/font_size][/center]%s" % [icon_big, rarity_line]
+		card.desc_label.text = "[center]%s matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [icon_small]
 	elif not is_joker and effect == "spawn_tilt":
 		var tile_type: int = offer.get("tile_type", -1)
-		var symbol: String = GameUI.shape_symbol(tile_type)
-		var hex: String = GameUI.shape_color_hex(tile_type)
-		card.name_label.text = "[center][font_size=38][color=%s]%s[/color][/font_size]  [font_size=18]Tilt[/font_size][/center]%s" % [hex, symbol, rarity_line]
-		card.desc_label.text = "[center][font_size=22][color=%s]%s[/color][/font_size] tiles spawn slightly more often.\n[b]+5%%[/b] spawn weight per copy. Stacks.[/center]" % [hex, symbol]
+		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 38)
+		var icon_small: String = GameUI.shape_icon_bbcode(tile_type, 22)
+		card.name_label.text = "[center]%s  [font_size=18]Tilt[/font_size][/center]%s" % [icon_big, rarity_line]
+		card.desc_label.text = "[center]%s tiles spawn slightly more often.\n[b]+5%%[/b] spawn weight per copy. Stacks.[/center]" % [icon_small]
 	else:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = offer.description

@@ -20,6 +20,43 @@ static func shape_symbol(tile_type: int) -> String:
 	return "?"
 
 
+# Plain-text shape name (singular). Used by Label widgets that don't support
+# BBCode [img] tags — e.g. the round-result overlay.
+static func shape_name(tile_type: int) -> String:
+	match tile_type:
+		0: return "circle"
+		1: return "square"
+		2: return "triangle"
+		3: return "diamond"
+		4: return "cross"
+		5: return "hexagon"
+	return "candy"
+
+
+# Path to the candy icon SVG for the given tile_type. Used by HUD/Shop labels
+# instead of Unicode shape glyphs — web fonts don't reliably include the
+# geometric shapes block (U+25A0-U+25FF), so images give us consistent
+# cross-platform rendering and an easy hook to swap in real art later.
+static func shape_icon_path(tile_type: int) -> String:
+	match tile_type:
+		0: return "res://assets/icons/candies/circle.svg"
+		1: return "res://assets/icons/candies/square.svg"
+		2: return "res://assets/icons/candies/triangle.svg"
+		3: return "res://assets/icons/candies/diamond.svg"
+		4: return "res://assets/icons/candies/cross.svg"
+		5: return "res://assets/icons/candies/hexagon.svg"
+	return ""
+
+
+# BBCode snippet for embedding a candy icon inline in a RichTextLabel.
+# Color is baked into the SVG so no surrounding [color] tag is needed.
+static func shape_icon_bbcode(tile_type: int, size: int = 24) -> String:
+	var path: String = shape_icon_path(tile_type)
+	if path == "":
+		return "?"
+	return "[img=%d]%s[/img]" % [size, path]
+
+
 static func shape_color_hex(tile_type: int) -> String:
 	match tile_type:
 		0: return "#3387e6"  # blue   — circle
@@ -113,7 +150,7 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 	entries.sort_custom(func(a, b): return a.mult > b.mult)
 	var lines: Array = []
 	for e in entries:
-		lines.append("[font_size=%d][color=%s]%s[/color][/font_size] ×%.2f" % [
-			font_size, shape_color_hex(e.tile_type), shape_symbol(e.tile_type), e.mult,
+		lines.append("%s [font_size=%d]×%.2f[/font_size]" % [
+			shape_icon_bbcode(e.tile_type, font_size), font_size, e.mult,
 		])
 	return lines
