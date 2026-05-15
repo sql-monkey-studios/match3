@@ -233,6 +233,47 @@ static func _resolve_square_color(a, b, c, d) -> int:
 	return color
 
 
+# Returns a Dictionary<Vector2i, true> of cells that would be involved in any
+# match-producing single adjacent swap on the current board. Used by the
+# Color Sense item as a hint overlay.
+#
+# "Involved" = the resulting match group's cells AND the two swap-source cells
+# (so the highlighted region also points to the swap that unlocks the match).
+#
+# Simulates each adjacency by swapping Tile references in place, running
+# find_all_matches, then reverting. Safe between cascades — find_all_matches
+# is pure and the grid is only read by the matcher during the call.
+static func find_potential_swap_match_cells(grid: Array, include_squares: bool) -> Dictionary:
+	var out: Dictionary = {}
+	var w: int = grid.size()
+	var h: int = grid[0].size() if w > 0 else 0
+	for x in range(w):
+		for y in range(h):
+			if not _is_matchable(grid[x][y]):
+				continue
+			if x + 1 < w and _is_matchable(grid[x + 1][y]):
+				_collect_swap_matches(grid, x, y, x + 1, y, include_squares, out)
+			if y + 1 < h and _is_matchable(grid[x][y + 1]):
+				_collect_swap_matches(grid, x, y, x, y + 1, include_squares, out)
+	return out
+
+
+static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: int, include_squares: bool, out: Dictionary) -> void:
+	var tmp = grid[ax][ay]
+	grid[ax][ay] = grid[bx][by]
+	grid[bx][by] = tmp
+	var matches: Array = find_all_matches(grid, include_squares)
+	tmp = grid[ax][ay]
+	grid[ax][ay] = grid[bx][by]
+	grid[bx][by] = tmp
+	if matches.is_empty():
+		return
+	out[Vector2i(ax, ay)] = true
+	out[Vector2i(bx, by)] = true
+	for c in matches:
+		out[c] = true
+
+
 # Returns true if any swap on the current board would create a match.
 # Simulates every horizontal+vertical adjacency swap on a flat type grid.
 # Cell values: -1 = unmatchable, WILD_COLOR (-2) = wildcard, >= 0 = color.

@@ -15,7 +15,6 @@ const ENTRY_TYPE: String     = "entry.1366345654"
 const ENTRY_NAME: String     = "entry.1616798117"
 const ENTRY_CONTEXT: String  = "entry.1179478470"
 
-const BUILD_VERSION: String = "pre-EA-0.1"
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
 const BUTTON_W: float = 110.0
@@ -183,6 +182,10 @@ func _on_send_pressed() -> void:
 	body_parts.append("%s=%s" % [ENTRY_CONTEXT, context.uri_encode()])
 	var body: String = "&".join(body_parts)
 
+	if OS.has_feature("web"):
+		_submit_via_js(body)
+		return
+
 	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/x-www-form-urlencoded"])
 	var err: int = _request.request(FORM_POST_URL, headers, HTTPClient.METHOD_POST, body)
 	if err != OK:
@@ -191,14 +194,36 @@ func _on_send_pressed() -> void:
 		_cancel_button.disabled = false
 
 
-func _on_request_completed(result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
-	# Native: Google Forms returns 200 (or 302 to a "thanks" page).
-	# Web export: CORS makes the response opaque — Godot reports code=0 even
-	# though the POST went through. Treat a clean RESULT_SUCCESS on web as
-	# accepted; otherwise gate on 2xx/3xx.
+# Web path: Godot's HTTPRequest issues fetches in CORS mode, and Google Forms'
+# formResponse endpoint doesn't return Access-Control-Allow-Origin headers, so
+# the browser blocks the response and Godot reports RESULT_CONNECTION_ERROR.
+# Bypass it by calling fetch() directly with mode:'no-cors' — the POST still
+# reaches Google (form-urlencoded is a "simple" request, no preflight), the
+# response just comes back opaque. Fire-and-forget; we optimistically show the
+# success toast since the no-cors response carries no status we could inspect.
+# Refs: https://developer.mozilla.org/en-US/docs/Web/API/Request/mode#no-cors
+func _submit_via_js(body: String) -> void:
+	if not Engine.has_singleton("JavaScriptBridge"):
+		_status_label.text = "Web bridge unavailable. Try again?"
+		_send_button.disabled = false
+		_cancel_button.disabled = false
+		return
+	var js_url: String = JSON.stringify(FORM_POST_URL)
+	var js_body: String = JSON.stringify(body)
+	var js: String = (
+		"fetch(%s,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:%s})"
+		+ ".catch(function(e){console.warn('feedback POST error',e);});"
+	) % [js_url, js_body]
+	JavaScriptBridge.eval(js, true)
+	_close_modal()
+	_show_toast("Thanks — feedback sent!")
+
+
+func _on_request_completed(_result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
+	# Native only. Google Forms returns 200 (or a 302 to "thanks"). Anything
+	# in [200, 400) counts as accepted. Web doesn't reach this path — see
+	# _submit_via_js() above for why.
 	var accepted: bool = (code >= 200 and code < 400)
-	if not accepted and result == HTTPRequest.RESULT_SUCCESS and OS.has_feature("web"):
-		accepted = true
 	if accepted:
 		_close_modal()
 		_show_toast("Thanks — feedback sent!")
@@ -237,7 +262,7 @@ func _show_toast(msg: String) -> void:
 # faked. The function never throws; if any read fails the line is dropped.
 func _build_context() -> String:
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Build: %s" % BUILD_VERSION)
+	lines.append("Build: %s" % RunData.VERSION)
 
 	var scene_name: String = "(unknown)"
 	var scene_node: Node = get_tree().current_scene

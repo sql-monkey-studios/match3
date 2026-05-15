@@ -4,6 +4,36 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 15, 2026 — Bug fixes (Color Sense, feedback widget on web) + build-version badge
+
+Two bug fixes plus an infra add on `feature/bug-fixes-and-feedback`.
+
+### Color Sense fix (`scripts/Board.gd`, `scripts/BoardMatcher.gd`)
+The Color Sense consumable's overlay was always empty. Root cause: `use_color_sense` called `BoardMatcher.find_all_matches(grid, include_squares)`, which returns **pre-existing** match groups on the settled board — and a settled board has zero pre-existing matches by definition (they all popped during the prior cascade). The overlay correctly drew, but the cell set fed into it was always empty.
+
+Added `BoardMatcher.find_potential_swap_match_cells`: iterates every legal adjacency, temp-swaps Tile references in place, runs `find_all_matches`, and on a non-empty result collects both the swap-source pair and the resulting match cells. `use_color_sense` now feeds the overlay from this swap-hint set.
+
+### Feedback widget web export fix (`scripts/FeedbackOverlay.gd`)
+Tommy's #58 widget worked on desktop but not on the itch.io web build. Root cause: Godot 4's web `HTTPRequest` issues `fetch()` in CORS mode, and Google Forms' `formResponse` endpoint returns no `Access-Control-Allow-Origin` header, so the browser blocked the response. Godot reported `RESULT_CONNECTION_ERROR`, not the `RESULT_SUCCESS + code=0` the optimistic web branch was waiting for — every web submission silently died on the failure path.
+
+On web, bypass `HTTPRequest` and call `fetch()` directly via `JavaScriptBridge.eval` with `mode:'no-cors'`. Form-urlencoded POST is a "simple" CORS request so no preflight is needed, Google records the submission, and the opaque response is fine — we fire-and-forget and optimistically toast success. Native (desktop) path is unchanged.
+
+### Build-version badge (`scripts/RunData.gd`, `scripts/StartMenu.gd`, `scripts/FeedbackOverlay.gd`)
+Added `const RunData.VERSION: String = "0.59"`, format `"0.<PR number>"`. StartMenu shows it as `"version 0.59"` pinned bottom-left, mirroring the existing prototype tag on the right. FeedbackOverlay dropped its own `BUILD_VERSION` constant and reads `RunData.VERSION` so the Context payload stays in sync automatically. `/wrapup` gained a Step 4b that queries `gh` for the latest PR/issue number and bumps `VERSION` accordingly — tester reports now map 1:1 to a merged PR.
+
+### FUTURE_IDEAS
+Parked the Color Sense rework: turn the consumable into a passive stuck-hint that surfaces 1–2 candidate swaps after idle/matchless time, instead of lighting up every match at once.
+
+### Files touched
+- `scripts/Board.gd`, `scripts/BoardMatcher.gd` — Color Sense fix
+- `scripts/FeedbackOverlay.gd` — web CORS fix + VERSION threading
+- `scripts/RunData.gd` — VERSION constant
+- `scripts/StartMenu.gd` — bottom-left version badge
+- `CLAUDE.md`, `.claude/commands/wrapup.md` — version-bump convention + Step 4b
+- `FUTURE_IDEAS.md` — Color Sense rework note
+
+---
+
 ## [Tommy] May 15, 2026 — In-game playtester feedback widget
 
 Added `FeedbackOverlay` autoload (`scripts/FeedbackOverlay.gd`) — a persistent bottom-right "Feedback" button visible across all scenes. Clicking opens a modal with a Type dropdown (Bug / Balance / Confusing UI / Idea / Other), free-text feedback field, and optional tester name. Submitting POSTs to a linked Google Form → Google Sheet pipeline so Claude can read tester reports directly.
@@ -108,55 +138,6 @@ Executed `BALANCE_PLAN_TOMMY.md` end-to-end on `feature/balance-pass-tommy-impl`
 
 ### Files touched
 9 files, +184/−84 lines: `scripts/Board.gd` (the bulk), `scripts/BoardScorer.gd`, `scripts/BombDefuseZone.gd`, `scripts/Main.gd`, `scripts/RunData.gd`, `scripts/RoundIntro.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`, `CLAUDE.md`.
-
----
-
-## [Austin] May 15, 2026 — Balance plans reconciled (doc-only)
-
-Doc-only session reconciling `BALANCE_PASS_AUSTIN.md` and `BALANCE_PROPOSAL_TOMMY.md` (PRs #52 and #53) into two parallel implementation plans so Tommy and I can work without stepping on each other.
-
-- Added `BALANCE_PLAN_TOMMY.md` — code fixes (F-001 through F-008) and balance bugs (B1–B12), plus 5 structural reworks: Free Lookahead → POLISH_EXCLUDED, Compound Sweetness wave-index cap, Patience is Key idle-super income, Transmute +1 swap on activation, Sugar Rush 1.5× → 1.4×. Lands first.
-- Added `BALANCE_PLAN_AUSTIN.md` — pure cost tuning (jokers, items, vouchers), boss formula scaling (Tight Deadline, Minefield initial bombs, Drought threshold per-ante), win-condition target adjustments (Rainbow `4 + 0.5/ante`, Cascade Score 50% of Score target). Lands second after rebase.
-- Resolved ~30 contradictions between the two source docs. Decisions captured in `BALANCE_PLAN_AUSTIN.md` "Decided forks" table: M1 (starting moves) stays at 20, no cap on cascade mult, Mult Lock $135, Free Lookahead $135 + POLISH_EXCLUDED, Greed Token $15 cost / keep −2 swaps, First Strike formula rework not cost bump, Patience is Key mechanical rework not pure nerf, Rainbow base 4 not 2. Smaller contradictions defaulted to Tommy's recommendation where the reasoning was deeper.
-- No code changes.
-
-## [Austin] May 15, 2026 — Balance pass proposal (doc-only)
-
-Doc-only session preparing for an upcoming balance pass. Tommy will write his own in parallel; we'll compare and merge tomorrow.
-
-- Added `BALANCE_PASS_AUSTIN.md` — opinionated proposed changes to every item, joker, consumable, voucher, boss, and win condition.
-- **Pass 1** (price/value table): macro changes — STARTING_MOVES 20→16, cascade-mult cap, endless ramp 1.75×→1.6×, negative chance 8%→12%. Per-entry dollar/value tweaks.
-- **Pass 2** (deep dive): code-level traces with EV math. Documented 12 bugs and code-level oddities — polished Magpie quadruples, polished Sniper no-ops, Grizzled cap leaks past pow(), First Strike stacks multiplicatively per copy, Score Mirror compounds across activations, Trickle counter resets per round (description implies rolling), Quick Hands consumed by Sticky/Mulligan free swaps, Connoisseur per-copy stacking exceeds documented cap, Lone Wolf at full loadout = 0 baseline, Big Pop credits cascade-of-consumable but not initial blast.
-- Five named exploit chains worked out with full math: "Stash + Polish + Lock" (cascade mult ceiling), "Free Lookahead Wormhole" (infinite swaps), "Greed Spiral" (runaway gold), "First Strike Nuke" (one-wave wins), "Reckless Long-Distance Fishing" (matchless economy).
-- Complete tunable-constants reference table — every numerical knob with file:line and proposed-change tags.
-- Merged via PR [#53](https://github.com/tkneeland/match3/pull/53). No code changes.
-
----
-
-## [Tommy] May 14, 2026 — Pre-EA balance proposal + code review
-
-Docs-only session. No code changes. Kicked off the pre-Early-Access balance/health pass — Austin did his own parallel pass in `BALANCE_PASS_AUSTIN.md` ([#53](https://github.com/tkneeland/match3/pull/53), no code review file). Two deep Opus background agents on branch `feature/balance-pass-tommy`:
-
-### `BALANCE_PROPOSAL_TOMMY.md` (1057 lines)
-Verdict for every joker / item / voucher / boss / win condition (~140+ catalog entries), plus economy and scoring-formula recommendations. Top-level themes:
-- The score formula has 7 multiplicative stages (`shape_mult × sweet_spot × first_strike × spice_up × sugar_rush × cascade_mult × score_mirror`) that combine to 50–200× the base chip total in a single dream wave at ante 5+. Proposed three small structural nerfs that flatten the peak without killing any single identity: (1) cap `compound_sweetness_wave_index` at 5, (2) drop First Strike from 2× to 1.75×, (3) move Sweet Spot into the same additive bucket as Shape Boost.
-- Rare-tier jokers are mispriced. Free Lookahead at $115 is the strongest joker in the game; Mult Lock / Patience is Key / Apprentice should each drop ~$20.
-- Boss fairness varies a lot at ante 1–2; Tight Deadline, Minefield, and Drought need ante-scaled buffs/nerfs.
-- Joker slot count, voucher cadence, starting gold, interest cap, reroll cost — all evaluated; some keep-as-is, some tweaks proposed.
-
-### `CODE_REVIEW_TOMMY.md` (318 lines)
-Severity-ranked findings with `file:line` references. Real bugs in shipped content surfaced:
-- **High:** `BoardScorer.cascade_multiplier` early-returns at `stacks == 0` — Compound Sweetness silently does nothing unless the player also owns a Cascade Bonus stack or Cascade Boost voucher.
-- **High:** `echo_used`, `first_strike_used`, `apprentice_used`, `max_cascade_depth_this_round` are reset only in `start_new_run`, never at fresh round entry in `Main._ready` — so Echo / First Strike / Apprentice are effectively once-per-run, and Cash Cascade pays based on the run's all-time deepest cascade.
-- **High:** Apprentice fires `joker_slots[0]`, but `_sort_joker_slots` puts passive jokers first — owning any passive (Reckless, Buffer, Shiny, Patience, Last Stand, Diagonal Hop, Long Reach, Connoisseur) silently no-ops Apprentice and still burns the round-use flag.
-- **High:** `BombDefuseZone._ready` calls `set_process(false)` because Board's `_ready` runs before `Main._ready` sets `RunData.current_boss_id` — defuse-zone strip never renders on a fresh Minefield boss-round entry.
-- **High:** Polished Magpie pays 4× instead of 2× (`count_joker_copies` inside the polish double-loop). Separately, RoundIntro's Branching Path pool is missing `WIN_CASCADE_SCORE` entirely and skips the ante-4 gate for `WIN_WAVE_SCORE`.
-
-Overall codebase health verdict: **EA-ready with caveats** — none of the findings are crashes or save corruption; they're all "silent wrong number" or "feature does less than it claims." The painful CLAUDE.md invariants (Reckless `move_refunded` ordering, Sticky Candy ordering, Free Lookahead two-flag, current_boss_id split, current_round_chosen_type decoupling, wildcard run-color resolution, Drought wave persistence) were all verified upheld.
-
-### Process notes
-- Two agents launched in parallel as background Opus runs with 4-hour cron backups. The cron backups didn't end up needed but the safety net was right — the first deep balance pass died mid-write at the token quota limit; the file landed on disk before the death and was complete on inspection. Code review agent died with zero output and was re-run after the quota window reset.
-- Merged via PR [#52](https://github.com/tkneeland/match3/pull/52). No `/simplify` run (no code).
 
 ---
 

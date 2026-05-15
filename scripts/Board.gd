@@ -1548,10 +1548,10 @@ func use_color_sense() -> void:
 		return
 	RunData.consume("color_sense")
 	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
-	var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
-	_color_sense_cells.clear()
-	for c in matches:
-		_color_sense_cells[c] = true
+	# Hint at swaps that would produce matches — not pre-existing matches.
+	# A settled board has zero pre-existing matches between cascades, so
+	# find_all_matches would always return empty here.
+	_color_sense_cells = BoardMatcher.find_potential_swap_match_cells(grid, include_squares)
 	if _color_sense_overlay != null:
 		_color_sense_overlay.highlighted_cells = _color_sense_cells
 		_color_sense_overlay.queue_redraw()

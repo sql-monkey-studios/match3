@@ -26,6 +26,22 @@ If you fail a round once per run, refund 50% of gold spent in the prior shop vis
 
 ---
 
+## Items / Mechanics rework
+
+### Color Sense → "stuck-hint" passive (replace the consumable)
+Right now Color Sense is a $15 consumable that calls `BoardMatcher.find_potential_swap_match_cells` and highlights every swap that produces a match — typically a lot of tiles light up at once, which is closer to a cheat-sheet than a hint. Rework idea:
+
+- Drop it from the shop catalog entirely (no longer buyable).
+- Replace with a passive "anti-stuck" hint that triggers automatically after the player has been idle on a board for ~10s (or after N matchless swaps in a row, TBD). Surface 1–2 candidate swaps, not the full set.
+- Pick candidates by preferring swaps that produce the largest / most-cascading matches so the hint is genuinely helpful, not noise.
+- Keep `find_potential_swap_match_cells` — it's the right primitive, just call it with a "top-k by match size" filter.
+
+Open question: should this be unconditional (always on, training-wheels for new players) or gated to ante 1–2 only? Probably unconditional with a settings toggle.
+
+Implementation note: the existing ColorSenseOverlay can stay — it's the renderer. What changes is the trigger (idle timer instead of consumable activation) and the filter on the cell set.
+
+---
+
 ## Jokers
 
 ### Candy Crush (Legendary, ~$200)
