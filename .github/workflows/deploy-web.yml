@@ -49,4 +49,4 @@ jobs:
           wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip butler.zip
           chmod +x butler
-          ./butler push build/web tkneeland/match3:web --userversion-file /dev/stdin <<< "${{ github.sha }}"
+          ./butler push build/web tkneeland/match3:web --userversion "${{ github.sha }}"
