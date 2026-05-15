@@ -147,10 +147,10 @@ func _fill_alt_card_nodes(
 	var target: int = RunData.compute_target_for(alt_type)
 	match alt_type:
 		RunData.WIN_COLLECT_COLOR:
-			var sym: String = GameUI.shape_symbol(alt_color)
-			var hex: String = GameUI.shape_color_hex(alt_color)
-			name_lbl.text = "[center][color=%s]%s[/color] Collect[/center]" % [hex, sym]
-			target_lbl.text = "Collect %d %s tiles" % [target, sym]
+			var icon: String = GameUI.shape_icon_bbcode(alt_color, 24)
+			var name: String = GameUI.shape_name(alt_color)
+			name_lbl.text = "[center]%s Collect[/center]" % icon
+			target_lbl.text = "Collect %d %s tiles" % [target, name]
 		RunData.WIN_COTTON_CANDY:
 			name_lbl.text = "[center]Cotton Candy[/center]"
 			target_lbl.text = "Destroy %d cotton candy" % target
