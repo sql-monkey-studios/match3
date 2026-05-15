@@ -113,7 +113,7 @@ func refresh_slots() -> void:
 			var joker: Dictionary = Jokers.by_id(jid)
 			var negative: bool = RunData.is_joker_negative(jid)
 			var raw_name: String = str(joker.get("name", "?"))
-			name_label.text = ("★ " + raw_name) if negative else raw_name
+			name_label.text = raw_name
 			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
@@ -223,7 +223,7 @@ func show_for_slot(slot_index: int) -> void:
 	var jid: String = RunData.joker_slots[slot_index]
 	var joker: Dictionary = Jokers.by_id(jid)
 	var negative: bool = RunData.is_joker_negative(jid)
-	_tip_name.text = ("★ " + str(joker.get("name", "?"))) if negative else str(joker.get("name", "?"))
+	_tip_name.text = str(joker.get("name", "?"))
 	_tip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
 			else Jokers.category_tag(joker.get("category", ""))
 	var desc: String = str(joker.get("description", ""))

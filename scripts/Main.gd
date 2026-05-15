@@ -369,7 +369,7 @@ func _on_wave_state_changed(cleared: int, threshold: int, refilled_this_cascade:
 		return
 	_refresh_wave_label(cleared, threshold)
 	if refilled_this_cascade:
-		hint_label.text = "🌊 Wave refilled! Next threshold: %d tiles" % threshold
+		hint_label.text = "Wave refilled! Next threshold: %d tiles" % threshold
 
 
 func _on_bomb_defused() -> void:
@@ -389,7 +389,7 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 		return
 	RunData.moves_remaining = max(0, RunData.moves_remaining - moves_lost)
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
-	hint_label.text = "💥 Detonation! -%d swaps" % moves_lost
+	hint_label.text = "Detonation! -%d swaps" % moves_lost
 	if RunData.moves_remaining <= 0 and not pending_win:
 		_end_round(false)
 
@@ -480,7 +480,7 @@ func _end_round(won: bool) -> void:
 		RunData.saving_grace_used = true
 		RunData.moves_remaining = 3
 		moves_label.text = "Swaps: %d" % RunData.moves_remaining
-		hint_label.text = "🛡 Saving Grace — +3 swaps to keep playing!"
+		hint_label.text = "Saving Grace — +3 swaps to keep playing!"
 		_save_mid_round()
 		return
 	round_over = true
@@ -608,7 +608,7 @@ func _end_round(won: bool) -> void:
 					primary_button.position.x + primary_button.size.x + 16,
 					primary_button.position.y,
 				)
-			result_label.text = "★ YOU WIN! ★\nAnte 8 cleared!\n\n" + result_text
+			result_label.text = "*** YOU WIN! ***\nAnte 8 cleared!\n\n" + result_text
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
@@ -772,7 +772,7 @@ func _refresh_cotton_candy_label() -> void:
 	var progress: int = RunData.cotton_candy_destroyed
 	var target: int = RunData.cotton_candy_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	cotton_candy_progress_label.text = "[color=#ff99cc]Candy[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	cotton_candy_progress_label.show()
@@ -787,7 +787,7 @@ func _refresh_jelly_label() -> void:
 	var progress: int = RunData.jelly_destroyed
 	var target: int = RunData.jelly_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	jelly_progress_label.text = "[color=#88ccff]Jelly[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	jelly_progress_label.show()
@@ -804,7 +804,7 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 		threshold = board.get_wave_threshold()
 	if cleared < 0:
 		cleared = board.get_wave_cleared()
-	wave_progress_label.text = "[color=#aaccff]🌊 Wave[/color]  %d / %d" % [cleared, threshold]
+	wave_progress_label.text = "[color=#aaccff]Wave[/color]  %d / %d" % [cleared, threshold]
 	wave_progress_label.show()
 
 
@@ -819,7 +819,7 @@ func _refresh_cascade_chain_label() -> void:
 	var progress: int = RunData.cascade_events_this_round
 	var target: int = RunData.cascade_events_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	cascade_chain_progress_label.text = "[color=#aaddff]Cascades[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	cascade_chain_progress_label.show()
@@ -834,7 +834,7 @@ func _refresh_super_activation_label() -> void:
 	var progress: int = RunData.supers_activated_this_round
 	var target: int = RunData.supers_activated_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	super_activation_progress_label.text = "[color=#ffdd88]Supers[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	super_activation_progress_label.show()
@@ -849,7 +849,7 @@ func _refresh_long_match_label() -> void:
 	var progress: int = RunData.long_matches_this_round
 	var target: int = RunData.long_matches_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	long_match_progress_label.text = "[color=#99ffcc]Long Matches[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	long_match_progress_label.show()
@@ -870,7 +870,7 @@ func _refresh_rainbow_label() -> void:
 		var hex: String = GameUI.shape_color_hex(c)
 		var icon: String = GameUI.shape_icon_bbcode(c, 18)
 		var capped: int = mini(count, k)
-		var done_chip: String = " ✓" if count >= k else ""
+		var done_chip: String = " [x]" if count >= k else ""
 		parts.append("%s [color=%s]%d/%d%s[/color]" % [icon, hex, capped, k, done_chip])
 	rainbow_progress_label.text = "  ".join(parts)
 	score_label.hide()
@@ -886,7 +886,7 @@ func _refresh_wave_score_label() -> void:
 	var progress: int = RunData.best_wave_score_this_round
 	var target: int = RunData.wave_score_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	wave_score_progress_label.text = "[color=#ffcc66]Best Wave[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	wave_score_progress_label.show()
@@ -901,7 +901,7 @@ func _refresh_big_pop_label() -> void:
 	var progress: int = RunData.best_pop_size_this_round
 	var target: int = RunData.big_pop_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	big_pop_progress_label.text = "[color=#ff8877]Big Pop[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	big_pop_progress_label.show()
@@ -916,7 +916,7 @@ func _refresh_cascade_score_label() -> void:
 	var progress: int = RunData.best_cascade_score_this_round
 	var target: int = RunData.cascade_score_target
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	cascade_score_progress_label.text = "[color=#88ddaa]Best Cascade[/color]  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	cascade_score_progress_label.show()
@@ -931,7 +931,7 @@ func _refresh_bomb_label() -> void:
 	var progress: int = RunData.bombs_defused
 	var target: int = RunData.bombs_to_defuse
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	bomb_progress_label.text = "[color=#ff4444]💣[/color] Defused  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	bomb_progress_label.show()
@@ -948,7 +948,7 @@ func _refresh_color_progress_label() -> void:
 	var target: int = RunData.win_condition_color_target
 	var icon: String = GameUI.shape_icon_bbcode(color, 22)
 	var done: bool = progress >= target
-	var check: String = " ✓" if done else ""
+	var check: String = " [x]" if done else ""
 	color_progress_label.text = "%s  %d / %d%s" % [icon, progress, target, check]
 	score_label.hide()
 	color_progress_label.show()
