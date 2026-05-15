@@ -2,8 +2,9 @@ extends Node2D
 class_name BombDefuseZone
 
 # Drawn as a child of Board. Shows a pulsing green strip overlaid on the
-# bottom row to communicate "get bombs here to defuse them". Only visible
-# during bomb_tiles boss rounds.
+# bottom row to communicate "stuff that reaches here gets cleared".
+# Active during Minefield (bombs defuse here) and Blackout (blackout-color
+# tiles auto-pop here via Board._pop_blackout_bottom_row).
 
 const TILE_SIZE: int = 72
 const GRID_WIDTH: int = 8
@@ -16,13 +17,18 @@ func _ready() -> void:
 	position = Vector2(0.0, 7 * TILE_SIZE)
 
 
+func _is_active() -> bool:
+	var bid: String = RunData.current_boss_id
+	return bid == Bosses.BOSS_BOMB_TILES or bid == Bosses.BOSS_BLACKOUT
+
+
 func _process(_delta: float) -> void:
-	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
+	if _is_active():
 		queue_redraw()
 
 
 func _draw() -> void:
-	if RunData.current_boss_id != Bosses.BOSS_BOMB_TILES:
+	if not _is_active():
 		return
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var pulse: float = 0.5 + 0.5 * sin(t * 2.5)

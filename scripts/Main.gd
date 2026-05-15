@@ -1911,7 +1911,7 @@ func _show_boss_banner() -> void:
 	if RunData.blackout_color >= 0:
 		var icon: String = GameUI.shape_icon_bbcode(RunData.blackout_color, 18)
 		color_note = "\n%s cannot be matched this round." % icon
-	boss_banner_label.text = "[center][color=#ff6655]⚠ BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
+	boss_banner_label.text = "[center][color=#ff6655][!] BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
 		boss.get("name", ""), boss.get("description", ""), color_note,
 	]
 	boss_banner.show()
