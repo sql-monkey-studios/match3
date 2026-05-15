@@ -114,7 +114,7 @@ const LONE_WOLF_PENALTY: int = 5               # lone wolf: chips lost per other
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
-const STREAK_MAX: int = 10                     # streak: cap
+const STREAK_MAX_BASE: int = 2                 # streak: cap = STREAK_MAX_BASE * ante (B8 — was flat 10)
 const MOVE_REFUND_LUCKY: float = 0.10          # lucky refund: probability per match group
 const MOVE_REFUND_HIGH_ROLLER: float = 0.20    # high roller: probability per match group
 # Super candy effect numbers.
@@ -161,9 +161,8 @@ var score: int = 0
 # Streak bonus (Streak joker): bumped on every successful swap, reset on failed
 # swap. Added to every wave's bonus_chips during that cascade.
 var _streak_bonus: int = 0
-# Running count of match groups for Trickle joker; increments by 1 per group,
-# rolls over every TRICKLE_THRESHOLD to grant +1 move refund.
-var _trickle_counter: int = 0
+# Trickle's match counter is RunData.trickle_match_counter (run-scoped — the
+# joker's rolling-count framing requires persistence across rounds).
 # Multiplier Lock (5+): once a Mult Lock super activates, the cascade multiplier
 # is frozen at this value for the rest of the round (Board instance). 0.0 means
 # "not locked" — cascade multiplier computes normally.
@@ -580,10 +579,12 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			_streak_bonus = 0
 	else:
 		# Streak joker: consecutive successful swaps pile on +2 bonus chips each,
-		# capped at STREAK_MAX. Only increments while the joker is owned; selling
-		# the joker mid-run effectively pauses accumulation.
+		# capped at STREAK_MAX_BASE * ante (B8 — scales with ante so the joker
+		# keeps pace in late game). Only increments while the joker is owned;
+		# selling the joker mid-run effectively pauses accumulation.
 		if _player_has_joker("streak"):
-			_streak_bonus = min(_streak_bonus + STREAK_PER_SWAP * RunData.count_joker_copies("streak"), STREAK_MAX)
+			var streak_cap: int = STREAK_MAX_BASE * RunData.get_ante()
+			_streak_bonus = mini(_streak_bonus + STREAK_PER_SWAP * RunData.count_joker_copies("streak"), streak_cap)
 		# Color Sense: clear highlight on first matching swap.
 		if not _color_sense_cells.is_empty():
 			_color_sense_cells.clear()
@@ -597,8 +598,11 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if RunData.sugar_rush_charges > 0:
 			RunData.sugar_rush_charges -= 1
 			if RunData.sugar_rush_charges <= 0:
-				# Remove the consumable entry once all charges are spent.
-				RunData.consume("sugar_rush")
+				# Stacked purchases leave multiple consumable entries (each adds
+				# +3 charges). Drain them all when charges hit 0 so orphan
+				# entries don't linger in the inventory doing nothing.
+				while RunData.consume("sugar_rush"):
+					pass
 		# Free Lookahead: if the player manually armed a free swap, refund the move.
 		if _free_swap_queued:
 			_free_swap_queued = false
@@ -608,6 +612,13 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _free_move_armed_this_swap > 0:
 			_free_move_armed += _free_move_armed_this_swap
 			_free_move_armed_this_swap = 0
+		# Quick Hands: only fires on the actual-cost branch (this one). Matchless
+		# commits already pay 0 via their own refund(+1)/move_made(-1) pair, so
+		# QH would be wasted there. Refund pre-emits so moves_remaining doesn't
+		# briefly dip (same invariant as Reckless's banked-swap branch).
+		if RunData.quick_hands_available:
+			RunData.quick_hands_available = false
+			move_refunded.emit(1)
 		move_made.emit()
 	busy = false
 
@@ -878,6 +889,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		"skip_gravity": false,
 		"gravity_flipped": false,
 		"transmutes": [],
+		"score_mirror_mult": 1.0,
 	}
 	_activate_super_candy(tile, cell, wave)
 	# Chain: extra_destroys that hit other super candies activate them too.
@@ -1115,6 +1127,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 		"skip_gravity": false,
 		"gravity_flipped": false,
 		"transmutes": [],
+		"score_mirror_mult": 1.0,
 	}
 	var score_cells: Array = []
 	for x in range(GRID_WIDTH):
@@ -1823,10 +1836,11 @@ func _resolve_cascade() -> void:
 			"skip_gravity": gravity_frozen,    # carries forward once armed
 			"gravity_flipped": false,          # set by Gravity Flip super (P3)
 			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
+			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 		}
-		# Apprentice: on the first match of the round, fire the leftmost joker's
-		# on_match effect twice (double dispatch for joker_slots[0]).
-		# Flag is round-scoped; only fires once per round.
+		# Apprentice: on the first match of the round, fire the FIRST on_match
+		# joker's effect again, once per Apprentice copy. Must scan for on_match
+		# (not joker_slots[0]) because _sort_joker_slots puts passives first.
 		var apprentice_copies: int = RunData.count_permanent("apprentice")
 		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used
 		# On-match effects first — fires per group, BEFORE super candy
@@ -1835,14 +1849,16 @@ func _resolve_cascade() -> void:
 		_dispatch_on_match_effects(groups, wave)
 		# Joker Wax: double a chosen joker's effect on next match, then clear.
 		_dispatch_joker_wax_effects(groups, wave)
-		if run_apprentice and not RunData.joker_slots.is_empty():
-			RunData.apprentice_used = true
-			# Fire the leftmost joker's on-match effect again for each copy of Apprentice.
-			var leftmost_id: String = RunData.joker_slots[0]
-			var leftmost_joker: Dictionary = Jokers.by_id(leftmost_id)
-			if leftmost_joker.get("category", "") == "on_match":
+		if run_apprentice:
+			var first_on_match_id: String = ""
+			for jid in RunData.joker_slots:
+				if Jokers.by_id(jid).get("category", "") == "on_match":
+					first_on_match_id = jid
+					break
+			if first_on_match_id != "":
+				RunData.apprentice_used = true
 				for _ac in range(apprentice_copies):
-					_dispatch_on_match_effects_for_joker(leftmost_id, groups, wave)
+					_dispatch_on_match_effects_for_joker(first_on_match_id, groups, wave)
 		# Streak joker: contribute flat bonus chips to this wave.
 		if _player_has_joker("streak"):
 			wave.bonus_chips += _streak_bonus
@@ -1938,6 +1954,17 @@ func _resolve_cascade() -> void:
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
 		score_changed.emit(score)
+		# Patience is Key (pre-EA rework): at the end of every wave that scored,
+		# pay +$1 per super candy still sitting on the board × copies. The
+		# joker also boosts cascade mult inside _score_wave; the gold trickle
+		# gives "hold supers" a passive income engine independent of Mult Lock
+		# combos. count_super_candies() counts SURVIVING supers — supers that
+		# just activated this wave are already popped, so they don't double-count.
+		if gained > 0 and _player_has_joker("patience_is_key"):
+			var patience_copies: int = RunData.count_joker_copies("patience_is_key")
+			var idle_supers: int = count_super_candies()
+			if patience_copies > 0 and idle_supers > 0:
+				RunData.add_gold(int(float(patience_copies * idle_supers) * RunData.gold_gain_multiplier()))
 		# Win conditions pack — May 14 2026: track best single-wave score.
 		if RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
 			RunData.update_best_wave_score(gained)
@@ -2125,11 +2152,10 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			if total > 0:
 				RunData.add_gold(int(float(total) * RunData.gold_gain_multiplier()))
 		"score_mirror":
-			# Multiplies the accumulated score snapshot — NOT this wave's match
-			# score (which hasn't been added yet). Equivalent to granting a flat
-			# bonus equal to 25% of current score.
-			score = int(float(score) * SCORE_MIRROR_FACTOR)
-			score_changed.emit(score)
+			# Wave-bound: multiple Score Mirrors in the same wave compound, but
+			# each wave starts at 1.0 — so cross-wave activations don't compound
+			# the accumulated round score exponentially. Applied in _score_wave.
+			wave.score_mirror_mult *= SCORE_MIRROR_FACTOR
 		"combo_seed":
 			wave.combo_seed_added += COMBO_SEED_DEPTH
 		"freeze_frame":
@@ -2141,9 +2167,13 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# Queue a from→to recolor of every tile of a random present color.
 			# Applied just before scoring so converted tiles score under their
 			# new color (can become part of the match wave this turn).
+			# Pre-EA rework: also grants +1 swap per activation so the joker
+			# isn't pure RNG-on-board — players have a baseline reason to want
+			# the trigger even when the recolor whiffs.
 			var tm: Dictionary = _roll_transmute_pair()
 			if not tm.is_empty():
 				wave.transmutes.append(tm)
+			wave.moves_refunded += 1
 		"area_bomb":
 			_collect_area_destroys(cell, AREA_BOMB_RADIUS, wave)
 		"gravity_flip":
@@ -2244,13 +2274,13 @@ func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
 # Effects that fire once per cascade wave regardless of group count.
 func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
 	# Grizzled — multiplies cascade mult by (1 + sqrt(round)/8), capped at ×2.
-	# Polished Grizzled compounds the factor: factor^copies. The cap still
-	# applies to the single-copy value, so polished factor is at most cap².
+	# Cap is applied AFTER the per-copy pow() expansion so polished Grizzled
+	# can't compound past the cap.
 	if owned.has("grizzled"):
 		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
 		factor = floor(factor * 10.0) / 10.0
-		factor = min(factor, GRIZZLED_MULT_CAP)
-		wave["grizzled_mult"] = pow(factor, RunData.count_joker_copies("grizzled"))
+		var compounded: float = pow(factor, RunData.count_joker_copies("grizzled"))
+		wave["grizzled_mult"] = min(compounded, GRIZZLED_MULT_CAP)
 
 
 # Effects that fire once per matched group within the wave.
@@ -2277,12 +2307,9 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	if owned.has("magnet"):
 		for _i in range(RunData.count_joker_copies("magnet")):
 			_apply_magnet()
-	# Trickle — rolling counter, +1 move per TRICKLE_THRESHOLD groups.
+	# Trickle — rolling counter on RunData. +1 swap per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
-		_trickle_counter += RunData.count_joker_copies("trickle")
-		while _trickle_counter >= TRICKLE_THRESHOLD:
-			_trickle_counter -= TRICKLE_THRESHOLD
-			wave.moves_refunded += 1
+		wave.moves_refunded += RunData.bump_trickle(RunData.count_joker_copies("trickle"), TRICKLE_THRESHOLD)
 	# Lone Wolf — +20 chips per group, −5 per other joker owned.
 	if owned.has("lone_wolf"):
 		var others: int = RunData.joker_slots.size() - 1
@@ -2608,18 +2635,20 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		tile_score *= BoardScorer.sweet_spot_mult(c)
 		base_total += tile_score
 	base_total += float(wave.bonus_chips)
-	# First Strike: first match of the round scores 2× total. One-shot per round.
-	# Applied as a flat multiplier to the whole wave (matches the "first match"
-	# framing — we multiply base_total which includes bonus_chips too).
+	# First Strike: first match of the round scores ×(1 + 0.75 × copies),
+	# one-shot per round. Additive over copies (not multiplicative) so multi-
+	# copy First Strike can't drive one-wave wins.
 	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used:
 		RunData.first_strike_used = true
-		base_total *= 2.0 * float(RunData.count_permanent("first_strike"))
+		base_total *= 1.0 + 0.75 * float(RunData.count_permanent("first_strike"))
+	# Score Mirror: wave-bound ×1.25 per activation in this wave.
+	base_total *= float(wave.score_mirror_mult)
 	# Spice Up: +25% per copy on all match base score. Multiplicative per copy.
 	if RunData.count_permanent("spice_up") > 0:
 		base_total *= RunData.spice_up_mult()
-	# Sugar Rush: +50% on each charged swap's cascade waves.
+	# Sugar Rush: +40% on each charged swap's cascade waves (was 1.5× pre-EA).
 	if RunData.sugar_rush_charges > 0:
-		base_total *= 1.5
+		base_total *= 1.4
 	# Risk Taker: +50% base chips per copy while moves_remaining ≤ 3. The
 	# pending swap-cost decrement hasn't applied yet in _swap_in_progress
 	# cascades, so subtract 1 for parity with Last Stand's check.
@@ -2798,7 +2827,7 @@ func _refill(direction: String = "down") -> void:
 #                                      "st": shape_type, "ef": effects,
 #                                      "cc": cotton_candy }
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
-#   streak / trickle / mult_lock / free_move — board-scoped state vars
+#   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
 	var grid_data: Array = []
 	for x in range(GRID_WIDTH):
@@ -2833,7 +2862,6 @@ func serialize() -> Dictionary:
 		"grid":      grid_data,
 		"jelly":     jelly_flat,
 		"streak":    _streak_bonus,
-		"trickle":   _trickle_counter,
 		"mult_lock": _round_mult_lock,
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
@@ -2892,9 +2920,9 @@ func deserialize(data: Dictionary) -> void:
 		jelly_grid.append(jelly_col)
 	_refresh_jelly_overlay()
 
-	# Restore board-scoped state vars.
+	# Restore board-scoped state vars. (Trickle counter is on RunData now;
+	# saves predating that move still have a "trickle" key — we let it drop.)
 	_streak_bonus    = int(data.get("streak", 0))
-	_trickle_counter = int(data.get("trickle", 0))
 	_round_mult_lock = float(data.get("mult_lock", 0.0))
 	# free_move was a bool in older saves; int() of true/false = 1/0, so backwards-compatible.
 	_free_move_armed = int(data.get("free_move", 0))
@@ -2931,7 +2959,7 @@ func _pop_blackout_bottom_row() -> bool:
 		"extra_destroys": {}, "void_destroys": {}, "moves_refunded": 0,
 		"combo_seed_added": 0, "mult_surge_added": 0,
 		"freeze_frame_armed": false, "skip_gravity": false,
-		"gravity_flipped": false, "transmutes": [],
+		"gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0,
 	}
 	var gained: int = _score_wave(pop_cells, mini_wave)
 	score += gained

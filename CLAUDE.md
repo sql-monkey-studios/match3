@@ -51,15 +51,16 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 ```
 wave_base = Σ (BASE_SCORE_PER_TILE × shape_multiplier(tile.type) × sweet_spot_mult(cell)) over scored tiles
 wave_base += bonus_chips
+wave_base *= score_mirror_mult        # ×1.25 per Score Mirror activation this wave (resets per wave)
 wave_base *= spice_up_mult()          # flat Spice Up multiplier (1.0 if no copies)
-wave_base *= 1.5 if sugar_rush active # one charge consumed per wave
-wave_base *= 2.0 if first_strike      # first match of round, then first_strike_used = true
+wave_base *= 1.4 if sugar_rush active # one charge consumed per wave (was 1.5 pre-EA)
+wave_base *= 1 + 0.75 × first_strike_copies if first_strike   # one-shot per round, additive over copies (was 2× multiplicative)
 wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock, compound_sweetness_wave_index))
 ```
 - `BASE_SCORE_PER_TILE = 10` const in `BoardScorer.gd`
 - `shape_multiplier` = 1 + 0.25×(shape boost copies) + 0.05×(Sweet Glaze copies)
 - `sweet_spot_mult(cell)` = 1 + 0.25×(sweet_spot copies) when cell is in inner 4×4 (cols/rows 2–5), else 1.0
-- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth + 0.05×(Compound Sweetness copies)×wave_index
+- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth + 0.05×(Compound Sweetness copies)×min(wave_index, 5)
 - `spice_up_mult()` = 1 + 0.25×(Spice Up copies)
 - Square matches only exist when a `shape_square` joker is owned — 2×2 clusters are invisible otherwise.
 
@@ -91,7 +92,7 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 - **Long Match (`WIN_LONG_MATCH`):** Hooked in `_resolve_cascade` after `classify_match_shapes`, counts every match group with `cells.size() >= 4`. A 5-in-a-row that creates a super ALSO counts as a Long Match — both conditions fire independently.
 - **Rainbow (`WIN_RAINBOW`):** `rainbow_color_counts` is a `Dictionary` (int→int, 6 keys). Bumped per color in `tiles_scored`'s `_type_counts` path in `_resolve_cascade`. Win check (`is_rainbow_complete()`) requires ALL 6 keys ≥ `rainbow_color_target`. **Excluded from `roll_alt_offer` and boss-round pool when BOSS_BLACKOUT or BOSS_MULTI_DEBUFF is active** (one color unmatchable = condition impossible).
 - **Wave Score (`WIN_WAVE_SCORE`):** Tracks `best_wave_score_this_round` updated via `RunData.update_best_wave_score(gained)` right after `_score_wave`. Target scales at ~25% of the round Score target (no round-in-ante multiplier). **Gated to ante ≥ `RunData.WAVE_SCORE_MIN_ANTE` (= 4)** in both `roll_alt_offer` and the boss-round random pool — early-game players don't have enough engine to chase a single big wave.
-- **Big Pop (`WIN_BIG_POP`):** Counts `pop_cells.size()` after `_pop_matches` — includes score_cells + void_destroys. Cherry Pick / Barrel Roll / Chromatic Bomb do NOT update Big Pop (they use their own `_refill` paths outside `_resolve_cascade`). Cotton Spinner spawns cotton candy (no pop). Antidote clears cotton candy but not via `_pop_matches`.
+- **Big Pop (`WIN_BIG_POP`):** Counts `pop_cells.size()` after `_pop_matches` — includes score_cells + void_destroys. Cherry Pick / Barrel Roll / Chromatic Bomb do NOT update Big Pop (they use their own `_refill` paths outside `_resolve_cascade`). Cotton Spinner spawns cotton candy (no pop). Antidote clears cotton candy but not via `_pop_matches`. (B10 confirmed pre-EA — consumable cascades are intentionally excluded from Big Pop credit because their initial blast isn't a "pop" event; only the follow-on cascade matches that flow through `_resolve_cascade` would count.)
 - **Cascade Score (`WIN_CASCADE_SCORE`):** Friendlier sibling of Wave Score — sums every wave's `gained` within ONE cascade chain (cascade-scoped local `cascade_score_total` in `_resolve_cascade`). Committed via `RunData.update_best_cascade_score(...)` after the cascade loop exits. Target scales at ~40% of the round Score target. Always available (no ante gate). Same Mult-Lock + Cascade-Bonus build wins it, but a 3-wave cascade contributes 3× as much as a single wave so it's reachable at ante 1.
 - **Design call (5-in-a-row + super):** A match of 5 that creates a super counts BOTH as a Long Match AND triggers Super Activation when activated — both conditions accumulate independently.
 
@@ -99,7 +100,7 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 
 **Sticky Candy ordering:** Must fire FIRST in `_try_swap`'s matchless branch, before Match Mulligan and before the Reckless check. It commits the swap at 0 net cost (no decrement), emits `sticky_candy_used`, clears the `RunData.sticky_candy_armed` flag. The armed state lives in RunData (not Board) so it survives a mid-round save/load.
 
-**Compound Sweetness wave index:** `Board._compound_sweetness_wave_index` is a per-swap counter reset to 0 at the top of `_try_swap`, incremented after each wave in `_resolve_cascade`. Passed as the 3rd arg to `BoardScorer.cascade_multiplier`. Default value 0 = no bonus. Wave 0 (first wave of the first cascade in a swap) never gets a bonus; wave ≥ 1 starts accumulating.
+**Compound Sweetness wave index:** `Board._compound_sweetness_wave_index` is a per-swap counter reset to 0 at the top of `_try_swap`, incremented after each wave in `_resolve_cascade`. Passed as the 3rd arg to `BoardScorer.cascade_multiplier`. Default value 0 = no bonus. Wave 0 (first wave of the first cascade in a swap) never gets a bonus; wave ≥ 1 starts accumulating. **Capped at `BoardScorer.COMPOUND_SWEETNESS_WAVE_CAP = 5`** (pre-EA balance) — an arbitrarily long cascade can't drive an unbounded multiplier. Also: `BoardScorer.cascade_multiplier` previously early-returned at `stacks == 0`, silently zeroing out Compound Sweetness for any build without Cascade Bonus; that early-return was removed.
 
 **Echo + Joker Polish interaction:** Echo doubles the OUTSIDE (fires `_activate_super_candy` twice on the first super activation per round, guarded by `RunData.echo_used`). Joker Polish doubles the INSIDE (fires `_dispatch_super_effect` twice inside a single `_activate_super_candy` call). Combined with both: 4 dispatches total on the first super activation. This is intentional — both are bounded by round scope.
 
@@ -110,3 +111,27 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 **ColorSenseOverlay:** New `scripts/ColorSenseOverlay.gd`, child of Board added in `_ready()` with `z_index = 3`. `highlighted_cells: Dictionary` (Vector2i → true) is set by `Board._use_color_sense()` which calls `BoardMatcher.find_all_matches()` to populate it. The dictionary is cleared at the start of the next successful swap in `_try_swap`. Same render pattern as BombDefuseZone: `_process()` calls `queue_redraw()` when non-empty; `_draw()` draws pulsing yellow fill + border.
 
 **Joker Wax picker:** The standard `JokerPicker` (used for Polish) filters to polishable jokers only. Joker Wax needs on_match jokers specifically. `Main._show_joker_wax_picker(jokers: Array)` is an inline modal (CanvasLayer + Panel + VBox + buttons) that takes a pre-filtered list of on_match joker IDs passed from Board's `joker_wax_used` signal handler. Sets `RunData.wax_joker_id`. Board's `_dispatch_joker_wax_effects()` fires the selected joker's on_match effect twice on the next match, then clears `wax_joker_id`.
+
+**Pre-EA balance pass — round-scoped one-shot flags (F-002):** `echo_used`, `first_strike_used`, `apprentice_used`, `max_cascade_depth_this_round` must be reset at fresh round entry in `Main._ready` (not only in `start_new_run`). Otherwise Echo / First Strike / Apprentice fire once per RUN instead of once per round, and Cash Cascade pays based on the run's all-time deepest cascade. Mid-round reload branch leaves them alone — the values were carried in the save and represent the active round's state. Reset is grouped with `RunData.polished_joker_id = ""` so the round-scoped reset block stays in one place.
+
+**Pre-EA balance pass — POLISH_EXCLUDED additions (B1/B2/Free Lookahead):** Magpie and Sniper are excluded from Joker Polish because `count_joker_copies` is read inside the Polish double-loop in `_activate_super_candy`, which quadruples instead of doubling Magpie's gold payout (B1). Sniper uses a round-scoped flag already consumed by the first dispatch, so the polished second dispatch is a no-op that still burns the flag (B2). Free Lookahead is excluded because doubling the bank rate creates an infinite-swap exploit when paired with a swap-cost reduction loop.
+
+**Pre-EA balance pass — First Strike additive (B4):** `_score_wave` applies `base_total *= 1 + 0.75 × copies` (one-shot per round via `first_strike_used`). Previously the formula was `2 × copies` multiplicative, so 2 copies = ×4 and 3 copies = ×8. Additive caps the exploit while keeping multi-copy interesting.
+
+**Pre-EA balance pass — Grizzled cap after compound (B3):** `_apply_on_match_per_wave` computes `factor` (1 + sqrt(round)/8, floored to 0.1 step), then `compounded = pow(factor, copies)` for Joker Polish, THEN caps at `GRIZZLED_MULT_CAP` (×2). Previously the cap applied to `factor` before pow(), so polished Grizzled could compound past the cap (1.9² ≈ 3.6× ignoring the cap).
+
+**Pre-EA balance pass — Score Mirror wave-bound (B5):** `_dispatch_super_effect`'s `score_mirror` branch sets `wave["score_mirror_mult"] *= 1.25` per activation. Applied inside `_score_wave` via `base_total *= wave.get("score_mirror_mult", 1.0)`. Resets per wave (each wave's dict is freshly built in `_resolve_cascade`), so the previous bug — multiplying the running `score` total at each activation, compounding exponentially across the round — is gone. Multiple Score Mirrors in the SAME wave still compound within that wave.
+
+**Pre-EA balance pass — Streak cap (B8):** Streak's `_streak_bonus` is capped at `STREAK_MAX_BASE × RunData.get_ante()` (= 2 × ante) instead of the previous flat 10. Recomputed each successful swap so the cap rises naturally across the run. At ante 4+ the joker stays relevant — a copy can bring the bonus up to +8 / +10 / +12 chips per match across endgame antes.
+
+**Pre-EA balance pass — Trickle counter (B9):** `RunData.trickle_match_counter` is the rolling counter. Run-scoped, reset only on `start_new_run` and persisted via save/load. Previously lived on Board as `_trickle_counter` which reset every round (Board reloads per round) — that contradicted the joker's "rolling" framing.
+
+**Pre-EA balance pass — Quick Hands consume site (B11):** Quick Hands voucher consumption moved into Board's `_try_swap` success branch ONLY. It emits `move_refunded(+1)` before `move_made` so net cost is 0, and Main's `_on_move_made` now unconditionally deducts -1. Matchless commits (Sticky / Mulligan / bomb-defuse) already pay 0 via their own refund(+1)/move_made(-1) pair — letting QH eat its charge there was wasted gold.
+
+**Pre-EA balance pass — Apprentice slot scan (F-003):** Apprentice fires the FIRST on_match joker (scanned via `for jid in RunData.joker_slots`), not blindly `joker_slots[0]`. `_sort_joker_slots` puts passive jokers at index 0, so owning any passive (Reckless / Buffer / Patience / Last Stand / Diagonal Hop / Long Reach / Connoisseur / Shiny Candy) used to silently no-op Apprentice while still burning the round-use flag. The `apprentice_used` flag now sets only when the scan finds a real on_match joker to fire.
+
+**Pre-EA balance pass — Patience is Key dual effect:** Beyond the cascade-mult bonus (`+0.25× per idle super × copies` in `_score_wave`), Patience now also pays `+$1 per idle super × copies` at the end of every wave that scored (`_resolve_cascade` loop body, after `_score_wave`). `count_super_candies()` counts SURVIVING supers — supers that activated this wave are already popped at the time of the gold pay so they don't double-count. Gives Patience builds a passive income engine independent of Mult-Lock-style explosive payoff. Scales by `RunData.gold_gain_multiplier()` like every other gold-paying site.
+
+**Pre-EA balance pass — Transmute +1 swap:** `_dispatch_super_effect`'s `transmute` branch always adds `+1` to `wave.moves_refunded` on activation (in addition to queuing the from→to recolor). The recolor can whiff (random color rolls), so the swap refund gives Transmute a guaranteed baseline value per activation.
+
+**Pre-EA balance pass — BombDefuseZone race (F-004):** `BombDefuseZone._ready` no longer calls `set_process(false)` based on a snapshot of `current_boss_id` — Board's `_ready` runs before Main's `_ready` sets `current_boss_id`, so on a fresh Minefield round-entry the snapshot is `""` and the zone was permanently disabled. Now `_process` runs always and gates the redraw on the current boss id; `_draw` already short-circuits for non-Minefield rounds.

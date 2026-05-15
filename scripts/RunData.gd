@@ -99,13 +99,17 @@ var moves_remaining: int = 0
 # wiped if the polished joker is sold mid-round.
 var polished_joker_id: String = ""
 
-# Jokers excluded from Polish — doubling them produces nothing meaningful or
-# breaks invariants. Stonks: sell-value carry-over is awkward to mid-round
-# scale. Mult Lock: binary effect. Reckless / Diagonal Hop / Long Reach:
-# passive binary unlocks. Shiny Candy: spawn rate would need touching up at
-# multiple sites — deferred for v2.
+# Jokers excluded from Polish — doubling them is broken or meaningless.
+# Stonks: sell-value carry-over is awkward to mid-round scale. Mult Lock: binary
+# effect. Reckless / Diagonal Hop / Long Reach: passive binary unlocks. Shiny
+# Candy: spawn rate would need touching up at multiple sites. Magpie: gold
+# multiplier quadruples instead of doubling (count_joker_copies inside the
+# polish double-loop). Sniper: round-scoped flag already consumed in the first
+# dispatch — polish second dispatch is a no-op. Free Lookahead: doubling the
+# bank rate creates an infinite-swap exploit.
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
+	"magpie", "sniper", "free_lookahead",
 ]
 
 
@@ -264,6 +268,10 @@ var wax_joker_id: String = ""
 var gravity_wedge_armed: bool = false
 var sticky_candy_armed: bool = false
 var max_cascade_depth_this_round: int = 0
+# Trickle joker: rolling match counter (run-scoped, reset only on start_new_run
+# per B9). Was previously Board-scoped which reset every round — the joker's
+# description implies a rolling count that persists.
+var trickle_match_counter: int = 0
 
 
 func _ready() -> void:
@@ -346,6 +354,7 @@ func start_new_run() -> void:
 	gravity_wedge_armed = false
 	sticky_candy_armed = false
 	max_cascade_depth_this_round = 0
+	trickle_match_counter = 0
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -448,7 +457,7 @@ func compute_target_for(type: String) -> int:
 		WIN_LONG_MATCH:
 			raw = int(float(BASE_LONG_MATCHES + (ante - 1) * LONG_MATCHES_PER_ANTE) * mult)
 		WIN_RAINBOW:
-			# K = required matches per color; win requires all 5 colors reach K.
+			# K = required matches per color; win requires all 6 colors reach K.
 			raw = int(float(BASE_RAINBOW_PER_COLOR + (ante - 1) * RAINBOW_PER_COLOR_PER_ANTE) * mult)
 		WIN_WAVE_SCORE:
 			# Scale at ~25% of the round's Score target. No round-in-ante multiplier —
@@ -534,28 +543,30 @@ func apply_win_condition(type: String, color_override: int = -1) -> void:
 			cascade_score_target = compute_target_for(type)
 
 
-# Returns a randomly chosen alt win condition that has NOT been offered yet
-# this ante. Returns "" if all options exhausted (falls back to WIN_COLLECT_COLOR).
-# Win conditions pack — May 14 2026: expanded pool to 10 alts (Cascade Score
-# added post-PR after playtest showed Wave Score is too hard at low antes).
-# Rainbow is excluded when the Blackout/Multi-Debuff boss is active (one color
-# unmatchable). Wave Score is gated to ante WAVE_SCORE_MIN_ANTE+; Cascade Score
-# is the friendlier always-available alternative.
-func roll_alt_offer() -> String:
+# Pool of alt win conditions valid for THIS ante's boss/ante context. Shared
+# by `roll_alt_offer` (random single-pick) and RoundIntro's Branching Path
+# (random two-pick) so both stay in sync — F-006 existed because RoundIntro
+# inlined a near-copy of this filter and drifted (missing WIN_CASCADE_SCORE,
+# no ante-4 gate for WIN_WAVE_SCORE). Single source of truth lives here.
+# Rainbow excluded under Blackout/Multi-Debuff (one color unmatchable);
+# Wave Score gated to ante ≥ WAVE_SCORE_MIN_ANTE.
+func eligible_alt_pool() -> Array:
 	var pool: Array = [
 		WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY,
 		WIN_CASCADE_CHAIN, WIN_SUPER_ACTIVATION, WIN_LONG_MATCH,
 		WIN_RAINBOW, WIN_WAVE_SCORE, WIN_BIG_POP, WIN_CASCADE_SCORE,
 	]
-	# Hard-exclude Rainbow when a Blackout-type boss is active this ante — one
-	# color will be unmatchable, making the all-5-colors requirement impossible.
 	if ante_boss_id == Bosses.BOSS_BLACKOUT or ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 		pool.erase(WIN_RAINBOW)
-	# Wave Score is too punishing without an established engine. Hide it until
-	# the player has had a few antes to set up.
 	if get_ante() < WAVE_SCORE_MIN_ANTE:
 		pool.erase(WIN_WAVE_SCORE)
-	var available: Array = pool.filter(func(t: String) -> bool:
+	return pool
+
+
+# Returns a randomly chosen alt win condition that has NOT been offered yet
+# this ante. Returns WIN_COLLECT_COLOR as a fallback if all options exhausted.
+func roll_alt_offer() -> String:
+	var available: Array = eligible_alt_pool().filter(func(t: String) -> bool:
 		return not ante_alt_offers_used.has(t)
 	)
 	if available.is_empty():
@@ -614,6 +625,18 @@ func update_best_pop_size(pop_count: int) -> void:
 func update_best_cascade_score(cascade_total: int) -> void:
 	if cascade_total > best_cascade_score_this_round:
 		best_cascade_score_this_round = cascade_total
+
+
+# Trickle joker: bump the rolling match counter and return how many threshold
+# rollovers occurred (= swaps to refund). Counter is run-scoped (B9) so it
+# persists across rounds; Board owns the threshold constant.
+func bump_trickle(amount: int, threshold: int) -> int:
+	trickle_match_counter += amount
+	var rollovers: int = 0
+	while trickle_match_counter >= threshold:
+		trickle_match_counter -= threshold
+		rollovers += 1
+	return rollovers
 
 
 # --- Derived values ---------------------------------------------------------
@@ -1124,6 +1147,7 @@ func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> voi
 		"gravity_wedge_armed": gravity_wedge_armed,
 		"sticky_candy_armed": sticky_candy_armed,
 		"max_cascade_depth_this_round": max_cascade_depth_this_round,
+		"trickle_match_counter": trickle_match_counter,
 		# Win conditions pack — May 14 2026
 		"cascade_events_this_round": cascade_events_this_round,
 		"cascade_events_target": cascade_events_target,
@@ -1256,6 +1280,7 @@ func load_game() -> String:
 	gravity_wedge_armed       = bool(data.get("gravity_wedge_armed", false))
 	sticky_candy_armed        = bool(data.get("sticky_candy_armed", false))
 	max_cascade_depth_this_round = int(data.get("max_cascade_depth_this_round", 0))
+	trickle_match_counter     = int(data.get("trickle_match_counter", 0))
 	# Win conditions pack — May 14 2026: backfill with 0 for old saves.
 	cascade_events_this_round   = int(data.get("cascade_events_this_round", 0))
 	cascade_events_target       = int(data.get("cascade_events_target", 0))

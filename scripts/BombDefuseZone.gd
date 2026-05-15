@@ -9,13 +9,16 @@ const TILE_SIZE: int = 72
 const GRID_WIDTH: int = 8
 
 func _ready() -> void:
-	set_process(RunData.current_boss_id == Bosses.BOSS_BOMB_TILES)
-	# Position at the top of the bottom row in board-local space.
+	# F-004: don't snapshot the boss id here — Board._ready runs before Main._ready
+	# sets current_boss_id, so a fresh round-entry would see "" and we'd disable
+	# the overlay for the whole Minefield round. Instead, gate inside _process
+	# so the overlay activates the moment Main flips current_boss_id.
 	position = Vector2(0.0, 7 * TILE_SIZE)
 
 
 func _process(_delta: float) -> void:
-	queue_redraw()
+	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
+		queue_redraw()
 
 
 func _draw() -> void:

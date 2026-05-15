@@ -258,7 +258,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "sugar_rush",
 		"name": "Sugar Rush",
-		"description": "Next 3 swaps score +50%. Each successful swap consumes one charge.",
+		"description": "Next 3 swaps score ×1.4. Each successful swap consumes one charge.",
 		"cost": 22,
 		"category": "consumable",
 		"effect": "sugar_rush",
@@ -268,7 +268,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "first_strike",
 		"name": "First Strike",
-		"description": "The first match of every round scores 2×. Stacks.",
+		"description": "The first match of every round scores ×(1 + 0.75 per copy). 1 copy: ×1.75, 2 copies: ×2.50.",
 		"cost": 55,
 		"category": "permanent",
 		"effect": "first_strike",
@@ -288,7 +288,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "compound_sweetness",
 		"name": "Compound Sweetness",
-		"description": "Each successive wave in one cascade gets +5% score multiplier per copy. Resets per swap.",
+		"description": "Each successive wave in one cascade gets +5% score multiplier per copy (max +25% per copy at wave 5+). Resets per swap.",
 		"cost": 80,
 		"category": "permanent",
 		"effect": "compound_sweetness",
@@ -351,8 +351,8 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "apprentice",
 		"name": "Apprentice",
-		"description": "Once per round, your leftmost joker's on-match effect fires twice on the first match.",
-		"cost": 130,
+		"description": "Once per round, your first on-match joker fires an extra time on the first match (per copy).",
+		"cost": 90,
 		"category": "permanent",
 		"effect": "apprentice",
 		"rarity": "rare",

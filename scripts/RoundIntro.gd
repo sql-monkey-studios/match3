@@ -32,17 +32,10 @@ func _ready() -> void:
 	_has_branching_path = RunData.purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH)
 
 	if _has_branching_path:
-		# Branching Path draws 2 distinct alts from the full pool every round —
-		# ignores ante history so the player always sees 2 different options.
-		# Win conditions pack — May 14 2026: expanded pool includes new 6 alts.
-		# Exclude Rainbow when Blackout boss is active (same rule as roll_alt_offer).
-		var fresh_pool: Array = [
-			RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY,
-			RunData.WIN_CASCADE_CHAIN, RunData.WIN_SUPER_ACTIVATION, RunData.WIN_LONG_MATCH,
-			RunData.WIN_RAINBOW, RunData.WIN_WAVE_SCORE, RunData.WIN_BIG_POP,
-		]
-		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
-			fresh_pool.erase(RunData.WIN_RAINBOW)
+		# Branching Path draws 2 distinct alts every round — ignores ante history
+		# so the player always sees 2 different options. Pool comes from
+		# RunData.eligible_alt_pool() so this stays in sync with roll_alt_offer.
+		var fresh_pool: Array = RunData.eligible_alt_pool()
 		fresh_pool.shuffle()
 		_alt_type = fresh_pool[0]
 		_alt_type2 = fresh_pool[1]
@@ -176,6 +169,9 @@ func _fill_alt_card_nodes(
 		RunData.WIN_BIG_POP:
 			name_lbl.text = "[center]Big Pop[/center]"
 			target_lbl.text = "Destroy %d tiles in one resolution" % target
+		RunData.WIN_CASCADE_SCORE:
+			name_lbl.text = "[center]Cascade Score[/center]"
+			target_lbl.text = "Score %d across one cascade chain" % target
 	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
 	btn.text = "Choose"
 
