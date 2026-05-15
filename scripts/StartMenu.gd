@@ -86,19 +86,21 @@ func _ready() -> void:
 	debug_btn.visible = RunData.DEBUG_MENU_ENABLED
 	vbox.add_child(debug_btn)
 
-	# Thin separator before the quit button
-	var sep := HSeparator.new()
-	sep.add_theme_constant_override("separation", 8)
-	vbox.add_child(sep)
+	# Quit button — desktop only. On web the player just closes the tab, and
+	# get_tree().quit() is a no-op in the browser anyway, so we omit the button
+	# (and its leading separator) entirely on the web export.
+	if not OS.has_feature("web"):
+		var sep := HSeparator.new()
+		sep.add_theme_constant_override("separation", 8)
+		vbox.add_child(sep)
 
-	# Quit button — closes the application from the start menu
-	var quit_btn := Button.new()
-	quit_btn.text = "Quit"
-	quit_btn.custom_minimum_size = Vector2(420, 46)
-	quit_btn.add_theme_font_size_override("font_size", 18)
-	quit_btn.add_theme_color_override("font_color", Color(0.65, 0.55, 0.55, 1))
-	quit_btn.pressed.connect(func(): get_tree().quit())
-	vbox.add_child(quit_btn)
+		var quit_btn := Button.new()
+		quit_btn.text = "Quit"
+		quit_btn.custom_minimum_size = Vector2(420, 46)
+		quit_btn.add_theme_font_size_override("font_size", 18)
+		quit_btn.add_theme_color_override("font_color", Color(0.65, 0.55, 0.55, 1))
+		quit_btn.pressed.connect(func(): get_tree().quit())
+		vbox.add_child(quit_btn)
 
 	# --- Version label (bottom-right) ----------------------------------------
 	var ver := Label.new()

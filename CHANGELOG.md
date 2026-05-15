@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 14, 2026 — Hide Quit button on web
+
+Tiny polish pass on the start menu for the browser build.
+
+- `scripts/StartMenu.gd` — wrapped the Quit button (and its leading `HSeparator`) in `if not OS.has_feature("web")`. On web the player closes the tab; `get_tree().quit()` is a no-op in browsers anyway.
+- The in-game `Save & Quit to Menu` and shop `Quit to Menu` buttons are unchanged — they return to the start menu, which is still useful on web.
+
+---
+
 ## [Tommy] May 14, 2026 — Web export + candy icon refactor
 
 Got the game running in browsers as a step toward public playtest on itch.io. CI/CD auto-deploys every push to main.
