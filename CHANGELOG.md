@@ -4,6 +4,16 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 15, 2026 — Balance pass proposal (doc-only)
+
+Doc-only session preparing for an upcoming balance pass. Tommy will write his own in parallel; we'll compare and merge tomorrow.
+
+- Added `BALANCE_PASS_AUSTIN.md` — opinionated proposed changes to every item, joker, consumable, voucher, boss, and win condition.
+- **Pass 1** (price/value table): macro changes — STARTING_MOVES 20→16, cascade-mult cap, endless ramp 1.75×→1.6×, negative chance 8%→12%. Per-entry dollar/value tweaks.
+- **Pass 2** (deep dive): code-level traces with EV math. Documented 12 bugs and code-level oddities — polished Magpie quadruples, polished Sniper no-ops, Grizzled cap leaks past pow(), First Strike stacks multiplicatively per copy, Score Mirror compounds across activations, Trickle counter resets per round (description implies rolling), Quick Hands consumed by Sticky/Mulligan free swaps, Connoisseur per-copy stacking exceeds documented cap, Lone Wolf at full loadout = 0 baseline, Big Pop credits cascade-of-consumable but not initial blast.
+- Five named exploit chains worked out with full math: "Stash + Polish + Lock" (cascade mult ceiling), "Free Lookahead Wormhole" (infinite swaps), "Greed Spiral" (runaway gold), "First Strike Nuke" (one-wave wins), "Reckless Long-Distance Fishing" (matchless economy).
+- Complete tunable-constants reference table — every numerical knob with file:line and proposed-change tags.
+- Merged via PR [#53](https://github.com/tkneeland/match3/pull/53). No code changes.
 ## [Tommy] May 14, 2026 — Pre-EA balance proposal + code review
 
 Docs-only session. No code changes. Kicked off the pre-Early-Access balance/health pass — Austin is doing his own parallel passes in `BALANCE_PROPOSAL_AUSTIN.md` / `CODE_REVIEW_AUSTIN.md` and we'll diff in the morning. Two deep Opus background agents on branch `feature/balance-pass-tommy`:
