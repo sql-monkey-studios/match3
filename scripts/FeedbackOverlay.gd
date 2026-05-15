@@ -1,0 +1,339 @@
+extends CanvasLayer
+
+# Playtester feedback widget. Autoloaded so a persistent bottom-right
+# "Feedback" button is visible across every scene. Click → modal with
+# Type / message / optional name → POSTs to the Match3 Feedback Google Form
+# (entry IDs below). The Form's linked Sheet is the source of truth Claude
+# reads when the user asks "what did the testers say?"
+#
+# A run-state snapshot is auto-attached as the Context field so reports
+# stay actionable without re-asking testers what their build was.
+
+const FORM_POST_URL: String = "https://docs.google.com/forms/d/e/1FAIpQLSfUChaKNWromZdVw1rLmyrH2E02oAApk5xlWLGqJ4I_XFRskA/formResponse"
+const ENTRY_FEEDBACK: String = "entry.1686804"
+const ENTRY_TYPE: String     = "entry.1366345654"
+const ENTRY_NAME: String     = "entry.1616798117"
+const ENTRY_CONTEXT: String  = "entry.1179478470"
+
+const BUILD_VERSION: String = "pre-EA-0.1"
+const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
+
+const BUTTON_W: float = 110.0
+const BUTTON_H: float = 30.0
+const BUTTON_MARGIN: float = 12.0
+const MODAL_W: float = 520.0
+const MODAL_H: float = 500.0
+const TOAST_SECONDS: float = 3.0
+
+var _button: Button
+var _modal_layer: CanvasLayer = null
+var _request: HTTPRequest
+var _feedback_input: TextEdit
+var _name_input: LineEdit
+var _type_button: OptionButton
+var _send_button: Button
+var _cancel_button: Button
+var _status_label: Label
+var _toast_label: Label = null
+
+
+func _ready() -> void:
+	layer = 50  # above scene UI but below modal pickers (which use 100)
+	_build_button()
+	_request = HTTPRequest.new()
+	add_child(_request)
+	_request.request_completed.connect(_on_request_completed)
+
+
+func _build_button() -> void:
+	_button = Button.new()
+	_button.text = "Feedback"
+	_button.add_theme_font_size_override("font_size", 13)
+	_button.size = Vector2(BUTTON_W, BUTTON_H)
+	_button.position = Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_MARGIN)
+	_button.pressed.connect(_open_modal)
+	add_child(_button)
+
+
+func _open_modal() -> void:
+	if _modal_layer != null and is_instance_valid(_modal_layer):
+		return
+
+	_modal_layer = CanvasLayer.new()
+	_modal_layer.layer = 110
+	add_child(_modal_layer)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0, 0, 0, 0.55)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal_layer.add_child(bg)
+
+	var panel := Panel.new()
+	panel.size = Vector2(MODAL_W, MODAL_H)
+	panel.position = Vector2((1280.0 - MODAL_W) * 0.5, (800.0 - MODAL_H) * 0.5)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal_layer.add_child(panel)
+
+	var title := Label.new()
+	title.text = "Send Feedback"
+	title.add_theme_font_size_override("font_size", 18)
+	title.position = Vector2(16, 12)
+	panel.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "Helps us fix bugs and tune balance. Auto-attaches your current run state."
+	subtitle.add_theme_font_size_override("font_size", 11)
+	subtitle.modulate = Color(1, 1, 1, 0.7)
+	subtitle.position = Vector2(16, 36)
+	panel.add_child(subtitle)
+
+	var type_label := Label.new()
+	type_label.text = "Type"
+	type_label.add_theme_font_size_override("font_size", 13)
+	type_label.position = Vector2(16, 64)
+	panel.add_child(type_label)
+
+	_type_button = OptionButton.new()
+	_type_button.position = Vector2(16, 86)
+	_type_button.size = Vector2(MODAL_W - 32, 30)
+	for t in TYPES:
+		_type_button.add_item(String(t))
+	_type_button.selected = 0
+	panel.add_child(_type_button)
+
+	var fb_label := Label.new()
+	fb_label.text = "What's up?"
+	fb_label.add_theme_font_size_override("font_size", 13)
+	fb_label.position = Vector2(16, 128)
+	panel.add_child(fb_label)
+
+	_feedback_input = TextEdit.new()
+	_feedback_input.position = Vector2(16, 150)
+	_feedback_input.size = Vector2(MODAL_W - 32, 220)
+	_feedback_input.placeholder_text = "Describe the bug, idea, or thing that felt off..."
+	_feedback_input.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	panel.add_child(_feedback_input)
+
+	var name_label := Label.new()
+	name_label.text = "Your name (optional)"
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.position = Vector2(16, 380)
+	panel.add_child(name_label)
+
+	_name_input = LineEdit.new()
+	_name_input.position = Vector2(16, 402)
+	_name_input.size = Vector2(MODAL_W - 32, 28)
+	_name_input.placeholder_text = "(anonymous if blank)"
+	panel.add_child(_name_input)
+
+	_status_label = Label.new()
+	_status_label.position = Vector2(16, MODAL_H - 44)
+	_status_label.size = Vector2(MODAL_W - 240, 24)
+	_status_label.add_theme_font_size_override("font_size", 12)
+	_status_label.modulate = Color(1, 0.8, 0.6)
+	panel.add_child(_status_label)
+
+	_cancel_button = Button.new()
+	_cancel_button.text = "Cancel"
+	_cancel_button.size = Vector2(96, 32)
+	_cancel_button.position = Vector2(MODAL_W - 216, MODAL_H - 48)
+	_cancel_button.pressed.connect(_close_modal)
+	panel.add_child(_cancel_button)
+
+	_send_button = Button.new()
+	_send_button.text = "Send"
+	_send_button.size = Vector2(104, 32)
+	_send_button.position = Vector2(MODAL_W - 112, MODAL_H - 48)
+	_send_button.pressed.connect(_on_send_pressed)
+	panel.add_child(_send_button)
+
+	_feedback_input.grab_focus()
+
+
+func _close_modal() -> void:
+	if _modal_layer != null and is_instance_valid(_modal_layer):
+		_modal_layer.queue_free()
+	_modal_layer = null
+
+
+func _on_send_pressed() -> void:
+	var text: String = _feedback_input.text.strip_edges()
+	if text.is_empty():
+		_status_label.text = "Please describe the feedback first."
+		return
+	_send_button.disabled = true
+	_cancel_button.disabled = true
+	_status_label.text = "Sending..."
+
+	var type_idx: int = _type_button.selected
+	if type_idx < 0 or type_idx >= TYPES.size():
+		type_idx = TYPES.size() - 1  # fall back to "Other"
+	var type_str: String = String(TYPES[type_idx])
+	var name_str: String = _name_input.text.strip_edges()
+	var context: String = _build_context()
+
+	var body_parts: PackedStringArray = PackedStringArray()
+	body_parts.append("%s=%s" % [ENTRY_FEEDBACK, text.uri_encode()])
+	body_parts.append("%s=%s" % [ENTRY_TYPE, type_str.uri_encode()])
+	body_parts.append("%s=%s" % [ENTRY_NAME, name_str.uri_encode()])
+	body_parts.append("%s=%s" % [ENTRY_CONTEXT, context.uri_encode()])
+	var body: String = "&".join(body_parts)
+
+	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/x-www-form-urlencoded"])
+	var err: int = _request.request(FORM_POST_URL, headers, HTTPClient.METHOD_POST, body)
+	if err != OK:
+		_status_label.text = "Couldn't send (network error %d). Try again?" % err
+		_send_button.disabled = false
+		_cancel_button.disabled = false
+
+
+func _on_request_completed(result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
+	# Native: Google Forms returns 200 (or 302 to a "thanks" page).
+	# Web export: CORS makes the response opaque — Godot reports code=0 even
+	# though the POST went through. Treat a clean RESULT_SUCCESS on web as
+	# accepted; otherwise gate on 2xx/3xx.
+	var accepted: bool = (code >= 200 and code < 400)
+	if not accepted and result == HTTPRequest.RESULT_SUCCESS and OS.has_feature("web"):
+		accepted = true
+	if accepted:
+		_close_modal()
+		_show_toast("Thanks — feedback sent!")
+		return
+	if _status_label != null and is_instance_valid(_status_label):
+		_status_label.text = "Send failed (HTTP %d). Try again?" % code
+	if _send_button != null and is_instance_valid(_send_button):
+		_send_button.disabled = false
+	if _cancel_button != null and is_instance_valid(_cancel_button):
+		_cancel_button.disabled = false
+
+
+func _show_toast(msg: String) -> void:
+	if _toast_label != null and is_instance_valid(_toast_label):
+		_toast_label.queue_free()
+	_toast_label = Label.new()
+	_toast_label.text = msg
+	_toast_label.add_theme_font_size_override("font_size", 13)
+	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
+	_toast_label.size = Vector2(240, 22)
+	_toast_label.position = Vector2(1280.0 - 240.0 - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_MARGIN - 26.0)
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_toast_label)
+	var captured: Label = _toast_label
+	var t: SceneTreeTimer = get_tree().create_timer(TOAST_SECONDS)
+	t.timeout.connect(func() -> void:
+		if captured != null and is_instance_valid(captured):
+			captured.queue_free()
+		if _toast_label == captured:
+			_toast_label = null)
+
+
+# Assembles a human-readable snapshot of the current run for the Context
+# field. Plain-text multiline — easier to skim in the Sheet than JSON.
+# Best-effort: anything that can't be read from RunData is omitted, not
+# faked. The function never throws; if any read fails the line is dropped.
+func _build_context() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("Build: %s" % BUILD_VERSION)
+
+	var scene_name: String = "(unknown)"
+	var scene_node: Node = get_tree().current_scene
+	if scene_node != null:
+		var path: String = scene_node.scene_file_path
+		if path != "":
+			scene_name = path.get_file().get_basename()
+		else:
+			scene_name = scene_node.name
+	lines.append("Scene: %s" % scene_name)
+
+	# Run progress
+	var ante: int = RunData.get_ante()
+	var round_in_ante: int = RunData.get_round_in_ante() + 1
+	lines.append("Ante: %d   Round %d  (round %d of %d in ante)" % [
+		ante, RunData.round_number, round_in_ante, RunData.ROUNDS_PER_ANTE,
+	])
+	lines.append("Gold: %d   Swaps remaining: %d" % [RunData.gold, RunData.moves_remaining])
+
+	# Win condition + target
+	var win_t: String = RunData.win_condition_type
+	var win_line: String = "Win: %s" % win_t
+	match win_t:
+		RunData.WIN_SCORE:
+			win_line += "   target %d" % RunData.compute_target_for(RunData.WIN_SCORE)
+		RunData.WIN_COLLECT_COLOR:
+			win_line += "   %d / %d  (color=%d)" % [
+				RunData.win_condition_color_progress, RunData.win_condition_color_target, RunData.win_condition_color,
+			]
+		RunData.WIN_COTTON_CANDY:
+			win_line += "   %d / %d" % [RunData.cotton_candy_destroyed, RunData.cotton_candy_target]
+		RunData.WIN_JELLY:
+			win_line += "   %d / %d" % [RunData.jelly_destroyed, RunData.jelly_target]
+		RunData.WIN_DEFUSE_BOMBS:
+			win_line += "   %d / %d" % [RunData.bombs_defused, RunData.bombs_to_defuse]
+		RunData.WIN_CASCADE_CHAIN:
+			win_line += "   %d / %d" % [RunData.cascade_events_this_round, RunData.cascade_events_target]
+		RunData.WIN_SUPER_ACTIVATION:
+			win_line += "   %d / %d" % [RunData.supers_activated_this_round, RunData.supers_activated_target]
+		RunData.WIN_LONG_MATCH:
+			win_line += "   %d / %d" % [RunData.long_matches_this_round, RunData.long_matches_target]
+		RunData.WIN_RAINBOW:
+			win_line += "   per-color target %d" % RunData.rainbow_color_target
+		RunData.WIN_WAVE_SCORE:
+			win_line += "   best %d / target %d" % [RunData.best_wave_score_this_round, RunData.wave_score_target]
+		RunData.WIN_BIG_POP:
+			win_line += "   best %d / target %d" % [RunData.best_pop_size_this_round, RunData.big_pop_target]
+		RunData.WIN_CASCADE_SCORE:
+			win_line += "   best %d / target %d" % [RunData.best_cascade_score_this_round, RunData.cascade_score_target]
+	lines.append(win_line)
+
+	# Boss
+	var boss_line: String = "Boss: "
+	if RunData.current_boss_id != "":
+		boss_line += RunData.current_boss_id
+	elif RunData.ante_boss_id != "":
+		boss_line += "(non-boss round; this ante's boss is %s)" % RunData.ante_boss_id
+	else:
+		boss_line += "(none)"
+	lines.append(boss_line)
+
+	# Jokers (preserve slot order, mark polished)
+	if RunData.joker_slots.is_empty():
+		lines.append("Jokers: (none)")
+	else:
+		var jparts: PackedStringArray = PackedStringArray()
+		for jid in RunData.joker_slots:
+			var marker: String = ""
+			if RunData.polished_joker_id == jid:
+				marker = "*"
+			jparts.append("%s%s" % [marker, String(jid)])
+		lines.append("Jokers (%d): %s" % [RunData.joker_slots.size(), ", ".join(jparts)])
+		if RunData.polished_joker_id != "":
+			lines.append("Polished: %s" % RunData.polished_joker_id)
+
+	# Permanent items (stacks)
+	if not RunData.permanent_items.is_empty():
+		var p_counts: Dictionary = {}
+		for iid in RunData.permanent_items:
+			p_counts[iid] = int(p_counts.get(iid, 0)) + 1
+		var p_parts: PackedStringArray = PackedStringArray()
+		for k in p_counts.keys():
+			p_parts.append("%dx %s" % [int(p_counts[k]), String(k)])
+		lines.append("Items: " + ", ".join(p_parts))
+
+	# Consumables
+	if not RunData.consumables.is_empty():
+		var c_counts: Dictionary = {}
+		for iid in RunData.consumables:
+			c_counts[iid] = int(c_counts.get(iid, 0)) + 1
+		var c_parts: PackedStringArray = PackedStringArray()
+		for k in c_counts.keys():
+			c_parts.append("%dx %s" % [int(c_counts[k]), String(k)])
+		lines.append("Consumables: " + ", ".join(c_parts))
+
+	# Vouchers
+	if RunData.purchased_vouchers.is_empty():
+		lines.append("Vouchers: (none)")
+	else:
+		lines.append("Vouchers: " + ", ".join(RunData.purchased_vouchers))
+
+	return "\n".join(lines)
