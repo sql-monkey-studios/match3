@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 RunData="*res://scripts/RunData.gd"
+FeedbackOverlay="*res://scripts/FeedbackOverlay.gd"
 
 [display]
 
