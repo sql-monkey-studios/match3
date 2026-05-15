@@ -119,6 +119,12 @@ func _ready() -> void:
 		# Joker Polish is round-scoped — clear any leftover from the previous
 		# round before the player can use a freshly-purchased Polish charge.
 		RunData.polished_joker_id = ""
+		# Round-scoped one-shot flags. Reset here at fresh-round entry — NOT in
+		# the mid-round-reload branch (the saved values represent live state).
+		RunData.echo_used = false
+		RunData.first_strike_used = false
+		RunData.apprentice_used = false
+		RunData.max_cascade_depth_this_round = 0
 		if RunData.is_boss_round():
 			# Activate the ante's pre-rolled boss for the duration of this round.
 			# Until this point, current_boss_id stays empty so in-round boss
@@ -386,14 +392,9 @@ func _on_move_made() -> void:
 	if round_over:
 		return
 	boss_banner.hide()
-	# Quick Hands: the first swap of every round that would consume a move
-	# is refunded. Match Mulligan handles failed swaps separately (it lives
-	# in the matchless-commit path, not here).
-	if RunData.quick_hands_available:
-		RunData.quick_hands_available = false
-		hint_label.text = "Quick Hands — first swap free"
-	else:
-		RunData.moves_remaining -= 1
+	# Quick Hands consume lives in Board._try_swap's success branch — it emits
+	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
+	RunData.moves_remaining -= 1
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
@@ -566,7 +567,7 @@ func _end_round(won: bool) -> void:
 				RunData.round_number, RunData.long_matches_this_round,
 			] + result_text.substr(result_text.find("\n") + 1)
 		elif RunData.win_condition_type == RunData.WIN_RAINBOW:
-			result_text = "Round %d cleared!\nAll 5 colors matched!\n" % [
+			result_text = "Round %d cleared!\nAll 6 colors matched!\n" % [
 				RunData.round_number,
 			] + result_text.substr(result_text.find("\n") + 1)
 		elif RunData.win_condition_type == RunData.WIN_WAVE_SCORE:

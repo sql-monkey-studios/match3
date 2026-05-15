@@ -38,30 +38,31 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 
 
 # Cascade multiplier for the given (virtual) depth:
-#   depth 0           → 1.0           (first match of a swap, never bonused)
-#   no Cascade Bonus  → 1.0
-#   else              → 1 + 0.25 × stacks × depth
+#   depth 0           → 1.0 (first match of a swap, never bonused)
+#   else              → 1 + 0.25 × cascade_bonus_stacks × depth
+#                         + 0.05 × compound_sweetness_copies × min(wave_idx, CAP)
 #
 # round_mult_lock > 0 overrides everything — Multiplier Lock (5+ super effect)
 # snapshots a wave's multiplier and forces every subsequent wave in the round
 # to use that value.
 #
-# compound_sweetness_wave_index: the 0-based wave index within the current swap's
-# cascade. Wave 0 gets no bonus; wave n ≥ 1 gets +5% × copies × n multiplicatively.
-# Passed in from Board._resolve_cascade which tracks the index per-swap.
+# compound_sweetness_wave_index: 0-based wave index within the current swap's
+# cascade. Wave 0 = no bonus; capped at COMPOUND_SWEETNESS_WAVE_CAP so an
+# arbitrarily long cascade can't drive an unbounded multiplier. Cascade Bonus
+# and Compound Sweetness contribute INDEPENDENTLY — either alone produces a
+# bonus (no early-return when one is zero).
+const COMPOUND_SWEETNESS_WAVE_CAP: int = 5
 static func cascade_multiplier(cascade_depth: int, round_mult_lock: float, compound_sweetness_wave_index: int = 0) -> float:
 	if round_mult_lock > 0.0:
 		return round_mult_lock
 	if cascade_depth == 0:
 		return 1.0
+	var base: float = 1.0
 	var stacks: int = RunData.count_permanent("cascade_bonus") + RunData.effective_cascade_bonus_stacks()
-	if stacks == 0:
-		return 1.0
-	var base: float = 1.0 + 0.25 * float(stacks) * float(cascade_depth)
-	# Compound Sweetness: each successive wave in the same swap cascade gets
-	# +5% per copy per wave index. Wave 0 = first wave of a cascade (no bonus).
-	# Distinct from Cascade Bonus depth-scaling — both can apply simultaneously.
+	if stacks > 0:
+		base += 0.25 * float(stacks) * float(cascade_depth)
 	var cs_copies: int = RunData.count_permanent("compound_sweetness")
 	if cs_copies > 0 and compound_sweetness_wave_index > 0:
-		base += 0.05 * float(cs_copies) * float(compound_sweetness_wave_index)
+		var capped_idx: int = mini(compound_sweetness_wave_index, COMPOUND_SWEETNESS_WAVE_CAP)
+		base += 0.05 * float(cs_copies) * float(capped_idx)
 	return base

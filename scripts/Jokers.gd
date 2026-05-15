@@ -87,7 +87,7 @@ static func _build_catalog() -> Array:
 			80,  "shape_4", "uncommon"))
 
 	# --- Intersection (T/L/+) super candy effects --------------------------
-	list.append(_make("transmute",      "Transmute",        "When the super candy activates, converts all tiles of one random color into another random color.",
+	list.append(_make("transmute",      "Transmute",        "When the super candy activates, converts all tiles of one random color into another, AND refunds 1 swap.",
 			100, "shape_intersection", "uncommon"))
 	list.append(_make("area_bomb",      "Area Bomb",        "When the super candy activates, destroys all tiles in a 3×3 area centered on it.",
 			100, "shape_intersection", "uncommon"))
@@ -145,7 +145,7 @@ static func _build_catalog() -> Array:
 			100, "passive", "uncommon"))
 
 	list.append(_make("patience_is_key", "Patience is Key",
-			"Each super candy sitting unactivated on the board adds +0.25× to the cascade multiplier when scoring.",
+			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +$1 per scored wave (per copy).",
 			130, "passive", "rare"))
 
 	list.append(_make("last_stand",      "Last Stand",
@@ -178,12 +178,12 @@ static func _build_catalog() -> Array:
 			60,  "shape_4", "common"))
 	list.append(_make("magpie",         "Magpie",
 			"When the super candy activates, +2 gold for every destroyed tile that matches the super's color.",
-			75,  "shape_4", "uncommon"))
+			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
-			"The first failed swap each round doesn't cost a swap.",
-			130, "passive", "rare"))
+			"Requires Reckless. Once per round, your first matchless swap reverts instead of committing — no Reckless penalty.",
+			95, "passive", "rare"))
 	list.append(_make("connoisseur",     "Connoisseur",
-			"Each unique candy color you've matched this round adds +0.05× to the cascade multiplier (max +0.30×).",
+			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
 			90,  "passive", "uncommon"))
 
 	return list
