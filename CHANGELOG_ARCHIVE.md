@@ -4,6 +4,57 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Austin] May 15, 2026 — Balance plans reconciled (doc-only)
+
+Doc-only session reconciling `BALANCE_PASS_AUSTIN.md` and `BALANCE_PROPOSAL_TOMMY.md` (PRs #52 and #53) into two parallel implementation plans so Tommy and I can work without stepping on each other.
+
+- Added `BALANCE_PLAN_TOMMY.md` — code fixes (F-001 through F-008) and balance bugs (B1–B12), plus 5 structural reworks: Free Lookahead → POLISH_EXCLUDED, Compound Sweetness wave-index cap, Patience is Key idle-super income, Transmute +1 swap on activation, Sugar Rush 1.5× → 1.4×. Lands first.
+- Added `BALANCE_PLAN_AUSTIN.md` — pure cost tuning (jokers, items, vouchers), boss formula scaling (Tight Deadline, Minefield initial bombs, Drought threshold per-ante), win-condition target adjustments (Rainbow `4 + 0.5/ante`, Cascade Score 50% of Score target). Lands second after rebase.
+- Resolved ~30 contradictions between the two source docs. Decisions captured in `BALANCE_PLAN_AUSTIN.md` "Decided forks" table: M1 (starting moves) stays at 20, no cap on cascade mult, Mult Lock $135, Free Lookahead $135 + POLISH_EXCLUDED, Greed Token $15 cost / keep −2 swaps, First Strike formula rework not cost bump, Patience is Key mechanical rework not pure nerf, Rainbow base 4 not 2. Smaller contradictions defaulted to Tommy's recommendation where the reasoning was deeper.
+- No code changes.
+
+---
+
+## [Austin] May 15, 2026 — Balance pass proposal (doc-only)
+
+Doc-only session preparing for an upcoming balance pass. Tommy will write his own in parallel; we'll compare and merge tomorrow.
+
+- Added `BALANCE_PASS_AUSTIN.md` — opinionated proposed changes to every item, joker, consumable, voucher, boss, and win condition.
+- **Pass 1** (price/value table): macro changes — STARTING_MOVES 20→16, cascade-mult cap, endless ramp 1.75×→1.6×, negative chance 8%→12%. Per-entry dollar/value tweaks.
+- **Pass 2** (deep dive): code-level traces with EV math. Documented 12 bugs and code-level oddities — polished Magpie quadruples, polished Sniper no-ops, Grizzled cap leaks past pow(), First Strike stacks multiplicatively per copy, Score Mirror compounds across activations, Trickle counter resets per round (description implies rolling), Quick Hands consumed by Sticky/Mulligan free swaps, Connoisseur per-copy stacking exceeds documented cap, Lone Wolf at full loadout = 0 baseline, Big Pop credits cascade-of-consumable but not initial blast.
+- Five named exploit chains worked out with full math: "Stash + Polish + Lock" (cascade mult ceiling), "Free Lookahead Wormhole" (infinite swaps), "Greed Spiral" (runaway gold), "First Strike Nuke" (one-wave wins), "Reckless Long-Distance Fishing" (matchless economy).
+- Complete tunable-constants reference table — every numerical knob with file:line and proposed-change tags.
+- Merged via PR [#53](https://github.com/tkneeland/match3/pull/53). No code changes.
+
+---
+
+## [Tommy] May 14, 2026 — Pre-EA balance proposal + code review
+
+Docs-only session. No code changes. Kicked off the pre-Early-Access balance/health pass — Austin did his own parallel pass in `BALANCE_PASS_AUSTIN.md` ([#53](https://github.com/tkneeland/match3/pull/53), no code review file). Two deep Opus background agents on branch `feature/balance-pass-tommy`:
+
+### `BALANCE_PROPOSAL_TOMMY.md` (1057 lines)
+Verdict for every joker / item / voucher / boss / win condition (~140+ catalog entries), plus economy and scoring-formula recommendations. Top-level themes:
+- The score formula has 7 multiplicative stages (`shape_mult × sweet_spot × first_strike × spice_up × sugar_rush × cascade_mult × score_mirror`) that combine to 50–200× the base chip total in a single dream wave at ante 5+. Proposed three small structural nerfs that flatten the peak without killing any single identity: (1) cap `compound_sweetness_wave_index` at 5, (2) drop First Strike from 2× to 1.75×, (3) move Sweet Spot into the same additive bucket as Shape Boost.
+- Rare-tier jokers are mispriced. Free Lookahead at $115 is the strongest joker in the game; Mult Lock / Patience is Key / Apprentice should each drop ~$20.
+- Boss fairness varies a lot at ante 1–2; Tight Deadline, Minefield, and Drought need ante-scaled buffs/nerfs.
+- Joker slot count, voucher cadence, starting gold, interest cap, reroll cost — all evaluated; some keep-as-is, some tweaks proposed.
+
+### `CODE_REVIEW_TOMMY.md` (318 lines)
+Severity-ranked findings with `file:line` references. Real bugs in shipped content surfaced:
+- **High:** `BoardScorer.cascade_multiplier` early-returns at `stacks == 0` — Compound Sweetness silently does nothing unless the player also owns a Cascade Bonus stack or Cascade Boost voucher.
+- **High:** `echo_used`, `first_strike_used`, `apprentice_used`, `max_cascade_depth_this_round` are reset only in `start_new_run`, never at fresh round entry in `Main._ready` — so Echo / First Strike / Apprentice are effectively once-per-run, and Cash Cascade pays based on the run's all-time deepest cascade.
+- **High:** Apprentice fires `joker_slots[0]`, but `_sort_joker_slots` puts passive jokers first — owning any passive (Reckless, Buffer, Shiny, Patience, Last Stand, Diagonal Hop, Long Reach, Connoisseur) silently no-ops Apprentice and still burns the round-use flag.
+- **High:** `BombDefuseZone._ready` calls `set_process(false)` because Board's `_ready` runs before `Main._ready` sets `RunData.current_boss_id` — defuse-zone strip never renders on a fresh Minefield boss-round entry.
+- **High:** Polished Magpie pays 4× instead of 2× (`count_joker_copies` inside the polish double-loop). Separately, RoundIntro's Branching Path pool is missing `WIN_CASCADE_SCORE` entirely and skips the ante-4 gate for `WIN_WAVE_SCORE`.
+
+Overall codebase health verdict: **EA-ready with caveats** — none of the findings are crashes or save corruption; they're all "silent wrong number" or "feature does less than it claims." The painful CLAUDE.md invariants (Reckless `move_refunded` ordering, Sticky Candy ordering, Free Lookahead two-flag, current_boss_id split, current_round_chosen_type decoupling, wildcard run-color resolution, Drought wave persistence) were all verified upheld.
+
+### Process notes
+- Two agents launched in parallel as background Opus runs with 4-hour cron backups. The cron backups didn't end up needed but the safety net was right — the first deep balance pass died mid-write at the token quota limit; the file landed on disk before the death and was complete on inspection. Code review agent died with zero output and was re-run after the quota window reset.
+- Merged via PR [#52](https://github.com/tkneeland/match3/pull/52). No `/simplify` run (no code).
+
+---
+
 ## [Tommy] May 14, 2026 — Web deploy pipeline actually works
 
 PR #45 set up the GitHub Actions → itch.io deploy but it had never run green. Four follow-up PRs to get it working end-to-end:
