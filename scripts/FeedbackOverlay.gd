@@ -15,7 +15,6 @@ const ENTRY_TYPE: String     = "entry.1366345654"
 const ENTRY_NAME: String     = "entry.1616798117"
 const ENTRY_CONTEXT: String  = "entry.1179478470"
 
-const BUILD_VERSION: String = "pre-EA-0.1"
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
 const BUTTON_W: float = 110.0
@@ -260,7 +259,7 @@ func _show_toast(msg: String) -> void:
 # faked. The function never throws; if any read fails the line is dropped.
 func _build_context() -> String:
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Build: %s" % BUILD_VERSION)
+	lines.append("Build: %s" % RunData.VERSION)
 
 	var scene_name: String = "(unknown)"
 	var scene_node: Node = get_tree().current_scene

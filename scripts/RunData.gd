@@ -21,6 +21,11 @@ extends Node
 # Item catalog lives in scripts/Items.gd. Joker catalog lives in
 # scripts/Jokers.gd. Only IDs are stored here.
 
+# Build version — bumped to the upcoming PR number on every wrapup so the
+# start-menu badge and feedback-form Context field both name the exact build
+# the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
+const VERSION: String = "0.59"
+
 const DEBUG_MENU_ENABLED: bool = true
 
 # Multiplier applied to swap / pop / fall / refill tween durations. 1.0 = normal,

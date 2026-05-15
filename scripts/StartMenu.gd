@@ -12,7 +12,8 @@ extends Control
 #       Spacer
 #       NewGameButton     always enabled
 #       ContinueButton    enabled only when a save file exists
-#   VersionLabel  — pinned bottom-right
+#   VersionLabel    — pinned bottom-right (prototype tag)
+#   BuildLabel      — pinned bottom-left ("version 0.<PR#>", from RunData.VERSION)
 
 var _new_game_button: Button
 var _continue_button: Button
@@ -116,6 +117,24 @@ func _ready() -> void:
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver)
+
+	# --- Build version (bottom-left) -----------------------------------------
+	# Tracks RunData.VERSION which is bumped to the upcoming PR number on every
+	# wrapup. Players citing a "version X" in feedback maps 1:1 to a merged PR.
+	var build := Label.new()
+	build.anchor_left   = 0.0
+	build.anchor_top    = 1.0
+	build.anchor_right  = 0.0
+	build.anchor_bottom = 1.0
+	build.offset_left   = 12.0
+	build.offset_top    = -36.0
+	build.offset_right  = 240.0
+	build.text          = "version %s" % RunData.VERSION
+	build.add_theme_color_override("font_color", Color(0.45, 0.48, 0.60, 1))
+	build.add_theme_font_size_override("font_size", 14)
+	build.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	build.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(build)
 
 	_refresh_continue_button()
 
