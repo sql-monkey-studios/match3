@@ -20,7 +20,7 @@ _Date: 2026-05-14. Branch: feature/balance-pass-tommy. Companion file: BALANCE_P
 
 3. **Echo + Sniper is the single dominant build.** Echo doubles outside; Sniper chains; together one 5-in-a-row super activation can fire 4–6 super effects across the board including their own joker effects. I considered nerfing one or the other, but the cleanest fix is to **make Sniper trigger a normal super activation (already happens), but explicitly NOT fire `_activate_super_candy`'s outer Echo guard a second time**. That breaks the multiplicative chain without nerfing either joker's base effect.
 
-4. **Cursed permanents (Spice Up, Greed Token) need recalibration.** Spice Up at +25%/copy/−1 swap is right where the curse-decision tension lives. Greed Token at −2 swaps for +25% gold is mathematically a trap — at typical match rates the lost swap is worth more in score than +25% gold is in shop value. **Reduce Greed Token to −1 swap/copy/+25% gold**. Free + meaningful trade-off > free + always-wrong-choice.
+4. **Cursed permanents (Spice Up, Greed Token) need recalibration.** Spice Up at +25%/copy/−1 swap is right where the curse-decision tension lives. **(TOMMY OVERRIDE)** Greed Token is OP in actual playtesting — agent's analysis said −1 swap on per-round math, but Tommy's playtest says the gold compounds across the run far more than the math captures. **Bump Greed Token penalty to −4 swaps per copy** (was −2). Locks the cursed-permanent identity in: 1 copy = ~25% of your swap budget, 2 copies needs Loose Pockets to even play the round. See Items section for full reasoning.
 
 5. **Economy throughput.** Starting at 0g produces a punitively tight ante 1. First round nets ~25g (matches gold + leftover swaps), banked swap is $16, anything else is gated until round 2. Bump starting gold to 4g. Reroll cost 5/+2 is also too cheap — at 5g a player rerolls 2–3× every shop, washing variance. Bump to 6g base, +3 increment. Negative jokers at 8% × 2× cost are correctly priced for the +1 slot benefit but the **bonus_joker_slots stack** with the voucher could overflow comfortable HUD layout — flag.
 
@@ -716,11 +716,12 @@ Current: 50% (75% with Pawn Shop voucher). **Keep both.** Pawn Shop's whole iden
 - Reasoning: Cursed permanent done right. Tension between score and swap-budget. 2 copies = +50% / −2 swaps = real trade. 4 copies = +100% / −4 swaps = degenerate but interesting. The swap penalty teeth keep stacking honest. Loose Pockets is the natural counter.
 
 #### Greed Token ($0 free, permanent, uncommon — Tommy's pack)
-- **Verdict: buff — keep cost free, drop penalty −2 → −1 swap per copy.**
+- **Verdict (TOMMY OVERRIDE): nerf — keep cost free, bump penalty −2 → −4 swaps per copy.**
 - Current: free; ×1.25 gold multiplier per copy (multiplicative — 2 copies = ×1.5625); −2 swaps per copy per round.
-- Proposed: keep free; penalty drops to −1 swap per copy.
-- Reasoning: At −2 swaps the joker is mathematically a trap. A swap is worth ~$10 leftover-swap gold + ~match-score-value of $15-30 in scoring potential. Lose 2 swaps = lose $20-60/round. Gain +25% gold on ~$80-120 of gold-per-round = +$20-30/round. Net negative on most builds. At −1 swap: lose $10-30/round, gain $20-30 = roughly even, real choice. The "cursed" identity is preserved (you still lose swap budget) but it's an actual decision instead of a trap. Free entry-point is the right hook.
-- Key synergies: Easy Money + Penny + Gold Vein + Jackpot + Gold Cube + Interest Spike + Magpie all multiplied by ×1.25 per copy. With 1 copy on a gold-engine build (Penny + Gold Vein + Easy Money) per-round gold can hit $200+. With 2 copies (1.5625×) it's even bigger but you've now lost 2 swaps too. Decisions.
+- Proposed: keep free; **penalty bumps to −4 swaps per copy**.
+- Tommy's reasoning: In actual playtesting Greed Token feels OP, not trap-y. The per-round math undercounts how `×1.25` gold compounds across a full run — gold scales nonlinearly with interest, voucher purchases (Endowment / Compound Interest / Raised Cap), and the ability to buy more jokers earlier. By the back half of a run, the extra gold from 1–2 Greed Tokens has already paid for engine pieces that outpace the lost swaps. At −4 swaps/copy the trade is genuinely brutal: 1 copy costs roughly a quarter of your swap budget for that round, 2 copies makes Loose Pockets a hard prerequisite. That's the "cursed permanent" identity functioning correctly.
+- _Agent's original proposal was −1 swap on the math that swaps were worth more than the gold gain per round. Tommy disagrees — that math is right per-round but wrong over the run. Override locked._
+- Key synergies: Loose Pockets is now a near-prerequisite for 2+ copies. Easy Money + Penny + Gold Vein + Jackpot + Gold Cube + Interest Spike + Magpie all multiplied by ×1.25 per copy stays intact. The Endowment / Compound Interest / Raised Cap voucher stack still pairs well — that's the build that justifies the heavier swap cost.
 
 ## Vouchers
 
@@ -1018,7 +1019,7 @@ These are build-defining combos I'm intentionally leaving in. Playtest should co
 - **Echo + Sniper** — first super of round fires twice, each fire chains via Sniper to nearest other super. Up to 4 super activations from one swap if multiple supers are on board. Bounded by `RunData.echo_used` flag (one round-first). Healthy ceiling.
 - **Free Lookahead + Sniper + Echo** — multi-bank free swaps per first super of round. With my proposed Free Lookahead Polish exclusion + cost bump, capped at 4 banked swaps from a first super activation (Echo doubles, Sniper chains, Free Lookahead's per-activation bank = 2 × 2 activations = 4). Still strong but no longer infinite.
 - **Apprentice + Joker Polish on leftmost on_match joker** — first match doubles the doubled joker. Round-scoped; bounded.
-- **Spice Up + Greed Token** — score and gold curse stack. With my Greed Token nerf (−1 swap) and Spice Up at −1 swap, 1 of each costs you 2 swaps for +25% score / ×1.25 gold. Real choice.
+- **Spice Up + Greed Token** — score and gold curse stack. With Tommy's Greed Token override (−4 swaps) and Spice Up at −1 swap, 1 of each costs you 5 swaps for +25% score / ×1.25 gold. Steep — Loose Pockets becomes a near-prerequisite for the combo.
 - **Cascade Bonus + Cascade Boost voucher + Compound Sweetness + Mult Lock + Patience is Key + Connoisseur** — six cascade-multiplier sources stack. After my Compound Sweetness wave-index cap, the dream wave is clipped but still big. Probably ok.
 - **Magnet + Color Hoarder + Spawn Tilt + Shape Boost on focused color** — channels into one color, then mass-matches it. Strong but build-required.
 - **Jackpot + Polish + Echo + Easy Money + Greed Token** — single 5-in-a-row super pays $1000+. Healthy spike at full investment.
@@ -1050,7 +1051,7 @@ Combos that need structural fixes beyond cost tuning (called out above and in Ou
 
 - **Late-endless economy.** `pow(1.75, ante-8)` for targets is fine; gold-per-leftover-swap stays at $10. By ante 12 the target is ~125k but the player still earns $10/leftover-swap. Endless economy will need a separate scaling pass once endless playtest data exists.
 
-- **Spice Up at 4+ copies stacks aggressively** (+100% score, −4 swaps). Loose Pockets is the natural counter. With my Greed Token nerf to −1 swap, the cursed-permanent budget gets tighter but more interesting. Playtest data on stack counts is needed before any more changes here.
+- **Spice Up at 4+ copies stacks aggressively** (+100% score, −4 swaps). Loose Pockets is the natural counter. With Tommy's Greed Token override (−4 swaps/copy), the cursed-permanent budget gets a lot tighter — 4 Spice Up + 1 Greed = −8 swaps, basically unplayable without Loose Pockets stacking. Playtest data on stack counts is needed before any more changes here.
 
 - **Streak joker's +2 chip add is multiplied by `RunData.count_joker_copies("streak")`.** A polished Streak streak-builds twice as fast. Already accounted for in cost bump ($28 → $35) but worth flagging.
 
