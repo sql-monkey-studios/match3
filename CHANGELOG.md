@@ -14,9 +14,12 @@ Doc-only session preparing for an upcoming balance pass. Tommy will write his ow
 - Five named exploit chains worked out with full math: "Stash + Polish + Lock" (cascade mult ceiling), "Free Lookahead Wormhole" (infinite swaps), "Greed Spiral" (runaway gold), "First Strike Nuke" (one-wave wins), "Reckless Long-Distance Fishing" (matchless economy).
 - Complete tunable-constants reference table — every numerical knob with file:line and proposed-change tags.
 - Merged via PR [#53](https://github.com/tkneeland/match3/pull/53). No code changes.
+
+---
+
 ## [Tommy] May 14, 2026 — Pre-EA balance proposal + code review
 
-Docs-only session. No code changes. Kicked off the pre-Early-Access balance/health pass — Austin is doing his own parallel passes in `BALANCE_PROPOSAL_AUSTIN.md` / `CODE_REVIEW_AUSTIN.md` and we'll diff in the morning. Two deep Opus background agents on branch `feature/balance-pass-tommy`:
+Docs-only session. No code changes. Kicked off the pre-Early-Access balance/health pass — Austin did his own parallel pass in `BALANCE_PASS_AUSTIN.md` ([#53](https://github.com/tkneeland/match3/pull/53), no code review file). Two deep Opus background agents on branch `feature/balance-pass-tommy`:
 
 ### `BALANCE_PROPOSAL_TOMMY.md` (1057 lines)
 Verdict for every joker / item / voucher / boss / win condition (~140+ catalog entries), plus economy and scoring-formula recommendations. Top-level themes:
@@ -37,7 +40,7 @@ Overall codebase health verdict: **EA-ready with caveats** — none of the findi
 
 ### Process notes
 - Two agents launched in parallel as background Opus runs with 4-hour cron backups. The cron backups didn't end up needed but the safety net was right — the first deep balance pass died mid-write at the token quota limit; the file landed on disk before the death and was complete on inspection. Code review agent died with zero output and was re-run after the quota window reset.
-- PR #52 opened with both files. No `/simplify` run (no code).
+- Merged via PR [#52](https://github.com/tkneeland/match3/pull/52). No `/simplify` run (no code).
 
 ---
 
