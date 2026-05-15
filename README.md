@@ -89,6 +89,7 @@ match3/
 │   ├── JellyLayer.gd    # Draws colored jelly tint under board cells (z=-1)
 │   ├── JellyBadgeLayer.gd# Draws numeric layer-count badge on top of cells (z=+2, Layered Jelly boss)
 │   ├── BombDefuseZone.gd# Pulsing strip + arrows on the bottom row during Minefield boss
+│   ├── ColorSenseOverlay.gd # Pulsing yellow cell highlights for the Color Sense item
 │   ├── JokerHud.gd      # Shared joker slot HUD + tooltip + sell flow (Main and Shop)
 │   ├── ShapeColorPicker.gd # Modal color-picker overlay (Chromatic Bomb on use)
 │   ├── JokerPicker.gd   # Modal joker-picker overlay (Joker Polish on use)

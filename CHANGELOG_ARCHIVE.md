@@ -4,6 +4,75 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Austin] May 14, 2026 — Content pack: 8 vouchers + 6 items + 6 jokers (+ post-wrapup polish)
+
+> **Post-wrapup fixes included in the same PR:** Match Mulligan behavior changed from Reckless-counter to commit-at-no-cost; Color Convert redesigned to tile-click targeting; ShapeColorPicker updated to render real Tile vector shapes instead of unicode symbols; `Board._input` changed to `_unhandled_input` so modal overlays correctly block board clicks.
+
+Shipped Austin's half of the IMPLEMENTATION_PLAN.md pack on `feature/content-pack-austin`. 4 items + 4 vouchers deferred to follow-up because of UI surface (Card4 scene work, RoundIntro reroll button, Tile.frozen_remaining + gravity skip, spawn-queue preview overlay). The deferred features stay in `FUTURE_IDEAS.md` with notes on what's blocking them.
+
+### The 8 vouchers
+- **Crystal Ball** ($150) — Pre-rolls a `next_ante_boss_id` alongside `ante_boss_id`. RoundIntro's boss preview appends a 🔮 line for the next ante. Refactored `_roll_boss()` into a `_pick_boss_for_ante(ante)` helper so both rolls share the endless-only gate.
+- **Bargain Hunter** ($175) — 25% off all item/joker offers (vouchers excluded). New `_apply_bargain_hunter_discount()` helper called from both `Shop._roll_offers` (fresh rolls) and `Shop._offer_from_id` (save restore). Stacks multiplicatively with Shape Library; Negative modifier still applies on top.
+- **Compound Interest** ($150) — Filled the pre-staged `effective_interest_divisor()` helper to return 40 vs vanilla 50. Wired into `Main._end_round` interest calc AND the `interest_spike` super effect (same formula by spec — Tommy's existing code hardcoded `/50`, fixed here too).
+- **Endowment** ($200) — `Main._ready` fresh-round-entry branch grants 20g when voucher owned.
+- **Free Reroll** ($75) — Filled the pre-staged `effective_reroll_cost()` Free Reroll branch: returns 0 when `reroll_count == 0` and voucher owned. Stacks cleanly with Tommy's Stable Rerolls + Half-Price Rerolls per the locked design ordering.
+- **Quick Hands** ($125) — New round-scoped `RunData.quick_hands_available` flag; armed in `Main._ready` at fresh round start when voucher owned. `_on_move_made` consumes the flag in lieu of decrementing `moves_remaining`. Edge case: stacks with Banked Swap to grant a net +1 move (banked refunds the cost, QH skips its own decrement) — player-favoring, not a softlock.
+- **Saving Grace** ($200) — Silent one-shot auto-restore at the top of `Main._end_round(false)`. New `RunData.saving_grace_used` flag (run-scoped, reset on `start_new_run`). When the player would lose, voucher owned + flag unused: grant +3 swaps, mark used, return without setting `round_over`. Saves mid-round so the restoration persists across quit/resume.
+- **Skip Token** ($150) — New `SkipTokenButton` in Main UI (visible only on non-boss rounds with voucher owned + counter < 1). Per the locked design: auto-clears at exactly the target score with 0 leftover-swap-gold (sets `moves_remaining = 0` then nudges `board.score` up to `target_score` before calling `_end_round(true)`). New `RunData.skip_tokens_used_this_ante` counter resets on ante crossover in `advance_round`.
+
+### The 6 items (4 consumables + 2 permanents)
+- **Loose Pockets** (permanent, $80) — One-line change in `RunData.get_starting_moves()` adding `count_permanent("loose_pockets")` to the base.
+- **Easy Money** (permanent, $55) — +1 gold per gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike). 5 dispatch-site edits in `Board.gd`.
+- **Match Mulligan** (consumable, $25) — New `RunData.mulligan_armed` flag. Button consumes inventory + sets flag. In `Board._try_swap`'s matchless branch (BEFORE the Reckless check), an armed MM commits the swap at 0 cost regardless of Reckless ownership — the swap stays in place, no decrement, banked swap preserved. Useful for board positioning even on a non-Reckless build.
+- **Mystery Box** (consumable, $50) — Rolls a random uncommon item (95%) or rare (5%) from `Items.catalog()`. Filters out shape multipliers, spawn tilts, and Mystery Box itself.
+- **Detonator** (consumable, $55) — Cherry Pick clone with "+" shape blast (center + 4 cardinals). Bombs and cotton candy in the + skip silently (consumable stays armed). Supers pop and let the cascade chain re-activate them via existing `wave.extra_destroys` logic.
+- **Color Convert** (consumable, $25) — Player picks a destination color via `ShapeColorPicker`, then clicks the exact tile to convert. `board.arm_color_convert(to_color)` stores the target and sets `_armed_consumable = "color_convert"`; `_handle_color_convert_click(cell)` consumes the item, calls `Tile.set_type()`, and runs `_resolve_cascade()`. Skips bombs/supers/cotton candy/wildcards and same-color tiles (no-op click).
+
+### The 6 jokers
+- **Risk Taker** (on_match, uncommon, $110) — `_score_wave` multiplies `base_total` by `1.0 + 0.5 × copies` while effective moves ≤ 3 (subtracts 1 during `_swap_in_progress`, matching Last Stand's parity check).
+- **Color Hoarder** (on_match, common, $35) — Tracks per-color match count in new Board-scoped `_color_match_count` dict. Once a color hits 5+ matches, every additional match of that color adds +20 base chips per copy.
+- **Sniper** (shape_4, common, $60) — On super activation, finds the nearest other on-board super via new `_find_nearest_other_super()` helper and adds it to `wave.extra_destroys`. The existing cascade chain logic at the call site activates it if unactivated, or just pops it otherwise.
+- **Magpie** (shape_4, uncommon, $75) — +2 gold per on-board tile matching the super's color × copies (Discount Jackpot). Easy Money adds +1 per copy on top.
+- **Buffer** (passive, rare, $130) — New Board-scoped `_buffer_used_this_round` flag (auto-resets on Board reload). Same Reckless-branch hook as Match Mulligan: if flag unused, override Reckless commit and revert. MM takes priority so the player burns the consumable first.
+- **Connoisseur** (passive, uncommon, $90) — Tracks distinct colors matched per round in `_connoisseur_colors_seen`. `_score_wave` adds `min(0.3, unique × 0.05) × copies` to the cascade multiplier (per-copy cap at +0.30×, stacks across copies). Respects Mult Lock the same way Last Stand does.
+
+### Architecture
+- **`RunData` state vars** (4 new, all save/load wired): `quick_hands_available` (round-scoped, set at round start), `saving_grace_used` (run-scoped, one-shot), `skip_tokens_used_this_ante` (ante-scoped, reset on ante crossover), `mulligan_armed` (round-scoped, cleared at fresh round entry). Plus `next_ante_boss_id` (Crystal Ball pre-roll).
+- **`_pick_boss_for_ante(target_ante)` helper** in RunData extracts the endless-only gating logic from the old monolithic `_roll_boss()`. Both Crystal Ball's pre-roll and the standard roll go through it.
+- **Match Mulligan fires BEFORE the Reckless check** — it commits the swap at 0 net cost (move_refunded +1 then move_made −1) regardless of whether the player owns Reckless. Resolution order on a Reckless matchless: MM (0-cost commit, consumes item) → Buffer (revert, flag consumed) → Reckless (2-swap commit).
+
+---
+
+## [Tommy] May 14, 2026 — Voucher pack (12 of 13 implemented)
+
+Shipped the bulk of Tommy's voucher pack from yesterday's parallel implementation plan. 12 of 13 vouchers on `feature/voucher-pack-tommy`; Skip Insurance cut from the PR (needs a survivable-loss path that doesn't exist yet — will revisit once Austin's Saving Grace lands).
+
+### The vouchers (12)
+- **Stable Rerolls** ($150) — Reroll cost stops escalating; stays at base 5g per reroll for the run.
+- **Rare Magnet** ($175) — Doubles the shop weight of rare jokers/items before each roll.
+- **Negative Mirror** ($125) — Doubles `NEGATIVE_OFFER_CHANCE` (8% → 16%).
+- **Generous Pension** ($150) — End-of-round leftover swaps pay 12g each (vs vanilla 10g).
+- **Pawn Shop** ($150) — Sell refunds 75% of cost instead of 50%, **including negative jokers** (1.5× catalog cost instead of 1× catalog vanilla).
+- **Branching Path** ($125) — RoundIntro shows 3 cards instead of 2. Draws 2 distinct alts from the full pool every round (ignores `ante_alt_offers_used` history so Round 2 always shows 2 different types).
+- **Steady Hand** ($175) — `effective_picks = 0` in `compute_target_for`; difficulty no longer scales with repeated picks.
+- **Modest Goals** ($200) — Final win-condition target multiplied by 0.9 after all other scaling.
+- **Cascade Boost** ($150) — Implicit +1 Cascade Bonus stack via `effective_cascade_bonus_stacks()`.
+- **Shape Library** ($125) — Halves cost of `shape_multiplier` and `spawn_tilt` items at roll time.
+- **Lucky Spawn** ($100) — OR'd into the shiny spawn check so tiles can spawn shiny without Shiny Candy ownership (no double-roll if you own both).
+- **Ante Stipend** ($125) — Grants one random common item at the start of each new ante.
+
+### Architecture
+- All 12 catalog entries appended to `Vouchers.catalog()`. Constants were pre-staged on `main` yesterday.
+- 5 of the 7 pre-staged `effective_*` helpers in `RunData` filled in: `effective_leftover_swap_gold`, `effective_sell_refund_pct`, `effective_negative_chance`, `effective_cascade_bonus_stacks`, `effective_reroll_cost` (Tommy half — Free Reroll stub remains for Austin).
+- `Shop._roll_offers` mutates duplicate pool entries (Rare Magnet weight, Shape Library cost). `_combined_pool()` already deep-duplicates so the catalog stays clean.
+- `RunData.get_joker_sell_price` rewritten — reads catalog `cost` directly, computes `cost × NEGATIVE_COST_MULT (if negative) × effective_sell_refund_pct()`. Pawn Shop now boosts negatives too (matches literal "75% on all jokers" spec).
+- `RoundIntro.gd` extended to support 3-card layout: duplicates the AltCard Panel at runtime, repositions cards at 90/490/890 px. Branching Path draws fresh from full pool each round (doesn't read/write `ante_alt_offers_used`).
+
+### Skip Insurance cut
+Spec was "refund 50% of last shop's spend on round loss." But losing a round in this game ends the run via `delete_save()` — there's no continue path for the refund to land at the next shop. All Skip Insurance infrastructure was removed from this PR. The voucher idea remains in `FUTURE_IDEAS.md` flagged for revival once a survivable-loss path exists (e.g. Saving Grace).
+
+---
+
 ## [Tommy] May 13, 2026 — Voucher brainstorm + parallel implementation plan
 
 Captured 13 new voucher ideas (added to `FUTURE_IDEAS.md` after deduping against Austin's 10), wrote a parallel implementation plan for both devs to use Sonnet agents in parallel tomorrow, and staged scaffolding to minimize merge conflicts.

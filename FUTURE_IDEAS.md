@@ -6,7 +6,7 @@ Brainstormed features, mechanics, and design ideas. Not prioritized — just a p
 
 ## Vouchers
 
-The voucher pool currently sits at 15 entries (Tommy's 12-voucher pack + Austin's 8-voucher pack, minus 4 deferred). The notes below cover what's still on the backlog.
+The voucher pool currently sits at 23 catalog entries (3 pre-existing + Tommy's 12 + Austin's 8). Four more are designed but deferred (see below), with constants pre-staged in `Vouchers.gd`. The notes below cover what's still on the backlog.
 
 ### Design notes (read before implementing more)
 
@@ -23,6 +23,21 @@ Shop offers 4 items instead of 3. `Shop.gd` already calls `RunData.effective_sho
 
 ### Skip Insurance (~$175) — needs survivable-loss path
 If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Implementation needs per-shop spend tracking. **Cut from Tommy's May 14 voucher pack PR** because losing a round currently calls `delete_save()` and ends the run — there's no continue path for the refund to land at the next shop. Revisit once Austin's Saving Grace (or another continue-from-loss mechanic) lands.
+
+---
+
+## Jokers
+
+### Candy Crush (Legendary, ~$200)
+Swapping any candy adjacent to a super candy activates the super — no match required. Costs 1 swap (the activation is its own recognized case in `_try_swap`, NOT treated as a matchless swap, so Reckless does not fire and the player is never penalized). The adjacent tile doesn't matter and returns to its original cell after activation; only the super's effect fires. The swap still calls `move_made` normally so HUD, Last Stand, and swap-count logic stay correct.
+
+Key synergies:
+- **Sniper** — deliberately activate a super to chain into the nearest other on-board super. The dream combo for a super-stacking build.
+- **Echo** — first super activation each round fires twice; pairs with deliberate timing from this joker.
+- **Patience is Key** — still rewards keeping supers on board; this joker just makes them easier to pull the trigger on.
+- **Long Reach / Diagonal Hop** — more super-forming opportunities = more ammo for deliberate activations.
+
+Implementation note: add a super-adjacent-swap check at the TOP of `_try_swap`'s matchless branch (before Sticky Candy, before Reckless) so it fully short-circuits.
 
 ---
 
@@ -49,6 +64,9 @@ Reveal the next 5 tiles queued to spawn from each column. Info-only, no swap cos
 
 ### Tile Freeze (Consumable, ~$30) — deferred from May 14 PR
 Click a tile to lock it in place for the next 3 swaps. Gravity flows around it. Strong with Patience is Key / Mult Lock for keeping a super on the board longer. Needs a new `Tile.frozen_remaining` field + gravity-skip logic in `_apply_gravity`.
+
+### Pre-loaded Super (Permanent, ~$60–$90 per variant)
+Start each round with a specific super candy already placed on the board at a random valid cell. Could be one item per match type (one for 4-in-a-row, one for 5-in-a-row, one for T-shape, one for 2×2 square). Each is a passive round-start placement — no interaction with existing refill logic needed, just a `_place_starting_super()` call in Board's `_ready`. Multiple copies of the same item could place multiple starting supers. Natural synergy with Patience is Key, Mult Lock, Echo, and Sniper.
 
 ### Super Catalyst (Permanent, ~$90, design needs care)
 Super-candy thresholds drop by 1 (4-in-a-row super becomes 3-in-a-row, 5-in-a-row becomes 4-in-a-row, intersection becomes one shorter, square stays). Likely too strong as written — may need to gate to a single shape category at a time. **Cut from May 14 content pack** per the locked design decision in `IMPLEMENTATION_PLAN.md`; revisit once playtesting establishes how strong existing shape multipliers feel at higher stacks.
@@ -106,9 +124,29 @@ Pool as of May 14 2026: Score + 10 alts (Collect Color, Cotton Candy, Jelly, Cas
 
 ## Systems to Build Later
 
+### Drag-to-Swap Input Mode
+Replace (or optionally supplement) the current click→click swap with a hold-drag-release flow: player holds down on a candy, drags toward an adjacent cell, and releases to initiate the swap. While dragging, highlight the candidate target cell with an overlay so the player can see what they're about to swap with before committing.
+
+Implement as a **settings toggle** — both modes supported, player picks their preference. Current click→click stays as the default so nothing breaks for existing players.
+
+Implementation notes for Godot:
+- `_unhandled_input` already handles board clicks. Add a `_drag_origin` cell var; set it on `MOUSE_BUTTON_LEFT` pressed, resolve the swap on release if the cursor is over an adjacent cell, clear on release regardless.
+- The highlight overlay can reuse or extend `ColorSenseOverlay.gd` (same `_draw()` + `queue_redraw()` pattern).
+- Edge case: consumable armed-click flows (Color Convert, Swap Anywhere, Wildcard) use the same input path — make sure drag mode doesn't interfere with their click handling. Likely cleanest to skip drag logic when `_armed_consumable != ""`.
+
 ### More Match Shapes
 Current: 3-in-a-row, 4-in-a-row (T/+), 5-in-a-row, intersection (5-point), 2×2 square.
 Explore: L-shapes, zigzags, or other formations.
+
+---
+
+## Design Philosophy
+
+### Jokers vs Items — Identity Split
+**Jokers** should be gameplay-changing: they alter the rules, open new strategies, or fundamentally shift how the board is played. Their slot limit is intentional — owning a joker should feel like a build decision. **Items** (especially permanents) should be incremental upgrades: more swaps, more gold, better scoring margins. They stack and compound without redefining the game. When designing new content, ask: does this *change how you play*, or does it *make you better at playing*? Former = joker, latter = item.
+
+### Reduce Base Swaps — Let Players Buy More
+Consider reducing the base starting-swap count and leaning on **Loose Pockets** (permanent, $80, +1 swap per copy) as the primary way players rebuild their swap budget. This creates meaningful shop decisions: buy a scoring joker or buy more swaps? Pairs well with the cursed permanents (Spice Up, Greed Token) which already chip away at the swap budget — players would need Loose Pockets to compensate. Tune carefully: the floor swap count needs to be enough to actually play a round without Loose Pockets.
 
 ---
 
