@@ -4,6 +4,28 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 15, 2026 — Blackout bottom-row overlay + web tofu fixes + feedback button position
+
+Three small UX fixes, all on `feature/blackout-bottom-row-overlay`. The feedback-button reposition was pushed straight to main earlier (commit `04d0182`) before this branch was cut; included in this entry for session record-keeping.
+
+### Feedback button reposition (`scripts/FeedbackOverlay.gd`, pushed to main directly)
+The persistent bottom-right "Feedback" button (added in #58) was overlapping the StartMenu version label ("match3 prototype  •  Round 1+") and any other bottom-edge HUD. Added `BUTTON_BOTTOM_INSET = 36.0` and applied it to both the button and the toast position. Button now sits at y=734 (was 758), clearing the 32-px version-label strip with a 4-px gap. Stacking the toast above the button uses the same inset.
+
+### Blackout bottom-row overlay (`scripts/BombDefuseZone.gd`, `CLAUDE.md`)
+The Blackout boss already had a working bottom-row auto-pop loop (`Board._pop_blackout_bottom_row` runs in the cascade loop), but the bottom row had no visual indicator — players couldn't see the "clearance zone." Generalized `BombDefuseZone` to also activate during Blackout: extracted `_is_active()` returning true for `BOSS_BOMB_TILES` or `BOSS_BLACKOUT`, and both `_process` / `_draw` gate on it. Same green pulsing strip + arrows as Minefield — visual is identical, so the metaphor reads consistently across both bosses.
+
+### Web tofu fixes (`scenes/Main.tscn`, `scripts/Main.gd`, `scripts/RoundIntro.gd`)
+Two glyphs in the boss alert weren't rendering in the itch.io web build (Godot's bundled web font has limited Unicode coverage):
+- Close button `✕` (U+2715 dingbat) → `×` (U+00D7 Latin-1 multiplication sign) in `scenes/Main.tscn`. Same look, universally supported.
+- Warning prefix `⚠ BOSS` and `⚠ Upcoming Boss` → `[!] BOSS` and `[!] Upcoming Boss` in `Main.gd` and `RoundIntro.gd`. ASCII-only, scans as a warning.
+
+Extended the CLAUDE.md web-font note (line 47) to call out the broader "any glyph above U+00FF risks tofuing on web" rule and document the known-bad set + safe replacements. Updated the F-004 historical note to reflect the new shared `_is_active()` gate.
+
+### Files touched
+5 files, +14/−8: `scripts/BombDefuseZone.gd`, `scenes/Main.tscn`, `scripts/Main.gd`, `scripts/RoundIntro.gd`, `CLAUDE.md` (+ direct-to-main `scripts/FeedbackOverlay.gd` button reposition earlier in the session).
+
+---
+
 ## [Austin] May 15, 2026 — Bug fixes (Color Sense, feedback widget on web) + build-version badge
 
 Two bug fixes plus an infra add on `feature/bug-fixes-and-feedback`.
@@ -97,47 +119,6 @@ Executed `BALANCE_PLAN_AUSTIN.md` end-to-end on `feature/balance-pass-austin-imp
 
 ### Files touched
 6 files, +85/−51 lines: `scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Vouchers.gd`, `scripts/Main.gd`, `scripts/Board.gd`, `scripts/RunData.gd` + CLAUDE.md doc updates for Drought / Minefield / Gold Drain / Rainbow / Cascade Score.
-
----
-
-## [Tommy] May 15, 2026 — Pre-EA balance pass (Tommy's plan landed)
-
-Executed `BALANCE_PLAN_TOMMY.md` end-to-end on `feature/balance-pass-tommy-impl`. Lands first; Austin's cost-tuning PR rebases on top.
-
-### Critical code fixes (F-series)
-- **F-001** — `BoardScorer.cascade_multiplier` no longer early-returns at `stacks == 0`. Compound Sweetness alone now contributes its `wave_index` bonus.
-- **F-002** — `Main._ready` now resets `echo_used` / `first_strike_used` / `apprentice_used` / `max_cascade_depth_this_round` at fresh round entry alongside `polished_joker_id`. Previously they were only reset by `start_new_run`, so Echo / First Strike / Apprentice fired once per RUN instead of once per round, and Cash Cascade paid based on the run's all-time deepest cascade.
-- **F-003** — Apprentice now scans `RunData.joker_slots` for the first on_match joker rather than blindly using `joker_slots[0]`. The slot-sort puts passives at index 0, so any passive joker silently no-op'd Apprentice while still burning the round-use flag.
-- **F-004** — `BombDefuseZone._ready` no longer snapshots `current_boss_id` via `set_process()` — Board's `_ready` runs before Main sets the boss id. `_process` now gates the redraw on the live boss id every frame; `_draw` already short-circuits for non-Minefield rounds.
-- **F-006** — `RoundIntro`'s Branching Path pool was missing `WIN_CASCADE_SCORE` and didn't gate `WIN_WAVE_SCORE` by ante. Synced to match `RunData.roll_alt_offer` filters; also added the missing `WIN_CASCADE_SCORE` render case in `_fill_alt_card_nodes`.
-- **F-007** — Stacked Sugar Rush purchases left orphan consumable entries after the last charge popped. Drain every `"sugar_rush"` consumable entry when `sugar_rush_charges` hits 0.
-- **F-008** — Fixed the "5 colors" → "6 colors" text in Main's round-result overlay + the matching comment in RunData.
-
-### Balance bugs (B-series)
-- **B1 / B2 / Free Lookahead** — added `magpie`, `sniper`, `free_lookahead` to `POLISH_EXCLUDED`. Polished Magpie was quadrupling instead of doubling (`count_joker_copies` inside the polish double-loop), polished Sniper was a no-op that still burned the round flag, polished Free Lookahead would create an infinite-swap exploit.
-- **B3** — Grizzled cap now applies AFTER the `pow(factor, copies)` expansion, not on the per-copy factor before it. Polished Grizzled can no longer compound past ×2.0.
-- **B4** — First Strike reworked to additive: `×(1 + 0.75 × copies)` (1 copy = ×1.75, 2 copies = ×2.50). Was previously `2× per copy` multiplicative (×4 at 2 copies, ×8 at 3).
-- **B5** — Score Mirror is now wave-bound. Multiplies the wave's own base score by ×1.25 per activation (applied in `_score_wave` via `wave["score_mirror_mult"]`), instead of mutating the running accumulated `score` and compounding exponentially across the round.
-- **B6** — Connoisseur description clarified to "max +0.30× per copy".
-- **B8** — Streak cap raised from flat 10 to `STREAK_MAX_BASE × ante` (= 2 × ante). Scales naturally across the run.
-- **B9** — Trickle counter moved from Board-scoped `_trickle_counter` to run-scoped `RunData.trickle_match_counter`. Persists across rounds via save/load (Board reloaded each round was wiping the counter, contradicting the joker's "rolling" framing).
-- **B10** — Documented in CLAUDE.md that consumable cascades (Cherry Pick / Barrel Roll / Chromatic Bomb) intentionally don't credit Big Pop. No code change.
-- **B11** — Quick Hands voucher now consumes inside Board's `_try_swap` success branch only (emits `move_refunded(+1)` before `move_made`, net 0 cost). Removed from `Main._on_move_made`. Matchless commits (Sticky / Mulligan / bomb-defuse) no longer eat the QH charge for swaps that already cost 0.
-- **B12** — Buffer description updated to lead with "Requires Reckless."
-
-### Structural reworks
-- **Compound Sweetness wave_index cap at 5** — `BoardScorer.COMPOUND_SWEETNESS_WAVE_CAP = 5`. An arbitrarily long cascade can't drive an unbounded multiplier.
-- **Patience is Key idle-super income** — at the end of every wave that scored, pays `+$1 per surviving super × copies` (in addition to the existing cascade-mult bonus). Scales by `gold_gain_multiplier()` like every other gold site. Gives Patience builds a passive income engine independent of Mult-Lock-style explosive payoff.
-- **Transmute +1 swap** — `_dispatch_super_effect` `transmute` branch always adds `+1` to `wave.moves_refunded` on activation in addition to queuing the from→to recolor. The recolor can whiff; the swap refund gives a guaranteed baseline value per activation.
-- **Sugar Rush 1.5× → 1.4×** — single constant in `_score_wave`.
-
-### Cost changes paired with bug fixes
-- Magpie $75 → $90 (B1 fix)
-- Apprentice $130 → $90 (F-003 fix — the joker actually works now)
-- Buffer $130 → $95 (B12 description clarification + corrected scope)
-
-### Files touched
-9 files, +184/−84 lines: `scripts/Board.gd` (the bulk), `scripts/BoardScorer.gd`, `scripts/BombDefuseZone.gd`, `scripts/Main.gd`, `scripts/RunData.gd`, `scripts/RoundIntro.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`, `CLAUDE.md`.
 
 ---
 

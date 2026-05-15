@@ -83,7 +83,7 @@ func _populate_boss_preview() -> void:
 	if boss.is_empty():
 		boss_preview.hide()
 		return
-	var text: String = "[center][color=#ff6655]⚠ Upcoming Boss: [b]%s[/b][/color]\n[color=#ddbbaa]%s[/color][/center]" % [
+	var text: String = "[center][color=#ff6655][!] Upcoming Boss: [b]%s[/b][/color]\n[color=#ddbbaa]%s[/color][/center]" % [
 		boss.get("name", ""), boss.get("description", ""),
 	]
 	# Crystal Ball voucher: pre-roll of the next ante's boss is shown below
