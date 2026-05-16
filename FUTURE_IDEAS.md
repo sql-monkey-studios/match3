@@ -24,6 +24,9 @@ Shop offers 4 items instead of 3. `Shop.gd` already calls `RunData.effective_sho
 ### Skip Insurance (~$175) — needs survivable-loss path
 If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Implementation needs per-shop spend tracking. **Cut from Tommy's May 14 voucher pack PR** because losing a round currently calls `delete_save()` and ends the run — there's no continue path for the refund to land at the next shop. Revisit once Austin's Saving Grace (or another continue-from-loss mechanic) lands.
 
+### Voucher reroll (no $ yet) — Tommy feedback May 15
+Give the player a way to reroll the offered ante voucher in the shop. Currently the ante voucher is locked once `ante_voucher_id` is rolled in `start_new_run` / `advance_round` — you see the same offer across all 3 shops in the ante with no way to swap. Could be a consumable, a voucher itself (probably bad — meta-voucher), or a paid shop button (most likely). Open question: does it cost gold like a normal reroll, and does Half-Price Rerolls apply?
+
 ---
 
 ## Items / Mechanics rework
