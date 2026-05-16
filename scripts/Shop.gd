@@ -322,20 +322,61 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	# Shape multipliers (with Sweet Glaze fold-in) come pre-sorted from the
-	# shared helper; other permanent items append in iteration order.
-	var lines: Array = GameUI.format_shape_multiplier_lines(counts, 22)
+	# Shape multipliers (with Sweet Glaze fold-in). Build with hover hints so
+	# the user can read each contributing item's description from the panel.
+	var lines: Array = []
+	var global_count: int = counts.get("global_boost", 0)
+	var shown_types: Dictionary = {}
+	var shape_entries: Array = []
+	for sid in counts.keys():
+		var sitem: Dictionary = Items.by_id(sid)
+		if sitem.get("effect", "") != "shape_multiplier":
+			continue
+		var stt: int = sitem.get("tile_type", -1)
+		shown_types[stt] = true
+		var smult: float = 1.0 + float(counts[sid]) * 0.25 + float(global_count) * 0.05
+		shape_entries.append({"mult": smult, "tile_type": stt, "boost_id": sid, "boost_n": counts[sid]})
+	if global_count > 0:
+		for stt in range(6):
+			if shown_types.has(stt):
+				continue
+			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": stt, "boost_id": "", "boost_n": 0})
+	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
+	for se in shape_entries:
+		var line_body: String = "%s [font_size=22]×%.2f[/font_size]" % [
+			GameUI.shape_icon_bbcode(se.tile_type, 22), se.mult,
+		]
+		var hint_parts: Array = []
+		if se.boost_id != "":
+			var bd: Dictionary = Items.by_id(se.boost_id)
+			hint_parts.append("%s ×%d: %s" % [bd.get("name", se.boost_id), se.boost_n, bd.get("description", "")])
+		if global_count > 0:
+			var gd: Dictionary = Items.by_id("global_boost")
+			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
+		lines.append("[hint=%s]%s[/hint]" % ["\n".join(hint_parts), line_body])
+
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
+		var line: String = ""
 		match item.get("effect", ""):
 			"shape_multiplier", "global_shape_multiplier":
 				continue
 			"cascade_multiplier":
-				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+				line = "[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
 			"spawn_tilt":
-				lines.append("%s +%d%% spawn" % [item.get("name", id), int(counts[id]) * 5])
+				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
+				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
 			_:
-				lines.append(item.get("name", id))
+				var nm: String = item.get("name", id)
+				if int(counts[id]) > 1:
+					line = "%s ×%d" % [nm, int(counts[id])]
+				else:
+					line = nm
+		var desc: String = String(item.get("description", ""))
+		if desc != "":
+			lines.append("[hint=%s]%s[/hint]" % [desc, line])
+		else:
+			lines.append(line)
 
 	var consumables_count: int = RunData.count_consumable("score_burst")
 	if consumables_count > 0:

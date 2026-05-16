@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.61"
+const VERSION: String = "0.62"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -450,7 +450,10 @@ func compute_target_for(type: String) -> int:
 				base = ANTE_BASE_TARGETS[ante - 1]
 			else:
 				base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
-			var round_mults: Array = [0.8, 1.0, 1.25]
+			# Gentle round-in-ante ramp + pick-bump. Previously [0.8, 1.0, 1.25]
+			# made Score jump 25% round-to-round even when not picked — too steep.
+			# Shrinks to ±10% so unpicked Score barely drifts within an ante.
+			var round_mults: Array = [0.9, 1.0, 1.1]
 			raw = int(float(base) * round_mults[get_round_in_ante() - 1] * mult)
 		WIN_COLLECT_COLOR:
 			raw = int(float(BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE) * mult)
@@ -570,6 +573,10 @@ func eligible_alt_pool() -> Array:
 		pool.erase(WIN_RAINBOW)
 	if get_ante() < WAVE_SCORE_MIN_ANTE:
 		pool.erase(WIN_WAVE_SCORE)
+	# Super Activation needs at least one shape-category joker to be winnable —
+	# super candies only spawn for shapes the player owns a joker for.
+	if not has_super_source():
+		pool.erase(WIN_SUPER_ACTIVATION)
 	return pool
 
 
@@ -1039,6 +1046,17 @@ func has_joker_for_shape(shape_category: String) -> bool:
 	for jid in joker_slots:
 		var j: Dictionary = Jokers.by_id(jid)
 		if j.get("category", "") == shape_category:
+			return true
+	return false
+
+
+# True if the player owns ANY shape-category joker — i.e. there's a path to
+# spawning super candies this run. Used to gate WIN_SUPER_ACTIVATION offers
+# (without a shape joker, _plan_super_candy_spawns produces nothing and the
+# condition is unwinnable).
+func has_super_source() -> bool:
+	for cat in ["shape_4", "shape_5", "shape_intersection", "shape_square"]:
+		if has_joker_for_shape(cat):
 			return true
 	return false
 

@@ -528,8 +528,11 @@ func _end_round(won: bool) -> void:
 			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
 			RunData.add_gold(cc_gold)
 		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
-		var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
-		RunData.add_gold(int(float(interest) * RunData.gold_gain_multiplier()))
+		var interest_base: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
+		# Show the post-Greed-Token amount in the round summary so the displayed
+		# number matches the actual gold delta.
+		var interest: int = int(float(interest_base) * RunData.gold_gain_multiplier())
+		RunData.add_gold(interest)
 		gold_label.text = "Gold: %d" % RunData.gold
 		# Carry unused banked swaps into the next round. The queued flag means
 		# one was armed but not used — include it in the carry-over count.
@@ -959,18 +962,61 @@ func _refresh_items_label() -> void:
 	for id in RunData.permanent_items:
 		counts[id] = counts.get(id, 0) + 1
 
-	var lines: Array = GameUI.format_shape_multiplier_lines(counts, 26)
+	# Build shape-multiplier rows with hints. Each row covers one tile_type and
+	# folds contributions from that color's Boost item + Sweet Glaze.
+	var lines: Array = []
+	var global_count: int = counts.get("global_boost", 0)
+	var shown_types: Dictionary = {}
+	var shape_entries: Array = []
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
+		if item.get("effect", "") != "shape_multiplier":
+			continue
+		var tile_type: int = item.get("tile_type", -1)
+		shown_types[tile_type] = true
+		var mult: float = 1.0 + float(counts[id]) * 0.25 + float(global_count) * 0.05
+		shape_entries.append({"mult": mult, "tile_type": tile_type, "boost_id": id, "boost_n": counts[id]})
+	if global_count > 0:
+		for tile_type in range(6):
+			if shown_types.has(tile_type):
+				continue
+			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": tile_type, "boost_id": "", "boost_n": 0})
+	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
+	for e in shape_entries:
+		var line_body: String = "%s [font_size=26]×%.2f[/font_size]" % [
+			GameUI.shape_icon_bbcode(e.tile_type, 26), e.mult,
+		]
+		var hint_parts: Array = []
+		if e.boost_id != "":
+			var bd: Dictionary = Items.by_id(e.boost_id)
+			hint_parts.append("%s ×%d: %s" % [bd.get("name", e.boost_id), e.boost_n, bd.get("description", "")])
+		if global_count > 0:
+			var gd: Dictionary = Items.by_id("global_boost")
+			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
+		lines.append("[hint=%s]%s[/hint]" % ["\n".join(hint_parts), line_body])
+
+	for id in counts.keys():
+		var item: Dictionary = Items.by_id(id)
+		var line: String = ""
 		match item.get("effect", ""):
 			"shape_multiplier", "global_shape_multiplier":
-				continue  # already rendered (or folded in) by format_shape_multiplier_lines
+				continue  # already rendered in the shape rows above
 			"cascade_multiplier":
-				lines.append("[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25))
+				line = "[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
 			"spawn_tilt":
-				lines.append("%s +%d%% spawn" % [item.get("name", id), int(counts[id]) * 5])
+				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
+				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
 			_:
-				lines.append(item.get("name", id))
+				var nm: String = item.get("name", id)
+				if int(counts[id]) > 1:
+					line = "%s ×%d" % [nm, int(counts[id])]
+				else:
+					line = nm
+		var desc: String = String(item.get("description", ""))
+		if desc != "":
+			lines.append("[hint=%s]%s[/hint]" % [desc, line])
+		else:
+			lines.append(line)
 
 	if lines.is_empty():
 		items_label.text = "[color=#6677aa](none yet)[/color]"
@@ -1838,6 +1884,8 @@ func _consume_pending_win_condition() -> void:
 			pool.erase(RunData.WIN_RAINBOW)
 		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
 			pool.erase(RunData.WIN_WAVE_SCORE)
+		if not RunData.has_super_source():
+			pool.erase(RunData.WIN_SUPER_ACTIVATION)
 		RunData.apply_win_condition(pool[randi() % pool.size()])
 		return
 	var pending: String = RunData.pending_win_condition
