@@ -1820,9 +1820,9 @@ func _resolve_cascade() -> void:
 		)
 		if spread_active:
 			_spread_cc_match_count += groups.size()
-			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
-				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
-				_spread_one_cotton_candy(matches)
+			# Spread accumulator drained AFTER cotton_candy_destroyed.emit so a
+			# wave that destroys the final cotton candy isn't robbed by a queued
+			# spread on the same swap. See drain loop below.
 		# Win conditions pack — May 14 2026: count long match groups (size >= 4).
 		# Square 2×2 is 4 tiles and counts. Super Activation owns the "supers"
 		# axis — we do NOT exclude groups that will produce a super here.
@@ -2003,6 +2003,17 @@ func _resolve_cascade() -> void:
 		var _cc_count: int = _direct_cc + _adj_cc
 		if _cc_count > 0:
 			cotton_candy_destroyed.emit(_cc_count)
+		# Spreading Cotton Candy boss: drain queued spreads now. Gated on
+		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
+		# cleared the final cotton candy doesn't re-bump the target and rob
+		# the player of the win. Signal handler ran synchronously above, so
+		# RunData.cotton_candy_destroyed already reflects this wave's destroys.
+		if spread_active:
+			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
+				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
+				if RunData.cotton_candy_destroyed >= RunData.cotton_candy_target:
+					break
+				_spread_one_cotton_candy(pop_cells)
 		# Jelly: decrement layers under each popped cell this wave.
 		var _jelly_count: int = _damage_jelly_at(pop_cells)
 		if _jelly_count > 0:

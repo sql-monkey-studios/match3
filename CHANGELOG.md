@@ -4,6 +4,24 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 22:32
+
+Second feedback batch this session. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 22:32:55. Branch `feature/tester-feedback-2026-05-16-2`.
+
+### Cotton Candy boss spawn-vs-win race fixed (`scripts/Board.gd`)
+Tommy: "i destroyed the last cotton candy, but it was the same turn that a new one was due to spawn. so, it got destroyed, then a new one spawned, and i had to keep playing. this is unforgiving." Root cause: `_spread_one_cotton_candy` fires inside the match-classification loop (around line 1821), BEFORE `cotton_candy_destroyed.emit` near line 2005. On the wave that destroyed the final cotton candy, the spread would bump `cotton_candy_target` by 1 first and the destroy emit would land at `(target - 1)` instead of `target`, so Main's win check failed. Fixed by deferring the spread accumulator drain: line 1821-1825 now only increments `_spread_cc_match_count` without spawning; the actual `_spread_one_cotton_candy` call moved to right after the destroy emit, gated on `RunData.cotton_candy_destroyed < RunData.cotton_candy_target`. Cleared the final cotton candy this wave → spread is skipped, win triggers immediately.
+
+### Super Activation target lowered (`scripts/RunData.gd`)
+Tommy: "super candy boss early game feels too hard." Was actually the WIN_SUPER_ACTIVATION condition, not a boss (Tommy at ante 2 with 2/5 supers, 9 swaps left). Lowered `BASE_SUPER_ACTIVATIONS` 4 → 3 so the ramp becomes ante 1 = 3 / ante 2 = 4 / ante 3 = 5 / etc. `SUPER_ACTIVATIONS_PER_ANTE` unchanged at 1.
+
+### Wild supercandies idea → FUTURE_IDEAS.md
+Tommy: "supercandies should be wild. makes play smoother." Logged under Items / Mechanics rework with the full edge-case list (Blackout interaction, collect-color attribution, sweet glaze/shape mult, square anchor color resolution, super-on-super promotion) so the design calls can be made before any code lands. Not in this batch.
+
+### Files touched
+2 GDScript files + docs: `scripts/Board.gd`, `scripts/RunData.gd`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
+
+---
+
 ## [Tommy] May 16, 2026 — Advertise /tf in CLAUDE.md
 
 Follow-up to #63. The `/tf` command shipped with that PR (`.claude/commands/tf.md`), but the announcement was only in CHANGELOG.md. Added a one-line bullet to CLAUDE.md's Session Protocol so the always-loaded context surfaces the command for both devs, not just whoever happens to read the changelog. `RunData.VERSION` 0.63 → 0.64.
@@ -73,74 +91,6 @@ Follow-up to #60's `⚠`/`✕` fix — swept the rest of the user-facing glyphs 
 
 ### Files touched
 3 files, +19/−19: `scripts/Main.gd` (11 ✓ sites + ante-8 banner + 4 emoji sites), `scripts/JokerHud.gd` (2 ★ prefix sites), `scripts/RunData.gd` (VERSION 0.60 → 0.61).
-
----
-
-## [Tommy] May 15, 2026 — Blackout bottom-row overlay + web tofu fixes + feedback button position
-
-Three small UX fixes, all on `feature/blackout-bottom-row-overlay`. The feedback-button reposition was pushed straight to main earlier (commit `04d0182`) before this branch was cut; included in this entry for session record-keeping.
-
-### Feedback button reposition (`scripts/FeedbackOverlay.gd`, pushed to main directly)
-The persistent bottom-right "Feedback" button (added in #58) was overlapping the StartMenu version label ("match3 prototype  •  Round 1+") and any other bottom-edge HUD. Added `BUTTON_BOTTOM_INSET = 36.0` and applied it to both the button and the toast position. Button now sits at y=734 (was 758), clearing the 32-px version-label strip with a 4-px gap. Stacking the toast above the button uses the same inset.
-
-### Blackout bottom-row overlay (`scripts/BombDefuseZone.gd`, `CLAUDE.md`)
-The Blackout boss already had a working bottom-row auto-pop loop (`Board._pop_blackout_bottom_row` runs in the cascade loop), but the bottom row had no visual indicator — players couldn't see the "clearance zone." Generalized `BombDefuseZone` to also activate during Blackout: extracted `_is_active()` returning true for `BOSS_BOMB_TILES` or `BOSS_BLACKOUT`, and both `_process` / `_draw` gate on it. Same green pulsing strip + arrows as Minefield — visual is identical, so the metaphor reads consistently across both bosses.
-
-### Web tofu fixes (`scenes/Main.tscn`, `scripts/Main.gd`, `scripts/RoundIntro.gd`)
-Two glyphs in the boss alert weren't rendering in the itch.io web build (Godot's bundled web font has limited Unicode coverage):
-- Close button `✕` (U+2715 dingbat) → `×` (U+00D7 Latin-1 multiplication sign) in `scenes/Main.tscn`. Same look, universally supported.
-- Warning prefix `⚠ BOSS` and `⚠ Upcoming Boss` → `[!] BOSS` and `[!] Upcoming Boss` in `Main.gd` and `RoundIntro.gd`. ASCII-only, scans as a warning.
-
-Extended the CLAUDE.md web-font note (line 47) to call out the broader "any glyph above U+00FF risks tofuing on web" rule and document the known-bad set + safe replacements. Updated the F-004 historical note to reflect the new shared `_is_active()` gate.
-
-### Files touched
-5 files, +14/−8: `scripts/BombDefuseZone.gd`, `scenes/Main.tscn`, `scripts/Main.gd`, `scripts/RoundIntro.gd`, `CLAUDE.md` (+ direct-to-main `scripts/FeedbackOverlay.gd` button reposition earlier in the session).
-
----
-
-## [Austin] May 15, 2026 — Bug fixes (Color Sense, feedback widget on web) + build-version badge
-
-Two bug fixes plus an infra add on `feature/bug-fixes-and-feedback`.
-
-### Color Sense fix (`scripts/Board.gd`, `scripts/BoardMatcher.gd`)
-The Color Sense consumable's overlay was always empty. Root cause: `use_color_sense` called `BoardMatcher.find_all_matches(grid, include_squares)`, which returns **pre-existing** match groups on the settled board — and a settled board has zero pre-existing matches by definition (they all popped during the prior cascade). The overlay correctly drew, but the cell set fed into it was always empty.
-
-Added `BoardMatcher.find_potential_swap_match_cells`: iterates every legal adjacency, temp-swaps Tile references in place, runs `find_all_matches`, and on a non-empty result collects both the swap-source pair and the resulting match cells. `use_color_sense` now feeds the overlay from this swap-hint set.
-
-### Feedback widget web export fix (`scripts/FeedbackOverlay.gd`)
-Tommy's #58 widget worked on desktop but not on the itch.io web build. Root cause: Godot 4's web `HTTPRequest` issues `fetch()` in CORS mode, and Google Forms' `formResponse` endpoint returns no `Access-Control-Allow-Origin` header, so the browser blocked the response. Godot reported `RESULT_CONNECTION_ERROR`, not the `RESULT_SUCCESS + code=0` the optimistic web branch was waiting for — every web submission silently died on the failure path.
-
-On web, bypass `HTTPRequest` and call `fetch()` directly via `JavaScriptBridge.eval` with `mode:'no-cors'`. Form-urlencoded POST is a "simple" CORS request so no preflight is needed, Google records the submission, and the opaque response is fine — we fire-and-forget and optimistically toast success. Native (desktop) path is unchanged.
-
-### Build-version badge (`scripts/RunData.gd`, `scripts/StartMenu.gd`, `scripts/FeedbackOverlay.gd`)
-Added `const RunData.VERSION: String = "0.59"`, format `"0.<PR number>"`. StartMenu shows it as `"version 0.59"` pinned bottom-left, mirroring the existing prototype tag on the right. FeedbackOverlay dropped its own `BUILD_VERSION` constant and reads `RunData.VERSION` so the Context payload stays in sync automatically. `/wrapup` gained a Step 4b that queries `gh` for the latest PR/issue number and bumps `VERSION` accordingly — tester reports now map 1:1 to a merged PR.
-
-### FUTURE_IDEAS
-Parked the Color Sense rework: turn the consumable into a passive stuck-hint that surfaces 1–2 candidate swaps after idle/matchless time, instead of lighting up every match at once.
-
-### Files touched
-- `scripts/Board.gd`, `scripts/BoardMatcher.gd` — Color Sense fix
-- `scripts/FeedbackOverlay.gd` — web CORS fix + VERSION threading
-- `scripts/RunData.gd` — VERSION constant
-- `scripts/StartMenu.gd` — bottom-left version badge
-- `CLAUDE.md`, `.claude/commands/wrapup.md` — version-bump convention + Step 4b
-- `FUTURE_IDEAS.md` — Color Sense rework note
-
----
-
-## [Tommy] May 15, 2026 — In-game playtester feedback widget
-
-Added `FeedbackOverlay` autoload (`scripts/FeedbackOverlay.gd`) — a persistent bottom-right "Feedback" button visible across all scenes. Clicking opens a modal with a Type dropdown (Bug / Balance / Confusing UI / Idea / Other), free-text feedback field, and optional tester name. Submitting POSTs to a linked Google Form → Google Sheet pipeline so Claude can read tester reports directly.
-
-Auto-attaches a full run-state snapshot as the Context field on every submission: build version, scene, ante/round, win condition + progress, gold, swaps remaining, active boss, joker slots, permanent items, consumables, vouchers.
-
-Web export: CORS-opaque responses (code=0) treated as success when `HTTPRequest.RESULT_SUCCESS` is returned — Google Forms sends the data regardless of what the browser lets back through.
-
-**⚠️ Known issue for Austin to fix on this branch:** The button position (`x=1158, y=758`) overlaps existing bottom-right UI text. Needs relocation — top-right corner (`y ≈ 12`) is likely clear. The ItemsLabel in Main runs x=940–1256 but only down to y=372, so anything below y=400 in that x range is also a problem area. Check Shop and StartMenu too.
-
-### Files added/changed
-- `scripts/FeedbackOverlay.gd` (new — 340 lines)
-- `project.godot` — added `FeedbackOverlay` autoload
 
 ---
 

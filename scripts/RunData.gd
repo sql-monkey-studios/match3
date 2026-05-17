@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.64"
+const VERSION: String = "0.65"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -55,7 +55,7 @@ static func jelly_boss_layers_for_ante(ante: int) -> int:
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 10
 const CASCADE_EVENTS_PER_ANTE: int = 3
-const BASE_SUPER_ACTIVATIONS: int = 4
+const BASE_SUPER_ACTIVATIONS: int = 3
 const SUPER_ACTIVATIONS_PER_ANTE: int = 1
 const BASE_LONG_MATCHES: int = 4
 const LONG_MATCHES_PER_ANTE: int = 1
