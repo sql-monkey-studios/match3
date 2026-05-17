@@ -1937,10 +1937,13 @@ func _apply_boss_modifiers() -> void:
 			# Force the jelly win condition with multi-layer cells. spawn_jelly_tiles
 			# runs later in _ready and adapts its layer count based on this boss id.
 			# Target = cells * layers so the win bar still counts each peeled layer.
+			# Layers ramp by ante (2 at ante 1, 3 at ante 2+) so the boss isn't
+			# crushing in the first run.
 			var ante: int = RunData.get_ante()
 			var cells: int = 5 + (ante - 1)
+			var layers_per_cell: int = RunData.jelly_boss_layers_for_ante(ante)
 			RunData.apply_win_condition(RunData.WIN_JELLY)
-			RunData.jelly_target = cells * RunData.JELLY_LAYERS_BOSS
+			RunData.jelly_target = cells * layers_per_cell
 		Bosses.BOSS_WAVE:
 			# Board reads current_boss_id during cascade and suppresses in-cascade
 			# refills, then refills once per cleared threshold. Set the starting

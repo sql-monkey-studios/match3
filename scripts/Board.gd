@@ -776,7 +776,7 @@ func spawn_jelly_tiles() -> void:
 	var layers_per_cell: int = RunData.JELLY_LAYERS_DEFAULT
 	var cell_count: int = RunData.jelly_target
 	if RunData.current_boss_id == Bosses.BOSS_JELLY:
-		layers_per_cell = RunData.JELLY_LAYERS_BOSS
+		layers_per_cell = RunData.jelly_boss_layers_for_ante(RunData.get_ante())
 		cell_count = RunData.jelly_target / layers_per_cell
 	var all_cells: Array = []
 	for x in range(GRID_WIDTH):

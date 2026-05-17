@@ -225,6 +225,12 @@ func _combined_pool() -> Array:
 	for j in Jokers.catalog():
 		if owned.has(j.id):
 			continue
+		# Buffer only does anything when Reckless is owned (it intercepts
+		# Reckless's matchless-commit penalty). Hide from the offer pool until
+		# the prerequisite is in slots — testers were buying it without Reckless
+		# and seeing a 95g rare do nothing.
+		if j.id == "buffer" and not owned.has("reckless"):
+			continue
 		pool.append(j.duplicate(true))
 	return pool
 
