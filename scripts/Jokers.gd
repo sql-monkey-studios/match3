@@ -183,7 +183,7 @@ static func _build_catalog() -> Array:
 			"When the super candy activates, +2 gold for every destroyed tile that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
-			"Requires Reckless. Once per round, your first matchless swap reverts instead of committing — no Reckless penalty.",
+			"Requires Reckless to do anything. Once per round, your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",
 			95, "passive", "rare"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",

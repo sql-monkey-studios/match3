@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.62"
+const VERSION: String = "0.63"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -46,7 +46,12 @@ const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
 # Layers per jelly cell during the Layered Jelly boss. Each layer requires one
 # match-clear on that cell to peel. Total target = boss_jelly_cells * layers.
+# Cap at ante 2+; ante 1 uses 2 layers so the boss isn't crushing before the
+# player has any jokers — see jelly_boss_layers_for_ante() below.
 const JELLY_LAYERS_BOSS: int = 3
+
+static func jelly_boss_layers_for_ante(ante: int) -> int:
+	return clampi(ante, 2, JELLY_LAYERS_BOSS)
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 10
 const CASCADE_EVENTS_PER_ANTE: int = 3
