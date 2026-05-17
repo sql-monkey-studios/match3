@@ -24,6 +24,9 @@ Shop offers 4 items instead of 3. `Shop.gd` already calls `RunData.effective_sho
 ### Skip Insurance (~$175) — needs survivable-loss path
 If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Implementation needs per-shop spend tracking. **Cut from Tommy's May 14 voucher pack PR** because losing a round currently calls `delete_save()` and ends the run — there's no continue path for the refund to land at the next shop. Revisit once Austin's Saving Grace (or another continue-from-loss mechanic) lands.
 
+### Easier access to swap-pool increases — Tommy feedback May 16
+Tommy: "it should be easier for the player to find ways to increase their swap pool." Existing sources today: Loose Pockets (permanent +1 swap/copy, $80), Banked Swap consumable, Quick Hands voucher, Saving Grace voucher, Buffer joker (requires Reckless). Vague request — multiple levers to pick from: drop Loose Pockets cost; introduce a low-priced common consumable that's strictly worse than Banked Swap but more available; bias the shop pool slightly toward swap-related entries when the player has < N swaps reserve; add a starter "+1 swap" perk on ante 1 R1. Pick a knob deliberately rather than reaching for the first one.
+
 ### Voucher reroll (no $ yet) — Tommy feedback May 15
 Give the player a way to reroll the offered ante voucher in the shop. Currently the ante voucher is locked once `ante_voucher_id` is rolled in `start_new_run` / `advance_round` — you see the same offer across all 3 shops in the ante with no way to swap. Could be a consumable, a voucher itself (probably bad — meta-voucher), or a paid shop button (most likely). Open question: does it cost gold like a normal reroll, and does Half-Price Rerolls apply?
 
@@ -55,9 +58,15 @@ Open question: should this be unconditional (always on, training-wheels for new 
 
 Implementation note: the existing ColorSenseOverlay can stay — it's the renderer. What changes is the trigger (idle timer instead of consumable activation) and the filter on the cell set.
 
+### "Only one match available" highlight — Tommy idea May 16
+Tommy: "if there's only 1 available match to make, maybe highlight it for the player? candy crush does this." Probably folds into the Color Sense rework above — when `BoardMatcher.find_potential_swap_match_cells` returns exactly one swap, surface it via ColorSenseOverlay automatically (no idle timer needed; the player's options are uniquely constrained). Could ship as a focused subset of the stuck-hint passive.
+
 ---
 
 ## Jokers
+
+### Gold-scaling chips/mult joker — Tommy idea May 16
+Tommy: "joker that slightly adds either to your base chips or mult based on how much gold you have." Direction: small flat bonus that scales sublinearly with current gold (e.g. `+sqrt(gold) / N chips` or `+gold / 100 mult`). Synergy with Greed Token / Spice Up / Interest Spike / Endowment voucher. Watch out for runaway loops where the joker funds itself via the gold it nets. Probably an on_match joker; rare; ~$150.
 
 ### Candy Crush (Legendary, ~$200)
 Swapping any candy adjacent to a super candy activates the super — no match required. Costs 1 swap (the activation is its own recognized case in `_try_swap`, NOT treated as a matchless swap, so Reckless does not fire and the player is never penalized). The adjacent tile doesn't matter and returns to its original cell after activation; only the super's effect fires. The swap still calls `move_made` normally so HUD, Last Stand, and swap-count logic stay correct.

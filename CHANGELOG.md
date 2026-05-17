@@ -4,21 +4,42 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
-## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 22:32
+## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 22:58
 
-Second feedback batch this session. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 22:32:55. Branch `feature/tester-feedback-2026-05-16-2`.
+Second feedback batch this session, expanded mid-flight with another sheet pass + verbal score-curve feedback. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 22:58:51. Branch `feature/tester-feedback-2026-05-16-2`.
 
 ### Cotton Candy boss spawn-vs-win race fixed (`scripts/Board.gd`)
-Tommy: "i destroyed the last cotton candy, but it was the same turn that a new one was due to spawn. so, it got destroyed, then a new one spawned, and i had to keep playing. this is unforgiving." Root cause: `_spread_one_cotton_candy` fires inside the match-classification loop (around line 1821), BEFORE `cotton_candy_destroyed.emit` near line 2005. On the wave that destroyed the final cotton candy, the spread would bump `cotton_candy_target` by 1 first and the destroy emit would land at `(target - 1)` instead of `target`, so Main's win check failed. Fixed by deferring the spread accumulator drain: line 1821-1825 now only increments `_spread_cc_match_count` without spawning; the actual `_spread_one_cotton_candy` call moved to right after the destroy emit, gated on `RunData.cotton_candy_destroyed < RunData.cotton_candy_target`. Cleared the final cotton candy this wave → spread is skipped, win triggers immediately.
+Tommy: "i destroyed the last cotton candy, but it was the same turn that a new one was due to spawn... this is unforgiving." Root cause: `_spread_one_cotton_candy` fires inside the match-classification loop (around line 1821), BEFORE `cotton_candy_destroyed.emit` near line 2005. On the wave that destroyed the final cotton candy, the spread bumped `cotton_candy_target` by 1 first and the destroy emit landed at `(target - 1)` instead of `target`, so Main's win check failed. Fixed by deferring the spread accumulator drain: the match-loop site now only increments `_spread_cc_match_count`; the actual `_spread_one_cotton_candy` call moved to right after the destroy emit, gated on `RunData.cotton_candy_destroyed < RunData.cotton_candy_target`.
 
 ### Super Activation target lowered (`scripts/RunData.gd`)
-Tommy: "super candy boss early game feels too hard." Was actually the WIN_SUPER_ACTIVATION condition, not a boss (Tommy at ante 2 with 2/5 supers, 9 swaps left). Lowered `BASE_SUPER_ACTIVATIONS` 4 → 3 so the ramp becomes ante 1 = 3 / ante 2 = 4 / ante 3 = 5 / etc. `SUPER_ACTIVATIONS_PER_ANTE` unchanged at 1.
+Lowered `BASE_SUPER_ACTIVATIONS` 4 → 3. Ramp now ante 1 = 3 / ante 2 = 4 / ante 3 = 5.
 
-### Wild supercandies idea → FUTURE_IDEAS.md
-Tommy: "supercandies should be wild. makes play smoother." Logged under Items / Mechanics rework with the full edge-case list (Blackout interaction, collect-color attribution, sweet glaze/shape mult, square anchor color resolution, super-on-super promotion) so the design calls can be made before any code lands. Not in this batch.
+### Rainbow HUD: completed colors disappear + wrap fix (`scripts/Main.gd`)
+Tommy: "the 4/4 and [x] split into 2 diff lines" and "can we make it so once a certain candy type requirement is met, it disappears from the list?" Rewrote `_refresh_rainbow_label` to (a) skip color chips whose count >= target, removing them from the rendered list entirely; (b) wrap each remaining chip in `[nobr]...[/nobr]` so a narrow HUD can't split count from its color cell. When all 6 colors complete, label reads "Rainbow complete [x]" until the win check fires.
+
+### LeftItemsLabel hover descriptions (`scripts/Main.gd`, `scenes/Main.tscn`)
+Tommy: "when i hover over items that i own during a round of play, their descriptions dont pop up." Right-side ItemsLabel already had `[hint=...]` BBCode from PR #62, but the LEFT-side LeftItemsLabel (consumables, Sugar Rush charges, Sticky / Gravity Wedge / Wax / Polished status, Banked Swaps) rendered plain text. Refactored `_refresh_left_items_label` to wrap each line via a new `_wrap_hint(body, desc)` helper. Catalog items pull `Items.by_id(id).description`; cross-system statuses (Polished / Banked Swaps / Wax) use inline descriptions because they're not single-item entries. Scene-side, switched `LeftItemsLabel.mouse_filter` 2 (IGNORE) → 0 (STOP) to enable hover detection.
+
+### Blackout boss description (`scripts/Bosses.gd`)
+Tommy: "the description of blackout should include that you can make them go away if they reach the green zone." Appended "Tiles of that color clear when they fall into the green bottom-row zone." Documents the bottom-row pop mechanic added in PR #60 that wasn't reflected in the catalog description.
+
+### Cascade Chain target lowered (`scripts/RunData.gd`)
+Tommy: "cascade chain mode should be a bit easier." Lowered `BASE_CASCADE_EVENTS` 10 → 7. Ramp now ante 1 = 7 / ante 2 = 10 / ante 3 = 13.
+
+### Sugar Rush info-button removed (`scripts/Main.gd`)
+Tommy: "sugar rush isn't selectable from the side hud. the button is greyed out." Was WAI — the button was a disabled info badge because Sugar Rush auto-consumes per swap. Simply hid the button entirely; the active charge count already surfaces via LeftItemsLabel.
+
+### Score curve smoothed (`scripts/RunData.gd`)
+Verbal feedback: ante 1 R1 score target was 450 — Tommy expected 300. Couldn't lower just the first ante without creating a discontinuity at the ante 1 → ante 2 boundary, so rescaled the whole curve: `ANTE_BASE_TARGETS = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]` → `[334, 600, 1100, 1900, 3300, 5700, 9700, 16000]`. New ante 1 ramp: R1=300, R2=334, R3=367. Ante 2 R1=540, ante 3 R1=990, etc. Inter-ante growth ratio held at ~1.7×. Wave Score and Cascade Score (computed as 0.25× and 0.50× of the same curve) move proportionally.
+
+### Logged to FUTURE_IDEAS.md (not in this batch)
+- **Wild supercandies** (Tommy: "supercandies should be wild. makes play smoother.") — under Items / Mechanics rework, with the edge-case list.
+- **Easier swap-pool access** (Tommy: "it should be easier for the player to find ways to increase their swap pool.") — under Vouchers/design backlog with a list of available levers.
+- **Gold-scaling chips/mult joker** (Tommy: "joker that slightly adds either to your base chips or mult based on how much gold you have.") — under Jokers.
+- **"Only one match available" highlight** (Tommy: "if there's only 1 available match to make, maybe highlight it for the player? candy crush does this.") — folded into the Color Sense stuck-hint rework idea.
 
 ### Files touched
-2 GDScript files + docs: `scripts/Board.gd`, `scripts/RunData.gd`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
+5 GDScript files + 1 scene + 2 docs: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd`, `scripts/Bosses.gd`, `scripts/Main.gd` again (Sugar Rush + LeftItemsLabel), `scenes/Main.tscn`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
 
 ---
 

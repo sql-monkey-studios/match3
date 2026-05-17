@@ -34,7 +34,7 @@ const DEBUG_MENU_ENABLED: bool = true
 var animation_speed_multiplier: float = 1.0
 
 const ROUNDS_PER_ANTE: int = 3
-const ANTE_BASE_TARGETS: Array = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]
+const ANTE_BASE_TARGETS: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
 const STARTING_MOVES: int = 20
 const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
@@ -53,7 +53,7 @@ const JELLY_LAYERS_BOSS: int = 3
 static func jelly_boss_layers_for_ante(ante: int) -> int:
 	return clampi(ante, 2, JELLY_LAYERS_BOSS)
 # Win conditions pack — May 14 2026
-const BASE_CASCADE_EVENTS: int = 10
+const BASE_CASCADE_EVENTS: int = 7
 const CASCADE_EVENTS_PER_ANTE: int = 3
 const BASE_SUPER_ACTIVATIONS: int = 3
 const SUPER_ACTIVATIONS_PER_ANTE: int = 1
