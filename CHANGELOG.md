@@ -4,6 +4,32 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 17, 2026 — Tester feedback batch through 2026-05-17 00:11
+
+Third tester-feedback batch this session. Covers rows from 2026-05-16 23:03:25 → 2026-05-17 00:11:16. Branch `feature/tester-feedback-2026-05-17`. All five rows are 0.65 builds (the version that just shipped).
+
+### Bomb emoji → `[B]` (`scripts/Main.gd`)
+Tommy: "bomb icon in top left HUD for bomb mode in UI doesn't render- another unicode issue?" Yes — `💣` (U+1F4A3 emoji) doesn't render on the itch.io web build. Replaced with ASCII `[B]` in `_refresh_bomb_label`, matching the `[!]` warning pattern used elsewhere.
+
+### Bomb boss target lowered (`scripts/Main.gd`)
+Tommy: "bomb boss too storng early game- maybe 2 instead of 3". Tommy ran out of swaps on ante 1 at 1/3 defused. Lowered the `_apply_boss_modifiers` BOSS_BOMB_TILES branch from `bombs_to_defuse = 3 + (ante - 1) * 2` to `2 + (ante - 1) * 2`. Ante 1 = 2 / ante 2 = 4 / ante 3 = 6. Per-ante slope unchanged. Companion to the initial-bomb-count scaling (already `clamp(ante, 1, 3)`).
+
+### Big Pop target lowered (`scripts/RunData.gd`)
+Tommy: "big pop way too hard early game". Lowered `BASE_BIG_POP` 10 → 6. Per-ante slope unchanged (2). Ramp: ante 1 = 6 / ante 2 = 8 / ante 3 = 10.
+
+### Sugar Rush activation flow restored (`scripts/Main.gd`, `scripts/RunData.gd`)
+Tommy: "sugar rush doesn't work- no way to activate it." Root cause: PR #65 hid the SugarRushButton entirely thinking it was an info-only disabled badge, but it was actually the only activation path. AND `apply_purchase` was granting 3 charges immediately at purchase time, leaving the "1x sugar_rush" inventory entry permanently with no consume path. Two fixes:
+- Moved `sugar_rush_charges += 3` OUT of `RunData.apply_purchase` (so buying just adds to inventory, no auto-grant).
+- Restored `_refresh_sugar_rush_button` as a real USE button: visible + enabled when `count_consumable("sugar_rush") > 0` AND `sugar_rush_charges == 0`; hidden when charges > 0 (the LeftItemsLabel ×N badge still shows active state). Click handler consumes one from inventory and grants 3 charges, routing through `_on_consumable_used` for the standard refresh + mid-round save. Now consistent with Cherry Pick / Barrel Roll / etc.
+
+### Blackout SCORE-only gate fixed for real (`scripts/Main.gd`, `CLAUDE.md`)
+Tommy: "blackout boss is supposed to only have the classic score win condition. i got best cascade." Confirmed PR #65's fix was dead code — `_consume_pending_win_condition` read `RunData.current_boss_id`, but [Main.gd:123](scripts/Main.gd:123) calls it BEFORE [Main.gd:139](scripts/Main.gd:139) copies `ante_boss_id → current_boss_id`. The check always saw `""`. Switched both the Rainbow-erase guard (which had the same bug from #62 era) and the SCORE-force gate to read `RunData.ante_boss_id` instead (set during `_roll_boss` at run start / ante crossing, so reliably populated by round entry). CLAUDE.md Blackout blurb updated with the `ante_boss_id` vs `current_boss_id` caveat.
+
+### Files touched
+2 GDScript files + docs: `scripts/Main.gd` (bomb emoji + bomb target + Sugar Rush button/handler + Blackout guards), `scripts/RunData.gd` (BASE_BIG_POP + apply_purchase Sugar Rush removal), `CLAUDE.md`, `CHANGELOG.md`, plus the memory cutoff bump.
+
+---
+
 ## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 23:03
 
 Second feedback batch this session, expanded twice mid-flight with additional sheet passes + verbal score-curve feedback. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 23:03:25. Branch `feature/tester-feedback-2026-05-16-2`.

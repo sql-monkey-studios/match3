@@ -941,7 +941,7 @@ func _refresh_bomb_label() -> void:
 	var target: int = RunData.bombs_to_defuse
 	var done: bool = progress >= target
 	var check: String = " [x]" if done else ""
-	bomb_progress_label.text = "[color=#ff4444]💣[/color] Defused  %d / %d%s" % [progress, target, check]
+	bomb_progress_label.text = "[color=#ff4444][B][/color] Defused  %d / %d%s" % [progress, target, check]
 	score_label.hide()
 	bomb_progress_label.show()
 
@@ -1586,15 +1586,34 @@ func _refresh_tommy_consumable_buttons() -> void:
 
 
 func _refresh_sugar_rush_button() -> void:
-	# Sugar Rush auto-consumes per swap, so there's no useful click target. Tester
-	# feedback flagged the disabled-button-as-info-badge as confusing. The active
-	# charges are already surfaced via LeftItemsLabel ("Sugar Rush ×N"), so the
-	# button is hidden whether charges exist or not.
-	sugar_rush_button.visible = false
+	# Visible + enabled when there's an unused Sugar Rush in inventory and no
+	# charges are currently active. Hidden when charges > 0 (LeftItemsLabel
+	# already shows "Sugar Rush ×N" status) or when there's nothing to activate.
+	# Pre-fix: this button was a disabled info-badge (charges count); post-#65
+	# the button was hidden entirely, which removed the activation path. Now
+	# it's a real USE button consistent with Cherry Pick / Barrel Roll / etc.
+	var inv_count: int = RunData.count_consumable("sugar_rush")
+	if inv_count > 0 and RunData.sugar_rush_charges == 0 and not round_over:
+		sugar_rush_button.visible = true
+		sugar_rush_button.disabled = false
+		var label: String = "Use Sugar Rush"
+		if inv_count > 1:
+			label = "Use Sugar Rush (×%d)" % inv_count
+		sugar_rush_button.text = label
+	else:
+		sugar_rush_button.visible = false
 
 
 func _on_sugar_rush_pressed() -> void:
-	pass  # Sugar Rush is auto-consumed on swap; button is info display only.
+	if round_over:
+		return
+	if RunData.count_consumable("sugar_rush") <= 0:
+		return
+	if RunData.sugar_rush_charges > 0:
+		return  # already active; let the existing charges finish first
+	RunData.consumables.erase("sugar_rush")
+	RunData.sugar_rush_charges += 3
+	_on_consumable_used()
 
 
 func _refresh_sticky_candy_button() -> void:
@@ -1895,14 +1914,20 @@ func _consume_pending_win_condition() -> void:
 			RunData.WIN_LONG_MATCH, RunData.WIN_RAINBOW, RunData.WIN_WAVE_SCORE,
 			RunData.WIN_BIG_POP, RunData.WIN_CASCADE_SCORE,
 		]
-		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+		# Read from `ante_boss_id` (set in _roll_boss at run start / ante crossing)
+		# NOT `current_boss_id`. Main._ready calls _consume_pending_win_condition
+		# BEFORE it copies ante_boss_id → current_boss_id, so the latter is "" here
+		# on fresh round entry. Tommy May-17 feedback caught this: the older
+		# Rainbow-erase guard was also reading the empty field, letting Rainbow
+		# slip through on Blackout boss rounds even though we thought it was gated.
+		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 			pool.erase(RunData.WIN_RAINBOW)
 		# Blackout's match-blocking is too punishing in combination with most
 		# objectives (cotton candy can't be cleared, collect-color may roll the
 		# blackout color, etc.). Pre-EA: force Score on Blackout boss rounds.
 		# Multi-Debuff bundles blackout-color + reduced swaps + gold drain on
 		# endless antes, so the same gate applies.
-		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 			RunData.apply_win_condition(RunData.WIN_SCORE)
 			return
 		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
@@ -1932,7 +1957,10 @@ func _apply_boss_modifiers() -> void:
 		Bosses.BOSS_BOMB_TILES:
 			var ante: int = RunData.get_ante()
 			RunData.win_condition_type = RunData.WIN_DEFUSE_BOMBS
-			RunData.bombs_to_defuse = 3 + (ante - 1) * 2
+			# Pre-EA tuning (May 17 feedback): lowered base 3 → 2. Tommy ran out
+			# of swaps at 1/3 on ante 1; the boss is too punishing with the per-
+			# ante slope of 2 starting from 3. Now ante 1 = 2 / ante 2 = 4 / 3+ = 6.
+			RunData.bombs_to_defuse = 2 + (ante - 1) * 2
 			RunData.bombs_defused = 0
 			# Initial bombs scale with ante: max(1, ante). 1 at ante 1, 2 at ante 2,
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
