@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.65"
+const VERSION: String = "0.66"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -61,7 +61,7 @@ const BASE_LONG_MATCHES: int = 4
 const LONG_MATCHES_PER_ANTE: int = 1
 const BASE_RAINBOW_PER_COLOR: float = 4.0
 const RAINBOW_PER_COLOR_PER_ANTE: float = 0.5
-const BASE_BIG_POP: int = 10
+const BASE_BIG_POP: int = 6
 const BIG_POP_PER_ANTE: int = 2
 
 # Negative joker modifier — rare offer-time roll on a joker in the shop.
@@ -797,10 +797,12 @@ func apply_purchase(item: Dictionary) -> bool:
 				pending_banked_swaps += 1
 		"consumable":
 			consumables.append(item_id)
-			# Sugar Rush: immediately grant 3 charges so Board can read them
-			# without scanning the consumables list every swap.
-			if item_id == "sugar_rush":
-				sugar_rush_charges += 3
+			# Sugar Rush previously auto-granted 3 charges on purchase, which
+			# left a permanent "1x sugar_rush" badge in inventory with no way
+			# to use it again once charges spent (Tommy May-17 feedback). Now
+			# charges are granted in Main._on_sugar_rush_pressed when the player
+			# clicks the use button — proper activation flow like other
+			# consumables.
 		"permanent":
 			permanent_items.append(item_id)
 		"voucher":
