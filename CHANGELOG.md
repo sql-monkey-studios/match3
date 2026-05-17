@@ -4,9 +4,9 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
-## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 22:58
+## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 23:03
 
-Second feedback batch this session, expanded mid-flight with another sheet pass + verbal score-curve feedback. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 22:58:51. Branch `feature/tester-feedback-2026-05-16-2`.
+Second feedback batch this session, expanded twice mid-flight with additional sheet passes + verbal score-curve feedback. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 23:03:25. Branch `feature/tester-feedback-2026-05-16-2`.
 
 ### Cotton Candy boss spawn-vs-win race fixed (`scripts/Board.gd`)
 Tommy: "i destroyed the last cotton candy, but it was the same turn that a new one was due to spawn... this is unforgiving." Root cause: `_spread_one_cotton_candy` fires inside the match-classification loop (around line 1821), BEFORE `cotton_candy_destroyed.emit` near line 2005. On the wave that destroyed the final cotton candy, the spread bumped `cotton_candy_target` by 1 first and the destroy emit landed at `(target - 1)` instead of `target`, so Main's win check failed. Fixed by deferring the spread accumulator drain: the match-loop site now only increments `_spread_cc_match_count`; the actual `_spread_one_cotton_candy` call moved to right after the destroy emit, gated on `RunData.cotton_candy_destroyed < RunData.cotton_candy_target`.
@@ -29,6 +29,12 @@ Tommy: "cascade chain mode should be a bit easier." Lowered `BASE_CASCADE_EVENTS
 ### Sugar Rush info-button removed (`scripts/Main.gd`)
 Tommy: "sugar rush isn't selectable from the side hud. the button is greyed out." Was WAI — the button was a disabled info badge because Sugar Rush auto-consumes per swap. Simply hid the button entirely; the active charge count already surfaces via LeftItemsLabel.
 
+### Blackout boss restricted to WIN_SCORE (`scripts/Main.gd`)
+Tommy: "when blackout gets combined with cotton candy, the user gets locked up pretty quickly, most matches get blocked. i propose that blackout, at least for now, should only be played with the score win condition." Confirmed Tommy's secondary concern — blackout bottom-row pops ALREADY score via `_pop_blackout_bottom_row → _score_wave` ([Board.gd:2984](scripts/Board.gd:2984)) — so just the pool gate is needed. In `_consume_pending_win_condition`, when `current_boss_id == BOSS_BLACKOUT` or `BOSS_MULTI_DEBUFF`, force `WIN_SCORE` regardless of the random pool. Multi-Debuff bundles blackout-color + reduced swaps + gold drain on endless antes so the same gate applies. The earlier `pool.erase(WIN_RAINBOW)` line is now redundant under this branch but kept harmless (Rainbow exclusion also covers any future codepath that doesn't go through this gate).
+
+### Hint-underline UX → FUTURE_IDEAS.md
+Tommy: "some of the text in my items left in the top left has those little red-dashed typo underlines under it." Confirmed these are Godot's `RichTextLabel [hint=]` BBCode visual indicator (dotted underline = hoverable). Not a bug, but reads as spellcheck. Logged under a new UI polish section with three options to evaluate (theme override / custom tooltip widget / different BBCode wrapper).
+
 ### Score curve smoothed (`scripts/RunData.gd`)
 Verbal feedback: ante 1 R1 score target was 450 — Tommy expected 300. Couldn't lower just the first ante without creating a discontinuity at the ante 1 → ante 2 boundary, so rescaled the whole curve: `ANTE_BASE_TARGETS = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]` → `[334, 600, 1100, 1900, 3300, 5700, 9700, 16000]`. New ante 1 ramp: R1=300, R2=334, R3=367. Ante 2 R1=540, ante 3 R1=990, etc. Inter-ante growth ratio held at ~1.7×. Wave Score and Cascade Score (computed as 0.25× and 0.50× of the same curve) move proportionally.
 
@@ -39,7 +45,7 @@ Verbal feedback: ante 1 R1 score target was 450 — Tommy expected 300. Couldn't
 - **"Only one match available" highlight** (Tommy: "if there's only 1 available match to make, maybe highlight it for the player? candy crush does this.") — folded into the Color Sense stuck-hint rework idea.
 
 ### Files touched
-5 GDScript files + 1 scene + 2 docs: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd`, `scripts/Bosses.gd`, `scripts/Main.gd` again (Sugar Rush + LeftItemsLabel), `scenes/Main.tscn`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
+5 GDScript files + 1 scene + 2 docs: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd` (rainbow HUD + LeftItemsLabel hints + Sugar Rush hide + Blackout boss SCORE gate), `scripts/Bosses.gd`, `scenes/Main.tscn`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
 
 ---
 

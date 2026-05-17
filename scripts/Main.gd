@@ -1897,6 +1897,14 @@ func _consume_pending_win_condition() -> void:
 		]
 		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 			pool.erase(RunData.WIN_RAINBOW)
+		# Blackout's match-blocking is too punishing in combination with most
+		# objectives (cotton candy can't be cleared, collect-color may roll the
+		# blackout color, etc.). Pre-EA: force Score on Blackout boss rounds.
+		# Multi-Debuff bundles blackout-color + reduced swaps + gold drain on
+		# endless antes, so the same gate applies.
+		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+			RunData.apply_win_condition(RunData.WIN_SCORE)
+			return
 		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
 			pool.erase(RunData.WIN_WAVE_SCORE)
 		if not RunData.has_super_source():

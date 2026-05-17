@@ -197,6 +197,20 @@ Full playtest pass of the current catalog (see README "Content at a glance" for 
 
 ---
 
+## UI polish
+
+### Hide / restyle Godot's [hint=] hover indicator — Tommy feedback May 16
+Tommy: "some of the text in my items left in the top left has those little red-dashed typo underlines under it." Diagnosis: Godot's `RichTextLabel` renders `[hint=description]content[/hint]` BBCode with a dotted/dashed underline as the visual cue that the text is hoverable. PR #62 introduced these hints on the ItemsLabel in Main + Shop; PR #65 expanded to LeftItemsLabel. The underlines look like browser spellcheck marks at a glance.
+
+Options to fix:
+- **Theme override** on RichTextLabel to change/hide the hint underline color/thickness. May or may not be supported on Godot 4.6 — needs research; check `Theme` properties for `default_color`, `font_outline_color`, etc.
+- **Custom tooltip widget** — drop `[hint=]` BBCode entirely, drive hover via `gui_input` / `mouse_entered` / `mouse_exited` signals on the RichTextLabel and show a Panel+Label tooltip. Adds boilerplate but full visual control. Could share code with the existing tooltip-positioning logic in `JokerHud`.
+- **Different BBCode wrapper** — investigate whether `[u=color]` or a transparent style trick can override the hint's default underline.
+
+Scope: not urgent (the underlines aren't *wrong*, just visually noisy), but worth tackling before the testing pool widens. Affects every item/joker/consumable description in the game.
+
+---
+
 ## Visuals / Accessibility
 
 ### Colorblind Accessibility
