@@ -15,6 +15,7 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - **New ideas:** Add brainstormed features or boss ideas to `FUTURE_IDEAS.md`.
 - **Roadmap / what's next:** see `FUTURE_IDEAS.md`.
 - **Catalog sizes** (jokers / items / bosses / vouchers / win conditions) live in the `<!-- CONTENT-STATS:START -->` block in `README.md`. Auto-refreshed by `/wrapup` (Step 5b). Read it for a quick scope snapshot.
+- **Tester feedback:** run `/tf` to pull the playtester Google Sheet, filter against the memory cutoff (`reference_feedback_sheet.md`), and triage each unaddressed row with multiple-choice prompts. Implements actioned rows as a single PR (`feature/tester-feedback-YYYY-MM-DD`) and advances the cutoff. See `.claude/commands/tf.md`.
 
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
