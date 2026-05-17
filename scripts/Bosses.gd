@@ -57,7 +57,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_BLACKOUT,
 		"name": "Blackout",
-		"description": "One candy color is removed from the board and cannot be matched.",
+		"description": "One candy color is removed from the board and cannot be matched. Tiles of that color clear when they fall into the green bottom-row zone.",
 		"modifier_type": BOSS_BLACKOUT,
 	})
 	list.append({

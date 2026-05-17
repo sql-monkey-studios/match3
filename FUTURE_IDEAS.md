@@ -24,12 +24,27 @@ Shop offers 4 items instead of 3. `Shop.gd` already calls `RunData.effective_sho
 ### Skip Insurance (~$175) — needs survivable-loss path
 If you fail a round once per run, refund 50% of gold spent in the prior shop visit. Implementation needs per-shop spend tracking. **Cut from Tommy's May 14 voucher pack PR** because losing a round currently calls `delete_save()` and ends the run — there's no continue path for the refund to land at the next shop. Revisit once Austin's Saving Grace (or another continue-from-loss mechanic) lands.
 
+### Easier access to swap-pool increases — Tommy feedback May 16
+Tommy: "it should be easier for the player to find ways to increase their swap pool." Existing sources today: Loose Pockets (permanent +1 swap/copy, $80), Banked Swap consumable, Quick Hands voucher, Saving Grace voucher, Buffer joker (requires Reckless). Vague request — multiple levers to pick from: drop Loose Pockets cost; introduce a low-priced common consumable that's strictly worse than Banked Swap but more available; bias the shop pool slightly toward swap-related entries when the player has < N swaps reserve; add a starter "+1 swap" perk on ante 1 R1. Pick a knob deliberately rather than reaching for the first one.
+
 ### Voucher reroll (no $ yet) — Tommy feedback May 15
 Give the player a way to reroll the offered ante voucher in the shop. Currently the ante voucher is locked once `ante_voucher_id` is rolled in `start_new_run` / `advance_round` — you see the same offer across all 3 shops in the ante with no way to swap. Could be a consumable, a voucher itself (probably bad — meta-voucher), or a paid shop button (most likely). Open question: does it cost gold like a normal reroll, and does Half-Price Rerolls apply?
 
 ---
 
 ## Items / Mechanics rework
+
+### Wild supercandies — Tommy feedback May 16
+Tommy: "supercandies should be wild. makes play smoother." Means: treat super candies as wildcards in match detection (like the existing Wildcard Candy item), so they can extend any adjacent color's line. The fix in `BoardMatcher` is small — make `_is_matchable` and `_scan_line_runs` treat `is_super` the same way they treat `is_wildcard`. The hard part is the cascade of design calls:
+
+- **Blackout boss:** a super of the blackout color is currently unmatchable. Wild supers bypass the blackout-color check — probably a positive (gives the player a tool against Blackout) but worth confirming intent.
+- **Collect-color win condition:** wild supers contribute to a match group. What color do they credit toward `tiles_scored`? Their underlying `type`, or the run's resolved color, or both?
+- **Sweet Glaze / shape multiplier:** both keyed on `type`. Wild supers retain `type` so this is fine, but `_score_wave` may need to pass a per-cell resolved-color (the `cell_colors` dict added for wildcards).
+- **Square 2×2 anchor color:** `_resolve_square_color()` requires an anchor today. Two wild supers in a 2×2 with two normal tiles of different colors — what color resolves?
+- **Super-on-super promotion via 5-in-a-row:** the existing wildcard-anchor-promotion path (`set_wildcard(false) + set_type(group.type)` before `mark_super`) — does the same apply when promoting a super into a new super? Probably can't, since `is_super` is already true.
+- **Chromatic Bomb, Re-shuffle, Bomb spawn, Cotton Candy spread:** all skip wildcards today (`is_super or is_wildcard`). If supers ARE wildcards in match detection, these skip-lists are unchanged but the semantic doubling is worth a re-read.
+
+Implementation note: scope this as its own PR after the edge-case calls are made. Probably needs a feature flag during playtesting so it's easy to A/B against current behavior.
 
 ### Color Sense → "stuck-hint" passive (replace the consumable)
 Right now Color Sense is a $15 consumable that calls `BoardMatcher.find_potential_swap_match_cells` and highlights every swap that produces a match — typically a lot of tiles light up at once, which is closer to a cheat-sheet than a hint. Rework idea:
@@ -43,9 +58,15 @@ Open question: should this be unconditional (always on, training-wheels for new 
 
 Implementation note: the existing ColorSenseOverlay can stay — it's the renderer. What changes is the trigger (idle timer instead of consumable activation) and the filter on the cell set.
 
+### "Only one match available" highlight — Tommy idea May 16
+Tommy: "if there's only 1 available match to make, maybe highlight it for the player? candy crush does this." Probably folds into the Color Sense rework above — when `BoardMatcher.find_potential_swap_match_cells` returns exactly one swap, surface it via ColorSenseOverlay automatically (no idle timer needed; the player's options are uniquely constrained). Could ship as a focused subset of the stuck-hint passive.
+
 ---
 
 ## Jokers
+
+### Gold-scaling chips/mult joker — Tommy idea May 16
+Tommy: "joker that slightly adds either to your base chips or mult based on how much gold you have." Direction: small flat bonus that scales sublinearly with current gold (e.g. `+sqrt(gold) / N chips` or `+gold / 100 mult`). Synergy with Greed Token / Spice Up / Interest Spike / Endowment voucher. Watch out for runaway loops where the joker funds itself via the gold it nets. Probably an on_match joker; rare; ~$150.
 
 ### Candy Crush (Legendary, ~$200)
 Swapping any candy adjacent to a super candy activates the super — no match required. Costs 1 swap (the activation is its own recognized case in `_try_swap`, NOT treated as a matchless swap, so Reckless does not fire and the player is never penalized). The adjacent tile doesn't matter and returns to its original cell after activation; only the super's effect fires. The swap still calls `move_made` normally so HUD, Last Stand, and swap-count logic stay correct.
@@ -173,6 +194,20 @@ Consider reducing the base starting-swap count and leaning on **Loose Pockets** 
 
 ### Playtest Round
 Full playtest pass of the current catalog (see README "Content at a glance" for current counts). Barrel Roll feel/price tuning. Validate the new May-14 packs end-to-end: Greed Token / Spice Up balance, Echo + Sniper power spike, Rainbow win-condition pace at higher antes, Branching Path's expanded 9-alt pool.
+
+---
+
+## UI polish
+
+### Hide / restyle Godot's [hint=] hover indicator — Tommy feedback May 16
+Tommy: "some of the text in my items left in the top left has those little red-dashed typo underlines under it." Diagnosis: Godot's `RichTextLabel` renders `[hint=description]content[/hint]` BBCode with a dotted/dashed underline as the visual cue that the text is hoverable. PR #62 introduced these hints on the ItemsLabel in Main + Shop; PR #65 expanded to LeftItemsLabel. The underlines look like browser spellcheck marks at a glance.
+
+Options to fix:
+- **Theme override** on RichTextLabel to change/hide the hint underline color/thickness. May or may not be supported on Godot 4.6 — needs research; check `Theme` properties for `default_color`, `font_outline_color`, etc.
+- **Custom tooltip widget** — drop `[hint=]` BBCode entirely, drive hover via `gui_input` / `mouse_entered` / `mouse_exited` signals on the RichTextLabel and show a Panel+Label tooltip. Adds boilerplate but full visual control. Could share code with the existing tooltip-positioning logic in `JokerHud`.
+- **Different BBCode wrapper** — investigate whether `[u=color]` or a transparent style trick can override the hint's default underline.
+
+Scope: not urgent (the underlines aren't *wrong*, just visually noisy), but worth tackling before the testing pool widens. Affects every item/joker/consumable description in the game.
 
 ---
 

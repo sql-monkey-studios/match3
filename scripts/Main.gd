@@ -865,17 +865,23 @@ func _refresh_rainbow_label() -> void:
 			score_label.show()
 		return
 	var k: int = RunData.rainbow_color_target
-	# Build a 5-color tally line: each color chip shows count/K with color indicator.
-	# Colors 0..5 are the 6 candy types; we track all 6 for rainbow.
+	# Per-color tally. Completed colors (count >= k) drop off the list entirely
+	# so the player's HUD only shows what's left to clear. Per-color chip wraps
+	# count + indicator in [nobr]...[/nobr] so a tight panel can't split "4/4"
+	# from its checkmark mid-cell.
 	var parts: Array = []
 	for c in range(6):
 		var count: int = int(RunData.rainbow_color_counts.get(c, 0))
+		if count >= k:
+			continue
 		var hex: String = GameUI.shape_color_hex(c)
 		var icon: String = GameUI.shape_icon_bbcode(c, 18)
-		var capped: int = mini(count, k)
-		var done_chip: String = " [x]" if count >= k else ""
-		parts.append("%s [color=%s]%d/%d%s[/color]" % [icon, hex, capped, k, done_chip])
-	rainbow_progress_label.text = "  ".join(parts)
+		parts.append("[nobr]%s [color=%s]%d/%d[/color][/nobr]" % [icon, hex, count, k])
+	if parts.is_empty():
+		# All colors complete — show a done marker until the win check fires.
+		rainbow_progress_label.text = "[color=#88ff99]Rainbow complete [x][/color]"
+	else:
+		rainbow_progress_label.text = "  ".join(parts)
 	score_label.hide()
 	rainbow_progress_label.show()
 
@@ -1026,53 +1032,64 @@ func _refresh_items_label() -> void:
 
 func _refresh_left_items_label() -> void:
 	var lines: Array = []
-	var burst_count: int = RunData.count_consumable("score_burst")
-	if burst_count > 0:
-		lines.append("[color=#ffdd55]Score Burst ×%d[/color]" % burst_count)
-	var cherry_count: int = RunData.count_consumable("cherry_pick")
-	if cherry_count > 0:
-		lines.append("[color=#ff9977]Cherry Pick ×%d[/color]" % cherry_count)
-	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
-	if super_cherry_count > 0:
-		lines.append("[color=#ff5533]Super Cherry Pick ×%d[/color]" % super_cherry_count)
-	var barrel_roll_count: int = RunData.count_consumable("barrel_roll")
-	if barrel_roll_count > 0:
-		lines.append("[color=#88ddbb]Barrel Roll ×%d[/color]" % barrel_roll_count)
-	var chromatic_count: int = RunData.count_consumable("chromatic_bomb")
-	if chromatic_count > 0:
-		lines.append("[color=#ff77dd]Chromatic Bomb ×%d[/color]" % chromatic_count)
-	var diffuser_count: int = RunData.count_consumable("bomb_diffuser")
-	if diffuser_count > 0:
-		lines.append("[color=#88ff88]Bomb Diffuser ×%d[/color]" % diffuser_count)
-	var reshuffle_count: int = RunData.count_consumable("reshuffle")
-	if reshuffle_count > 0:
-		lines.append("[color=#aaaaff]Re-shuffle ×%d[/color]" % reshuffle_count)
-	var wildcard_count: int = RunData.count_consumable("wildcard_candy")
-	if wildcard_count > 0:
-		lines.append("[color=#ffaadd]Wildcard Candy ×%d[/color]" % wildcard_count)
-	var polish_count: int = RunData.count_consumable("joker_polish")
-	if polish_count > 0:
-		lines.append("[color=#ffd070]Joker Polish ×%d[/color]" % polish_count)
+	# Each entry wrapped in [hint=description]…[/hint] so hovering reveals the
+	# item's catalog description. Items.by_id(id).description for catalogued
+	# items; inline descriptions for cross-system statuses (Polished / Banked
+	# Swaps / Wax).
+	var consumable_items: Array = [
+		["score_burst",       "#ffdd55", "Score Burst"],
+		["cherry_pick",       "#ff9977", "Cherry Pick"],
+		["super_cherry_pick", "#ff5533", "Super Cherry Pick"],
+		["barrel_roll",       "#88ddbb", "Barrel Roll"],
+		["chromatic_bomb",    "#ff77dd", "Chromatic Bomb"],
+		["bomb_diffuser",     "#88ff88", "Bomb Diffuser"],
+		["reshuffle",         "#aaaaff", "Re-shuffle"],
+		["wildcard_candy",    "#ffaadd", "Wildcard Candy"],
+		["joker_polish",      "#ffd070", "Joker Polish"],
+	]
+	for entry in consumable_items:
+		var id: String = entry[0]
+		var color: String = entry[1]
+		var nm: String = entry[2]
+		var count: int = RunData.count_consumable(id)
+		if count <= 0:
+			continue
+		var body: String = "[color=%s]%s ×%d[/color]" % [color, nm, count]
+		lines.append(_wrap_hint(body, Items.by_id(id).get("description", "")))
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
-		lines.append("[color=#ffd070]Polished:[/color] %s" % jname)
+		var body_p: String = "[color=#ffd070]Polished:[/color] %s" % jname
+		lines.append(_wrap_hint(body_p, "Joker Polish is active — %s's effect fires twice this round." % jname))
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
-		lines.append("[color=#aaddff]Banked Swaps: %d[/color]" % banked)
-	# Tommy's items pack consumable status
+		var body_b: String = "[color=#aaddff]Banked Swaps: %d[/color]" % banked
+		lines.append(_wrap_hint(body_b, "Free Lookahead bank — these swaps don't draw from your pool."))
 	if RunData.sugar_rush_charges > 0:
-		lines.append("[color=#ffee44]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges)
+		var body_s: String = "[color=#ffee44]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges
+		lines.append(_wrap_hint(body_s, Items.by_id("sugar_rush").get("description", "")))
 	if RunData.sticky_candy_armed:
-		lines.append("[color=#ffbb88]Sticky: ARMED[/color]")
+		var body_st: String = "[color=#ffbb88]Sticky: ARMED[/color]"
+		lines.append(_wrap_hint(body_st, Items.by_id("sticky_candy").get("description", "")))
 	if RunData.gravity_wedge_armed:
-		lines.append("[color=#88aaff]Gravity Wedge: ARMED[/color]")
+		var body_gw: String = "[color=#88aaff]Gravity Wedge: ARMED[/color]"
+		lines.append(_wrap_hint(body_gw, Items.by_id("gravity_wedge").get("description", "")))
 	if RunData.wax_joker_id != "":
 		var wax_name: String = Jokers.by_id(RunData.wax_joker_id).get("name", RunData.wax_joker_id)
-		lines.append("[color=#ffcc88]Wax: %s[/color]" % wax_name)
+		var body_w: String = "[color=#ffcc88]Wax: %s[/color]" % wax_name
+		lines.append(_wrap_hint(body_w, "Joker Wax armed — %s's on-match effect fires twice on the next match." % wax_name))
 	if lines.is_empty():
 		left_items_label.text = "[color=#445566](none yet)[/color]"
 	else:
 		left_items_label.text = "\n".join(lines)
+
+
+# Wrap a rendered line in [hint=...]...[/hint] BBCode when a description is
+# available; otherwise return the bare line. RichTextLabel must have
+# mouse_filter=STOP for hover detection to fire (see Main.tscn).
+func _wrap_hint(body: String, desc: String) -> String:
+	if desc == "":
+		return body
+	return "[hint=%s]%s[/hint]" % [desc, body]
 
 
 # Live tooltip suffix for jokers whose effect depends on current game state.
@@ -1569,13 +1586,11 @@ func _refresh_tommy_consumable_buttons() -> void:
 
 
 func _refresh_sugar_rush_button() -> void:
-	var charges: int = RunData.sugar_rush_charges
-	if charges > 0 and not round_over:
-		sugar_rush_button.visible = true
-		sugar_rush_button.text = "Sugar Rush (%d swaps)" % charges
-		sugar_rush_button.disabled = true  # auto-consumed; button is info-only
-	else:
-		sugar_rush_button.visible = false
+	# Sugar Rush auto-consumes per swap, so there's no useful click target. Tester
+	# feedback flagged the disabled-button-as-info-badge as confusing. The active
+	# charges are already surfaced via LeftItemsLabel ("Sugar Rush ×N"), so the
+	# button is hidden whether charges exist or not.
+	sugar_rush_button.visible = false
 
 
 func _on_sugar_rush_pressed() -> void:
@@ -1882,6 +1897,14 @@ func _consume_pending_win_condition() -> void:
 		]
 		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
 			pool.erase(RunData.WIN_RAINBOW)
+		# Blackout's match-blocking is too punishing in combination with most
+		# objectives (cotton candy can't be cleared, collect-color may roll the
+		# blackout color, etc.). Pre-EA: force Score on Blackout boss rounds.
+		# Multi-Debuff bundles blackout-color + reduced swaps + gold drain on
+		# endless antes, so the same gate applies.
+		if RunData.current_boss_id == Bosses.BOSS_BLACKOUT or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+			RunData.apply_win_condition(RunData.WIN_SCORE)
+			return
 		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
 			pool.erase(RunData.WIN_WAVE_SCORE)
 		if not RunData.has_super_source():
