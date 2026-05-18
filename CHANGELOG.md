@@ -4,6 +4,35 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 18, 2026 — Wild supercandies
+
+Tommy May 16 feedback ("supercandies should be wild. makes play smoother.") shipped. Every super candy created from a shape match (4-in-a-row, 5-in-a-row, intersection, 2×2 square) is now also a wildcard in match detection — it extends any adjacent color's line via the same pathway as the existing Wildcard Candy item. Recycled the wildcard plumbing in `BoardMatcher` + `_score_wave`; rewrote the line scanner to fix a latent bug exposed by auto-spawned wildcards.
+
+### Tile.mark_super now sets is_wildcard=true (`scripts/Tile.gd`)
+`mark_super` flips both `is_super` and `is_wildcard` true; `clear_super` clears both for symmetry. `_draw_wildcard_wedges()` (interior rainbow wedges + white center dot + hex outline) extracted from `_draw_wildcard()` so supers can reuse the wildcard interior without the white halo (which would clash with the yellow super glow). The super branch in `_draw` renders glow + wedges and skips the colored shape glyph entirely — players read the super's effect from the joker description in the hover tooltip (`Board.super_candy_hovered`), not from a shape color. Blackout-color X overlay is now skipped for any wildcard tile.
+
+### Cleaned up super-spawn site (`scripts/Board.gd`)
+The conditional wildcard-anchor branch in `_resolve_cascade`'s `spawn_plan` loop simplified — always `set_type(int(info.type))` before `mark_super`. Non-wildcard anchors no-op the set_type (anchor already matched that color); wildcard anchors get the underlying color pinned for the rare chain-activation-out-of-group scoring case. The `set_wildcard(false)` call is gone since `mark_super` flips it back true anyway.
+
+### Spawn-cascade chain (`scripts/Board.gd`)
+A freshly-spawned super sitting at its anchor cell may already be aligned with same-color neighbors (treating itself as a wildcard). Without intervention, gravity runs first and pulls the super out of alignment to fill the just-popped holes. Fix: after the `mark_super` loop, run `BoardMatcher.find_all_matches`; if any cell in `spawn_plan` is in the result set, set `defer_gravity_for_spawn = true` and skip gravity + refill for this iteration. `cascade_depth` still increments, so the chain counts as a cascade for scoring / Cash Cascade / Mult Lock / Compound Sweetness. The new match goes through the normal scoring path with the super contributing as a wildcard (resolved color from `cell_colors`).
+
+### BoardMatcher._scan_line_runs rewritten (`scripts/BoardMatcher.gd`)
+Tommy bug: column `[X, S, +, +]` — swapped a `+` into the gap, expected `S + +` to match. Didn't. Root cause: the old single-pass greedy scanner glued the wildcard `S` to `X`'s color run, then the first `+` color-mismatched and ended the run. The trailing wildcard stayed with the failed run; the right-side `+ +` was only length 2 and didn't emit. Documented behavior pre-PR: "intentionally non-backtracking" — fine when wildcards were $25 player-placed, broken when they auto-spawn at anchors. Rewrote `_scan_line_runs` as a pivot scanner: each non-wildcard tile pivots and walks left/right collecting wildcards + same-color tiles; first run to emit (length ≥ 3, left-to-right) claims its cells; subsequent pivots skip claimed cells. A wildcard at the boundary of a failed run re-attaches to a valid run on the other side. Pure-wildcard runs still don't match. Trade-off: a wildcard between two valid same-orientation runs of different colors goes to the LEFT run only — keeps scoring color attribution deterministic and avoids `classify_match_shapes` union-find merging cross-color runs into one wonky-color component.
+
+### Carryover synergies (no code change needed)
+- **Blackout boss:** wild supers bypass the blackout-color check. Positive — gives players a tool against Blackout.
+- **Collect-color / Rainbow win conditions:** wild supers credit toward the GROUP's resolved color via existing `_scoring_color_for` + `cell_colors`, not their underlying type.
+- **Sweet Glaze, shape multipliers:** keyed on resolved color through the same path.
+- **Sniper / Echo / Mult Lock / Patience is Key:** all read `is_super`, unchanged.
+- **Cherry Pick / Barrel Roll / Chromatic Bomb / Re-shuffle / Bomb spawn / Cotton Candy spread:** all skip via `is_super or is_wildcard`. No double-handling.
+- **Save/load migration:** old saves with a super marked `wc=false` will (on load) call `mark_super` which sets `is_wildcard=true`. Benign — resumed runs get the new wild-super behavior.
+
+### Files touched
+3 GDScript files + docs: `scripts/Tile.gd` (mark_super wildness + wedge rendering helper), `scripts/Board.gd` (super-spawn site cleanup + spawn-cascade defer-gravity), `scripts/BoardMatcher.gd` (pivot-based line scanner), `CLAUDE.md` (Non-Obvious Mechanics blurbs: Super candies are wild, Spawn-cascade chain, updated Wildcard candies pivot-scan note), `FUTURE_IDEAS.md` (wild-supercandies entry removed — shipped), `RunData.gd` (VERSION 0.66 → 0.67).
+
+---
+
 ## [Tommy] May 17, 2026 — Tester feedback batch through 2026-05-17 00:11
 
 Third tester-feedback batch this session. Covers rows from 2026-05-16 23:03:25 → 2026-05-17 00:11:16. Branch `feature/tester-feedback-2026-05-17`. All five rows are 0.65 builds (the version that just shipped).
@@ -78,72 +107,6 @@ Verbal feedback: ante 1 R1 score target was 450 — Tommy expected 300. Couldn't
 ## [Tommy] May 16, 2026 — Advertise /tf in CLAUDE.md
 
 Follow-up to #63. The `/tf` command shipped with that PR (`.claude/commands/tf.md`), but the announcement was only in CHANGELOG.md. Added a one-line bullet to CLAUDE.md's Session Protocol so the always-loaded context surfaces the command for both devs, not just whoever happens to read the changelog. `RunData.VERSION` 0.63 → 0.64.
-
----
-
-## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 21:43
-
-Addressed both actionable rows in the feedback sheet from 2026-05-15 21:21:38 → 2026-05-16 21:43:05. Branch `feature/tester-feedback-2026-05-16`. Also introduced the new `/tf` slash command (`.claude/commands/tf.md`) that automates this triage flow — pulls the sheet, filters by the memory cutoff, prompts per row with multiple-choice questions.
-
-### Buffer joker gated to Reckless ownership (`scripts/Shop.gd`, `scripts/Jokers.gd`)
-Tommy: "the buffer joker makes no sense, does not seem useful." Saw it in the Shop at ante 1 R2 with no jokers owned. Buffer is a 95g rare passive that only does anything when Reckless is also owned — it intercepts Reckless's first matchless-commit each round so the swap reverts (free) instead of being committed. Without Reckless, Buffer is silently dead weight. Fixed in `Shop._combined_pool` by skipping Buffer from the offer pool unless `joker_slots` already contains `reckless`. Rewrote Buffer's description to spell out the dependency and the per-round swap savings.
-
-### Jelly boss layers per cell scale with ante (`scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `CLAUDE.md`)
-Tommy: "the multi layer jelly boss is too hard early game. the player isnt powerful enough yet for it." Ante 1 R3 boss with no jokers and 5 swaps left, stuck at jelly 12/15. Root cause: the constant `JELLY_LAYERS_BOSS = 3` applied flat across all antes — 5 cells × 3 layers = 15 layer-clears with zero engine. Added `RunData.jelly_boss_layers_for_ante(ante) -> clampi(ante, 2, 3)` and routed both the spawn site (`Board.spawn_jelly_tiles`) and the target-computation site (`Main._apply_boss_modifiers` BOSS_JELLY branch) through it. Ante 1 now uses 2 layers per cell (= 10 layer-clears for 5 cells), ante 2+ stays at the previous 3. Mirrors the Minefield bomb-count ramp `clamp(ante, 1, 3)` and the Drought wave-threshold ramp. CLAUDE.md's Layered Jelly blurb updated to reflect the helper.
-
-### Files touched
-4 GDScript files + 2 docs: `scripts/Shop.gd`, `scripts/Jokers.gd`, `scripts/RunData.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `CLAUDE.md`. Plus `.claude/commands/tf.md` (new) and the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`.
-
----
-
-## [Tommy] May 15, 2026 — Tester feedback fixes batch 1
-
-Addressed every actionable row in the feedback sheet through 2026-05-15 21:21:38 (test entries skipped, voucher-reroll idea captured in FUTURE_IDEAS.md). All on `feature/feedback-fixes-may15`. Sets up a new wrapup convention: the timestamp cutoff lets future sessions tell which rows have already been processed.
-
-### Score round-in-ante ramp shrunk (`scripts/RunData.gd`, `CLAUDE.md`)
-Tommy: Score target jumped from 400 → 500 between R1 and R2 of ante 1 even though he didn't pick Score. Root cause: Score was the only win condition multiplying its target by the round-in-ante factor `[0.8, 1.0, 1.25]` on top of the pick-bump — every other condition only scales by picks. Shrunk to `[0.9, 1.0, 1.1]` so unpicked Score barely drifts within an ante while still leaving a small ramp.
-
-### Super Activation gated by shape-joker ownership (`scripts/RunData.gd`, `scripts/Main.gd`)
-Tommy: got offered WIN_SUPER_ACTIVATION at RoundIntro with zero shape jokers. Root cause: `Board._plan_super_candy_spawns` only produces super candies for shape categories the player owns a joker for (line 2074) — without any shape joker, supers literally cannot spawn, making the condition unwinnable. Added `RunData.has_super_source()` (true if any joker is in `shape_4`, `shape_5`, `shape_intersection`, or `shape_square`), and erase WIN_SUPER_ACTIVATION from both `eligible_alt_pool()` (covers RoundIntro + roll_alt_offer) and the boss-round random pool in `Main._consume_pending_win_condition` when it returns false.
-
-### Greed Token interest display (`scripts/Main.gd`)
-Tommy: at 75g with Greed Token, the round-end summary said "+10 gold (interest on 75g)" but expected +12 (10 × 1.25 floored). The actual `RunData.add_gold` call already applied `gold_gain_multiplier()`, so the player's gold WAS bumping by 12 — but the result text used the pre-multiplier `interest` value. Folded the multiplier into `interest` itself so what's added and what's displayed match.
-
-### Item hover tooltips (`scripts/Main.gd`, `scripts/Shop.gd`, `scenes/Main.tscn`, `scenes/Shop.tscn`)
-Tommy: items in the right-side HUD panel had no descriptions. Wrapped each rendered line in BBCode `[hint=description]…[/hint]` and flipped `mouse_filter` from IGNORE → STOP on both ItemsLabel nodes so RichTextLabel hover detection actually fires. Shape-multiplier rows fold contributions from the color's Boost item + any Sweet Glaze copies into one hint; non-shape items use the catalog `description` field directly. Same treatment applied to Shop's right-side items summary for consistency.
-
-### Spawn-tilt rows show shape icons (`scripts/Main.gd`, `scripts/Shop.gd`)
-Tommy: "Square Tilt" etc. rendered as plain text in the HUD items panel, even though Square Boost rows render the actual shape icon. Switched the tilt line format to `<icon> Tilt +N% spawn` using `GameUI.shape_icon_bbcode(tile_type, 22)` — matches the Boost row's visual treatment. Shop offer cards already showed icons via `_refresh_card`, no change needed there.
-
-### Voucher reroll → FUTURE_IDEAS.md
-Tommy idea: give players a way to swap out the ante voucher offer (currently the offer is locked once `ante_voucher_id` rolls in `start_new_run` / `advance_round` and shows across all 3 shops in the ante with no way to refresh). Captured under Vouchers as backlog.
-
-### Feedback-sheet processing protocol (`~/.claude/.../memory/reference_feedback_sheet.md`)
-Added a "Processing protocol" section + `last_processed_timestamp: 2026-05-15 21:21:38` cutoff to the memory file. Next session reading the sheet should only consider rows with a strictly newer Timestamp. CHANGELOG entries should also call out the timestamp range so the cutoff is recoverable from git if memory is wiped.
-
-### Files touched
-6 files, GDScript + scenes: `scripts/RunData.gd` (VERSION bump + `has_super_source` + Score ramp), `scripts/Main.gd` (interest display + boss-round super gate + items HUD rewrite), `scripts/Shop.gd` (items summary rewrite), `scenes/Main.tscn` (ItemsLabel mouse_filter), `scenes/Shop.tscn` (ItemsLabel mouse_filter), `FUTURE_IDEAS.md` (voucher-reroll entry), `CLAUDE.md` (Score ramp note).
-
----
-
-## [Tommy] May 15, 2026 — Web tofu sweep (round 2: checkmarks, emoji, stars)
-
-Follow-up to #60's `⚠`/`✕` fix — swept the rest of the user-facing glyphs above U+00FF that risk tofuing on the itch.io web build.
-
-### Replacements
-- **`✓` (U+2713) → `[x]`** in every win-condition sub-goal progress label (11 sites in `Main.gd`). Highest-impact fix: this glyph is appended to the active win-condition's HUD line every round. Done-state stays visually distinct (`Candy  12 / 12 [x]`).
-- **`🌊` wave emoji** dropped from both the Drought wave-refill hint and the persistent wave-progress HUD label. Text alone (`Wave  3 / 5`, `Wave refilled! Next threshold: ...`) is clear.
-- **`💥` detonation emoji** dropped from the Minefield bomb-detonation hint.
-- **`🛡` shield emoji** dropped from the Saving Grace voucher trigger hint.
-- **`★ ` negative-joker prefix** dropped from both the joker-slot HUD name (`JokerHud._refresh_slots`) and the tooltip name (`JokerHud._show_tooltip`). The magenta border (`paint_negative_border`) and the "Negative · " category-line prefix already communicate negative status — the star was redundant flavor.
-- **`★ YOU WIN! ★`** ante-8 banner → `*** YOU WIN! ***`. ASCII-only celebration glyph.
-
-### What was left alone
-- Em-dash `—` (U+2014), middle-dot `·` (U+00B7), bullet `•` (U+2022) — all confirmed rendering in the StartMenu version label and the result/hint text across earlier screenshots. Latin-1 supplement and General Punctuation glyphs are reliably included in Godot's web font.
-- Candy-shape Unicode helpers in `GameUI` (`shape_symbol` returning `●■▲◆…`) — `shape_symbol` itself is dead code (no callers), and `shape_icon_bbcode` is the supported web path. Not touched in this PR; flagged as a cleanup candidate.
-
-### Files touched
-3 files, +19/−19: `scripts/Main.gd` (11 ✓ sites + ante-8 banner + 4 emoji sites), `scripts/JokerHud.gd` (2 ★ prefix sites), `scripts/RunData.gd` (VERSION 0.60 → 0.61).
 
 ---
 

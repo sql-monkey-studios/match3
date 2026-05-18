@@ -2024,13 +2024,12 @@ func _resolve_cascade() -> void:
 			if tile != null:
 				var info: Dictionary = spawn_plan[cell]
 				var st: Tile = tile as Tile
-				# If the anchor was a wildcard, promote it to a normal candy
-				# of the run's resolved color before marking super. Otherwise
-				# the super would render as a rainbow tile (wildcard takes
-				# draw priority over super) with no obvious color identity.
-				if st.is_wildcard:
-					st.set_wildcard(false)
-					st.set_type(int(info.type))
+				# Pin the underlying type to the run's resolved color. For a
+				# non-wildcard anchor this is a no-op (anchor already matched
+				# that color); for a wildcard anchor it gives the new super a
+				# stable color identity for rendering. mark_super() then flips
+				# is_wildcard back to true so the super is wild in detection.
+				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
@@ -2038,12 +2037,29 @@ func _resolve_cascade() -> void:
 		# checked when the loop next sees an empty match list (see top of while).
 		if wave_boss_active:
 			_wave_cleared += score_cells.size()
+		# Spawn-cascade chain: if a freshly-spawned super is already aligned
+		# with same-color neighbors (treating itself as a wildcard), defer
+		# gravity for this iteration so the next `find_all_matches` at the top
+		# of the while loop sees the super in place and chains the new match.
+		# Without this, gravity would pull the super out of alignment to fill
+		# the just-popped holes and the natural cascade would be missed.
+		var defer_gravity_for_spawn: bool = false
+		if not spawn_plan.is_empty():
+			var post_spawn_matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
+			if not post_spawn_matches.is_empty():
+				var post_spawn_set: Dictionary = {}
+				for pc in post_spawn_matches:
+					post_spawn_set[pc] = true
+				for spawn_cell in spawn_plan.keys():
+					if post_spawn_set.has(spawn_cell):
+						defer_gravity_for_spawn = true
+						break
 		# Gravity + refill, unless Freeze Frame has paused them for the rest
 		# of this cascade. Gravity direction may have been flipped by Gravity
 		# Flip (intersection); resets to "down" once the cascade ends.
 		# Drought boss suppresses the in-cascade refill — tiles still fall to
 		# fill gaps, but no new tiles spawn from above until the threshold is hit.
-		if not wave.skip_gravity:
+		if not wave.skip_gravity and not defer_gravity_for_spawn:
 			await _apply_gravity(gravity_direction)
 			while await _pop_blackout_bottom_row():
 				await _apply_gravity(gravity_direction)

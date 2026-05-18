@@ -144,16 +144,25 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 # Walks rows (horizontal=true) or columns (horizontal=false) and emits every
 # line run of length >= 3 as a dict {cells, type, orientation}.
 #
-# Wildcards (`Tile.is_wildcard`) extend a run without anchoring its color:
-# the run's color is set by the first non-wildcard in the run, and any
-# subsequent non-wildcard with a different color breaks the run. A pure
-# all-wildcards run does NOT match — it has no anchor color, so we'd have
-# nothing to score it as.
+# Wildcards (`Tile.is_wildcard`) extend a run without anchoring its color.
+# Each scan PIVOTS from a non-wildcard matchable tile and walks outward —
+# leftward over neighboring wildcards, rightward over same-color tiles and
+# wildcards. A wildcard joins the first run that successfully emits (left-
+# to-right): when a run of length >= 3 is emitted, its cells (including the
+# wildcards it incorporated) are marked claimed and skipped by subsequent
+# pivots in the same line scan.
 #
-# This is intentionally non-backtracking: if a wildcard glued itself to a
-# failed run (e.g. R W B B B), it stays with the failed run rather than
-# re-attaching to the BBB. The player places wildcards manually for $25 —
-# they're expected to drop them where the optimal run already lines up.
+# This handles the auto-spawned-super case (`X S + +`): the X-side run is too
+# short to emit, so its wildcard incorporation is discarded; the + pivot then
+# walks left over the unclaimed wildcard and emits a 3-run including the
+# super. Pure-wildcard runs never match — there's no non-wildcard anchor to
+# resolve a color from.
+#
+# Trade-off: a wildcard between two valid runs of different colors (e.g.
+# [R R W B B]) is claimed by the LEFT run only. This makes scoring color
+# attribution deterministic and avoids classify_match_shapes' union-find
+# silently merging two same-orientation runs of different colors into one
+# wonky-color component.
 static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
@@ -161,58 +170,47 @@ static func _scan_line_runs(grid: Array, horizontal: bool) -> Array:
 	var inner: int = w if horizontal else h
 	var runs: Array = []
 	for o in range(outer):
-		var run_start: int = 0
-		var run_color: int = -1   # -1 = no non-wildcard seen yet
-		for i in range(1, inner + 1):
-			# Get tile at the current step; null past the end.
-			var tile = null
-			if i < inner:
-				tile = grid[i][o] if horizontal else grid[o][i]
-			var matchable: bool = _is_matchable(tile)
-			var is_wild: bool = matchable and (tile as Tile).is_wildcard
-			# The tile sitting at run_start must itself be matchable for the run
-			# to be valid. Without this check, an unmatchable tile (cotton candy,
-			# bomb, blackout color) at index 0 — or one left behind when a
-			# previous run ended on it — would get silently swept into the next
-			# match group.
-			var rs_tile = null
-			if run_start < inner:
-				rs_tile = grid[run_start][o] if horizontal else grid[o][run_start]
-			var rs_matchable: bool = _is_matchable(rs_tile)
-			# "First non-wildcard in the run" rule: if run_start is itself a
-			# non-wildcard matchable tile, it anchors run_color. Without this,
-			# the loop would set run_color from the first non-wildcard scanned
-			# at index i, silently including a different-color non-wildcard at
-			# run_start in the emitted match (e.g. [B, R, R, R] matching as
-			# "red run [0..3]" because position 0 was never compared).
-			if rs_matchable and run_color < 0 and not (rs_tile as Tile).is_wildcard:
-				run_color = (rs_tile as Tile).type
-			var end_run: bool = false
-			if i == inner or not matchable:
-				end_run = true
-			elif not rs_matchable:
-				end_run = true
-			elif is_wild:
-				pass  # extend without changing run_color
-			elif run_color < 0:
-				run_color = (tile as Tile).type
-			elif (tile as Tile).type != run_color:
-				end_run = true
-			if end_run:
-				if i - run_start >= 3 and run_color >= 0 and rs_matchable:
-					var cells: Array = []
-					for k in range(run_start, i):
-						cells.append(Vector2i(k, o) if horizontal else Vector2i(o, k))
-					runs.append({
-						"cells": cells,
-						"type": run_color,
-						"orientation": "H" if horizontal else "V",
-					})
-				run_start = i
-				run_color = -1
-				# The breaking tile (if matchable + non-wildcard) seeds the new run.
-				if i < inner and matchable and not is_wild:
-					run_color = (tile as Tile).type
+		var claimed: Dictionary = {}
+		for i in range(inner):
+			if claimed.has(i):
+				continue
+			var tile = grid[i][o] if horizontal else grid[o][i]
+			if not _is_matchable(tile):
+				continue
+			if (tile as Tile).is_wildcard:
+				continue  # wildcards don't pivot; non-wildcard pivots claim them
+			var color: int = (tile as Tile).type
+			# Walk left over UNCLAIMED adjacent wildcards.
+			var start: int = i
+			while start > 0 and not claimed.has(start - 1):
+				var prev = grid[start - 1][o] if horizontal else grid[o][start - 1]
+				if _is_matchable(prev) and (prev as Tile).is_wildcard:
+					start -= 1
+				else:
+					break
+			# Walk right over same-color non-wildcards and wildcards.
+			var end_idx: int = i
+			while end_idx + 1 < inner:
+				var nxt = grid[end_idx + 1][o] if horizontal else grid[o][end_idx + 1]
+				if not _is_matchable(nxt):
+					break
+				if (nxt as Tile).is_wildcard:
+					end_idx += 1
+				elif (nxt as Tile).type == color:
+					end_idx += 1
+				else:
+					break
+			if end_idx - start + 1 >= 3:
+				var cells: Array = []
+				for k in range(start, end_idx + 1):
+					cells.append(Vector2i(k, o) if horizontal else Vector2i(o, k))
+				runs.append({
+					"cells": cells,
+					"type": color,
+					"orientation": "H" if horizontal else "V",
+				})
+				for k in range(start, end_idx + 1):
+					claimed[k] = true
 	return runs
 
 

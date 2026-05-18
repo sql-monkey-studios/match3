@@ -98,8 +98,14 @@ func set_type(t: int) -> void:
 # Convert this tile into a super candy. Called by Board right after a
 # shape match is detected (one of the matched tiles survives as the
 # super candy; the others are destroyed normally).
+#
+# Super candies are also wildcards in match detection (`is_wildcard = true`)
+# so they can extend any adjacent color's line — see _draw for the visual
+# precedence note. The underlying `type` field stays meaningful for rendering
+# (color + shape inside the glow ring) but is ignored by BoardMatcher.
 func mark_super(shape: String, effect_ids: Array) -> void:
 	is_super = true
+	is_wildcard = true
 	shape_type = shape
 	effects = effect_ids.duplicate()
 	set_process(true)              # wake pulse animation
@@ -110,6 +116,7 @@ func mark_super(shape: String, effect_ids: Array) -> void:
 # super candies on activation rather than demoting them.
 func clear_super() -> void:
 	is_super = false
+	is_wildcard = false
 	shape_type = ""
 	effects.clear()
 	set_process(is_shiny)          # keep processing if still shiny
@@ -142,11 +149,19 @@ func _draw() -> void:
 	if is_cotton_candy:
 		_draw_cotton_candy()
 		return
+	# Super candies are also wildcards in match detection (see mark_super) and
+	# render as such: the rainbow wedges replace the colored shape glyph, with
+	# the super glow ring drawn AROUND them so the tile still reads as "super."
+	# Plain wildcards (player-placed via Wildcard Candy) render as wedges +
+	# their own white halo. Super hover tooltip remains driven by is_super (see
+	# Board._update_super_candy_hover) — visual change doesn't affect it.
+	if is_super:
+		_draw_super_glow()
+		_draw_wildcard_wedges()
+		return
 	if is_wildcard:
 		_draw_wildcard()
 		return
-	if is_super:
-		_draw_super_glow()
 	var c: Color = COLORS[type]
 	match type:
 		0: _draw_circle_shape(c)
@@ -311,14 +326,24 @@ func _draw_bomb() -> void:
 # Six rainbow wedges (one per candy color) rotated slowly inside a pulsing
 # white halo. The hexagon outline echoes the standard hex tile so wildcards
 # read as "candy-shaped" rather than "alien object." Distinct at a glance from
-# super candy (yellow ring + normal shape) and shiny (gold sparkle corner).
+# super candy (yellow ring + rainbow wedges via _draw_wildcard_wedges) and
+# shiny (gold sparkle corner).
 func _draw_wildcard() -> void:
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var pulse: float = 0.5 + 0.5 * sin(t * 3.0)
-
-	# Outer halo — pulsing white glow.
+	# Outer halo — pulsing white glow. Supers skip this halo (the yellow super
+	# glow already provides the outer ring) and reuse _draw_wildcard_wedges
+	# directly for the interior.
 	draw_arc(Vector2.ZERO, HALF * (1.18 + 0.05 * pulse), 0.0, TAU, 32,
 			Color(1.0, 1.0, 1.0, 0.30 + 0.20 * pulse), 4.0, true)
+	_draw_wildcard_wedges()
+
+
+# Interior rainbow wedges + center dot + hex outline, no outer halo. Shared by
+# the plain wildcard tile and the super-candy tile (which adds the yellow super
+# glow on top instead of the white wildcard halo).
+func _draw_wildcard_wedges() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
 
 	# Rainbow wedges — six pie slices, each colored with one candy color,
 	# rotating at ~12°/s so the whole tile reads as "all colors at once."
