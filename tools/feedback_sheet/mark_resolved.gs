@@ -62,8 +62,11 @@ function doPost(e) {
     var writeAttempts = [];
     for (var r = 1; r < values.length; r++) {
       var raw = values[r][tsCol];
+      // Round Date to nearest second before formatting — CSV export and the sheet UI both
+      // round half-up to the displayed second, but Utilities.formatDate truncates. Without
+      // this, rows whose underlying Date has ≥500ms sub-second precision miss by 1s.
       var key = (raw instanceof Date)
-        ? Utilities.formatDate(raw, tz, "M/d/yyyy H:mm:ss")
+        ? Utilities.formatDate(new Date(Math.round(raw.getTime() / 1000) * 1000), tz, "M/d/yyyy H:mm:ss")
         : String(raw);
       if (wanted.hasOwnProperty(key)) {
         sheet.getRange(r + 1, resolvedCol + 1).setValue(true);
