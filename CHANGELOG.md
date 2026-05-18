@@ -4,6 +4,25 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 18, 2026 — /tf writes resolutions back to feedback sheet
+
+Austin extended the tester feedback sheet with two new columns (`Dev notes` for in-sheet human commentary before triage, `Resolved?` TRUE/FALSE flag). Added a third (`Resolution notes`) and wired `/tf` to write back to it after a feedback batch ships, so the sheet itself becomes a per-row audit trail of what changed in response to each player report — not just the timestamp cutoff in memory.
+
+### Apps Script web app (`tools/feedback_sheet/mark_resolved.gs`)
+Bound to the feedback sheet, deployed as an anonymous Web app. POST `{updates: [{timestamp, resolution}, ...]}` flips `Resolved?` to TRUE and writes the resolution string into `Resolution notes` for each matching row. Legacy payload `{timestamps: [...]}` still accepted (no notes). GET returns help text; GET `?debug=1` returns the last POST's parsed body + detected columns + write attempts, stored in `PropertiesService` on every execution — used during bring-up to diagnose why the resolution column appeared to silently skip writes (turned out to be CSV export cache, not a script bug).
+
+### /tf Step 7 + Step 8.5 (`.claude/commands/tf.md`)
+Step 7 now captures a one-line CHANGELOG-style resolution note as each row is actioned (under ~120 chars, examples included in the skill doc). Step 8.5 POSTs the batch as `{updates: [{timestamp, resolution}, ...]}` and verifies via cache-busted CSV re-fetch. The skill also reads `Dev notes` during pre-triage now — commentary from Austin or Tommy on a row can change the call (e.g. "won't fix" biases toward Skip).
+
+### Gotchas baked into the reference memory
+- **Anonymous POST returns Drive 404 HTML even on success** — Apps Script's redirect lands on a URL that 404s for unauthenticated curl, but the script body already executed server-side. `/tf` must verify via CSV re-read, not by parsing the HTTP response.
+- **CSV export caches aggressively** — without a cache-buster (`&_=$(date +%s)`) the export returns stale data for ~30s+ after a write, making fresh writes look like silent failures.
+
+### Files touched
+2 files committed: `tools/feedback_sheet/mark_resolved.gs` (new, ~70 lines), `.claude/commands/tf.md` (Step 7 + Step 8.5 + column documentation). Plus `~/.claude/.../reference_feedback_sheet.md` (out-of-repo memory) updated with the endpoint URL, new column descriptions, and both gotchas. No game code touched; no `RunData.VERSION` bump needed beyond the existing 0.70 (which matches the next PR slot).
+
+---
+
 ## [Tommy] May 18, 2026 — How to Play modal on the start menu
 
 Added a "How to Play" button to the StartMenu between Continue and Debug Menu. Click it and a centered modal pops up with a one-page primer: the goal (beat 8 antes), a round's loop (swap → match → score → cascade), super candies, the shop, bosses, and a few tips. Background dim catches clicks to close; "Got it" button at the bottom; modal lives on its own CanvasLayer so a second click on the button while it's open is a no-op (guard via `_how_to_play_layer`).
