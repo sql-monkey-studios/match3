@@ -275,10 +275,14 @@ func _on_how_to_play_pressed() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
-	# Body
+	# Body. fit_content stays FALSE: when true, the RichTextLabel grows to
+	# match its content height and the scroll bar never appears (there's
+	# nothing to scroll because the label IS the content height). With
+	# fit_content=false + SIZE_EXPAND_FILL, the label takes the panel's
+	# remaining vertical space and scrolls inside it.
 	var body := RichTextLabel.new()
 	body.bbcode_enabled = true
-	body.fit_content = true
+	body.fit_content = false
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.scroll_active = true
 	body.add_theme_font_size_override("normal_font_size", 16)
