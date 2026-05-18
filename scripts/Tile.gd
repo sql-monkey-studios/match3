@@ -98,8 +98,14 @@ func set_type(t: int) -> void:
 # Convert this tile into a super candy. Called by Board right after a
 # shape match is detected (one of the matched tiles survives as the
 # super candy; the others are destroyed normally).
+#
+# Super candies are also wildcards in match detection (`is_wildcard = true`)
+# so they can extend any adjacent color's line — see _draw for the visual
+# precedence note. The underlying `type` field stays meaningful for rendering
+# (color + shape inside the glow ring) but is ignored by BoardMatcher.
 func mark_super(shape: String, effect_ids: Array) -> void:
 	is_super = true
+	is_wildcard = true
 	shape_type = shape
 	effects = effect_ids.duplicate()
 	set_process(true)              # wake pulse animation
@@ -110,6 +116,7 @@ func mark_super(shape: String, effect_ids: Array) -> void:
 # super candies on activation rather than demoting them.
 func clear_super() -> void:
 	is_super = false
+	is_wildcard = false
 	shape_type = ""
 	effects.clear()
 	set_process(is_shiny)          # keep processing if still shiny
@@ -142,11 +149,16 @@ func _draw() -> void:
 	if is_cotton_candy:
 		_draw_cotton_candy()
 		return
-	if is_wildcard:
-		_draw_wildcard()
-		return
+	# Super takes visual precedence over wildcard. Super candies are also
+	# wildcards in match detection (see mark_super) — drawing them as rainbow
+	# wedges would hide the shape glyph and players would no longer be able to
+	# read which super effect the tile carries. Render the glow + underlying
+	# shape; the wildness is purely a match-detection property.
 	if is_super:
 		_draw_super_glow()
+	elif is_wildcard:
+		_draw_wildcard()
+		return
 	var c: Color = COLORS[type]
 	match type:
 		0: _draw_circle_shape(c)
@@ -157,7 +169,10 @@ func _draw() -> void:
 		5: _draw_hexagon(c)
 	if is_shiny:
 		_draw_shiny_sparkle()
-	if RunData.blackout_color >= 0 and type == RunData.blackout_color:
+	# Skip the blackout X for wildcards (including supers, which are now wild).
+	# Their underlying `type` is meaningless to BoardMatcher — they're always
+	# matchable — so showing the "this color is dead" overlay would mislead.
+	if RunData.blackout_color >= 0 and type == RunData.blackout_color and not is_wildcard:
 		_draw_blackout_overlay()
 
 

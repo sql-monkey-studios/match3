@@ -34,18 +34,6 @@ Give the player a way to reroll the offered ante voucher in the shop. Currently 
 
 ## Items / Mechanics rework
 
-### Wild supercandies — Tommy feedback May 16
-Tommy: "supercandies should be wild. makes play smoother." Means: treat super candies as wildcards in match detection (like the existing Wildcard Candy item), so they can extend any adjacent color's line. The fix in `BoardMatcher` is small — make `_is_matchable` and `_scan_line_runs` treat `is_super` the same way they treat `is_wildcard`. The hard part is the cascade of design calls:
-
-- **Blackout boss:** a super of the blackout color is currently unmatchable. Wild supers bypass the blackout-color check — probably a positive (gives the player a tool against Blackout) but worth confirming intent.
-- **Collect-color win condition:** wild supers contribute to a match group. What color do they credit toward `tiles_scored`? Their underlying `type`, or the run's resolved color, or both?
-- **Sweet Glaze / shape multiplier:** both keyed on `type`. Wild supers retain `type` so this is fine, but `_score_wave` may need to pass a per-cell resolved-color (the `cell_colors` dict added for wildcards).
-- **Square 2×2 anchor color:** `_resolve_square_color()` requires an anchor today. Two wild supers in a 2×2 with two normal tiles of different colors — what color resolves?
-- **Super-on-super promotion via 5-in-a-row:** the existing wildcard-anchor-promotion path (`set_wildcard(false) + set_type(group.type)` before `mark_super`) — does the same apply when promoting a super into a new super? Probably can't, since `is_super` is already true.
-- **Chromatic Bomb, Re-shuffle, Bomb spawn, Cotton Candy spread:** all skip wildcards today (`is_super or is_wildcard`). If supers ARE wildcards in match detection, these skip-lists are unchanged but the semantic doubling is worth a re-read.
-
-Implementation note: scope this as its own PR after the edge-case calls are made. Probably needs a feature flag during playtesting so it's easy to A/B against current behavior.
-
 ### Color Sense → "stuck-hint" passive (replace the consumable)
 Right now Color Sense is a $15 consumable that calls `BoardMatcher.find_potential_swap_match_cells` and highlights every swap that produces a match — typically a lot of tiles light up at once, which is closer to a cheat-sheet than a hint. Rework idea:
 

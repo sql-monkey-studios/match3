@@ -2024,13 +2024,12 @@ func _resolve_cascade() -> void:
 			if tile != null:
 				var info: Dictionary = spawn_plan[cell]
 				var st: Tile = tile as Tile
-				# If the anchor was a wildcard, promote it to a normal candy
-				# of the run's resolved color before marking super. Otherwise
-				# the super would render as a rainbow tile (wildcard takes
-				# draw priority over super) with no obvious color identity.
-				if st.is_wildcard:
-					st.set_wildcard(false)
-					st.set_type(int(info.type))
+				# Pin the underlying type to the run's resolved color. For a
+				# non-wildcard anchor this is a no-op (anchor already matched
+				# that color); for a wildcard anchor it gives the new super a
+				# stable color identity for rendering. mark_super() then flips
+				# is_wildcard back to true so the super is wild in detection.
+				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
