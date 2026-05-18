@@ -12,11 +12,17 @@ extends Control
 #       Spacer
 #       NewGameButton     always enabled
 #       ContinueButton    enabled only when a save file exists
+#       HowToPlayButton   opens a modal with quick-start instructions
+#       DebugMenuButton   gated by RunData.DEBUG_MENU_ENABLED
+#       QuitButton        omitted on web (browsers ignore get_tree().quit())
 #   VersionLabel    — pinned bottom-right (prototype tag)
 #   BuildLabel      — pinned bottom-left ("version 0.<PR#>", from RunData.VERSION)
 
 var _new_game_button: Button
 var _continue_button: Button
+# When the How To Play modal is open, its top-level CanvasLayer is kept here
+# so a second click on the button can't stack a second modal.
+var _how_to_play_layer: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -76,6 +82,17 @@ func _ready() -> void:
 	_continue_button.add_theme_font_size_override("font_size", 24)
 	_continue_button.pressed.connect(_on_continue_pressed)
 	vbox.add_child(_continue_button)
+
+	# How To Play button — opens a modal with quick-start instructions.
+	# Sized smaller than New Game / Continue (secondary action) but bigger
+	# text than Debug Menu (it's user-facing, not dev-only).
+	var htp_btn := Button.new()
+	htp_btn.text = "How to Play"
+	htp_btn.custom_minimum_size = Vector2(420, 46)
+	htp_btn.add_theme_font_size_override("font_size", 20)
+	htp_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	htp_btn.pressed.connect(_on_how_to_play_pressed)
+	vbox.add_child(htp_btn)
 
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()
@@ -199,3 +216,119 @@ func _on_continue_pressed() -> void:
 		get_tree().change_scene_to_file("res://scenes/RoundIntro.tscn")
 	else:
 		get_tree().change_scene_to_file("res://scenes/Main.tscn")
+
+
+# --- How To Play modal -----------------------------------------------------
+# Lives on its own CanvasLayer so it sits above every Control on the start
+# menu and dims the rest of the screen. Built in code (matching the rest of
+# this scene); torn down on close so a second open is a fresh instance.
+
+func _on_how_to_play_pressed() -> void:
+	if _how_to_play_layer != null:
+		return  # already open
+	_how_to_play_layer = CanvasLayer.new()
+	_how_to_play_layer.layer = 10
+	add_child(_how_to_play_layer)
+
+	# Dim background — click anywhere outside the panel to close.
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.06, 0.10, 0.78)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_close_how_to_play()
+	)
+	_how_to_play_layer.add_child(dim)
+
+	# Centered panel. Block clicks so background-click-to-close fires only
+	# on the dim area, not on the panel itself.
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(760, 620)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_how_to_play_layer.add_child(panel)
+
+	# Center the panel manually since PRESET_CENTER anchors it to 0,0 of the
+	# viewport center but offsets need to account for the custom size.
+	panel.offset_left   = -380.0
+	panel.offset_top    = -310.0
+	panel.offset_right  =  380.0
+	panel.offset_bottom =  310.0
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left",   28)
+	margin.add_theme_constant_override("margin_right",  28)
+	margin.add_theme_constant_override("margin_top",    24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	# Title
+	var title := Label.new()
+	title.text = "How to Play"
+	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
+	title.add_theme_font_size_override("font_size", 34)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+
+	# Body
+	var body := RichTextLabel.new()
+	body.bbcode_enabled = true
+	body.fit_content = true
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.scroll_active = true
+	body.add_theme_font_size_override("normal_font_size", 16)
+	body.add_theme_font_size_override("bold_font_size",   16)
+	body.text = _how_to_play_text()
+	vbox.add_child(body)
+
+	# Close button
+	var close_btn := Button.new()
+	close_btn.text = "Got it"
+	close_btn.custom_minimum_size = Vector2(0, 48)
+	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_btn.add_theme_font_size_override("font_size", 20)
+	close_btn.pressed.connect(_close_how_to_play)
+	vbox.add_child(close_btn)
+
+
+func _close_how_to_play() -> void:
+	if _how_to_play_layer != null:
+		_how_to_play_layer.queue_free()
+		_how_to_play_layer = null
+
+
+# Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes
+# tofu on the itch.io web build (CLAUDE.md "more broadly" note). Em-dash —,
+# middle-dot ·, bullet •, and the U+00D7 × glyph are all confirmed-rendering.
+func _how_to_play_text() -> String:
+	return (
+		"[b]Goal:[/b] beat all 8 antes. Each ante is 2 normal rounds plus 1 boss round.\n\n"
+		+ "[b]A round[/b]\n"
+		+ "• Click two adjacent candies to swap them.\n"
+		+ "• Three or more matching shapes in a row or column clears them and scores.\n"
+		+ "• No match? The swap reverts — no cost.\n"
+		+ "• Hit the round's target before your swaps run out.\n\n"
+		+ "[b]Cascades[/b]\n"
+		+ "When candies clear, new ones fall in from above. Chained matches stack a score multiplier — bigger cascades = much bigger scores.\n\n"
+		+ "[b]Super candies[/b]\n"
+		+ "• Match 4-in-a-row, 5+, an intersection (T/L/+), or a 2×2 square to spawn a glowing super candy.\n"
+		+ "• Only works if you own a joker for that shape.\n"
+		+ "• Match the super in any 3+ group to trigger its joker's effect.\n\n"
+		+ "[b]The shop[/b]\n"
+		+ "Between rounds, spend gold (earned from leftover swaps) on:\n"
+		+ "• [b]Jokers[/b] — 5 slots, change the game's rules. Build synergies across the run.\n"
+		+ "• [b]Items[/b] — passive boosts that stack with copies.\n"
+		+ "• [b]Consumables[/b] — one-shot tools (banked swaps, color converters, wildcards, ...).\n"
+		+ "• [b]Vouchers[/b] — 1 offered per ante, persist for the whole run.\n\n"
+		+ "[b]Bosses[/b]\n"
+		+ "Every 3rd round is a boss with a special modifier — gravity flips, color blocking, bombs that tick down, layered jelly, and more. Read the boss banner at round start and plan around it.\n\n"
+		+ "[b]Tips[/b]\n"
+		+ "• Gold earns interest at end of round (+10 per 50, capped). Hoarding pays off.\n"
+		+ "• Reroll the shop if you don't see anything good — but reroll cost climbs.\n"
+		+ "• Watch for joker combos: pairing a shape joker with effects like Echo, Sniper, or Patience is Key creates strong builds."
+	)
