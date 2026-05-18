@@ -4,6 +4,83 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 17, 2026 — Tester feedback batch through 2026-05-17 00:11
+
+Third tester-feedback batch this session. Covers rows from 2026-05-16 23:03:25 → 2026-05-17 00:11:16. Branch `feature/tester-feedback-2026-05-17`. All five rows are 0.65 builds (the version that just shipped).
+
+### Bomb emoji → `[B]` (`scripts/Main.gd`)
+Tommy: "bomb icon in top left HUD for bomb mode in UI doesn't render- another unicode issue?" Yes — `💣` (U+1F4A3 emoji) doesn't render on the itch.io web build. Replaced with ASCII `[B]` in `_refresh_bomb_label`, matching the `[!]` warning pattern used elsewhere.
+
+### Bomb boss target lowered (`scripts/Main.gd`)
+Tommy: "bomb boss too storng early game- maybe 2 instead of 3". Tommy ran out of swaps on ante 1 at 1/3 defused. Lowered the `_apply_boss_modifiers` BOSS_BOMB_TILES branch from `bombs_to_defuse = 3 + (ante - 1) * 2` to `2 + (ante - 1) * 2`. Ante 1 = 2 / ante 2 = 4 / ante 3 = 6. Per-ante slope unchanged. Companion to the initial-bomb-count scaling (already `clamp(ante, 1, 3)`).
+
+### Big Pop target lowered (`scripts/RunData.gd`)
+Tommy: "big pop way too hard early game". Lowered `BASE_BIG_POP` 10 → 6. Per-ante slope unchanged (2). Ramp: ante 1 = 6 / ante 2 = 8 / ante 3 = 10.
+
+### Sugar Rush activation flow restored (`scripts/Main.gd`, `scripts/RunData.gd`)
+Tommy: "sugar rush doesn't work- no way to activate it." Root cause: PR #65 hid the SugarRushButton entirely thinking it was an info-only disabled badge, but it was actually the only activation path. AND `apply_purchase` was granting 3 charges immediately at purchase time, leaving the "1x sugar_rush" inventory entry permanently with no consume path. Two fixes:
+- Moved `sugar_rush_charges += 3` OUT of `RunData.apply_purchase` (so buying just adds to inventory, no auto-grant).
+- Restored `_refresh_sugar_rush_button` as a real USE button: visible + enabled when `count_consumable("sugar_rush") > 0` AND `sugar_rush_charges == 0`; hidden when charges > 0 (the LeftItemsLabel ×N badge still shows active state). Click handler consumes one from inventory and grants 3 charges, routing through `_on_consumable_used` for the standard refresh + mid-round save. Now consistent with Cherry Pick / Barrel Roll / etc.
+
+### Blackout SCORE-only gate fixed for real (`scripts/Main.gd`, `CLAUDE.md`)
+Tommy: "blackout boss is supposed to only have the classic score win condition. i got best cascade." Confirmed PR #65's fix was dead code — `_consume_pending_win_condition` read `RunData.current_boss_id`, but [Main.gd:123](scripts/Main.gd:123) calls it BEFORE [Main.gd:139](scripts/Main.gd:139) copies `ante_boss_id → current_boss_id`. The check always saw `""`. Switched both the Rainbow-erase guard (which had the same bug from #62 era) and the SCORE-force gate to read `RunData.ante_boss_id` instead (set during `_roll_boss` at run start / ante crossing, so reliably populated by round entry). CLAUDE.md Blackout blurb updated with the `ante_boss_id` vs `current_boss_id` caveat.
+
+### Files touched
+2 GDScript files + docs: `scripts/Main.gd` (bomb emoji + bomb target + Sugar Rush button/handler + Blackout guards), `scripts/RunData.gd` (BASE_BIG_POP + apply_purchase Sugar Rush removal), `CLAUDE.md`, `CHANGELOG.md`, plus the memory cutoff bump.
+
+---
+
+## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 23:03
+
+Second feedback batch this session, expanded twice mid-flight with additional sheet passes + verbal score-curve feedback. Covers rows from 2026-05-16 21:43:05 → 2026-05-16 23:03:25. Branch `feature/tester-feedback-2026-05-16-2`.
+
+### Cotton Candy boss spawn-vs-win race fixed (`scripts/Board.gd`)
+Tommy: "i destroyed the last cotton candy, but it was the same turn that a new one was due to spawn... this is unforgiving." Root cause: `_spread_one_cotton_candy` fires inside the match-classification loop (around line 1821), BEFORE `cotton_candy_destroyed.emit` near line 2005. On the wave that destroyed the final cotton candy, the spread bumped `cotton_candy_target` by 1 first and the destroy emit landed at `(target - 1)` instead of `target`, so Main's win check failed. Fixed by deferring the spread accumulator drain: the match-loop site now only increments `_spread_cc_match_count`; the actual `_spread_one_cotton_candy` call moved to right after the destroy emit, gated on `RunData.cotton_candy_destroyed < RunData.cotton_candy_target`.
+
+### Super Activation target lowered (`scripts/RunData.gd`)
+Lowered `BASE_SUPER_ACTIVATIONS` 4 → 3. Ramp now ante 1 = 3 / ante 2 = 4 / ante 3 = 5.
+
+### Rainbow HUD: completed colors disappear + wrap fix (`scripts/Main.gd`)
+Tommy: "the 4/4 and [x] split into 2 diff lines" and "can we make it so once a certain candy type requirement is met, it disappears from the list?" Rewrote `_refresh_rainbow_label` to (a) skip color chips whose count >= target, removing them from the rendered list entirely; (b) wrap each remaining chip in `[nobr]...[/nobr]` so a narrow HUD can't split count from its color cell. When all 6 colors complete, label reads "Rainbow complete [x]" until the win check fires.
+
+### LeftItemsLabel hover descriptions (`scripts/Main.gd`, `scenes/Main.tscn`)
+Tommy: "when i hover over items that i own during a round of play, their descriptions dont pop up." Right-side ItemsLabel already had `[hint=...]` BBCode from PR #62, but the LEFT-side LeftItemsLabel (consumables, Sugar Rush charges, Sticky / Gravity Wedge / Wax / Polished status, Banked Swaps) rendered plain text. Refactored `_refresh_left_items_label` to wrap each line via a new `_wrap_hint(body, desc)` helper. Catalog items pull `Items.by_id(id).description`; cross-system statuses (Polished / Banked Swaps / Wax) use inline descriptions because they're not single-item entries. Scene-side, switched `LeftItemsLabel.mouse_filter` 2 (IGNORE) → 0 (STOP) to enable hover detection.
+
+### Blackout boss description (`scripts/Bosses.gd`)
+Tommy: "the description of blackout should include that you can make them go away if they reach the green zone." Appended "Tiles of that color clear when they fall into the green bottom-row zone." Documents the bottom-row pop mechanic added in PR #60 that wasn't reflected in the catalog description.
+
+### Cascade Chain target lowered (`scripts/RunData.gd`)
+Tommy: "cascade chain mode should be a bit easier." Lowered `BASE_CASCADE_EVENTS` 10 → 7. Ramp now ante 1 = 7 / ante 2 = 10 / ante 3 = 13.
+
+### Sugar Rush info-button removed (`scripts/Main.gd`)
+Tommy: "sugar rush isn't selectable from the side hud. the button is greyed out." Was WAI — the button was a disabled info badge because Sugar Rush auto-consumes per swap. Simply hid the button entirely; the active charge count already surfaces via LeftItemsLabel.
+
+### Blackout boss restricted to WIN_SCORE (`scripts/Main.gd`)
+Tommy: "when blackout gets combined with cotton candy, the user gets locked up pretty quickly, most matches get blocked. i propose that blackout, at least for now, should only be played with the score win condition." Confirmed Tommy's secondary concern — blackout bottom-row pops ALREADY score via `_pop_blackout_bottom_row → _score_wave` ([Board.gd:2984](scripts/Board.gd:2984)) — so just the pool gate is needed. In `_consume_pending_win_condition`, when `current_boss_id == BOSS_BLACKOUT` or `BOSS_MULTI_DEBUFF`, force `WIN_SCORE` regardless of the random pool. Multi-Debuff bundles blackout-color + reduced swaps + gold drain on endless antes so the same gate applies. The earlier `pool.erase(WIN_RAINBOW)` line is now redundant under this branch but kept harmless (Rainbow exclusion also covers any future codepath that doesn't go through this gate).
+
+### Hint-underline UX → FUTURE_IDEAS.md
+Tommy: "some of the text in my items left in the top left has those little red-dashed typo underlines under it." Confirmed these are Godot's `RichTextLabel [hint=]` BBCode visual indicator (dotted underline = hoverable). Not a bug, but reads as spellcheck. Logged under a new UI polish section with three options to evaluate (theme override / custom tooltip widget / different BBCode wrapper).
+
+### Score curve smoothed (`scripts/RunData.gd`)
+Verbal feedback: ante 1 R1 score target was 450 — Tommy expected 300. Couldn't lower just the first ante without creating a discontinuity at the ante 1 → ante 2 boundary, so rescaled the whole curve: `ANTE_BASE_TARGETS = [500, 900, 1600, 2800, 5000, 8500, 14000, 23000]` → `[334, 600, 1100, 1900, 3300, 5700, 9700, 16000]`. New ante 1 ramp: R1=300, R2=334, R3=367. Ante 2 R1=540, ante 3 R1=990, etc. Inter-ante growth ratio held at ~1.7×. Wave Score and Cascade Score (computed as 0.25× and 0.50× of the same curve) move proportionally.
+
+### Logged to FUTURE_IDEAS.md (not in this batch)
+- **Wild supercandies** (Tommy: "supercandies should be wild. makes play smoother.") — under Items / Mechanics rework, with the edge-case list.
+- **Easier swap-pool access** (Tommy: "it should be easier for the player to find ways to increase their swap pool.") — under Vouchers/design backlog with a list of available levers.
+- **Gold-scaling chips/mult joker** (Tommy: "joker that slightly adds either to your base chips or mult based on how much gold you have.") — under Jokers.
+- **"Only one match available" highlight** (Tommy: "if there's only 1 available match to make, maybe highlight it for the player? candy crush does this.") — folded into the Color Sense stuck-hint rework idea.
+
+### Files touched
+5 GDScript files + 1 scene + 2 docs: `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd` (rainbow HUD + LeftItemsLabel hints + Sugar Rush hide + Blackout boss SCORE gate), `scripts/Bosses.gd`, `scenes/Main.tscn`, `FUTURE_IDEAS.md`, `CHANGELOG.md`, plus the memory cutoff bump in `~/.claude/.../memory/reference_feedback_sheet.md`. `RunData.VERSION` 0.64 → 0.65.
+
+---
+
+## [Tommy] May 16, 2026 — Advertise /tf in CLAUDE.md
+
+Follow-up to #63. The `/tf` command shipped with that PR (`.claude/commands/tf.md`), but the announcement was only in CHANGELOG.md. Added a one-line bullet to CLAUDE.md's Session Protocol so the always-loaded context surfaces the command for both devs, not just whoever happens to read the changelog. `RunData.VERSION` 0.63 → 0.64.
+
+---
+
 ## [Tommy] May 16, 2026 — Tester feedback batch through 2026-05-16 21:43
 
 Addressed both actionable rows in the feedback sheet from 2026-05-15 21:21:38 → 2026-05-16 21:43:05. Branch `feature/tester-feedback-2026-05-16`. Also introduced the new `/tf` slash command (`.claude/commands/tf.md`) that automates this triage flow — pulls the sheet, filters by the memory cutoff, prompts per row with multiple-choice questions.
