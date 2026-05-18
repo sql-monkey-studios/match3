@@ -6,21 +6,30 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ## [Tommy] May 18, 2026 — Wild supercandies
 
-Tommy May 16 feedback ("supercandies should be wild. makes play smoother.") shipped. Every super candy created from a shape match (4-in-a-row, 5-in-a-row, intersection, 2×2 square) is now also a wildcard in match detection — it extends any adjacent color's line via the same pathway as the existing Wildcard Candy item. Recycled the wildcard plumbing in `BoardMatcher` + `_score_wave`; no new match-detection code.
+Tommy May 16 feedback ("supercandies should be wild. makes play smoother.") shipped. Every super candy created from a shape match (4-in-a-row, 5-in-a-row, intersection, 2×2 square) is now also a wildcard in match detection — it extends any adjacent color's line via the same pathway as the existing Wildcard Candy item. Recycled the wildcard plumbing in `BoardMatcher` + `_score_wave`; rewrote the line scanner to fix a latent bug exposed by auto-spawned wildcards.
 
 ### Tile.mark_super now sets is_wildcard=true (`scripts/Tile.gd`)
-`mark_super` flips both `is_super` and `is_wildcard` true; `clear_super` clears both for symmetry. `_draw` reorders so super takes visual precedence over wildcard — a tile that is both renders as a super (glow ring + underlying shape), not as rainbow wedges. Player still needs to read which shape effect the super carries. The blackout-color X overlay is now skipped for any wildcard tile (including supers): supers of the blackout color used to be unmatchable, but the wildcard short-circuit in `BoardMatcher._is_matchable` makes them matchable now — drawing the X would mislead.
+`mark_super` flips both `is_super` and `is_wildcard` true; `clear_super` clears both for symmetry. `_draw_wildcard_wedges()` (interior rainbow wedges + white center dot + hex outline) extracted from `_draw_wildcard()` so supers can reuse the wildcard interior without the white halo (which would clash with the yellow super glow). The super branch in `_draw` renders glow + wedges and skips the colored shape glyph entirely — players read the super's effect from the joker description in the hover tooltip (`Board.super_candy_hovered`), not from a shape color. Blackout-color X overlay is now skipped for any wildcard tile.
 
 ### Cleaned up super-spawn site (`scripts/Board.gd`)
-The conditional wildcard-anchor branch in `_resolve_cascade`'s `spawn_plan` loop simplified — always `set_type(int(info.type))` before `mark_super`. Non-wildcard anchors no-op the set_type (anchor already matched that color); wildcard anchors get their color pinned for visual identity. The `set_wildcard(false)` call is gone since `mark_super` now sets it back true anyway.
+The conditional wildcard-anchor branch in `_resolve_cascade`'s `spawn_plan` loop simplified — always `set_type(int(info.type))` before `mark_super`. Non-wildcard anchors no-op the set_type (anchor already matched that color); wildcard anchors get the underlying color pinned for the rare chain-activation-out-of-group scoring case. The `set_wildcard(false)` call is gone since `mark_super` flips it back true anyway.
+
+### Spawn-cascade chain (`scripts/Board.gd`)
+A freshly-spawned super sitting at its anchor cell may already be aligned with same-color neighbors (treating itself as a wildcard). Without intervention, gravity runs first and pulls the super out of alignment to fill the just-popped holes. Fix: after the `mark_super` loop, run `BoardMatcher.find_all_matches`; if any cell in `spawn_plan` is in the result set, set `defer_gravity_for_spawn = true` and skip gravity + refill for this iteration. `cascade_depth` still increments, so the chain counts as a cascade for scoring / Cash Cascade / Mult Lock / Compound Sweetness. The new match goes through the normal scoring path with the super contributing as a wildcard (resolved color from `cell_colors`).
+
+### BoardMatcher._scan_line_runs rewritten (`scripts/BoardMatcher.gd`)
+Tommy bug: column `[X, S, +, +]` — swapped a `+` into the gap, expected `S + +` to match. Didn't. Root cause: the old single-pass greedy scanner glued the wildcard `S` to `X`'s color run, then the first `+` color-mismatched and ended the run. The trailing wildcard stayed with the failed run; the right-side `+ +` was only length 2 and didn't emit. Documented behavior pre-PR: "intentionally non-backtracking" — fine when wildcards were $25 player-placed, broken when they auto-spawn at anchors. Rewrote `_scan_line_runs` as a pivot scanner: each non-wildcard tile pivots and walks left/right collecting wildcards + same-color tiles; first run to emit (length ≥ 3, left-to-right) claims its cells; subsequent pivots skip claimed cells. A wildcard at the boundary of a failed run re-attaches to a valid run on the other side. Pure-wildcard runs still don't match. Trade-off: a wildcard between two valid same-orientation runs of different colors goes to the LEFT run only — keeps scoring color attribution deterministic and avoids `classify_match_shapes` union-find merging cross-color runs into one wonky-color component.
 
 ### Carryover synergies (no code change needed)
 - **Blackout boss:** wild supers bypass the blackout-color check. Positive — gives players a tool against Blackout.
-- **Collect-color / Rainbow win conditions:** wild supers credit toward the GROUP's resolved color (via existing `_scoring_color_for` + `cell_colors` machinery), not their underlying type. Smoother play.
-- **Sweet Glaze, shape multipliers:** keyed on resolved color through the same path. Wild supers get the group's shape bonus, not their underlying type's.
+- **Collect-color / Rainbow win conditions:** wild supers credit toward the GROUP's resolved color via existing `_scoring_color_for` + `cell_colors`, not their underlying type.
+- **Sweet Glaze, shape multipliers:** keyed on resolved color through the same path.
 - **Sniper / Echo / Mult Lock / Patience is Key:** all read `is_super`, unchanged.
 - **Cherry Pick / Barrel Roll / Chromatic Bomb / Re-shuffle / Bomb spawn / Cotton Candy spread:** all skip via `is_super or is_wildcard`. No double-handling.
-- **Save/load migration:** old saves with a super tile marked `wc=false` will (on load) call `mark_super` which now sets `is_wildcard=true`. Benign — players get the new wild-super behavior on resumed runs.
+- **Save/load migration:** old saves with a super marked `wc=false` will (on load) call `mark_super` which sets `is_wildcard=true`. Benign — resumed runs get the new wild-super behavior.
+
+### Files touched
+3 GDScript files + docs: `scripts/Tile.gd` (mark_super wildness + wedge rendering helper), `scripts/Board.gd` (super-spawn site cleanup + spawn-cascade defer-gravity), `scripts/BoardMatcher.gd` (pivot-based line scanner), `CLAUDE.md` (Non-Obvious Mechanics blurbs: Super candies are wild, Spawn-cascade chain, updated Wildcard candies pivot-scan note), `FUTURE_IDEAS.md` (wild-supercandies entry removed — shipped), `RunData.gd` (VERSION 0.66 → 0.67).
 
 ---
 
