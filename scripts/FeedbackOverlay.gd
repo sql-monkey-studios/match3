@@ -276,7 +276,7 @@ func _build_context() -> String:
 
 	# Run progress
 	var ante: int = RunData.get_ante()
-	var round_in_ante: int = RunData.get_round_in_ante() + 1
+	var round_in_ante: int = RunData.get_round_in_ante()
 	lines.append("Ante: %d   Round %d  (round %d of %d in ante)" % [
 		ante, RunData.round_number, round_in_ante, RunData.ROUNDS_PER_ANTE,
 	])

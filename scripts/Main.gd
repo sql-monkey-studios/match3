@@ -43,6 +43,10 @@ var _joker_hud: JokerHud
 @onready var joker_slots_root: Control = $UI/JokerSlots
 @onready var hint_label: Label = $UI/HintLabel
 @onready var chips_formula_label: Label = $UI/ChipsFormulaLabel
+# Gravity-direction arrow shown only during the gravity_shift boss round.
+# Built programmatically in _ready (kept off the .tscn so it's easy to
+# version-control without conflict). Driven by board.gravity_direction_changed.
+var _gravity_arrow_label: Label = null
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
 @onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
 @onready var cotton_candy_progress_label: RichTextLabel = $UI/CottonCandyProgressLabel
@@ -138,6 +142,15 @@ func _ready() -> void:
 			# on the ante's normal rounds.
 			RunData.current_boss_id = RunData.ante_boss_id
 			_apply_boss_modifiers()
+			# Board._ready ran before this — at that point RunData.blackout_color
+			# was still -1 (cleared by advance_round / start_new_run), so
+			# _random_type_avoid_match couldn't forbid blackout on the bottom row.
+			# Sweep them silently now that the color is known. No-op for non-
+			# blackout bosses (Board.clear_blackout_bottom_row_silent early-exits).
+			await board.clear_blackout_bottom_row_silent()
+			# Gravity Shift boss: roll the initial pending direction now so the
+			# HUD arrow has a value to display before the player's first swap.
+			board.roll_pending_gravity_direction()
 		else:
 			RunData.current_boss_id = ""
 		RunData.consume_pending_bonus_moves()
@@ -160,7 +173,12 @@ func _ready() -> void:
 		RunData.moves_remaining = int(saved_round.get("moves_remaining", starting_moves))
 		RunData.consume_pending_bonus_moves()
 		RunData.consume_pending_banked_swaps()
+		# pending_gravity_direction isn't serialized — re-roll on reload so the
+		# HUD arrow has a value to display. Acceptable that the rolled direction
+		# differs from whatever was queued when the player quit.
+		board.roll_pending_gravity_direction()
 
+	_build_gravity_arrow_label()
 	board.score_changed.connect(_on_score_changed)
 	board.move_made.connect(_on_move_made)
 	board.move_refunded.connect(_on_move_refunded)
@@ -172,6 +190,11 @@ func _ready() -> void:
 	board.cotton_candy_target_changed.connect(_refresh_cotton_candy_label)
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
 	board.wave_state_changed.connect(_on_wave_state_changed)
+	board.gravity_direction_changed.connect(_on_gravity_direction_changed)
+	# The fresh-round-entry branch above may have already rolled the direction
+	# before this signal was connected — sync the label to the current value
+	# now so a gravity_shift round shows its arrow on the first frame.
+	_on_gravity_direction_changed(board.pending_gravity_direction)
 	board.bomb_detonated.connect(_on_bomb_detonated)
 	board.bomb_defused.connect(_on_bomb_defused)
 	board.cherry_pick_used.connect(_on_cherry_pick_used)
@@ -271,7 +294,7 @@ func _process(_delta: float) -> void:
 	if gold_label.text != current_gold_text:
 		gold_label.text = current_gold_text
 	_refresh_free_lookahead_button()
-	# Chips formula: always visible. Shows base chips/tile plus any flat bonuses
+	# Points formula: always visible. Shows base points/tile plus any flat bonuses
 	# from jokers that are currently active (Streak, Lone Wolf, etc.).
 	var bonus: int = 0
 	if _player_has_joker_id("streak"):
@@ -279,9 +302,9 @@ func _process(_delta: float) -> void:
 	if _player_has_joker_id("lone_wolf"):
 		var others: int = RunData.joker_slots.size() - 1
 		bonus += max(0, Board.LONE_WOLF_BASE - others * Board.LONE_WOLF_PENALTY)
-	var formula: String = "%d chips/tile" % BoardScorer.BASE_SCORE_PER_TILE
+	var formula: String = "%d points/tile" % BoardScorer.BASE_SCORE_PER_TILE
 	if bonus > 0:
-		formula += "  +  %d chips" % bonus
+		formula += "  +  %d points" % bonus
 	if chips_formula_label.text != formula:
 		chips_formula_label.text = formula
 
@@ -2090,3 +2113,47 @@ func _position_super_candy_tooltip(tile_global_position: Vector2) -> void:
 	pos.x = clamp(pos.x, 8.0, viewport_size.x - tooltip_size.x - 8.0)
 	pos.y = clamp(pos.y, 8.0, viewport_size.y - tooltip_size.y - 8.0)
 	sc_tooltip.position = pos
+
+
+# --- Gravity Shift HUD arrow -----------------------------------------------
+# Built programmatically and slotted just above the board so the player can
+# read which way their next swap's cascade will fall before they commit. Only
+# visible during a BOSS_GRAVITY_SHIFT round; hidden on every other round
+# (including the boss banner intro phase, since it's still useful there).
+func _build_gravity_arrow_label() -> void:
+	_gravity_arrow_label = Label.new()
+	_gravity_arrow_label.name = "GravityArrowLabel"
+	_gravity_arrow_label.anchor_left = 0.0
+	_gravity_arrow_label.anchor_top = 0.0
+	_gravity_arrow_label.anchor_right = 0.0
+	_gravity_arrow_label.anchor_bottom = 0.0
+	_gravity_arrow_label.offset_left = 352.0
+	_gravity_arrow_label.offset_top = 84.0
+	_gravity_arrow_label.offset_right = 928.0
+	_gravity_arrow_label.offset_bottom = 110.0
+	_gravity_arrow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gravity_arrow_label.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45, 1))
+	_gravity_arrow_label.add_theme_font_size_override("font_size", 18)
+	_gravity_arrow_label.text = ""
+	_gravity_arrow_label.visible = false
+	_gravity_arrow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$UI.add_child(_gravity_arrow_label)
+
+
+func _on_gravity_direction_changed(direction: String) -> void:
+	if _gravity_arrow_label == null:
+		return
+	if RunData.current_boss_id != Bosses.BOSS_GRAVITY_SHIFT:
+		_gravity_arrow_label.visible = false
+		return
+	# ASCII-only glyphs so the label renders in the itch.io web build (Unicode
+	# arrows tofu in the bundled font — see CLAUDE.md). Direction word leads
+	# for clarity; the bracketed arrow gives a glanceable visual.
+	var arrow: String = "[v]"
+	match direction:
+		"down":  arrow = "[v]"
+		"up":    arrow = "[^]"
+		"left":  arrow = "[<]"
+		"right": arrow = "[>]"
+	_gravity_arrow_label.text = "Next gravity: %s  %s" % [direction.to_upper(), arrow]
+	_gravity_arrow_label.visible = true

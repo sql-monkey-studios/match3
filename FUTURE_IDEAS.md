@@ -183,6 +183,9 @@ Consider reducing the base starting-swap count and leaning on **Loose Pockets** 
 ### Playtest Round
 Full playtest pass of the current catalog (see README "Content at a glance" for current counts). Barrel Roll feel/price tuning. Validate the new May-14 packs end-to-end: Greed Token / Spice Up balance, Echo + Sniper power spike, Rainbow win-condition pace at higher antes, Branching Path's expanded 9-alt pool.
 
+### Economy revisit — Austin feedback May 18
+Austin: "Eventually we might have to revisit how the economy in this game works, feels off to me rn, like I have a lot of gold and I'm maxing out on jokers by ante 2." Possible knobs once a real pass starts: reduce per-round leftover-swap payout, tighten interest curve (cap or per-level slowdown), raise joker prices in the early antes, slow joker-slot growth via vouchers, or just add gold sinks (cosmetic? round-skip cost? per-ante upkeep?). Don't lever any one knob in isolation — instrument first and pick the change with the largest delta per disruption.
+
 ---
 
 ## UI polish
@@ -216,3 +219,10 @@ Music intensity scales up with performance: higher score, better cascades, or st
 
 ### Jazz / Original Soundtrack
 Tommy can compose tracks. Low priority — treat as a final polish step after core gameplay is complete.
+
+---
+
+## Dev tooling
+
+### Debug-menu win-condition not sticky on round restart — Austin feedback May 18
+Austin: "when I pick a win condition from the debug menu and restart the round, it randomly picks a win condition." Currently a debug-set win condition gets re-rolled when the round restarts (presumably `Main._consume_pending_win_condition` runs through its random path again on restart instead of honoring a debug override). Fix shape: either route the debug picker through a sticky `RunData.debug_pending_win_condition` field that survives restart, or short-circuit `_consume_pending_win_condition` when the debug flag is set. Dev-only — no player impact.

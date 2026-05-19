@@ -52,9 +52,9 @@ static func _build_catalog() -> Array:
 			20,  "on_match", "common"))
 	list.append(_make("lucky_refund",   "Lucky Refund",     "10% chance to refund the swap spent on each match.",
 			28,  "on_match", "common"))
-	list.append(_make("streak",         "Streak",           "Each consecutive match without a failed swap adds +2 base chips (max +10). Resets on a failed swap.",
+	list.append(_make("streak",         "Streak",           "Each consecutive match without a failed swap adds +2 base points (max +10). Resets on a failed swap.",
 			28,  "on_match", "uncommon"))
-	list.append(_make("oversize",       "Oversize",         "Each matched tile beyond the base 3 adds +15 base chips.",
+	list.append(_make("oversize",       "Oversize",         "Each matched tile beyond the base 3 adds +15 base points.",
 			38,  "on_match", "common"))
 	list.append(_make("trickle",        "Trickle",          "Every 10 matches restores +1 swap.",
 			38,  "on_match", "uncommon"))
@@ -62,14 +62,14 @@ static func _build_catalog() -> Array:
 			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
-	list.append(_make("lone_wolf",      "Lone Wolf",        "+25 base chips per match. −3 for each other joker you own. (At full 5-joker capacity: +13)",
+	list.append(_make("lone_wolf",      "Lone Wolf",        "+25 base points per match. −3 for each other joker you own. (At full 5-joker capacity: +13)",
 			45,  "on_match", "uncommon"))
 
-	list.append(_make("portfolio",      "Portfolio",        "Every match earns base chips equal to 1/10th of the total sell value of your other owned jokers.",
+	list.append(_make("portfolio",      "Portfolio",        "Every match earns base points equal to 1/10th of the total sell value of your other owned jokers.",
 			75,  "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
-	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), add +250 base chips and refund 1 swap.",
+	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), add +250 base points and refund 1 swap.",
 			120, "on_match", "rare"))
 
 	# --- 4-in-a-row (super candy effects) ----------------------------------
@@ -79,7 +79,7 @@ static func _build_catalog() -> Array:
 			55,  "shape_4", "common"))
 	list.append(_make("column_clearer", "Column Clearer",   "When the super candy activates, destroys every tile in its column.",
 			55,  "shape_4", "common"))
-	list.append(_make("score_spike",    "Score Spike",      "When the super candy activates, adds +75 base chips before multipliers.",
+	list.append(_make("score_spike",    "Score Spike",      "When the super candy activates, adds +75 base points before multipliers.",
 			45,  "shape_4", "common"))
 	list.append(_make("move_refund_j",  "Swap Refund",      "When the super candy activates, restores 1 swap.",
 			70,  "shape_4", "uncommon"))
@@ -95,7 +95,7 @@ static func _build_catalog() -> Array:
 			130, "shape_intersection", "rare"))
 	list.append(_make("color_sweep",    "Color Sweep",      "When the super candy activates, destroys all same-color tiles within a 5×5 area.",
 			110, "shape_intersection", "uncommon"))
-	list.append(_make("gilded",         "Gilded",           "When the super candy activates, adds 0.25× current gold as base chips before multipliers.",
+	list.append(_make("gilded",         "Gilded",           "When the super candy activates, adds 0.25× current gold as base points before multipliers.",
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("free_lookahead", "Free Lookahead",   "Each super candy activated in a single swap (including chains) banks 2 free swaps. Banked swaps carry over and are spent one at a time via the HUD button.",
 			135, "shape_intersection", "rare"))
@@ -112,7 +112,7 @@ static func _build_catalog() -> Array:
 			110, "shape_5", "uncommon"))
 	list.append(_make("full_cross",     "Full Cross",       "When the super candy activates, clears the entire row AND column of the super candy.",
 			115, "shape_5", "uncommon"))
-	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +200 base chips before multipliers.",
+	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +200 base points before multipliers.",
 			115, "shape_5", "uncommon"))
 	list.append(_make("demolisher",     "Demolisher",       "When the super candy activates, destroys all tiles in a 5×5 area centered on it.",
 			125, "shape_5", "rare"))
@@ -171,10 +171,10 @@ static func _build_catalog() -> Array:
 
 	# --- Austin's content pack: jokers ---
 	list.append(_make("risk_taker",     "Risk Taker",
-			"While you have 3 or fewer swaps remaining, every match earns +50% base chips.",
+			"While you have 3 or fewer swaps remaining, every match earns +50% base points.",
 			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
-			"After you've matched a color 5+ times this round, every additional match of that color adds +20 base chips.",
+			"After you've matched a color 5+ times this round, every additional match of that color adds +20 base points.",
 			35,  "on_match", "common"))
 	list.append(_make("sniper",         "Sniper",
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
