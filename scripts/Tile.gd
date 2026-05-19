@@ -48,7 +48,7 @@ func set_cotton_candy(on: bool) -> void:
 	if is_cotton_candy == on:
 		return
 	is_cotton_candy = on
-	set_process(is_super or is_shiny or is_cotton_candy)
+	set_process(is_super or is_shiny or is_cotton_candy or is_selected)
 	queue_redraw()
 
 
@@ -63,7 +63,7 @@ var bomb_timer: int = 0
 func set_bomb(on: bool, timer: int = 5) -> void:
 	is_bomb = on
 	bomb_timer = timer
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
 	queue_redraw()
 
 
@@ -81,7 +81,24 @@ func set_wildcard(on: bool) -> void:
 	if is_wildcard == on:
 		return
 	is_wildcard = on
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
+	queue_redraw()
+
+
+# --- Selection state --------------------------------------------------------
+# Set by Board._set_highlight when this tile is the player's first-clicked
+# (armed) swap source. Visual is a bright pulsing yellow box drawn last in
+# _draw so it sits on top of every tile variant. Combined with a scale bump
+# on the parent transform (see Board._set_highlight) to make selection
+# unmistakable. Cleared on a successful or canceled swap.
+var is_selected: bool = false
+
+
+func set_selected(on: bool) -> void:
+	if is_selected == on:
+		return
+	is_selected = on
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
 	queue_redraw()
 
 
@@ -119,7 +136,7 @@ func clear_super() -> void:
 	is_wildcard = false
 	shape_type = ""
 	effects.clear()
-	set_process(is_shiny)          # keep processing if still shiny
+	set_process(is_shiny or is_selected)
 	queue_redraw()
 
 
@@ -129,51 +146,50 @@ func set_shiny(s: bool) -> void:
 	if is_shiny == s:
 		return
 	is_shiny = s
-	set_process(is_super or is_shiny)
+	set_process(is_super or is_shiny or is_selected)
 	queue_redraw()
 
 
 func _ready() -> void:
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard)
+	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
 
 
 func _process(_delta: float) -> void:
-	if is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard:
+	if is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected:
 		queue_redraw()
 
 
 func _draw() -> void:
 	if is_bomb:
 		_draw_bomb()
-		return
-	if is_cotton_candy:
+	elif is_cotton_candy:
 		_draw_cotton_candy()
-		return
 	# Super candies are also wildcards in match detection (see mark_super) and
 	# render as such: the rainbow wedges replace the colored shape glyph, with
 	# the super glow ring drawn AROUND them so the tile still reads as "super."
 	# Plain wildcards (player-placed via Wildcard Candy) render as wedges +
 	# their own white halo. Super hover tooltip remains driven by is_super (see
 	# Board._update_super_candy_hover) — visual change doesn't affect it.
-	if is_super:
+	elif is_super:
 		_draw_super_glow()
 		_draw_wildcard_wedges()
-		return
-	if is_wildcard:
+	elif is_wildcard:
 		_draw_wildcard()
-		return
-	var c: Color = COLORS[type]
-	match type:
-		0: _draw_circle_shape(c)
-		1: _draw_square(c)
-		2: _draw_triangle(c)
-		3: _draw_diamond(c)
-		4: _draw_cross(c)
-		5: _draw_hexagon(c)
-	if is_shiny:
-		_draw_shiny_sparkle()
-	if RunData.blackout_color >= 0 and type == RunData.blackout_color:
-		_draw_blackout_overlay()
+	else:
+		var c: Color = COLORS[type]
+		match type:
+			0: _draw_circle_shape(c)
+			1: _draw_square(c)
+			2: _draw_triangle(c)
+			3: _draw_diamond(c)
+			4: _draw_cross(c)
+			5: _draw_hexagon(c)
+		if is_shiny:
+			_draw_shiny_sparkle()
+		if RunData.blackout_color >= 0 and type == RunData.blackout_color:
+			_draw_blackout_overlay()
+	if is_selected:
+		_draw_selection_ring()
 
 
 # --- Super candy visual -----------------------------------------------------
@@ -246,6 +262,25 @@ func _draw_hexagon(c: Color) -> void:
 		var angle: float = deg_to_rad(60.0 * i - 30.0)
 		pts.append(Vector2(cos(angle), sin(angle)) * HALF)
 	draw_colored_polygon(pts, c)
+
+
+# --- Selection ring ---------------------------------------------------------
+# Bright pulsing yellow box drawn around the tile when armed as a swap source.
+# Sits on top of every tile variant (drawn last in _draw). Combined with a
+# scale bump on the parent Node2D (see Board._set_highlight), gives the
+# selected tile an unmistakable focus state — players reported the prior
+# 1.12× scale alone was too subtle.
+func _draw_selection_ring() -> void:
+	var t: float = Time.get_ticks_msec() / 1000.0
+	var pulse: float = 0.5 + 0.5 * sin(t * 5.0)
+	var r: float = HALF * 1.06
+	var thick: float = 4.0
+	# Outer soft glow.
+	draw_rect(Rect2(-r - 2.0, -r - 2.0, (r + 2.0) * 2.0, (r + 2.0) * 2.0),
+			Color(1.0, 0.95, 0.35, 0.28 + 0.18 * pulse), false, thick + 3.0)
+	# Sharp inner ring.
+	draw_rect(Rect2(-r, -r, r * 2.0, r * 2.0),
+			Color(1.0, 0.92, 0.20, 0.85 + 0.15 * pulse), false, thick)
 
 
 # --- Blackout overlay -------------------------------------------------------

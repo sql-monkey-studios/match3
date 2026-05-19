@@ -4,6 +4,41 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] May 19, 2026 — Tester feedback batch through 5/19/2026 12:56:56
+
+Eight-row batch covering the 5/18 13:54 → 5/19 12:57 window. Three rows were already implemented earlier this session (Glossary modal, selection ring, chips→points rename). Two more deferred to FUTURE_IDEAS. Four new code changes plus a small bugfix to the feedback widget itself.
+
+### Fixes shipped
+- **Feedback widget round-context off-by-one** ([FeedbackOverlay.gd:279](scripts/FeedbackOverlay.gd)) — `RunData.get_round_in_ante()` already returns 1-based; the extra `+ 1` shifted boss rounds (3) up to 4. Now reads correctly as "round X of 3 in ante."
+- **Selection visual** — Added `Tile.is_selected` flag + a pulsing yellow ring overlay drawn last in `_draw` (sits on top of every tile variant). Combined with a `Board._set_highlight` scale bump from 1.12× to 1.18×.
+- **Glossary modal** — `GameUI.open_text_modal(...)` + `GameUI.glossary_text()` give StartMenu and Shop a reusable read-only modal. Glossary covers Scoring, Tiles, Match shapes, Round structure, Economy, and Common joker mechanics. ASCII / Latin-1 only.
+- **`chips` → `points`** — Renamed in every user-facing string (10 joker descriptions in `Jokers.gd`, glossary entries, Main HUD formula "N points/tile + M points"). Internal identifiers (`bonus_chips`, `OVERSIZE_PER_TILE_CHIPS`, `chips_formula_label`) left untouched — easy to revisit when the joker-rename lands.
+- **Blackout bottom-row sweep at round init** — `Board._init_grid` runs in Board._ready BEFORE Main sets `RunData.blackout_color`, so blackout tiles can land in the bottom row at fresh-round entry. `Board.clear_blackout_bottom_row_silent()` runs after `_apply_boss_modifiers` (Main._ready) and pops them silently — no score, no `tiles_scored` emission, so collect-color and similar win conditions don't get free credit. Loops over gravity + refill so newly-fallen blackout tiles get caught too.
+- **Items label rename** ([Main.tscn](scenes/Main.tscn)) — `LeftItemsHeaderLabel.text` "Items" → "Consumables". The left-side label tracks consumables + temporary statuses (Cherry Pick, Banked Swaps, Polish, Sugar Rush, etc.) — the duplicate "Items" header was misleading.
+- **Gravity-direction arrow** — Board now pre-rolls `pending_gravity_direction` (was rolled per-cascade in `_initial_gravity_direction`, invisible until the swap). Field rolls once at round init and once after every cascade. `gravity_direction_changed(direction)` signal drives a `Label` Main builds programmatically and slots above the board (visible only on `BOSS_GRAVITY_SHIFT` rounds). ASCII-only glyphs ("[v]", "[^]", "[<]", "[>]") for web-build safety.
+- **2x2 squares for `WIN_LONG_MATCH`** — Added `Board._effective_include_squares()` helper that returns true when the player owns shape_square OR the active win condition is WIN_LONG_MATCH. Replaces six raw `RunData.has_joker_for_shape("shape_square")` callsites (initial fill, swap-result check, deadlock checks, reshuffle, color sense, cascade resolution). Super spawning stays gated on actual joker ownership in `_plan_super_candy_spawns` so no super candy spawns from the surfaced 2x2s — the player still has to OWN the joker to get the super.
+
+### Deferred to FUTURE_IDEAS.md
+- **Economy revisit** (Austin 5/18 14:22) — Maxing on jokers by ante 2; gold feels abundant. Logged under "Balance & Tuning" with knob options (leftover-swap payout, interest curve, joker price slope, sinks).
+- **Debug-menu win-condition not sticky on restart** (Austin 5/18 14:04) — Dev-only workflow bug, logged under new "Dev tooling" section.
+
+### Step 8.5 writeback
+Tommy merged PR #72 mid-wrapup, bringing the Apps Script endpoint URL into the repo at `tools/feedback_sheet/README.md`. Rebased on top to pick it up, then POSTed the 8-row resolution batch to flip `Resolved?` + populate `Resolution notes` for each actioned timestamp. Verified via cache-busted CSV re-pull. Cutoff advanced to `5/19/2026 12:56:56` in Austin's per-user memory.
+
+### Files touched
+- `scripts/Tile.gd` — selection state + ring overlay
+- `scripts/Board.gd` — selection scale bump, blackout silent sweep, pending gravity direction + signal, effective_include_squares helper, six callsite replacements
+- `scripts/Main.gd` — chips→points HUD formula, blackout sweep call, gravity roll calls, gravity arrow label builder + handler + signal wire
+- `scripts/Jokers.gd` — 10 description chips→points
+- `scripts/GameUI.gd` — open_text_modal + glossary_text + shape-multiplier description fix (now says items)
+- `scripts/StartMenu.gd` — Glossary button + modal hookup
+- `scripts/Shop.gd` — Glossary button + modal hookup
+- `scripts/FeedbackOverlay.gd` — round-context off-by-one fix
+- `scenes/Main.tscn` — LeftItemsHeaderLabel text "Items" → "Consumables"
+- `FUTURE_IDEAS.md` — Economy revisit + Dev tooling section
+
+---
+
 ## [Tommy] May 19, 2026 — Feedback pipeline reference doc in repo
 
 Austin's Claude needed the Mark-resolved endpoint URL to run `/tf` Step 8.5, but the URL only lived in Tommy's auto-memory — Austin had no way to get it without asking. Promoted the canonical reference into the repo so both developers' Claudes can read it.

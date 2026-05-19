@@ -183,7 +183,7 @@ offset_bottom = 202.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 16
-text = "Items"
+text = "Consumables"
 
 [node name="LeftItemsLabel" type="RichTextLabel" parent="UI"]
 offset_left = 24.0

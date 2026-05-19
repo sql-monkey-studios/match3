@@ -23,6 +23,9 @@ var _continue_button: Button
 # When the How To Play modal is open, its top-level CanvasLayer is kept here
 # so a second click on the button can't stack a second modal.
 var _how_to_play_layer: CanvasLayer = null
+# Same idea for the Glossary modal — owned + tracked separately so the two
+# modals can't be opened on top of each other.
+var _glossary_layer: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -93,6 +96,17 @@ func _ready() -> void:
 	htp_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
 	htp_btn.pressed.connect(_on_how_to_play_pressed)
 	vbox.add_child(htp_btn)
+
+	# Glossary button — opens a modal explaining the terminology used in
+	# joker / item / voucher descriptions (base points, cascade, super, etc.).
+	# Same visual weight as How to Play.
+	var glossary_btn := Button.new()
+	glossary_btn.text = "Glossary"
+	glossary_btn.custom_minimum_size = Vector2(420, 46)
+	glossary_btn.add_theme_font_size_override("font_size", 20)
+	glossary_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	glossary_btn.pressed.connect(_on_glossary_pressed)
+	vbox.add_child(glossary_btn)
 
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()
@@ -304,6 +318,17 @@ func _close_how_to_play() -> void:
 	if _how_to_play_layer != null:
 		_how_to_play_layer.queue_free()
 		_how_to_play_layer = null
+
+
+# --- Glossary modal --------------------------------------------------------
+# Uses GameUI.open_text_modal to render the shared glossary content. Pattern
+# mirrors How to Play but doesn't duplicate the modal-building boilerplate.
+
+func _on_glossary_pressed() -> void:
+	if _glossary_layer != null:
+		return
+	_glossary_layer = GameUI.open_text_modal(self, "Glossary", GameUI.glossary_text(),
+			func(): _glossary_layer = null)
 
 
 # Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes

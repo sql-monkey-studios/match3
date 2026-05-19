@@ -38,6 +38,10 @@ var _is_boss_shop: bool = false
 # whole shop so freed-up slots re-enable joker buy buttons.
 var _joker_hud: JokerHud
 
+# Glossary modal layer — null when closed. Built programmatically; lives on
+# its own CanvasLayer (see GameUI.open_text_modal).
+var _glossary_layer: CanvasLayer = null
+
 @onready var gold_label: Label = $GoldLabel
 @onready var items_label: RichTextLabel = $ItemsLabel
 @onready var subtitle: Label = $Subtitle
@@ -80,6 +84,7 @@ func _ready() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
+	_build_glossary_button()
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
@@ -604,3 +609,33 @@ func _on_quit_pressed() -> void:
 func _on_joker_sold(refund: int, joker: Dictionary) -> void:
 	status_label.text = "Sold %s — +%d gold." % [joker.get("name", "joker"), refund]
 	_refresh_all()
+
+
+# --- Glossary button + modal ----------------------------------------------
+# Players read jargon-heavy joker / item descriptions in the shop — a one-
+# click glossary here saves them from quitting back to the menu. Button is
+# built programmatically and slotted into the empty top-right strip beneath
+# the Debug Menu button.
+func _build_glossary_button() -> void:
+	var btn := Button.new()
+	btn.name = "GlossaryButton"
+	btn.text = "Glossary"
+	btn.anchor_left = 0.0
+	btn.anchor_top = 0.0
+	btn.anchor_right = 0.0
+	btn.anchor_bottom = 0.0
+	btn.offset_left = 1100.0
+	btn.offset_top = 162.0
+	btn.offset_right = 1256.0
+	btn.offset_bottom = 200.0
+	btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.pressed.connect(_on_glossary_pressed)
+	add_child(btn)
+
+
+func _on_glossary_pressed() -> void:
+	if _glossary_layer != null:
+		return
+	_glossary_layer = GameUI.open_text_modal(self, "Glossary", GameUI.glossary_text(),
+			func(): _glossary_layer = null)

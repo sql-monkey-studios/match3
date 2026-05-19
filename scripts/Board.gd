@@ -59,6 +59,10 @@ signal cotton_candy_target_changed
 # threshold to beat. `refilled_this_cascade` = whether at least one refill
 # fired during this cascade (used by the HUD to flash a notice).
 signal wave_state_changed(cleared: int, threshold: int, refilled_this_cascade: bool)
+# Gravity Shift boss: emitted whenever pending_gravity_direction changes (round
+# init + end of each swap). Main listens to update a HUD arrow so players can
+# see which way the next swap's cascade will fall before they commit.
+signal gravity_direction_changed(direction: String)
 # --- Austin content-pack signals ---
 # Detonator: click to destroy a 5-tile + shape; emitted after the cascade resolves.
 signal detonator_used
@@ -156,6 +160,12 @@ var jelly_grid: Array = []
 var selected: Vector2i = Vector2i(-1, -1)
 var busy: bool = false
 var score: int = 0
+
+# Gravity Shift boss: direction that the NEXT swap's cascade will use. Rolled
+# once per round at init and once after every swap resolves. Read by
+# _resolve_cascade to seed `gravity_direction`. "down" for all non-gravity
+# bosses. Surface to the HUD via the gravity_direction_changed signal.
+var pending_gravity_direction: String = "down"
 
 # --- Phase 2 cross-cascade state --------------------------------------------
 # Streak bonus (Streak joker): bumped on every successful swap, reset on failed
@@ -298,12 +308,15 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	if y >= 2 and grid[x][y - 1] != null and grid[x][y - 2] != null \
 			and grid[x][y - 1].type == grid[x][y - 2].type:
 		forbidden[grid[x][y - 1].type] = true
-	# When the player owns a Square joker, 2×2 clusters count as matches, so
-	# the starting board must not contain any. Fill order is column-major
-	# (x outer, y inner), so at (x, y) the three cells that could close a 2×2
-	# with us are (x-1, y-1), (x, y-1), (x-1, y) — all already placed.
+	# When 2×2 clusters count as matches (square joker owned, or WIN_LONG_MATCH
+	# surfaces squares for everyone), the starting board must not contain any.
+	# Fill order is column-major (x outer, y inner), so at (x, y) the three
+	# cells that could close a 2×2 with us are (x-1, y-1), (x, y-1), (x-1, y)
+	# — all already placed. Boss rounds with long_match miss this filter
+	# (win condition is set in Main._ready after Board._ready); the player
+	# just gets a free 2×2 on their first cascade in that edge case.
 	if x >= 1 and y >= 1 \
-			and RunData.has_joker_for_shape("shape_square") \
+			and _effective_include_squares() \
 			and grid[x - 1][y - 1] != null \
 			and grid[x][y - 1] != null \
 			and grid[x - 1][y] != null \
@@ -482,7 +495,8 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 	var tile: Node2D = grid[cell.x][cell.y]
 	if tile == null:
 		return
-	tile.scale = Vector2(1.12, 1.12) if on else Vector2.ONE
+	tile.scale = Vector2(1.18, 1.18) if on else Vector2.ONE
+	(tile as Tile).set_selected(on)
 
 
 # --- Swap & resolution ------------------------------------------------------
@@ -492,7 +506,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
 	await _swap_tiles(a, b)
-	if BoardMatcher.find_all_matches(grid, RunData.has_joker_for_shape("shape_square")).is_empty():
+	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
 		# If either swapped cell is a bomb now sitting on the bottom row, defuse
 		# it and commit the move — don't revert. This lets the player deliberately
 		# push a bomb to the bottom row even without creating a match.
@@ -709,7 +723,7 @@ func spawn_cotton_candy_tiles() -> void:
 	for i in range(mini(count, all_cells.size())):
 		(grid[all_cells[i].x][all_cells[i].y] as Tile).set_cotton_candy(true)
 	# Deadlock check: reshuffle only non-cotton tiles to preserve candy positions.
-	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var include_squares: bool = _effective_include_squares()
 	if BoardMatcher.has_valid_move(grid, include_squares):
 		return
 	var normal_tiles: Array = []
@@ -763,6 +777,29 @@ func _initial_gravity_direction() -> String:
 	if RunData.current_boss_id == Bosses.BOSS_GRAVITY_SHIFT:
 		return GRAVITY_DIRECTIONS[randi() % GRAVITY_DIRECTIONS.size()]
 	return "down"
+
+
+# Whether BoardMatcher should detect 2x2 clusters as matches this cascade.
+# Owning the shape_square joker is the primary gate, but the WIN_LONG_MATCH
+# win condition also surfaces 2x2 clusters so players without the joker can
+# still chase it. No super candy spawns from the surfaced squares — that
+# gating lives in _plan_super_candy_spawns (checks actual joker ownership).
+func _effective_include_squares() -> bool:
+	if RunData.has_joker_for_shape("shape_square"):
+		return true
+	if RunData.win_condition_type == RunData.WIN_LONG_MATCH:
+		return true
+	return false
+
+
+# Refresh pending_gravity_direction and notify the HUD. Called at round init
+# (after the boss is applied) and at the end of every swap so the player sees
+# the upcoming direction before they commit their next swap. No-op for non-
+# gravity-shift rounds (the direction stays "down" and the signal still fires
+# so any listener resets to "down" when leaving the boss).
+func roll_pending_gravity_direction() -> void:
+	pending_gravity_direction = _initial_gravity_direction()
+	gravity_direction_changed.emit(pending_gravity_direction)
 
 
 # Place jelly under cells for the "jelly" win condition. Called by Main at round
@@ -1228,7 +1265,7 @@ func use_reshuffle() -> void:
 
 
 func _execute_reshuffle() -> void:
-	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var include_squares: bool = _effective_include_squares()
 	var eligible: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
@@ -1547,7 +1584,7 @@ func use_color_sense() -> void:
 	if RunData.count_consumable("color_sense") <= 0:
 		return
 	RunData.consume("color_sense")
-	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var include_squares: bool = _effective_include_squares()
 	# Hint at swaps that would produce matches — not pre-existing matches.
 	# A settled board has zero pre-existing matches between cascades, so
 	# find_all_matches would always return empty here.
@@ -1773,13 +1810,14 @@ func _resolve_cascade() -> void:
 	if wedge_active:
 		RunData.gravity_wedge_armed = false
 		gravity_wedge_used.emit()
-	# Gravity Shift boss overrides the initial direction per swap (alternating
-	# down/right). Other paths leave it at "down". Once the cascade is running,
-	# Gravity Flip super still flips it via wave.gravity_flipped as before.
-	var gravity_direction: String = _initial_gravity_direction()
+	# Gravity Shift boss seeds the cascade with the pre-rolled pending direction
+	# (visible on the HUD before the swap). Other paths leave it at "down".
+	# Once the cascade is running, Gravity Flip super still flips it via
+	# wave.gravity_flipped as before.
+	var gravity_direction: String = pending_gravity_direction
 	if wedge_active and gravity_direction == "down":
 		gravity_direction = "right"
-	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
 	# count is cumulative across the whole round — every match adds to it,
 	# every refill earned deducts the current threshold. Refills fire at the
@@ -2086,6 +2124,9 @@ func _resolve_cascade() -> void:
 		score_changed.emit(score)
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
+	# Re-roll the pending gravity direction so the HUD arrow updates before
+	# the player's next swap. No-op for non-gravity-shift rounds.
+	roll_pending_gravity_direction()
 
 
 # Returns a dict of {anchor_cell: Vector2i -> {shape: String, effect_ids: Array}}
@@ -2971,7 +3012,7 @@ func deserialize(data: Dictionary) -> void:
 # Score and pop any blackout-colored tiles that have settled on the bottom row.
 # Called after each gravity pass. Blackout tiles can't be matched, so this is
 # their only path out — they fall until they hit the floor and score there.
-func _pop_blackout_bottom_row() -> bool:
+func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 	if RunData.blackout_color < 0:
 		return false
 	var bottom_y: int = GRID_HEIGHT - 1
@@ -2983,25 +3024,45 @@ func _pop_blackout_bottom_row() -> bool:
 			pop_cells.append(Vector2i(x, bottom_y))
 	if pop_cells.is_empty():
 		return false
-	var type_counts: Dictionary = {}
-	for c in pop_cells:
-		var t = grid[c.x][c.y]
-		if t != null:
-			type_counts[(t as Tile).type] = type_counts.get((t as Tile).type, 0) + 1
-	if not type_counts.is_empty():
-		tiles_scored.emit(type_counts)
-	var mini_wave: Dictionary = {
-		"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0,
-		"extra_destroys": {}, "void_destroys": {}, "moves_refunded": 0,
-		"combo_seed_added": 0, "mult_surge_added": 0,
-		"freeze_frame_armed": false, "skip_gravity": false,
-		"gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0,
-	}
-	var gained: int = _score_wave(pop_cells, mini_wave)
-	score += gained
-	score_changed.emit(score)
+	# Silent mode (used by the round-init sweep — see clear_blackout_bottom_row_silent)
+	# skips score + tiles_scored so the round-start cleanup of stale blackout tiles
+	# from the prior round's grid doesn't credit progress on collect-color etc.
+	if not silent:
+		var type_counts: Dictionary = {}
+		for c in pop_cells:
+			var t = grid[c.x][c.y]
+			if t != null:
+				type_counts[(t as Tile).type] = type_counts.get((t as Tile).type, 0) + 1
+		if not type_counts.is_empty():
+			tiles_scored.emit(type_counts)
+		var mini_wave: Dictionary = {
+			"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0,
+			"extra_destroys": {}, "void_destroys": {}, "moves_refunded": 0,
+			"combo_seed_added": 0, "mult_surge_added": 0,
+			"freeze_frame_armed": false, "skip_gravity": false,
+			"gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0,
+		}
+		var gained: int = _score_wave(pop_cells, mini_wave)
+		score += gained
+		score_changed.emit(score)
 	await _pop_matches(pop_cells, {})
 	return true
+
+
+# Called from Main._ready immediately after _apply_boss_modifiers sets the
+# blackout color. Board._init_grid runs in Board._ready (before Main sets
+# blackout_color) so it can't honor the bottom-row forbid for a fresh round —
+# this catches anything seeded there and clears it without scoring.
+func clear_blackout_bottom_row_silent() -> void:
+	if RunData.blackout_color < 0:
+		return
+	# Pop → gravity → refill → repeat. Matches the in-cascade pattern at
+	# _resolve_cascade so newly-fallen blackout tiles get caught too. Direction
+	# is always "down" at round init — BOSS_GRAVITY_SHIFT and Blackout are
+	# distinct bosses, never co-active.
+	while await _pop_blackout_bottom_row(true):
+		await _apply_gravity("down")
+		await _refill("down")
 
 
 # --- Bomb mechanics ---------------------------------------------------------
@@ -3085,7 +3146,7 @@ func _check_bomb_defuses() -> bool:
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock() -> void:
-	var include_squares: bool = RunData.has_joker_for_shape("shape_square")
+	var include_squares: bool = _effective_include_squares()
 	if BoardMatcher.has_valid_move(grid, include_squares):
 		return
 	# Collect all tile nodes in a flat list, shuffle their types.
