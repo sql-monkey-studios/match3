@@ -4,6 +4,24 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 19, 2026 — Feedback pipeline reference doc in repo
+
+Austin's Claude needed the Mark-resolved endpoint URL to run `/tf` Step 8.5, but the URL only lived in Tommy's auto-memory — Austin had no way to get it without asking. Promoted the canonical reference into the repo so both developers' Claudes can read it.
+
+### New: `tools/feedback_sheet/README.md`
+Single source of truth for the feedback pipeline — URLs (form, sheet, CSV export, form-POST endpoint, Mark-resolved endpoint), column descriptions, payload shape, and the three known gotchas (anonymous-POST 404, CSV cache, sub-second timestamp rounding). Co-located with `mark_resolved.gs` in the same directory. Includes a security note: the endpoint acts like a credential, repo is private so committing it is acceptable, do not paste into public PRs / screenshots / external trackers.
+
+### Updated: `.claude/commands/tf.md`
+Step 1 now reads URLs/endpoint from the repo doc instead of hardcoding Tommy's memory path. Step 8 still updates each Claude's per-user `reference_feedback_sheet.md` cutoff — Tommy's path is documented as an example, Austin's lives on his Cowork install. Neutralized "Tommy" references throughout to "the developer" so Austin's Claude reads the skill cleanly on his side. CHANGELOG header template now reads `[Name]` instead of `[Tommy]` (per `.claude/me.md`).
+
+### Per-developer cutoff coordination
+`last_processed_timestamp` stays per-Claude (in each developer's auto-memory) — both run `/tf` independently, coordinate via the sheet's `Resolved?` column and the CHANGELOG timestamp range Step 9 records. The repo doc documents this explicitly.
+
+### Files touched
+2 doc files: `tools/feedback_sheet/README.md` (new), `.claude/commands/tf.md` (edited). No game code touched. VERSION bumped to `0.72` for PR #72.
+
+---
+
 ## [Tommy] May 18, 2026 — Backfilled feedback-sheet resolutions + fixed mark_resolved sub-second bug
 
 Tommy noticed the `Resolved?` column on the feedback sheet was out of date — all 22 already-shipped rows from PRs #62–#67 were still FALSE because `/tf` Step 8.5 only started writing back in #70. Bulk-resolved them via the Apps Script endpoint, then fixed a latent bug discovered along the way.
