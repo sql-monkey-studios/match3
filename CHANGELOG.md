@@ -4,6 +4,35 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 20, 2026 — Jory playtest fixes: win screen, reroll scaling, defuse-zone widening
+
+Jory beat the game (first non-creator victory) over Slack on 5/19 — 21 jokers, reroll-cap snowball, basically auto-winning by ante 3. His feedback surfaced a missing win screen, a broken meta (reroll-cap voucher trivialized late-game shops), and a stuck-bomb problem at early-ante Minefield. Implemented the four high-priority items from the chat summary.
+
+### Fixes shipped
+- **Ante-8 win screen** ([Main.gd:622](scripts/Main.gd)) — root cause was the "Keep Going" button positioned at x=316..516 inside a 400-wide overlay, extending ~116 px past the panel's right edge. Jory clicked the still-centered "End Run" button and was dumped to the main menu without ever seeing the prompt. Fix widens the overlay to 640×360 only when entering the ante-8 win state, recenters it on the viewport, bumps the title to 28 pt gold, restyles primary_button as the muted "End Run" CTA on the left, and rebuilds `_keep_going_button` as a 220×56 green "Continue (Endless)" on the right. Title now reads `*** YOU BEAT THE GAME! ***` with a quick stat line (jokers owned, gold).
+- **Reroll cost scales with ante** ([RunData.gd:effective_reroll_cost](scripts/RunData.gd)) — added `REROLL_BASE_PER_ANTE = 2`. Base now scales as `5 + (ante - 1) × 2`: ante 1 = 5g · ante 4 = 11g · ante 8 = 19g · endless ante 12 = 27g. Stable Rerolls still drops the per-reroll escalation but the per-ante base bump applies regardless, so the "1000+ gold, reroll at flat 5g forever" exploit no longer works. Updated voucher copy to "Shop rerolls no longer escalate within a visit. Every reroll costs the current ante's base amount."
+- **Minefield defuse zone widens at early antes** ([Board.minefield_defuse_top_row](scripts/Board.gd), [BombDefuseZone.gd](scripts/BombDefuseZone.gd)) — bombs were getting stuck 1–2 rows above the bottom on ante 1–2 when the player had no jokers/consumables. Defuse zone now scales: antes 1–2 = bottom 3 rows (y=5,6,7), antes 3–5 = bottom 2 rows (y=6,7), antes 6+ = bottom 1 row (y=7, original behavior). `_check_bomb_defuses()` scans the full zone, and the matchless swap-into-zone commit at [Board.gd:514](scripts/Board.gd) reads the same helper so the player can push a bomb into anywhere in the zone (not just literal row 7).
+- **Blackout clearance zone follows the same pattern** ([Board.blackout_defuse_top_row](scripts/Board.gd)) — antes 1–4 = bottom 2 rows, antes 5+ = bottom 1 row. `_pop_blackout_bottom_row` scans the multi-row zone; the round-init silent sweep loops it the same way. Wider blackout zone means up to 2 blackout tiles can pop per cascade at low antes — same per-tile score, just a faster flush.
+- **BombDefuseZone overlay tracks both bosses** ([BombDefuseZone.gd](scripts/BombDefuseZone.gd)) — the green pulsing strip now resizes to match whichever zone is active. Reads `Board.minefield_defuse_top_row()` or `Board.blackout_defuse_top_row()` based on `current_boss_id`. Strip height scales with row count; pulsing border + downward arrows stay at the top edge of the zone.
+
+### FUTURE_IDEAS additions ([FUTURE_IDEAS.md](FUTURE_IDEAS.md))
+Five ideas from the Slack convo logged for later:
+- **Adjacent-bomb auto-detonate** (Boss Round Ideas) — 3+ connected bombs detonate together as a Minefield variant. Companion to the defuse-zone widening; Jory's suggestion.
+- **In-game stats overlay** (UI polish) — per-joker contribution, per-wave scoring breakdown, per-color tile counts. Jory: "not enough games do this."
+- **Challenge / progression modes** (Systems to Build Later) — Balatro-style unlockable variants (jokerless run, no-consumables, unlock-jokers-as-you-play). Gated on real save persistence — itch.io is unreliable.
+- **Mobile layout pass** (Systems to Build Later) — second `Main` layout for portrait / tall-landscape, deferred until a proper App Store / Play Store launch.
+- **Freemium gate** (new "Distribution & Monetization" top-level section) — first 3 antes free / $5 unlock, the Pokermancer model Jory paid for the night before. Decision deferred — also captures Tommy's "free on itch, monetize a follow-up" alternative.
+
+### Files touched
+- `scripts/Main.gd` — widen overlay + restyle buttons on ante-8 win
+- `scripts/RunData.gd` — `REROLL_BASE_PER_ANTE` constant + scaled base in `effective_reroll_cost`, VERSION bump
+- `scripts/Vouchers.gd` — Stable Rerolls copy refresh
+- `scripts/Board.gd` — `minefield_defuse_top_row()` + `blackout_defuse_top_row()` helpers, `_check_bomb_defuses` and `_pop_blackout_bottom_row` switched to range scans, matchless-commit path widened to read the helper
+- `scripts/BombDefuseZone.gd` — per-boss helper lookup, dynamic strip height
+- `FUTURE_IDEAS.md` — 5 new entries from Jory feedback
+
+---
+
 ## [Austin] May 19, 2026 — Tester feedback batch through 5/19/2026 12:56:56
 
 Eight-row batch covering the 5/18 13:54 → 5/19 12:57 window. Three rows were already implemented earlier this session (Glossary modal, selection ring, chips→points rename). Two more deferred to FUTURE_IDEAS. Four new code changes plus a small bugfix to the feedback widget itself.
@@ -93,57 +122,6 @@ Step 7 now captures a one-line CHANGELOG-style resolution note as each row is ac
 
 ### Files touched
 2 files committed: `tools/feedback_sheet/mark_resolved.gs` (new, ~70 lines), `.claude/commands/tf.md` (Step 7 + Step 8.5 + column documentation). Plus `~/.claude/.../reference_feedback_sheet.md` (out-of-repo memory) updated with the endpoint URL, new column descriptions, and both gotchas. No game code touched; no `RunData.VERSION` bump needed beyond the existing 0.70 (which matches the next PR slot).
-
----
-
-## [Tommy] May 18, 2026 — How to Play modal on the start menu
-
-Added a "How to Play" button to the StartMenu between Continue and Debug Menu. Click it and a centered modal pops up with a one-page primer: the goal (beat 8 antes), a round's loop (swap → match → score → cascade), super candies, the shop, bosses, and a few tips. Background dim catches clicks to close; "Got it" button at the bottom; modal lives on its own CanvasLayer so a second click on the button while it's open is a no-op (guard via `_how_to_play_layer`).
-
-Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes tofu on the itch.io web build (see CLAUDE.md "more broadly: any glyph above U+00FF risks tofuing" note). Em-dash —, middle-dot ·, bullet •, and × are all confirmed-rendering and used freely.
-
-`RunData.VERSION` 0.67 → 0.70 (skipped 0.69 because PR #69 / `/ship` merged into main during this branch's lifetime; the convention is "VERSION = next-PR-number at wrapup time" and the next number after #69 is #70).
-
-### Files touched
-1 GDScript file + version bump + changelog: `scripts/StartMenu.gd` (button + modal + content string), `scripts/RunData.gd` (VERSION).
-
----
-
-## [Tommy] May 18, 2026 — /ship slash command
-
-New Claude Code slash command at `.claude/commands/ship.md`. Runs the full ship-this-branch flow in one shot: pre-flight (confirm on a feature branch) → wrapup (defer to `/wrapup`) → commit any wrapup edits → push → create/refresh PR → check `mergeStateStatus` and squash-merge with `--delete-branch` → checkout main + pull + delete local branch. Halts on `DIRTY` / `BLOCKED` / wrapup `⚠️ Needs Attention` so manual review isn't bypassed. First test of the command is this very wrapup — dogfooded its own ship.
-
-### Files touched
-1 new docs/tooling file: `.claude/commands/ship.md`. No code changes; no VERSION bump expected because the command itself doesn't ship to players.
-
----
-
-## [Tommy] May 18, 2026 — Wild supercandies
-
-Tommy May 16 feedback ("supercandies should be wild. makes play smoother.") shipped. Every super candy created from a shape match (4-in-a-row, 5-in-a-row, intersection, 2×2 square) is now also a wildcard in match detection — it extends any adjacent color's line via the same pathway as the existing Wildcard Candy item. Recycled the wildcard plumbing in `BoardMatcher` + `_score_wave`; rewrote the line scanner to fix a latent bug exposed by auto-spawned wildcards.
-
-### Tile.mark_super now sets is_wildcard=true (`scripts/Tile.gd`)
-`mark_super` flips both `is_super` and `is_wildcard` true; `clear_super` clears both for symmetry. `_draw_wildcard_wedges()` (interior rainbow wedges + white center dot + hex outline) extracted from `_draw_wildcard()` so supers can reuse the wildcard interior without the white halo (which would clash with the yellow super glow). The super branch in `_draw` renders glow + wedges and skips the colored shape glyph entirely — players read the super's effect from the joker description in the hover tooltip (`Board.super_candy_hovered`), not from a shape color. Blackout-color X overlay is now skipped for any wildcard tile.
-
-### Cleaned up super-spawn site (`scripts/Board.gd`)
-The conditional wildcard-anchor branch in `_resolve_cascade`'s `spawn_plan` loop simplified — always `set_type(int(info.type))` before `mark_super`. Non-wildcard anchors no-op the set_type (anchor already matched that color); wildcard anchors get the underlying color pinned for the rare chain-activation-out-of-group scoring case. The `set_wildcard(false)` call is gone since `mark_super` flips it back true anyway.
-
-### Spawn-cascade chain (`scripts/Board.gd`)
-A freshly-spawned super sitting at its anchor cell may already be aligned with same-color neighbors (treating itself as a wildcard). Without intervention, gravity runs first and pulls the super out of alignment to fill the just-popped holes. Fix: after the `mark_super` loop, run `BoardMatcher.find_all_matches`; if any cell in `spawn_plan` is in the result set, set `defer_gravity_for_spawn = true` and skip gravity + refill for this iteration. `cascade_depth` still increments, so the chain counts as a cascade for scoring / Cash Cascade / Mult Lock / Compound Sweetness. The new match goes through the normal scoring path with the super contributing as a wildcard (resolved color from `cell_colors`).
-
-### BoardMatcher._scan_line_runs rewritten (`scripts/BoardMatcher.gd`)
-Tommy bug: column `[X, S, +, +]` — swapped a `+` into the gap, expected `S + +` to match. Didn't. Root cause: the old single-pass greedy scanner glued the wildcard `S` to `X`'s color run, then the first `+` color-mismatched and ended the run. The trailing wildcard stayed with the failed run; the right-side `+ +` was only length 2 and didn't emit. Documented behavior pre-PR: "intentionally non-backtracking" — fine when wildcards were $25 player-placed, broken when they auto-spawn at anchors. Rewrote `_scan_line_runs` as a pivot scanner: each non-wildcard tile pivots and walks left/right collecting wildcards + same-color tiles; first run to emit (length ≥ 3, left-to-right) claims its cells; subsequent pivots skip claimed cells. A wildcard at the boundary of a failed run re-attaches to a valid run on the other side. Pure-wildcard runs still don't match. Trade-off: a wildcard between two valid same-orientation runs of different colors goes to the LEFT run only — keeps scoring color attribution deterministic and avoids `classify_match_shapes` union-find merging cross-color runs into one wonky-color component.
-
-### Carryover synergies (no code change needed)
-- **Blackout boss:** wild supers bypass the blackout-color check. Positive — gives players a tool against Blackout.
-- **Collect-color / Rainbow win conditions:** wild supers credit toward the GROUP's resolved color via existing `_scoring_color_for` + `cell_colors`, not their underlying type.
-- **Sweet Glaze, shape multipliers:** keyed on resolved color through the same path.
-- **Sniper / Echo / Mult Lock / Patience is Key:** all read `is_super`, unchanged.
-- **Cherry Pick / Barrel Roll / Chromatic Bomb / Re-shuffle / Bomb spawn / Cotton Candy spread:** all skip via `is_super or is_wildcard`. No double-handling.
-- **Save/load migration:** old saves with a super marked `wc=false` will (on load) call `mark_super` which sets `is_wildcard=true`. Benign — resumed runs get the new wild-super behavior.
-
-### Files touched
-3 GDScript files + docs: `scripts/Tile.gd` (mark_super wildness + wedge rendering helper), `scripts/Board.gd` (super-spawn site cleanup + spawn-cascade defer-gravity), `scripts/BoardMatcher.gd` (pivot-based line scanner), `CLAUDE.md` (Non-Obvious Mechanics blurbs: Super candies are wild, Spawn-cascade chain, updated Wildcard candies pivot-scan note), `FUTURE_IDEAS.md` (wild-supercandies entry removed — shipped), `RunData.gd` (VERSION 0.66 → 0.67).
 
 ---
 
