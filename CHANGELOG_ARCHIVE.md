@@ -4,6 +4,57 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 18, 2026 — How to Play modal on the start menu
+
+Added a "How to Play" button to the StartMenu between Continue and Debug Menu. Click it and a centered modal pops up with a one-page primer: the goal (beat 8 antes), a round's loop (swap → match → score → cascade), super candies, the shop, bosses, and a few tips. Background dim catches clicks to close; "Got it" button at the bottom; modal lives on its own CanvasLayer so a second click on the button while it's open is a no-op (guard via `_how_to_play_layer`).
+
+Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes tofu on the itch.io web build (see CLAUDE.md "more broadly: any glyph above U+00FF risks tofuing" note). Em-dash —, middle-dot ·, bullet •, and × are all confirmed-rendering and used freely.
+
+`RunData.VERSION` 0.67 → 0.70 (skipped 0.69 because PR #69 / `/ship` merged into main during this branch's lifetime; the convention is "VERSION = next-PR-number at wrapup time" and the next number after #69 is #70).
+
+### Files touched
+1 GDScript file + version bump + changelog: `scripts/StartMenu.gd` (button + modal + content string), `scripts/RunData.gd` (VERSION).
+
+---
+
+## [Tommy] May 18, 2026 — /ship slash command
+
+New Claude Code slash command at `.claude/commands/ship.md`. Runs the full ship-this-branch flow in one shot: pre-flight (confirm on a feature branch) → wrapup (defer to `/wrapup`) → commit any wrapup edits → push → create/refresh PR → check `mergeStateStatus` and squash-merge with `--delete-branch` → checkout main + pull + delete local branch. Halts on `DIRTY` / `BLOCKED` / wrapup `⚠️ Needs Attention` so manual review isn't bypassed. First test of the command is this very wrapup — dogfooded its own ship.
+
+### Files touched
+1 new docs/tooling file: `.claude/commands/ship.md`. No code changes; no VERSION bump expected because the command itself doesn't ship to players.
+
+---
+
+## [Tommy] May 18, 2026 — Wild supercandies
+
+Tommy May 16 feedback ("supercandies should be wild. makes play smoother.") shipped. Every super candy created from a shape match (4-in-a-row, 5-in-a-row, intersection, 2×2 square) is now also a wildcard in match detection — it extends any adjacent color's line via the same pathway as the existing Wildcard Candy item. Recycled the wildcard plumbing in `BoardMatcher` + `_score_wave`; rewrote the line scanner to fix a latent bug exposed by auto-spawned wildcards.
+
+### Tile.mark_super now sets is_wildcard=true (`scripts/Tile.gd`)
+`mark_super` flips both `is_super` and `is_wildcard` true; `clear_super` clears both for symmetry. `_draw_wildcard_wedges()` (interior rainbow wedges + white center dot + hex outline) extracted from `_draw_wildcard()` so supers can reuse the wildcard interior without the white halo (which would clash with the yellow super glow). The super branch in `_draw` renders glow + wedges and skips the colored shape glyph entirely — players read the super's effect from the joker description in the hover tooltip (`Board.super_candy_hovered`), not from a shape color. Blackout-color X overlay is now skipped for any wildcard tile.
+
+### Cleaned up super-spawn site (`scripts/Board.gd`)
+The conditional wildcard-anchor branch in `_resolve_cascade`'s `spawn_plan` loop simplified — always `set_type(int(info.type))` before `mark_super`. Non-wildcard anchors no-op the set_type (anchor already matched that color); wildcard anchors get the underlying color pinned for the rare chain-activation-out-of-group scoring case. The `set_wildcard(false)` call is gone since `mark_super` flips it back true anyway.
+
+### Spawn-cascade chain (`scripts/Board.gd`)
+A freshly-spawned super sitting at its anchor cell may already be aligned with same-color neighbors (treating itself as a wildcard). Without intervention, gravity runs first and pulls the super out of alignment to fill the just-popped holes. Fix: after the `mark_super` loop, run `BoardMatcher.find_all_matches`; if any cell in `spawn_plan` is in the result set, set `defer_gravity_for_spawn = true` and skip gravity + refill for this iteration. `cascade_depth` still increments, so the chain counts as a cascade for scoring / Cash Cascade / Mult Lock / Compound Sweetness. The new match goes through the normal scoring path with the super contributing as a wildcard (resolved color from `cell_colors`).
+
+### BoardMatcher._scan_line_runs rewritten (`scripts/BoardMatcher.gd`)
+Tommy bug: column `[X, S, +, +]` — swapped a `+` into the gap, expected `S + +` to match. Didn't. Root cause: the old single-pass greedy scanner glued the wildcard `S` to `X`'s color run, then the first `+` color-mismatched and ended the run. The trailing wildcard stayed with the failed run; the right-side `+ +` was only length 2 and didn't emit. Documented behavior pre-PR: "intentionally non-backtracking" — fine when wildcards were $25 player-placed, broken when they auto-spawn at anchors. Rewrote `_scan_line_runs` as a pivot scanner: each non-wildcard tile pivots and walks left/right collecting wildcards + same-color tiles; first run to emit (length ≥ 3, left-to-right) claims its cells; subsequent pivots skip claimed cells. A wildcard at the boundary of a failed run re-attaches to a valid run on the other side. Pure-wildcard runs still don't match. Trade-off: a wildcard between two valid same-orientation runs of different colors goes to the LEFT run only — keeps scoring color attribution deterministic and avoids `classify_match_shapes` union-find merging cross-color runs into one wonky-color component.
+
+### Carryover synergies (no code change needed)
+- **Blackout boss:** wild supers bypass the blackout-color check. Positive — gives players a tool against Blackout.
+- **Collect-color / Rainbow win conditions:** wild supers credit toward the GROUP's resolved color via existing `_scoring_color_for` + `cell_colors`, not their underlying type.
+- **Sweet Glaze, shape multipliers:** keyed on resolved color through the same path.
+- **Sniper / Echo / Mult Lock / Patience is Key:** all read `is_super`, unchanged.
+- **Cherry Pick / Barrel Roll / Chromatic Bomb / Re-shuffle / Bomb spawn / Cotton Candy spread:** all skip via `is_super or is_wildcard`. No double-handling.
+- **Save/load migration:** old saves with a super marked `wc=false` will (on load) call `mark_super` which sets `is_wildcard=true`. Benign — resumed runs get the new wild-super behavior.
+
+### Files touched
+3 GDScript files + docs: `scripts/Tile.gd` (mark_super wildness + wedge rendering helper), `scripts/Board.gd` (super-spawn site cleanup + spawn-cascade defer-gravity), `scripts/BoardMatcher.gd` (pivot-based line scanner), `CLAUDE.md` (Non-Obvious Mechanics blurbs: Super candies are wild, Spawn-cascade chain, updated Wildcard candies pivot-scan note), `FUTURE_IDEAS.md` (wild-supercandies entry removed — shipped), `RunData.gd` (VERSION 0.66 → 0.67).
+
+---
+
 ## [Tommy] May 17, 2026 — Tester feedback batch through 2026-05-17 00:11
 
 Third tester-feedback batch this session. Covers rows from 2026-05-16 23:03:25 → 2026-05-17 00:11:16. Branch `feature/tester-feedback-2026-05-17`. All five rows are 0.65 builds (the version that just shipped).

@@ -74,6 +74,9 @@ Implementation note: add a super-adjacent-swap check at the TOP of `_try_swap`'s
 ### Smaller / Alternate-Shaped Board
 Board shrinks (e.g., 6×6) or changes shape (circular grid, triangle, etc.) to reduce room for maneuver.
 
+### Adjacent-bomb auto-detonate — Minefield variant — Jory feedback May 19
+Jory: "maybe 3+ bombs connected also blows them up or something." Companion idea to the May-19 defuse-zone widening for early antes. When 3+ bomb tiles are orthogonally adjacent (line of 3 or an L-shape), they auto-detonate together — counts as a defuse for objective purposes (no swap penalty) but doesn't score. Gives the player a second tool against stuck-bomb scenarios beyond the defuse zone, and creates a "match bombs to clear bombs" mini-mechanic. Hook site: end-of-cascade scan in `Board._resolve_cascade`, run a flood-fill over bomb tiles before `_check_bomb_defuses()` so connected clusters resolve before bottom-row defuse. Open questions: should the connected-bomb cluster also damage neighboring tiles like a normal detonation? Probably not — that would turn it into a free 3×3 blast and trivialize Minefield. Cluster threshold (3? 4?) is the main balance knob.
+
 ---
 
 ## Power-ups / Match-Spawned Items
@@ -166,6 +169,12 @@ Implementation notes for Godot:
 Current: 3-in-a-row, 4-in-a-row (T/+), 5-in-a-row, intersection (5-point), 2×2 square.
 Explore: L-shapes, zigzags, or other formations.
 
+### Challenge / progression modes — Jory feedback May 19
+Jory: "I dig it — it feels unique in good ways and familiar in good ways. Some sort of challenge / progression system on top of it would add a lot of replayability." Balatro-style alternate run modifiers — variants the player unlocks by completing the base run. Examples Jory floated: jokerless run, no-consumables run, unlock new jokers along the way (jokers locked behind a meta-progression gate). Implementation gates: persistent unlock state needs reliable save storage — itch.io's localStorage cache is unreliable, so this is realistically a "real production / Steam / mobile" feature, not an itch one. UI-side: a "Difficulty" or "Run modifier" picker on StartMenu with locked/unlocked entries, persisted to `user://unlocks.cfg` (which itch will probably still lose on cache clear, but at least it tries). Pairs naturally with the freemium-gate idea below.
+
+### Mobile layout pass — Jory feedback May 19
+The game runs on mobile-via-itch today but the 1280×800 layout is way too small — the joker HUD also gets wonky once the player owns 10+ jokers. Godot has a built-in mobile export, and the Pokermancer comparison (Godot, iOS, looks polished) confirms the pipeline works. Scope: a second `Main` layout variant optimized for portrait or tall-landscape phone aspect ratios, with the side panels (jokers, items, consumables) reflowed into collapsible drawers or a tab bar. Don't ship a half-baked mobile version on itch — wait for a proper mobile launch (App Store / Play Store) where the user expectations match. Touch input is already supported by Godot's input system; main work is layout.
+
 ---
 
 ## Design Philosophy
@@ -200,6 +209,9 @@ Options to fix:
 
 Scope: not urgent (the underlines aren't *wrong*, just visually noisy), but worth tackling before the testing pool widens. Affects every item/joker/consumable description in the game.
 
+### In-game stats overlay — Jory feedback May 19
+Jory: "One thing I always love that not enough games do is show stats in some sort of overlay. You have them visible to a point but it definitely encourages those min max style games." Today the HUD shows score, swaps, gold, and per-condition progress — but nothing about the engine itself (per-joker contribution, per-shape multiplier, current cascade-mult curve, per-color tile counts on board, average score-per-swap, longest cascade, best wave). A toggleable stats panel (key binding? small "i" button?) would let min-maxers like Jory see what their build is actually doing per swap. Possible content: scoring formula trace for the last wave (chips → shape mult → cascade mult → final), joker activation log (which jokers fired this round and how many times), per-color tile distribution on the board, run-aggregate stats (gold earned by source, supers activated, highest single-wave score). Scope is large — start with a single "last wave breakdown" panel and grow from there.
+
 ---
 
 ## Visuals / Accessibility
@@ -219,6 +231,13 @@ Music intensity scales up with performance: higher score, better cascades, or st
 
 ### Jazz / Original Soundtrack
 Tommy can compose tracks. Low priority — treat as a final polish step after core gameplay is complete.
+
+---
+
+## Distribution & Monetization
+
+### Freemium gate — Jory feedback May 19
+Jory: "I paid $4.99 last night for pokermancer since it did the classic 'play a few rounds then pay to unlock the full game.' I would do the same for a game like this even in its current state." Concrete model: first 3 antes are free, $3–$5 unlocks the full 8-ante run + endless mode. Tommy's preferred alternative (per the same conversation): keep the game totally free on itch / web, use it as a reputation builder, and monetize a follow-up game instead. Decision deferred — both are viable. If the freemium path is chosen, the gate needs a payment-processor integration (Stripe / Apple IAP / Play Billing) that doesn't exist today and is platform-dependent (itch has its own paywall mechanism; iOS / Android need their respective stores). Either way, **track total plays / completion-rate / hours-played telemetry** before locking in a model — the right pricing falls out of the data, not the gut.
 
 ---
 

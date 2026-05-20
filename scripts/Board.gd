@@ -507,12 +507,14 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	_compound_sweetness_wave_index = 0
 	await _swap_tiles(a, b)
 	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
-		# If either swapped cell is a bomb now sitting on the bottom row, defuse
-		# it and commit the move — don't revert. This lets the player deliberately
-		# push a bomb to the bottom row even without creating a match.
+		# If either swapped cell is a bomb now sitting in the defuse zone,
+		# defuse it and commit the move — don't revert. This lets the player
+		# deliberately push a bomb into the zone even without creating a
+		# match. Zone widens at early antes (see minefield_defuse_top_row()).
+		var _defuse_top: int = minefield_defuse_top_row()
 		var _swapped_bottom_bomb: bool = false
 		for _sc in [a, b]:
-			if _sc.y == GRID_HEIGHT - 1:
+			if _sc.y >= _defuse_top:
 				var _st = grid[_sc.x][_sc.y]
 				if _st != null and (_st as Tile).is_bomb:
 					_swapped_bottom_bomb = true
@@ -3011,17 +3013,19 @@ func deserialize(data: Dictionary) -> void:
 
 # Score and pop any blackout-colored tiles that have settled on the bottom row.
 # Called after each gravity pass. Blackout tiles can't be matched, so this is
-# their only path out — they fall until they hit the floor and score there.
+# their only path out — they fall until they hit the defuse zone and score
+# there. Zone widens at early antes (see blackout_defuse_top_row).
 func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 	if RunData.blackout_color < 0:
 		return false
-	var bottom_y: int = GRID_HEIGHT - 1
+	var top_y: int = blackout_defuse_top_row()
 	var pop_cells: Array = []
-	for x in range(GRID_WIDTH):
-		var tile = grid[x][bottom_y]
-		if tile != null and (tile as Tile).type == RunData.blackout_color \
-				and not (tile as Tile).is_cotton_candy:
-			pop_cells.append(Vector2i(x, bottom_y))
+	for y in range(top_y, GRID_HEIGHT):
+		for x in range(GRID_WIDTH):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).type == RunData.blackout_color \
+					and not (tile as Tile).is_cotton_candy:
+				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
 	# Silent mode (used by the round-init sweep — see clear_blackout_bottom_row_silent)
@@ -3126,21 +3130,61 @@ func _detonate_bomb_at(cell: Vector2i) -> void:
 	await _refill("down")
 
 
-# Scan the bottom row for any bomb tiles and defuse them (silent removal).
+# Scan the defuse zone for any bomb tiles and defuse them (silent removal).
 # Returns true if any bombs were defused so the caller can re-run gravity.
+#
+# Pre-EA fix (Jory 2026-05-19/20) — at low antes with no jokers/consumables,
+# bombs got stuck 1-2 rows above the bottom row and the player couldn't
+# clear the tiles below them to let bombs fall. Widen the defuse zone at
+# early/mid antes so bombs auto-defuse anywhere in the bottom strip. Exact
+# scaling lives in minefield_defuse_top_row().
 func _check_bomb_defuses() -> bool:
-	var bottom_y: int = GRID_HEIGHT - 1
+	var top_y: int = minefield_defuse_top_row()
 	var defused_cells: Array = []
-	for x in range(GRID_WIDTH):
-		var tile = grid[x][bottom_y]
-		if tile != null and (tile as Tile).is_bomb:
-			defused_cells.append(Vector2i(x, bottom_y))
+	for y in range(top_y, GRID_HEIGHT):
+		for x in range(GRID_WIDTH):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_bomb:
+				defused_cells.append(Vector2i(x, y))
 	if defused_cells.is_empty():
 		return false
 	for cell in defused_cells:
 		await _pop_matches([cell], {})
 		bomb_defused.emit()
 	return true
+
+
+# Top row (lowest y-index) of the Minefield defuse zone for the current ante.
+# Public so BombDefuseZone can size its overlay strip to match.
+#
+# Pre-EA balance (Jory 2026-05-19/20): widened more aggressively per Tommy's
+# follow-up — Minefield is the most punishing boss without consumables, so
+# the zone stays generous through mid-game and only shrinks to the single
+# bottom row once the player has had time to assemble a build.
+#   antes 1-2: 3 rows (y=5,6,7)
+#   antes 3-5: 2 rows (y=6,7)
+#   antes 6+:  1 row  (y=7, original behavior)
+func minefield_defuse_top_row() -> int:
+	var ante: int = RunData.get_ante()
+	if ante <= 2:
+		return GRID_HEIGHT - 3
+	if ante <= 5:
+		return GRID_HEIGHT - 2
+	return GRID_HEIGHT - 1
+
+
+# Top row (lowest y-index) of the Blackout clearance zone for the current
+# ante. Blackout tiles can't form matches, so they fall until they hit this
+# zone and then auto-pop (see _pop_blackout_bottom_row). Wider at early
+# antes for the same reason Minefield's zone is — early-ante players don't
+# have the engine to chain enough cascades to flush the bottom.
+#   antes 1-4: 2 rows (y=6,7)
+#   antes 5+:  1 row  (y=7, original behavior)
+func blackout_defuse_top_row() -> int:
+	var ante: int = RunData.get_ante()
+	if ante <= 4:
+		return GRID_HEIGHT - 2
+	return GRID_HEIGHT - 1
 
 
 # If no valid move exists, shuffle tile types in-place until one does.

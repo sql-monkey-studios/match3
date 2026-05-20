@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.73"
+const VERSION: String = "0.74"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -63,6 +63,15 @@ const BASE_RAINBOW_PER_COLOR: float = 4.0
 const RAINBOW_PER_COLOR_PER_ANTE: float = 0.5
 const BASE_BIG_POP: int = 6
 const BIG_POP_PER_ANTE: int = 2
+
+# Reroll cost scaling — added 2026-05-19 in response to Jory's playtest. The
+# reroll-cap voucher (Stable Rerolls) made late-game rerolls effectively free
+# (flat 5g with 1000+ gold/round), which collapsed the meta into "reroll
+# forever until you find what you want." Base reroll cost now scales with
+# ante: cost = REROLL_BASE_COST + (ante - 1) * REROLL_BASE_PER_ANTE.
+# Stable Rerolls still drops the per-reroll escalation, but the per-ante
+# base bump scales with it.
+const REROLL_BASE_PER_ANTE: int = 2
 
 # Negative joker modifier — rare offer-time roll on a joker in the shop.
 # Negative jokers cost more, but don't count against the slot limit.
@@ -892,6 +901,12 @@ func effective_cascade_bonus_stacks() -> int:
 # Half-Price Rerolls is existing (read here, not in Shop._current_reroll_cost).
 # Used by: Shop._current_reroll_cost (Shop.gd:319).
 func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
+	# Pre-EA balance (Jory 2026-05-19) — reroll-cap voucher snowball was the
+	# dominant winning strategy: Stable Rerolls flattened cost at 5g and
+	# 1000+ gold/round meant unlimited rerolls. Base now scales with ante so
+	# late-game shops can't be brute-forced for the perfect offer.
+	# ante 1: 5  ·  ante 4: 11  ·  ante 8: 19  ·  ante 12 (endless): 27
+	var ante_scaled_base: int = base + (get_ante() - 1) * REROLL_BASE_PER_ANTE
 	# Free Reroll: first reroll of each shop visit is free. Applied before
 	# escalation and Half-Price Rerolls so the discount is unambiguous.
 	if reroll_count == 0 and purchased_vouchers.has(Vouchers.VOUCHER_FREE_REROLL):
@@ -899,7 +914,7 @@ func effective_reroll_cost(reroll_count: int, base: int, increment: int) -> int:
 	var effective_increment: int = increment
 	if purchased_vouchers.has(Vouchers.VOUCHER_STABLE_REROLLS):
 		effective_increment = 0
-	var cost: int = base + reroll_count * effective_increment
+	var cost: int = ante_scaled_base + reroll_count * effective_increment
 	if purchased_vouchers.has(Vouchers.VOUCHER_HALF_PRICE_REROLLS):
 		cost = cost / 2
 	return max(0, cost)

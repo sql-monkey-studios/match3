@@ -103,7 +103,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_STABLE_REROLLS,
 		"name": "Stable Rerolls",
-		"description": "Shop rerolls no longer increase in cost. Every reroll costs the base amount.",
+		"description": "Shop rerolls no longer escalate within a visit. Every reroll costs the current ante's base amount.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_STABLE_REROLLS,

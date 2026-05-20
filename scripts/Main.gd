@@ -621,20 +621,44 @@ func _end_round(won: bool) -> void:
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
+			# Pre-EA fix (Jory 2026-05-19) — beat ante 8, dumped to main menu
+			# without seeing the win prompt. Root cause: the Keep Going button
+			# was positioned at x=316..516 inside a 400-wide overlay, so it
+			# rendered ~116px past the panel's right edge and was easy to miss.
+			# Widen the overlay to 640x360, recenter, and rebuild both buttons
+			# as a clean side-by-side row with distinct styling.
+			const WIN_OVERLAY_W: float = 640.0
+			const WIN_OVERLAY_H: float = 360.0
+			var vp: Vector2 = get_viewport_rect().size
+			result_overlay.offset_left = (vp.x - WIN_OVERLAY_W) / 2.0
+			result_overlay.offset_top = (vp.y - WIN_OVERLAY_H) / 2.0
+			result_overlay.offset_right = result_overlay.offset_left + WIN_OVERLAY_W
+			result_overlay.offset_bottom = result_overlay.offset_top + WIN_OVERLAY_H
+			# Celebratory title styling — bigger font, gold color.
+			result_label.add_theme_font_size_override("font_size", 28)
+			result_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25, 1))
+			# Secondary CTA: "End Run" — muted gray, stays on the left where
+			# the default primary_button anchor places it.
 			primary_button.text = "End Run"
+			primary_button.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75, 1))
+			# Primary CTA: "Continue (Endless)" — larger, green, sits to the
+			# right of End Run. Both buttons now fit cleanly inside the wider
+			# overlay (button right edge ~636 < panel right edge 640).
 			if _keep_going_button == null:
 				_keep_going_button = Button.new()
-				_keep_going_button.text = "Keep Going"
-				_keep_going_button.add_theme_font_size_override("font_size", 20)
-				_keep_going_button.add_theme_color_override("font_color", Color(0.65, 0.95, 0.65, 1))
 				_keep_going_button.pressed.connect(_on_keep_going_pressed)
 				result_overlay.add_child(_keep_going_button)
-				_keep_going_button.size = Vector2(200, 48)
-				_keep_going_button.position = Vector2(
-					primary_button.position.x + primary_button.size.x + 16,
-					primary_button.position.y,
-				)
-			result_label.text = "*** YOU WIN! ***\nAnte 8 cleared!\n\n" + result_text
+			_keep_going_button.text = "Continue (Endless)"
+			_keep_going_button.add_theme_font_size_override("font_size", 22)
+			_keep_going_button.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55, 1))
+			_keep_going_button.size = Vector2(220, 56)
+			_keep_going_button.position = Vector2(
+				primary_button.position.x + primary_button.size.x + 16,
+				primary_button.position.y - 4,
+			)
+			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   Gold: %d\n\n" % [
+				RunData.joker_slots.size(), RunData.gold,
+			] + result_text
 	else:
 		RunData.delete_save()
 		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
