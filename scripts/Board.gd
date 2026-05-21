@@ -102,6 +102,12 @@ const BOMB_DETONATE_MOVES_LOST: int = 3
 const BOMB_SPAWN_INTERVAL: int = 4    # a new bomb drops every N moves
 const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
 
+# Safety cap on the _resolve_cascade `while true:` loop. Normal play with the
+# Jory feedback loadout (50 jokers, super-wild + chain destroyers) can hit
+# dozens of iterations from a single swap; 200 leaves ample headroom for legit
+# chains while preventing a freeze if a defer-gravity edge case ever loops.
+const MAX_CASCADE_ITERATIONS: int = 200
+
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
 # Shape category constants live in BoardMatcher (SHAPE_3, SHAPE_4, SHAPE_5,
@@ -1832,7 +1838,16 @@ func _resolve_cascade() -> void:
 	# big swap can chain multiple refills).
 	var wave_boss_active: bool = RunData.current_boss_id == Bosses.BOSS_WAVE
 	var wave_refilled_this_cascade: bool = false
+	# Cascade safety: track whether the last iteration deferred gravity (so the
+	# board may have null cells at loop exit) and cap total iterations so a
+	# pathological chain can't freeze the game. See Jory 2026-05-21 feedback.
+	var last_iter_deferred: bool = false
+	var cascade_iterations: int = 0
 	while true:
+		cascade_iterations += 1
+		if cascade_iterations > MAX_CASCADE_ITERATIONS:
+			push_error("Cascade resolver exceeded %d iterations — breaking. Board state will be settled by the final-settle pass." % MAX_CASCADE_ITERATIONS)
+			break
 		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
 		if matches.is_empty():
 			# Drought boss: if the cumulative bank has reached the threshold,
@@ -2112,12 +2127,28 @@ func _resolve_cascade() -> void:
 				await _apply_gravity(gravity_direction)
 			if not wave_boss_active:
 				await _refill(gravity_direction)
+			last_iter_deferred = false
+		else:
+			last_iter_deferred = defer_gravity_for_spawn
 		cascade_depth += 1
 		# Compound Sweetness: track wave index within this swap's cascade.
 		_compound_sweetness_wave_index += 1
 		# Cash Cascade: track the deepest cascade depth reached this round.
 		if cascade_depth > RunData.max_cascade_depth_this_round:
 			RunData.max_cascade_depth_this_round = cascade_depth
+	# Cascade safety final-settle: if the last iteration deferred gravity (or
+	# the iteration cap fired), the grid may have null cells. Run one gravity
+	# + refill pass so the cascade always exits with a fully populated board.
+	# Without this, _resolve_deadlock can hit null grid[0][0] in
+	# _seed_guaranteed_match and freeze. Jory 2026-05-21 feedback.
+	if (last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS) and not gravity_frozen:
+		await _apply_gravity(gravity_direction)
+		while await _pop_blackout_bottom_row():
+			await _apply_gravity(gravity_direction)
+		while await _check_bomb_defuses():
+			await _apply_gravity(gravity_direction)
+		if not wave_boss_active:
+			await _refill(gravity_direction)
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
 	# unchanged from previous emit but threshold may have moved).
@@ -3238,12 +3269,29 @@ func _resolve_deadlock() -> void:
 # two same-type tiles at (0,0) and (1,0), and a third at (2,1). Swapping
 # (2,1) with (2,0) forms a horizontal 3-match. Called only when randomized
 # shuffle attempts exhaust — guaranteed to make the board solvable.
+# Spawns a fresh tile at any of the seed cells that happens to be null. Jory
+# 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
+# but if a future code path leaves a null at one of the seed cells, set_type
+# on null would crash.
 func _seed_guaranteed_match() -> void:
 	var t: int = randi() % NUM_TYPES
 	# Pick a different type for the adjacent cells so the seed doesn't create
 	# an immediate 3-in-a-row (which would resolve before the player moves).
 	var other: int = (t + 1) % NUM_TYPES
-	grid[0][0].set_type(t)
-	grid[1][0].set_type(t)
-	grid[2][0].set_type(other)
-	grid[2][1].set_type(t)
+	_ensure_tile_at(Vector2i(0, 0)).set_type(t)
+	_ensure_tile_at(Vector2i(1, 0)).set_type(t)
+	_ensure_tile_at(Vector2i(2, 0)).set_type(other)
+	_ensure_tile_at(Vector2i(2, 1)).set_type(t)
+
+
+# Returns the tile at `cell`, instantiating a fresh one in place if the slot
+# is null. Used by _seed_guaranteed_match to defend against sparse grids.
+func _ensure_tile_at(cell: Vector2i) -> Tile:
+	var existing = grid[cell.x][cell.y]
+	if existing != null:
+		return existing as Tile
+	var tile: Node2D = TileScene.instantiate()
+	add_child(tile)
+	tile.position = _grid_to_pos(cell.x, cell.y)
+	grid[cell.x][cell.y] = tile
+	return tile as Tile

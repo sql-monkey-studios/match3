@@ -4,6 +4,44 @@ Older session entries trimmed from CHANGELOG.md to keep token usage lean. Most r
 
 ---
 
+## [Tommy] May 18, 2026 — Backfilled feedback-sheet resolutions + fixed mark_resolved sub-second bug
+
+Tommy noticed the `Resolved?` column on the feedback sheet was out of date — all 22 already-shipped rows from PRs #62–#67 were still FALSE because `/tf` Step 8.5 only started writing back in #70. Bulk-resolved them via the Apps Script endpoint, then fixed a latent bug discovered along the way.
+
+### Bulk backfill (sheet operation, no code)
+Mapped each unresolved row to its CHANGELOG-archive entry and POSTed a single `{updates: [...]}` batch with per-row resolution notes. After the backfill: 25 TRUE / 11 FALSE. Of the 11 FALSE, 5 are intentionally-FALSE FUTURE_IDEAS rows (rows 4 / 20 / 22 / 23 / 24 — per `/tf` protocol, the cutoff alone suffices for these) and 6 are post-cutoff (rows 31–36, dated 5/18 13:54+, waiting on the next `/tf` triage).
+
+### Sub-second timestamp bug in `mark_resolved.gs`
+10 of the 22 initial timestamps came back as `notFound` despite being literally present in the CSV. Probing with ±1s variants revealed the cause: form-submitted Timestamp cells are stored as Date objects with sub-second precision (e.g. `21:09:18.500` internally). Both the CSV export and the sheet UI render with round-half-up to the displayed second (`21:09:19`), but `Utilities.formatDate(raw, tz, "M/d/yyyy H:mm:ss")` TRUNCATES — so the script's computed key was 1 second behind the CSV-displayed value, and POSTing the CSV timestamp missed. Roughly 30% of rows have ≥500ms precision and were silently un-matchable.
+
+Fix in `tools/feedback_sheet/mark_resolved.gs`: snap `raw.getTime()` to the nearest second before passing to `formatDate`. One-line change; no API contract change. **Requires a manual redeploy** in the Apps Script UI (Extensions → Apps Script → Deploy → Manage deployments → edit → Version: New version) before the next `/tf` run, otherwise that run will hit the same ~30% miss rate.
+
+### Memory updated (out-of-repo)
+Added Gotcha 3 to `~/.claude/.../memory/reference_feedback_sheet.md` documenting the truncate-vs-round-half-up mismatch and the requirement to keep the round-to-nearest-second step if the script is ever rewritten.
+
+### Files touched
+1 tooling file: `tools/feedback_sheet/mark_resolved.gs` (one-line fix + comment). No game code touched; no `RunData.VERSION` bump needed beyond the bump in this wrapup.
+
+---
+
+## [Tommy] May 18, 2026 — /tf writes resolutions back to feedback sheet
+
+Austin extended the tester feedback sheet with two new columns (`Dev notes` for in-sheet human commentary before triage, `Resolved?` TRUE/FALSE flag). Added a third (`Resolution notes`) and wired `/tf` to write back to it after a feedback batch ships, so the sheet itself becomes a per-row audit trail of what changed in response to each player report — not just the timestamp cutoff in memory.
+
+### Apps Script web app (`tools/feedback_sheet/mark_resolved.gs`)
+Bound to the feedback sheet, deployed as an anonymous Web app. POST `{updates: [{timestamp, resolution}, ...]}` flips `Resolved?` to TRUE and writes the resolution string into `Resolution notes` for each matching row. Legacy payload `{timestamps: [...]}` still accepted (no notes). GET returns help text; GET `?debug=1` returns the last POST's parsed body + detected columns + write attempts, stored in `PropertiesService` on every execution — used during bring-up to diagnose why the resolution column appeared to silently skip writes (turned out to be CSV export cache, not a script bug).
+
+### /tf Step 7 + Step 8.5 (`.claude/commands/tf.md`)
+Step 7 now captures a one-line CHANGELOG-style resolution note as each row is actioned (under ~120 chars, examples included in the skill doc). Step 8.5 POSTs the batch as `{updates: [{timestamp, resolution}, ...]}` and verifies via cache-busted CSV re-fetch. The skill also reads `Dev notes` during pre-triage now — commentary from Austin or Tommy on a row can change the call (e.g. "won't fix" biases toward Skip).
+
+### Gotchas baked into the reference memory
+- **Anonymous POST returns Drive 404 HTML even on success** — Apps Script's redirect lands on a URL that 404s for unauthenticated curl, but the script body already executed server-side. `/tf` must verify via CSV re-read, not by parsing the HTTP response.
+- **CSV export caches aggressively** — without a cache-buster (`&_=$(date +%s)`) the export returns stale data for ~30s+ after a write, making fresh writes look like silent failures.
+
+### Files touched
+2 files committed: `tools/feedback_sheet/mark_resolved.gs` (new, ~70 lines), `.claude/commands/tf.md` (Step 7 + Step 8.5 + column documentation). Plus `~/.claude/.../reference_feedback_sheet.md` (out-of-repo memory) updated with the endpoint URL, new column descriptions, and both gotchas. No game code touched; no `RunData.VERSION` bump needed beyond the existing 0.70 (which matches the next PR slot).
+
+---
 ## [Tommy] May 18, 2026 — How to Play modal on the start menu
 
 Added a "How to Play" button to the StartMenu between Continue and Debug Menu. Click it and a centered modal pops up with a one-page primer: the goal (beat 8 antes), a round's loop (swap → match → score → cascade), super candies, the shop, bosses, and a few tips. Background dim catches clicks to close; "Got it" button at the bottom; modal lives on its own CanvasLayer so a second click on the button while it's open is a no-op (guard via `_how_to_play_layer`).
