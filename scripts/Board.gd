@@ -883,6 +883,7 @@ func _execute_cherry_pick(cell: Vector2i) -> void:
 	if _player_has_joker("shiny_candy") and tile.is_shiny:
 		RunData.add_gold(SHINY_GOLD_PER_TILE)
 	await _pop_matches([cell], {})
+	_damage_jelly_for_consumable([cell])
 	score += gained
 	score_changed.emit(score)
 	if scoring_color >= 0:
@@ -998,6 +999,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 			_direct_cc += 1
 	await _pop_matches(pop_cells, {})
+	_damage_jelly_for_consumable(pop_cells)
 	if _direct_cc > 0:
 		cotton_candy_destroyed.emit(_direct_cc)
 	if not wave.skip_gravity:
@@ -1201,6 +1203,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 	score += gained
 	score_changed.emit(score)
 	await _pop_matches(score_cells, {})
+	_damage_jelly_for_consumable(score_cells)
 	await _apply_gravity("down")
 	await _refill("down")
 	await _resolve_cascade()
@@ -1362,6 +1365,7 @@ func _execute_detonator(center: Vector2i) -> void:
 	if cells.is_empty():
 		return
 	await _pop_matches(cells, {})
+	_damage_jelly_for_consumable(cells)
 	score += gained
 	score_changed.emit(score)
 	if not color_counts.is_empty():
@@ -1480,6 +1484,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 			RunData.add_gold(SHINY_GOLD_PER_TILE)
 	# Pop with empty spawn plan so supers are never promoted (they just disappear).
 	await _pop_matches(score_cells, {})
+	_damage_jelly_for_consumable(score_cells)
 	score += gained
 	score_changed.emit(score)
 	if not color_counts.is_empty():
@@ -2653,6 +2658,18 @@ func _damage_jelly_at(cleared_cells: Array) -> int:
 			jelly_grid[c.x][c.y] = max(0, jelly_grid[c.x][c.y] - 1)
 			count += 1
 	return count
+
+
+# Consumable cascades (Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator,
+# Sugar Crusher) call _pop_matches directly and don't route through the main
+# cascade resolver, so they used to skip the jelly-damage + overlay-refresh
+# step. This helper centralises both — call right after _pop_matches at any
+# consumable destroy site so cleared cells peel a jelly layer like normal matches do.
+func _damage_jelly_for_consumable(cleared_cells: Array) -> void:
+	var count: int = _damage_jelly_at(cleared_cells)
+	if count > 0:
+		jelly_layer_destroyed.emit(count)
+		_refresh_jelly_overlay()
 
 
 # Shiny Candy (passive): for each cell about to be scored, if the tile at that

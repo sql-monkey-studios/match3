@@ -364,7 +364,9 @@ func _refresh_items_label() -> void:
 		if global_count > 0:
 			var gd: Dictionary = Items.by_id("global_boost")
 			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
-		lines.append("[hint=%s]%s[/hint]" % ["\n".join(hint_parts), line_body])
+		# See Main._refresh_items_label() — newline in [hint=...] attribute
+		# breaks BBCode parsing.
+		lines.append("[hint=%s]%s[/hint]" % [" · ".join(hint_parts), line_body])
 
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)

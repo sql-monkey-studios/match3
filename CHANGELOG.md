@@ -4,6 +4,26 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 21, 2026 — Off-form playtest fixes: jelly damage on consumables, hint BBCode rendering
+
+Off-form feedback from a friend who got to round 19: "the jelly rounds may need to be updated to remove jelly stacks on blocks that had their row cleared by the candy explosion" and "the hint on some levels looks to be showing some coding attributes." Two real bugs, both reproducible by reading the code. Two more reports (Row Clearer "sometimes doesn't trigger" + vertical-match super behavior) couldn't be diagnosed without joker context / a save — punted to the form going forward.
+
+### Fixes shipped
+- **Consumable cascades now damage jelly** ([Board.gd](scripts/Board.gd)) — Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator, and Sugar Crusher all call `_pop_matches(...)` directly and skip the main cascade resolver, so they were destroying jelly tiles without peeling their layer. Added a `_damage_jelly_for_consumable(cells)` helper next to `_damage_jelly_at` (emits `jelly_layer_destroyed` + refreshes the overlay), and routed all five consumable destroy sites through it right after their `_pop_matches` call. The main `_resolve_cascade` path was already correct (line 2058) — only consumables were leaking.
+- **Inventory hint tooltip BBCode** ([Main.gd:1049](scripts/Main.gd), [Shop.gd:367](scripts/Shop.gd)) — the shape-multiplier row was building `"[hint=%s]%s[/hint]" % ["\n".join(hint_parts), line_body]`. When `hint_parts` had 2+ entries (player owns Sweet Glaze AND a shape boost for the same color), the literal newline inside the `[hint=...]` attribute broke BBCode parsing and the raw `[hint=...]...[/hint]` markup rendered as visible text. Swapped the join separator to `" · "` (middle-dot, Latin-1 supplement — web-safe).
+
+### Punted (need form data)
+- **Row Clearer "once in a while doesn't trigger"** — traced the activation path top-to-bottom; supers in `matches` reliably hit `_activate_super_candy` → `_collect_row_destroys` → `extra_destroys` → `pop_cells`. No code-level bug found. Possible interaction with Sniper / Echo / Joker Polish / Mult Lock or a specific boss but can't reproduce without the joker loadout. Asking testers to use the form so the Context payload pins it down.
+- **Vertical-match super "row rarely explodes"** — same investigation. Vertical 4-matches create shape_4 supers carrying whatever shape_4 jokers the player owns; if they only owned Row Clearer the super clears a row even when made via vertical match. Plausibly a perception issue rather than a code bug, but unconfirmed.
+
+### Files touched
+- `scripts/Board.gd` — `_damage_jelly_for_consumable` helper + 5 consumable destroy sites
+- `scripts/Main.gd` — `[hint=...]` attribute separator (newline → ` · `)
+- `scripts/Shop.gd` — same hint fix for the Shop inventory label
+- `scripts/RunData.gd` — VERSION bump
+
+---
+
 ## [Tommy] May 20, 2026 — Jory playtest fixes: win screen, reroll scaling, defuse-zone widening
 
 Jory beat the game (first non-creator victory) over Slack on 5/19 — 21 jokers, reroll-cap snowball, basically auto-winning by ante 3. His feedback surfaced a missing win screen, a broken meta (reroll-cap voucher trivialized late-game shops), and a stuck-bomb problem at early-ante Minefield. Implemented the four high-priority items from the chat summary.
