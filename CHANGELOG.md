@@ -4,6 +4,25 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Tommy] May 21, 2026 — Tester feedback batch through 5/21/2026 9:12:03
+
+Single-row batch — Jory's "Game is frozen with only 1 super candy on the screen" report from his ante-19 endless run (50 jokers, exploiting the pre-fix capped-reroll snowball). Code-read suggests the cascade resolver's `defer_gravity_for_spawn` path can chain many iterations with super-wild + chain destroyers, and a defer on the LAST iteration leaves the grid sparse — `_resolve_deadlock → _seed_guaranteed_match` then crashes on `grid[0][0].set_type()`. Defensive fix on three layers; no normal-play behavior change.
+
+### Fixes shipped
+- **Cascade resolver iteration cap** ([Board.gd](scripts/Board.gd)) — `MAX_CASCADE_ITERATIONS = 200` (Board const). `_resolve_cascade`'s `while true:` loop counts iterations; if exceeded, `push_error` + `break`. Normal play tops out around the board size (64); 200 leaves headroom for the legit super-spawn chains Jory's loadout produces.
+- **Final-settle pass on cascade exit** ([Board.gd](scripts/Board.gd)) — `last_iter_deferred` is tracked alongside the existing `defer_gravity_for_spawn` branch. If the loop exits with the flag set (or via the iteration cap), one final `_apply_gravity` + blackout-sweep + bomb-defuse + `_refill` block runs before `_resolve_deadlock`. Guarantees the grid is always fully populated at cascade end.
+- **`_seed_guaranteed_match` null-cell defense** ([Board.gd:_ensure_tile_at](scripts/Board.gd)) — the four seed-position writes now go through a helper that spawns a fresh tile in place if the slot is null. Defense in depth — the final-settle pass should prevent ever getting here, but a future code path that bypasses it won't crash.
+
+### Out of scope (flagged separately)
+Jory's underlying balance issue — 50 jokers via capped-reroll exploit at ante 19 endless — was already addressed by the reroll ante-scaling fix on May 20 ([RunData.effective_reroll_cost](scripts/RunData.gd)). Future runs can't snowball this hard. This PR only handles the freeze symptom.
+
+### Files touched
+- `scripts/Board.gd` — `MAX_CASCADE_ITERATIONS` const, iteration counter + cap in `_resolve_cascade`, `last_iter_deferred` tracking, final-settle pass, `_ensure_tile_at` helper, `_seed_guaranteed_match` routed through it
+- `CLAUDE.md` — Non-Obvious Mechanics entry on cascade resolver safety
+- `scripts/RunData.gd` — VERSION bump (in /wrapup)
+
+---
+
 ## [Tommy] May 21, 2026 — Off-form playtest fixes: jelly damage on consumables, hint BBCode rendering
 
 Off-form feedback from a friend who got to round 19: "the jelly rounds may need to be updated to remove jelly stacks on blocks that had their row cleared by the candy explosion" and "the hint on some levels looks to be showing some coding attributes." Two real bugs, both reproducible by reading the code. Two more reports (Row Clearer "sometimes doesn't trigger" + vertical-match super behavior) couldn't be diagnosed without joker context / a save — punted to the form going forward.
@@ -106,43 +125,5 @@ Step 1 now reads URLs/endpoint from the repo doc instead of hardcoding Tommy's m
 
 ---
 
-## [Tommy] May 18, 2026 — Backfilled feedback-sheet resolutions + fixed mark_resolved sub-second bug
-
-Tommy noticed the `Resolved?` column on the feedback sheet was out of date — all 22 already-shipped rows from PRs #62–#67 were still FALSE because `/tf` Step 8.5 only started writing back in #70. Bulk-resolved them via the Apps Script endpoint, then fixed a latent bug discovered along the way.
-
-### Bulk backfill (sheet operation, no code)
-Mapped each unresolved row to its CHANGELOG-archive entry and POSTed a single `{updates: [...]}` batch with per-row resolution notes. After the backfill: 25 TRUE / 11 FALSE. Of the 11 FALSE, 5 are intentionally-FALSE FUTURE_IDEAS rows (rows 4 / 20 / 22 / 23 / 24 — per `/tf` protocol, the cutoff alone suffices for these) and 6 are post-cutoff (rows 31–36, dated 5/18 13:54+, waiting on the next `/tf` triage).
-
-### Sub-second timestamp bug in `mark_resolved.gs`
-10 of the 22 initial timestamps came back as `notFound` despite being literally present in the CSV. Probing with ±1s variants revealed the cause: form-submitted Timestamp cells are stored as Date objects with sub-second precision (e.g. `21:09:18.500` internally). Both the CSV export and the sheet UI render with round-half-up to the displayed second (`21:09:19`), but `Utilities.formatDate(raw, tz, "M/d/yyyy H:mm:ss")` TRUNCATES — so the script's computed key was 1 second behind the CSV-displayed value, and POSTing the CSV timestamp missed. Roughly 30% of rows have ≥500ms precision and were silently un-matchable.
-
-Fix in `tools/feedback_sheet/mark_resolved.gs`: snap `raw.getTime()` to the nearest second before passing to `formatDate`. One-line change; no API contract change. **Requires a manual redeploy** in the Apps Script UI (Extensions → Apps Script → Deploy → Manage deployments → edit → Version: New version) before the next `/tf` run, otherwise that run will hit the same ~30% miss rate.
-
-### Memory updated (out-of-repo)
-Added Gotcha 3 to `~/.claude/.../memory/reference_feedback_sheet.md` documenting the truncate-vs-round-half-up mismatch and the requirement to keep the round-to-nearest-second step if the script is ever rewritten.
-
-### Files touched
-1 tooling file: `tools/feedback_sheet/mark_resolved.gs` (one-line fix + comment). No game code touched; no `RunData.VERSION` bump needed beyond the bump in this wrapup.
-
----
-
-## [Tommy] May 18, 2026 — /tf writes resolutions back to feedback sheet
-
-Austin extended the tester feedback sheet with two new columns (`Dev notes` for in-sheet human commentary before triage, `Resolved?` TRUE/FALSE flag). Added a third (`Resolution notes`) and wired `/tf` to write back to it after a feedback batch ships, so the sheet itself becomes a per-row audit trail of what changed in response to each player report — not just the timestamp cutoff in memory.
-
-### Apps Script web app (`tools/feedback_sheet/mark_resolved.gs`)
-Bound to the feedback sheet, deployed as an anonymous Web app. POST `{updates: [{timestamp, resolution}, ...]}` flips `Resolved?` to TRUE and writes the resolution string into `Resolution notes` for each matching row. Legacy payload `{timestamps: [...]}` still accepted (no notes). GET returns help text; GET `?debug=1` returns the last POST's parsed body + detected columns + write attempts, stored in `PropertiesService` on every execution — used during bring-up to diagnose why the resolution column appeared to silently skip writes (turned out to be CSV export cache, not a script bug).
-
-### /tf Step 7 + Step 8.5 (`.claude/commands/tf.md`)
-Step 7 now captures a one-line CHANGELOG-style resolution note as each row is actioned (under ~120 chars, examples included in the skill doc). Step 8.5 POSTs the batch as `{updates: [{timestamp, resolution}, ...]}` and verifies via cache-busted CSV re-fetch. The skill also reads `Dev notes` during pre-triage now — commentary from Austin or Tommy on a row can change the call (e.g. "won't fix" biases toward Skip).
-
-### Gotchas baked into the reference memory
-- **Anonymous POST returns Drive 404 HTML even on success** — Apps Script's redirect lands on a URL that 404s for unauthenticated curl, but the script body already executed server-side. `/tf` must verify via CSV re-read, not by parsing the HTTP response.
-- **CSV export caches aggressively** — without a cache-buster (`&_=$(date +%s)`) the export returns stale data for ~30s+ after a write, making fresh writes look like silent failures.
-
-### Files touched
-2 files committed: `tools/feedback_sheet/mark_resolved.gs` (new, ~70 lines), `.claude/commands/tf.md` (Step 7 + Step 8.5 + column documentation). Plus `~/.claude/.../reference_feedback_sheet.md` (out-of-repo memory) updated with the endpoint URL, new column descriptions, and both gotchas. No game code touched; no `RunData.VERSION` bump needed beyond the existing 0.70 (which matches the next PR slot).
-
----
 
 _Older entries archived in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)._
