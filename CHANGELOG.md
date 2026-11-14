@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 — Honest descriptions (#80)
+
+Text-only: descriptions now match the code for Streak (cap is 2x ante), Score Mirror (x1.25 on the wave base), Freeze Frame (rest of the cascade), Color Convert (pick TO colour, click a tile), Magpie (all on-board tiles of the super's colour), Color Hoarder (5th match included), Multi-Debuff (8 swaps), Layered Jelly (2 layers, 3 from ante 2), Gold Drain (50g round cap), Combo Seed / Multiplier Surge (need Cascade Bonus). CLAUDE.md: alt pool is 10 types; itch deploy is disabled (#81). Cash Cascade does not depend on Cascade Bonus, so it got no note.
+
+### Files touched
+`scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Bosses.gd`, `CLAUDE.md`, `scripts/RunData.gd` (VERSION 0.86)
+
+---
+
 ## [Austin] Nov 13, 2026 — Hive setup: pickfight's agent workflow ported to match3
 
 Replaced the old ad-hoc setup with pickfight's "hive" (Discord deliberately deferred). No gameplay code changed.
