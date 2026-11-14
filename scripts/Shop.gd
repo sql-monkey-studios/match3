@@ -112,6 +112,8 @@ func _ready() -> void:
 	else:
 		current_offers = _roll_offers(RunData.effective_shop_offer_count())
 		_roll_negative_offers(current_offers)
+		# Persist the fresh roll so quit + Continue can't reroll it for free.
+		_save_shop_state()
 	# Voucher offer is sourced from RunData (per-ante) every shop, not from
 	# saved shop state. If it's already been purchased this ante, treat as empty.
 	var ante_vid: String = RunData.ante_voucher_id
