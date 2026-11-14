@@ -203,6 +203,9 @@ var _armed_consumable: String = ""
 # consumed and _armed_consumable clears.
 const WILDCARD_PLACEMENTS_PER_USE: int = 3
 var _wildcard_charges_remaining: int = 0
+# Consumable handlers (issue #90): bodies live in BoardConsumables.gd; the
+# Board methods of the same name are thin delegating stubs.
+var _consumables: BoardConsumables = BoardConsumables.new(self)
 
 # --- Austin content-pack joker state (per-round, resets on Board reload) ---
 # Color Hoarder: per-color match count this round. Once a color has been
@@ -852,43 +855,9 @@ func _arm_consumable(kind: String) -> bool:
 	return true
 
 
-# Handle a click while cherry pick is armed. Ignores null cells and super
-# candies (stays armed). On a valid regular candy: consumes the charge,
-# scores and pops the tile, then runs the standard cascade.
+# Delegates to BoardConsumables._handle_cherry_pick_click.
 func _handle_cherry_pick_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	if (tile as Tile).is_super:
-		return
-	_armed_consumable = ""
-	RunData.consume("cherry_pick")
-	busy = true
-	await _execute_cherry_pick(cell)
-	busy = false
-
-
-# Score and destroy a single tile without spending a swap, then run gravity +
-# cascade so the board settles normally. Emits cherry_pick_used when done.
-# Wildcard cherry-pick: scores as a neutral 1.0× (no shape multiplier, no
-# color-collection credit). The wildcard never joined a match, so there's no
-# "color it became" to attribute the pick to.
-func _execute_cherry_pick(cell: Vector2i) -> void:
-	var tile := grid[cell.x][cell.y] as Tile
-	var scoring_color: int = -1 if tile.is_wildcard else tile.type
-	var gained: int = int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color))
-	if _player_has_joker("shiny_candy") and tile.is_shiny:
-		RunData.add_gold(SHINY_GOLD_PER_TILE)
-	await _pop_matches([cell], {})
-	_damage_jelly_for_consumable([cell])
-	score += gained
-	score_changed.emit(score)
-	if scoring_color >= 0:
-		tiles_scored.emit({scoring_color: 1})
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
-	cherry_pick_used.emit()
+	await _consumables._handle_cherry_pick_click(cell)
 
 
 # Super Cherry Pick helpers.
@@ -900,111 +869,9 @@ func arm_super_cherry_pick() -> bool:
 	return _arm_consumable("super_cherry_pick")
 
 
-# Handle a click while super cherry pick is armed. Works on both regular and
-# super candies. Regular candies behave identically to Cherry Pick (reuses
-# _execute_cherry_pick which emits cherry_pick_used — Main's handler refreshes
-# both buttons). Super candies trigger their full activation.
+# Delegates to BoardConsumables._handle_super_cherry_pick_click.
 func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	_armed_consumable = ""
-	RunData.consume("super_cherry_pick")
-	busy = true
-	if (tile as Tile).is_super:
-		await _execute_super_candy_cherry_pick(cell)
-	else:
-		await _execute_cherry_pick(cell)
-	busy = false
-
-
-# Activate a super candy via targeted pick: fire its effects, score all
-# affected tiles, pop them, then run gravity + cascade normally.
-func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
-	var tile := grid[cell.x][cell.y] as Tile
-	var wave: Dictionary = {
-		"cascade_depth": 0,
-		"virtual_depth": 0,
-		"bonus_chips": 0,
-		"extra_destroys": {},
-		"void_destroys": {},
-		"moves_refunded": 0,
-		"combo_seed_added": 0,
-		"mult_surge_added": 0,
-		"freeze_frame_armed": false,
-		"skip_gravity": false,
-		"gravity_flipped": false,
-		"transmutes": [],
-		"score_mirror_mult": 1.0,
-	}
-	_activate_super_candy(tile, cell, wave)
-	# Chain: extra_destroys that hit other super candies activate them too.
-	var activated: Dictionary = {cell: true}
-	var keep_chaining: bool = true
-	while keep_chaining:
-		keep_chaining = false
-		for c in wave.extra_destroys.keys():
-			if activated.has(c):
-				continue
-			var ct = grid[c.x][c.y]
-			if ct != null and (ct as Tile).is_super:
-				activated[c] = true
-				_activate_super_candy(ct, c, wave)
-				keep_chaining = true
-	# Free Lookahead banks are promoted once at the end of _try_swap (see the
-	# comment on _free_move_armed_this_swap), not per-wave — a mid-cascade
-	# promotion would duplicate that work since nothing between waves reads
-	# _free_move_armed.
-	# Apply transmutes before scoring so converted tiles score under new color.
-	for tm in wave.transmutes:
-		_apply_transmute_now(int(tm.from_type), int(tm.to_type))
-	# Build score/pop sets.
-	var score_cells: Array = [cell]
-	var seen: Dictionary = {cell: true}
-	for e in wave.extra_destroys.keys():
-		if not seen.has(e):
-			seen[e] = true
-			score_cells.append(e)
-	var pop_cells: Array = score_cells.duplicate()
-	for v in wave.void_destroys.keys():
-		if not seen.has(v):
-			seen[v] = true
-			pop_cells.append(v)
-	# Emit for color-collection win condition tracking. Wildcards in
-	# super-cherry-pick (or area chains kicked off by it) have no resolved
-	# color — skip them rather than crediting an arbitrary type.
-	var type_counts: Dictionary = {}
-	for sc in score_cells:
-		var st = grid[sc.x][sc.y]
-		if st == null:
-			continue
-		if (st as Tile).is_wildcard:
-			continue
-		type_counts[(st as Tile).type] = type_counts.get((st as Tile).type, 0) + 1
-	if not type_counts.is_empty():
-		tiles_scored.emit(type_counts)
-	var gained: int = _score_wave(score_cells, wave)
-	score += gained
-	score_changed.emit(score)
-	if wave.moves_refunded > 0:
-		move_refunded.emit(wave.moves_refunded)
-	# Count cotton candies popped by this Cherry Pick / Super Cherry Pick wave
-	# so they credit toward the win condition (mirrors the cascade resolver).
-	var _direct_cc: int = 0
-	for cc_cell in pop_cells:
-		var cc_tile = grid[cc_cell.x][cc_cell.y]
-		if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
-			_direct_cc += 1
-	await _pop_matches(pop_cells, {})
-	_damage_jelly_for_consumable(pop_cells)
-	if _direct_cc > 0:
-		cotton_candy_destroyed.emit(_direct_cc)
-	if not wave.skip_gravity:
-		var gdir: String = "right" if wave.gravity_flipped else "down"
-		await _apply_gravity(gdir)
-		await _refill(gdir)
-	await _resolve_cascade()
-	super_cherry_pick_used.emit()
+	await _consumables._handle_super_cherry_pick_click(cell)
 
 
 # Wildcard Candy helpers.
@@ -1020,45 +887,14 @@ func wildcard_charges_remaining() -> int:
 	return _wildcard_charges_remaining
 
 
+# Delegates to BoardConsumables.arm_wildcard_candy.
 func arm_wildcard_candy() -> bool:
-	if RunData.count_consumable("wildcard_candy") <= 0:
-		return false
-	if _armed_consumable == "wildcard_candy":
-		# Toggle off — only allowed before the first placement (charges full).
-		if _wildcard_charges_remaining == WILDCARD_PLACEMENTS_PER_USE:
-			_armed_consumable = ""
-			_wildcard_charges_remaining = 0
-		return false
-	if not _arm_consumable("wildcard_candy"):
-		return false
-	_wildcard_charges_remaining = WILDCARD_PLACEMENTS_PER_USE
-	return true
+	return _consumables.arm_wildcard_candy()
 
 
-# Handle a click while wildcard candy is armed. Converts the clicked tile to
-# a wildcard if it's a normal candy (not super / bomb / cotton candy / already
-# wildcard). Each successful placement decrements the charge counter; the item
-# is consumed on the FIRST placement so partial-use can't be exploited via a
-# cancel. The last placement clears the armed state.
+# Delegates to BoardConsumables._handle_wildcard_candy_click.
 func _handle_wildcard_candy_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	var t: Tile = tile as Tile
-	# Wildcards can only replace normal candies — converting a super/bomb/
-	# cotton-candy would either erase a paid-for effect or unblock a boss
-	# obstacle for free. Keep the click "armed" so the player can re-aim.
-	if t.is_super or t.is_bomb or t.is_cotton_candy or t.is_wildcard:
-		return
-	# Consume on first placement so a mid-use cancel can't refund the item.
-	if _wildcard_charges_remaining == WILDCARD_PLACEMENTS_PER_USE:
-		RunData.consume("wildcard_candy")
-	t.set_wildcard(true)
-	_wildcard_charges_remaining -= 1
-	wildcard_candy_placement.emit(_wildcard_charges_remaining)
-	if _wildcard_charges_remaining <= 0:
-		_armed_consumable = ""
-		wildcard_candy_used.emit()
+	_consumables._handle_wildcard_candy_click(cell)
 
 
 # Barrel Roll helpers.
@@ -1070,201 +906,19 @@ func arm_barrel_roll() -> bool:
 	return _arm_consumable("barrel_roll")
 
 
+# Delegates to BoardConsumables._handle_barrel_roll_click.
 func _handle_barrel_roll_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	_armed_consumable = ""
-	RunData.consume("barrel_roll")
-	busy = true
-	await _execute_barrel_roll(cell)
-	busy = false
+	await _consumables._handle_barrel_roll_click(cell)
 
 
-# Rotate the 3×3 grid centered on `center` by 90° clockwise in-place.
-# Formula: offset (dx, dy) → new offset (-dy, dx).
-# Each tile sweeps along a circular arc around the center point.
-# Near board edges some tiles may have no valid destination and are freed;
-# gravity + refill + cascade run after to settle any resulting gaps.
-func _execute_barrel_roll(center: Vector2i) -> void:
-	var snapshot: Dictionary = {}
-	for dx in range(-1, 2):
-		for dy in range(-1, 2):
-			var src := Vector2i(center.x + dx, center.y + dy)
-			if _in_bounds(src):
-				snapshot[Vector2i(dx, dy)] = grid[src.x][src.y]
-	for offset: Vector2i in snapshot.keys():
-		grid[center.x + offset.x][center.y + offset.y] = null
-
-	var center_pos: Vector2 = _grid_to_pos(center.x, center.y)
-	var tween := create_tween().set_parallel(true)
-	var any_animated: bool = false
-
-	for offset: Vector2i in snapshot.keys():
-		var tile = snapshot[offset]
-		var rotated := Vector2i(-offset.y, offset.x)
-		var dst := Vector2i(center.x + rotated.x, center.y + rotated.y)
-		if not _in_bounds(dst):
-			if tile != null:
-				tile.queue_free()
-			continue
-		grid[dst.x][dst.y] = tile
-		if tile == null:
-			continue
-		# 90° CW in screen coords (Y-down) = +PI/2 radians.
-		# Center tile (r ≈ 0) has no arc to sweep; snap it directly.
-		var r: float = (tile.position - center_pos).length()
-		if r < 1.0:
-			tile.position = _grid_to_pos(dst.x, dst.y)
-			continue
-		var a0: float = atan2(tile.position.y - center_pos.y, tile.position.x - center_pos.x)
-		var a1: float = a0 + PI / 2.0
-		tween.tween_method(
-			_barrel_roll_arc.bind(tile, center_pos, r, a0, a1),
-			0.0, 1.0, _anim(FALL_TIME)
-		)
-		any_animated = true
-
-	if any_animated:
-		await tween.finished
-	else:
-		tween.kill()
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
-	barrel_roll_used.emit()
-
-
-# Moves `tile` along a circular arc of radius `r` around `center_pos`,
-# sweeping from angle `a0` to `a1` as t goes 0→1.
-func _barrel_roll_arc(t: float, tile: Node2D, center_pos: Vector2, r: float, a0: float, a1: float) -> void:
-	var angle: float = lerp(a0, a1, t)
-	tile.position = center_pos + Vector2(cos(angle) * r, sin(angle) * r)
-
-
-# --- Chromatic Bomb ---------------------------------------------------------
-# Pick a color → every non-special tile of that color is destroyed and scored
-# as a single wave (cascade depth 0). Bombs and cotton candy on the targeted
-# color are skipped so the item can't be used as a backdoor bomb-defuse or
-# cotton-candy clearer. Super candies of that color ARE included since they
-# score normally and their effects can fire via the subsequent _resolve_cascade.
+# Delegates to BoardConsumables.use_chromatic_bomb.
 func use_chromatic_bomb(color: int) -> void:
-	if RunData.count_consumable("chromatic_bomb") <= 0:
-		return
-	if busy:
-		return
-	RunData.consume("chromatic_bomb")
-	busy = true
-	await _execute_chromatic_bomb(color)
-	busy = false
-	chromatic_bomb_used.emit()
+	await _consumables.use_chromatic_bomb(color)
 
 
-func _execute_chromatic_bomb(color: int) -> void:
-	var wave: Dictionary = {
-		"cascade_depth": 0,
-		"virtual_depth": 0,
-		"bonus_chips": 0,
-		"extra_destroys": {},
-		"void_destroys": {},
-		"moves_refunded": 0,
-		"combo_seed_added": 0,
-		"mult_surge_added": 0,
-		"freeze_frame_armed": false,
-		"skip_gravity": false,
-		"gravity_flipped": false,
-		"transmutes": [],
-		"score_mirror_mult": 1.0,
-	}
-	var score_cells: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy:
-				continue
-			# Wildcards are color-agnostic — chromatic bomb targets one specific
-			# color, so wildcards are intentionally left on the board.
-			if t.is_wildcard:
-				continue
-			if t.type == color:
-				score_cells.append(Vector2i(x, y))
-	if score_cells.is_empty():
-		return
-	# Tracking for collect-color win condition.
-	var type_counts: Dictionary = {color: score_cells.size()}
-	tiles_scored.emit(type_counts)
-	var gained: int = _score_wave(score_cells, wave)
-	score += gained
-	score_changed.emit(score)
-	await _pop_matches(score_cells, {})
-	_damage_jelly_for_consumable(score_cells)
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
-
-
-# --- Re-shuffle -------------------------------------------------------------
-# Randomize the type of every non-special tile on the board. Bombs, super
-# candies, and cotton candy keep their state. Does not auto-cascade — the
-# RNG retries up to 20 times to land on a no-immediate-match distribution,
-# then falls back to the deadlock resolver to guarantee a playable board.
-# Blackout color is treated as forbidden everywhere (not just the bottom row)
-# so the player can't be stranded with a board of unmatchable tiles.
+# Delegates to BoardConsumables.use_reshuffle.
 func use_reshuffle() -> void:
-	if RunData.count_consumable("reshuffle") <= 0:
-		return
-	if busy:
-		return
-	RunData.consume("reshuffle")
-	busy = true
-	await _execute_reshuffle()
-	busy = false
-	reshuffle_used.emit()
-
-
-func _execute_reshuffle() -> void:
-	var include_squares: bool = _effective_include_squares()
-	var eligible: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard:
-				continue
-			eligible.append(Vector2i(x, y))
-	var max_attempts: int = 20
-	for attempt in range(max_attempts):
-		for cell in eligible:
-			var pick: int = _weighted_random_type()
-			if RunData.blackout_color >= 0:
-				while pick == RunData.blackout_color:
-					pick = _weighted_random_type()
-			(grid[cell.x][cell.y] as Tile).set_type(pick)
-		if BoardMatcher.find_all_matches(grid, include_squares).is_empty():
-			break
-	# Always run the deadlock resolver after — guarantees a valid swap exists
-	# even if max_attempts didn't land on a match-free distribution.
-	_resolve_deadlock()
-	# Brief scale pulse so the player perceives the reassignment.
-	var tween1 := create_tween().set_parallel(true)
-	for cell in eligible:
-		var t = grid[cell.x][cell.y]
-		if t != null:
-			tween1.tween_property(t, "scale", Vector2(1.15, 1.15), 0.06)
-	if not eligible.is_empty():
-		await tween1.finished
-	var tween2 := create_tween().set_parallel(true)
-	for cell in eligible:
-		var t = grid[cell.x][cell.y]
-		if t != null:
-			tween2.tween_property(t, "scale", Vector2.ONE, 0.06)
-	if not eligible.is_empty():
-		await tween2.finished
+	await _consumables.use_reshuffle()
 
 
 # --- Detonator --------------------------------------------------------------
@@ -1280,55 +934,9 @@ func arm_detonator() -> bool:
 	return _arm_consumable("detonator")
 
 
+# Delegates to BoardConsumables._handle_detonator_click.
 func _handle_detonator_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	var t: Tile = tile as Tile
-	# Don't target bombs / cotton candy directly — leave armed so the player can
-	# pick a different center.
-	if t.is_bomb or t.is_cotton_candy:
-		return
-	_armed_consumable = ""
-	RunData.consume("detonator")
-	busy = true
-	await _execute_detonator(cell)
-	busy = false
-	detonator_used.emit()
-
-
-func _execute_detonator(center: Vector2i) -> void:
-	var cells: Array = []
-	var color_counts: Dictionary = {}
-	var gained: int = 0
-	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		var c: Vector2i = center + offset
-		if not _in_bounds(c):
-			continue
-		var tile = grid[c.x][c.y]
-		if tile == null:
-			continue
-		var t: Tile = tile as Tile
-		if t.is_bomb or t.is_cotton_candy:
-			continue
-		var scoring_color: int = -1 if t.is_wildcard else t.type
-		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color))
-		if scoring_color >= 0:
-			color_counts[scoring_color] = color_counts.get(scoring_color, 0) + 1
-		if _player_has_joker("shiny_candy") and t.is_shiny:
-			RunData.add_gold(SHINY_GOLD_PER_TILE)
-		cells.append(c)
-	if cells.is_empty():
-		return
-	await _pop_matches(cells, {})
-	_damage_jelly_for_consumable(cells)
-	score += gained
-	score_changed.emit(score)
-	if not color_counts.is_empty():
-		tiles_scored.emit(color_counts)
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
+	await _consumables._handle_detonator_click(cell)
 
 
 # --- Color Convert ----------------------------------------------------------
@@ -1344,34 +952,14 @@ func is_color_convert_armed() -> bool:
 # the specific tile they want to convert. Board click dispatches to _handle_color_convert_click.
 var _color_convert_target: int = -1
 
+# Delegates to BoardConsumables.arm_color_convert.
 func arm_color_convert(to_color: int) -> void:
-	if RunData.count_consumable("color_convert") <= 0:
-		return
-	if selected != Vector2i(-1, -1):
-		_set_highlight(selected, false)
-		selected = Vector2i(-1, -1)
-	_color_convert_target = to_color
-	_armed_consumable = "color_convert"
+	_consumables.arm_color_convert(to_color)
 
 
+# Delegates to BoardConsumables._handle_color_convert_click.
 func _handle_color_convert_click(cell: Vector2i) -> void:
-	var t = grid[cell.x][cell.y]
-	if t == null:
-		return
-	var tile: Tile = t as Tile
-	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
-		return
-	if tile.type == _color_convert_target:
-		return
-	_armed_consumable = ""
-	RunData.consume("color_convert")
-	busy = true
-	tile.set_type(_color_convert_target)
-	_color_convert_target = -1
-	# Conversion can directly create a match — cascade to resolve it.
-	await _resolve_cascade()
-	busy = false
-	color_convert_used.emit()
+	await _consumables._handle_color_convert_click(cell)
 
 
 # --- Tommy's items pack — May 14 2026 ----------------------------------------
@@ -1389,65 +977,9 @@ func arm_sugar_crusher() -> bool:
 	return _arm_consumable("sugar_crusher")
 
 
+# Delegates to BoardConsumables._handle_sugar_crusher_click.
 func _handle_sugar_crusher_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	_armed_consumable = ""
-	RunData.consume("sugar_crusher")
-	busy = true
-	await _execute_sugar_crusher(cell)
-	busy = false
-	sugar_crusher_used.emit()
-
-
-func _execute_sugar_crusher(cell: Vector2i) -> void:
-	# Left half (columns 0-3) → destroy row; right half (columns 4-7) → destroy column.
-	var all_cells: Array = []
-	if cell.x <= 3:
-		for x in range(GRID_WIDTH):
-			if grid[x][cell.y] != null:
-				all_cells.append(Vector2i(x, cell.y))
-	else:
-		for y in range(GRID_HEIGHT):
-			if grid[cell.x][y] != null:
-				all_cells.append(Vector2i(cell.x, y))
-	# Filter: skip bombs and cotton candy.
-	var score_cells: Array = []
-	for c in all_cells:
-		var t = grid[c.x][c.y]
-		if t == null:
-			continue
-		var tile: Tile = t as Tile
-		if tile.is_bomb or tile.is_cotton_candy:
-			continue
-		score_cells.append(c)
-	if score_cells.is_empty():
-		return
-	# Score all cells (supers are included in pop but do NOT activate their effects).
-	var color_counts: Dictionary = {}
-	var gained: int = 0
-	for c in score_cells:
-		var t = grid[c.x][c.y]
-		if t == null:
-			continue
-		var tile: Tile = t as Tile
-		var scoring_color: int = -1 if tile.is_wildcard else tile.type
-		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color) * BoardScorer.sweet_spot_mult(c))
-		if scoring_color >= 0:
-			color_counts[scoring_color] = color_counts.get(scoring_color, 0) + 1
-		if _player_has_joker("shiny_candy") and tile.is_shiny:
-			RunData.add_gold(SHINY_GOLD_PER_TILE)
-	# Pop with empty spawn plan so supers are never promoted (they just disappear).
-	await _pop_matches(score_cells, {})
-	_damage_jelly_for_consumable(score_cells)
-	score += gained
-	score_changed.emit(score)
-	if not color_counts.is_empty():
-		tiles_scored.emit(color_counts)
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
+	await _consumables._handle_sugar_crusher_click(cell)
 
 
 # --- Sticky Candy -------------------------------------------------------------
@@ -1476,48 +1008,14 @@ func is_swap_anywhere_armed() -> bool:
 	return _armed_consumable == "swap_anywhere"
 
 
+# Delegates to BoardConsumables.arm_swap_anywhere.
 func arm_swap_anywhere() -> bool:
-	if RunData.count_consumable("swap_anywhere") <= 0:
-		return false
-	if _armed_consumable == "swap_anywhere":
-		# Toggle off: only if no first click yet.
-		if _swap_anywhere_first_cell == Vector2i(-1, -1):
-			_armed_consumable = ""
-		return false
-	if not _arm_consumable("swap_anywhere"):
-		return false
-	_swap_anywhere_first_cell = Vector2i(-1, -1)
-	return true
+	return _consumables.arm_swap_anywhere()
 
 
+# Delegates to BoardConsumables._handle_swap_anywhere_click.
 func _handle_swap_anywhere_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	var t: Tile = tile as Tile
-	# Skip non-swappable tiles.
-	if t.is_cotton_candy:
-		return
-	if _swap_anywhere_first_cell == Vector2i(-1, -1):
-		# First click: set the source tile.
-		_swap_anywhere_first_cell = cell
-		_set_highlight(cell, true)
-		return
-	# Second click: attempt the swap.
-	var from: Vector2i = _swap_anywhere_first_cell
-	_set_highlight(from, false)
-	_swap_anywhere_first_cell = Vector2i(-1, -1)
-	if from == cell:
-		# Same cell clicked twice — deselect without disarming.
-		return
-	# Stay armed until the swap actually sticks: a reverted (matchless) swap
-	# keeps the charge so the player can retry.
-	await _try_swap(from, cell)
-	if _last_swap_reverted:
-		return
-	_armed_consumable = ""
-	RunData.consume("swap_anywhere")
-	swap_anywhere_used.emit()
+	await _consumables._handle_swap_anywhere_click(cell)
 
 
 # --- Joker Wax ----------------------------------------------------------------

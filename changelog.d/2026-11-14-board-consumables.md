@@ -1,0 +1,5 @@
+## [Austin] Nov 14, 2026 — Refactor: consumable handlers extracted from Board.gd (#90)
+
+Pure move, no behaviour change. The click-armed consumable handlers (Cherry Pick, Super Cherry Pick, Barrel Roll, Chromatic Bomb, Re-shuffle, Detonator, Color Convert, Sugar Crusher, Wildcard Candy, Swap Anywhere) now live in `scripts/BoardConsumables.gd` (a `RefCounted` owned by Board as `Board._consumables`, holding a `board` reference). Board keeps thin delegating stubs under the original names (`use_*`, `arm_*`, `_handle_*_click`), so `Main.gd`, signal connections and the armed-click dispatch in `_unhandled_input` are untouched. Signals, `serialize`/`deserialize`, and all shared state (`grid`, `busy`, `score`, `_armed_consumable`, `_wildcard_charges_remaining`, cascade/pop/gravity helpers) stay on Board. Board.gd 3279 -> 2777 lines.
+
+Proof: a seeded headless driver exercising every moved consumable (grid, score, gold, swaps, inventory, win/jelly state and signal order fingerprinted) produced byte-identical output before and after. The handler-coverage test now also scans `BoardConsumables.gd`.
