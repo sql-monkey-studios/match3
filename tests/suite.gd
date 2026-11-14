@@ -457,6 +457,35 @@ func _test_save_migration() -> void:
 	RunData.load_game()
 	_check(RunData.ante_boss_id != "" and RunData.ante_voucher_id != "", "migrate: missing boss/voucher keys are backfilled")
 
+	# free_swap rename also applies to joker_modifiers.
+	var mm: Dictionary = RunData._migrate_save({"joker_slots": ["free_swap"], "joker_modifiers": {"free_swap": "negative"}})
+	_check(mm["joker_modifiers"] == {"reckless": "negative"}, "migrate: joker_modifiers key renamed too")
+
+	# Minimal dict: every missing field gets its default / type zero, never "0".
+	fw = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify({"scene": "main", "ante_boss_id": "x", "ante_voucher_id": "x"}))
+	fw.close()
+	for f in RunData.SAVED_FIELDS:
+		RunData.set(f, _sentinel(f, RunData.get(f)))
+	RunData.load_game()
+	for f in RunData.SAVED_FIELDS:
+		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks" or f == "rainbow_color_counts":
+			continue
+		var got = RunData.get(f)
+		var want
+		if RunData.SAVE_DEFAULTS.has(f):
+			want = RunData.SAVE_DEFAULTS[f]
+		elif RunData.SAVE_MIN_VALUES.has(f):
+			want = RunData.SAVE_MIN_VALUES[f]
+		else:
+			match typeof(got):
+				TYPE_STRING: want = ""
+				TYPE_INT: want = 0
+				TYPE_BOOL: want = false
+				TYPE_ARRAY: want = []
+				_: want = {}
+		_check(_same(got, want), "minimal save: '%s' defaults correctly" % f, "got %s want %s" % [str(got), str(want)])
+
 
 func _copy(v):
 	if v is Array or v is Dictionary:

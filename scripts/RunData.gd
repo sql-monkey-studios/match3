@@ -1244,8 +1244,33 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 					js[i] = "reckless"
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
+	if version < 1:
+		# The renamed joker id also keys joker_modifiers.
+		var jm = out.get("joker_modifiers", null)
+		if jm is Dictionary and jm.has("free_swap"):
+			if not jm.has("reckless"):
+				jm["reckless"] = jm["free_swap"]
+			jm.erase("free_swap")
 	out["save_version"] = SAVE_VERSION
 	return out
+
+
+# True zero value of a field's declared type (fresh container each call).
+func _zero_for(field: String):
+	match typeof(get(field)):
+		TYPE_INT:
+			return 0
+		TYPE_BOOL:
+			return false
+		TYPE_FLOAT:
+			return 0.0
+		TYPE_STRING:
+			return ""
+		TYPE_ARRAY:
+			return []
+		TYPE_DICTIONARY:
+			return {}
+	return null
 
 
 # Coerce a raw JSON value to the type of the field's current value.
@@ -1297,7 +1322,7 @@ func load_game() -> String:
 		elif SAVE_DEFAULTS.has(field):
 			v = SAVE_DEFAULTS[field]
 		else:
-			v = _coerce_saved(field, 0)
+			v = _zero_for(field)
 		if SAVE_MIN_VALUES.has(field):
 			v = max(SAVE_MIN_VALUES[field], v)
 		set(field, v)
