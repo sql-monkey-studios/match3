@@ -1991,7 +1991,10 @@ func _consume_pending_win_condition() -> void:
 		# blackout color, etc.). Pre-EA: force Score on Blackout boss rounds.
 		# Multi-Debuff bundles blackout-color + reduced swaps + gold drain on
 		# endless antes, so the same gate applies.
-		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
+		# Tight Deadline cuts the swap budget, so a non-Score objective on top
+		# of it is too punishing too — force Score there as well.
+		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF \
+				or RunData.ante_boss_id == Bosses.BOSS_TIGHT_DEADLINE:
 			RunData.apply_win_condition(RunData.WIN_SCORE)
 			return
 		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:

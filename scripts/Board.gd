@@ -228,6 +228,9 @@ var _buffer_used_this_round: bool = false
 var _compound_sweetness_wave_index: int = 0
 # Swap Anywhere: first click cell (-1,-1 = unset). Cleared after use or disarm.
 var _swap_anywhere_first_cell: Vector2i = Vector2i(-1, -1)
+# Set by _try_swap when the swap was reverted (no match, no commit). Swap
+# Anywhere reads it so the charge is only spent on a swap that actually stuck.
+var _last_swap_reverted: bool = false
 # Color Sense: set of highlighted cells. Cleared on first matching swap.
 var _color_sense_cells: Dictionary = {}
 # Color Sense overlay: a child CanvasItem that draws the highlights.
@@ -509,6 +512,7 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
+	_last_swap_reverted = false
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
 	await _swap_tiles(a, b)
@@ -578,6 +582,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
 				_buffer_used_this_round = true
 				_streak_bonus = 0
+				_last_swap_reverted = true
 				await _swap_tiles(a, b)
 			else:
 				_streak_bonus = 0
@@ -595,6 +600,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				await _resolve_deadlock()
 		else:
 			# Invalid swap — revert, no move consumed.
+			_last_swap_reverted = true
 			await _swap_tiles(a, b)
 			# Streak joker: a failed swap wipes the accumulated bonus regardless
 			# of whether the joker is currently equipped (cheap to reset anyway).
@@ -1560,9 +1566,13 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 	if from == cell:
 		# Same cell clicked twice — deselect without disarming.
 		return
+	# Stay armed until the swap actually sticks: a reverted (matchless) swap
+	# keeps the charge so the player can retry.
+	await _try_swap(from, cell)
+	if _last_swap_reverted:
+		return
 	_armed_consumable = ""
 	RunData.consume("swap_anywhere")
-	await _try_swap(from, cell)
 	swap_anywhere_used.emit()
 
 
