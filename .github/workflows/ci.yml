@@ -38,3 +38,16 @@ jobs:
             echo "boot check failed"
             exit 1
           fi
+
+      - name: Headless tests
+        run: |
+          godot --headless --path . -s tests/run.gd > /tmp/tests.log 2>&1 || true
+          cat /tmp/tests.log
+          if grep -E "SCRIPT ERROR|Failed to load script|Parse Error" /tmp/tests.log; then
+            echo "test run hit script errors"
+            exit 1
+          fi
+          if ! grep -qE "^[0-9]+ passed, 0 failed" /tmp/tests.log; then
+            echo "tests failed"
+            exit 1
+          fi
