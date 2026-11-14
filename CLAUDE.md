@@ -33,8 +33,8 @@ Atlas workspace: **match3** (`.atlas/manifest.json`), repository `match3` at `.`
 Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier model; implementation delegates to the cheapest capable worker. Invoking `/atlas-implement` approves the fixed work-package contract. `CLAUDE.md` is the agent entry point and policy router; the `docs/agents/*` files are authoritative for their scope. Existing match3 commands (`/wrapup`, `/ship`, `/tf`, `/new-feature`) still apply and sit on top of this flow: `/new-feature` for jokers/items, `/tf` as the tester-feedback intake, `/wrapup` before every PR.
 
 ## Session Protocol
-- **Start:** Read the most recent 1–2 entries in `CHANGELOG.md` to catch up on what your partner did. Older entries live in `CHANGELOG_ARCHIVE.md` — only consult on demand.
-- **End:** Append a `[Name] Date` entry to the top of `CHANGELOG.md`.
+- **Start:** Read `changelog.d/*` (unfolded entries) and the most recent 1–2 entries in `CHANGELOG.md` to catch up on what your partner did. Older entries live in `CHANGELOG_ARCHIVE.md` — only consult on demand.
+- **End:** Add a `[Name] Date` entry as a NEW FILE `changelog.d/<YYYY-MM-DD>-<slug>.md` (not an edit to `CHANGELOG.md`: fragments never conflict; fold them with `tools/agents/pf-changelog-fold.sh` in a small PR now and then). See `changelog.d/README.md`.
 - **New ideas:** Add brainstormed features or boss ideas to `FUTURE_IDEAS.md`.
 - **Roadmap / what's next:** see `FUTURE_IDEAS.md`.
 - **Catalog sizes** (jokers / items / bosses / vouchers / win conditions) live in the `<!-- CONTENT-STATS:START -->` block in `README.md`. Auto-refreshed by `/wrapup` (Step 5b). Read it for a quick scope snapshot.
@@ -43,8 +43,8 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
 - **End of session:** push branch + open PR via `gh pr create`.
-- **Before opening a PR — always run `/wrapup` first.** Keeps CHANGELOG / FUTURE_IDEAS / CLAUDE.md / README / `RunData.VERSION` in sync with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
-- **Build version (`RunData.VERSION`):** format `"0.<next PR number>"`. `/wrapup` bumps it to the expected PR number for the branch being shipped (query `gh pr list --state all --limit 1 --json number` and add 1, accounting for any open issues that may have taken intermediate numbers). Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
+- **Before opening a PR — always run `/wrapup` first.** Keeps the changelog fragment / FUTURE_IDEAS / CLAUDE.md / README in sync (the version is stamped at ship time) with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
+- **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. Since 2026-11-14 it is stamped at SHIP time by `tools/agents/pf-ship.sh` (`pf-bump-version.sh <pr>`), NOT in the feature PR (it conflicted whenever two PRs were open). Old rule, kept for hand merges: `/wrapup` bumps it to the expected PR number for the branch being shipped (query `gh pr list --state all --limit 1 --json number` and add 1, accounting for any open issues that may have taken intermediate numbers). Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
 - `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
 - **Merging (changed 2026-11-13, pickfight rules):** no pause for human review. The ticket's owner merges its own PR (`gh pr merge <n> --merge --delete-branch`, or `tools/agents/pf-ship.sh` / `pf-automerge.sh`) after the `ci` check is green, `mergeable` is true, and the reviewer pass (`mattpocock-skills:code-review` + `/code-review high`) has added `review-passed`. `conflict-risk` PRs are merged only by the triagemaster (`tkneeland`). Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.

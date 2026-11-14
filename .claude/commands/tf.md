@@ -135,11 +135,11 @@ If any actioned timestamp is still FALSE in the re-pulled CSV (with cache-buster
 
 ## Step 9 — CHANGELOG entry
 
-Add a `## [Name] YYYY-MM-DD — Tester feedback batch through {newest timestamp}` entry to the top of `CHANGELOG.md`, where `Name` is the developer running this session (per `.claude/me.md` — Tommy or Austin). List each actioned fix as a bullet. Mention the timestamp range covered so the cutoff is recoverable from git history if the memory file is ever wiped.
+Add a `## [Name] YYYY-MM-DD — Tester feedback batch through {newest timestamp}` entry as a new fragment file `changelog.d/<YYYY-MM-DD>-tester-feedback.md` (not an edit to `CHANGELOG.md`), where `Name` is the developer running this session (per `.claude/me.md` — Tommy or Austin). List each actioned fix as a bullet. Mention the timestamp range covered so the cutoff is recoverable from git history if the memory file is ever wiped.
 
 ## Step 10 — Wrapup + PR
 
-Run `/wrapup` (it bumps `RunData.VERSION`, refreshes the README content stats, checks for stale docs, etc.).
+Run `/wrapup` (the version is stamped at ship time now, it refreshes the README content stats, checks for stale docs, etc.).
 
 Then open the PR:
 
