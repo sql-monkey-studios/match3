@@ -52,7 +52,7 @@ static func _build_catalog() -> Array:
 			20,  "on_match", "common"))
 	list.append(_make("lucky_refund",   "Lucky Refund",     "10% chance to refund the swap spent on each match.",
 			28,  "on_match", "common"))
-	list.append(_make("streak",         "Streak",           "Each consecutive match without a failed swap adds +2 base points (max +10). Resets on a failed swap.",
+	list.append(_make("streak",         "Streak",           "Each consecutive match without a failed swap adds +2 base points per copy, capped at 2x the current ante (+2 at ante 1, +4 at ante 2, ...). Resets on a failed swap.",
 			28,  "on_match", "uncommon"))
 	list.append(_make("oversize",       "Oversize",         "Each matched tile beyond the base 3 adds +15 base points.",
 			38,  "on_match", "common"))
@@ -99,7 +99,7 @@ static func _build_catalog() -> Array:
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("free_lookahead", "Free Lookahead",   "Each super candy activated in a single swap (including chains) banks 2 free swaps. Banked swaps carry over and are spent one at a time via the HUD button.",
 			135, "shape_intersection", "rare"))
-	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is.",
+	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is. Needs Cascade Bonus to do anything.",
 			120, "shape_intersection", "rare"))
 
 	list.append(_make("barnstormer",    "Barnstormer",      "When the super candy activates, adds 1 Barrel Roll to your inventory.",
@@ -127,15 +127,15 @@ static func _build_catalog() -> Array:
 	# --- Square (2×2) super candy effects ----------------------------------
 	list.append(_make("void",           "Void",             "When the super candy activates, removes all tiles of the least common color currently on the board.",
 			100, "shape_square", "uncommon"))
-	list.append(_make("freeze_frame",   "Freeze Frame",     "After the super candy activates, gravity pauses for one full turn (tiles don't fall after the next swap).",
+	list.append(_make("freeze_frame",   "Freeze Frame",     "After the super candy activates, gravity pauses for the rest of the current cascade (tiles stop falling and refilling until it ends).",
 			80, "shape_square", "uncommon"))
 	list.append(_make("gold_cube",      "Gold Cube",        "When the super candy activates, grants gold equal to round number × 10.",
 			110, "shape_square", "uncommon"))
-	list.append(_make("score_mirror",   "Score Mirror",     "When the super candy activates, multiplies current accumulated score by ×1.25.",
+	list.append(_make("score_mirror",   "Score Mirror",     "When the super candy activates, multiplies the base points of the current wave by ×1.25 (stacks within a wave, resets each wave).",
 			115, "shape_square", "uncommon"))
 	list.append(_make("interest_spike", "Interest Spike",   "When the super candy activates, pays this round's interest immediately. Interest also pays normally at round end.",
 			120, "shape_square", "rare"))
-	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves.",
+	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves. Needs Cascade Bonus to do anything.",
 			135, "shape_square", "rare"))
 
 	# --- Passive (non-powerup) ---------------------------------------------
@@ -174,13 +174,13 @@ static func _build_catalog() -> Array:
 			"While you have 3 or fewer swaps remaining, every match earns +50% base points.",
 			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
-			"After you've matched a color 5+ times this round, every additional match of that color adds +20 base points.",
+			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +20 base points.",
 			35,  "on_match", "common"))
 	list.append(_make("sniper",         "Sniper",
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
 			60,  "shape_4", "common"))
 	list.append(_make("magpie",         "Magpie",
-			"When the super candy activates, +2 gold for every destroyed tile that matches the super's color.",
+			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
 			"Requires Reckless to do anything. Once per round, your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",

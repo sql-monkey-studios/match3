@@ -226,7 +226,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "color_convert",
 		"name": "Color Convert",
-		"description": "Pick two colors. One random tile of the first color becomes the second. Costs no swaps.",
+		"description": "Pick the color to convert TO, then click a tile to convert it. Costs no swaps.",
 		"cost": 15,
 		"category": "consumable",
 		"effect": "color_convert",

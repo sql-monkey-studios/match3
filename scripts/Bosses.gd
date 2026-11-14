@@ -45,7 +45,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_GOLD_DRAIN,
 		"name": "Gold Drain",
-		"description": "Every swap costs 5g. Swaps are free if you have no gold.",
+		"description": "Every swap costs 5g (50g max per round). Swaps are free if you have no gold.",
 		"modifier_type": BOSS_GOLD_DRAIN,
 	})
 	list.append({
@@ -87,13 +87,13 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_MULTI_DEBUFF,
 		"name": "Multi-Debuff",
-		"description": "Endless only. Three modifiers stacked: 12 swaps to start, one color blacked out, and 5g drained per swap.",
+		"description": "Endless only. Three modifiers stacked: 8 swaps to start, one color blacked out, and 5g drained per swap.",
 		"modifier_type": BOSS_MULTI_DEBUFF,
 	})
 	list.append({
 		"id": BOSS_JELLY,
 		"name": "Layered Jelly",
-		"description": "Win condition is forced to Jelly. Jelly cells start with 3 layers each — every match on a jelly cell peels one layer.",
+		"description": "Win condition is forced to Jelly. Jelly cells start with 2 layers each (3 from ante 2 on) — every match on a jelly cell peels one layer.",
 		"modifier_type": BOSS_JELLY,
 	})
 	list.append({
