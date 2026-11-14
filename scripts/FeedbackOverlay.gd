@@ -285,33 +285,10 @@ func _build_context() -> String:
 	# Win condition + target
 	var win_t: String = RunData.win_condition_type
 	var win_line: String = "Win: %s" % win_t
-	match win_t:
-		RunData.WIN_SCORE:
-			win_line += "   target %d" % RunData.compute_target_for(RunData.WIN_SCORE)
-		RunData.WIN_COLLECT_COLOR:
-			win_line += "   %d / %d  (color=%d)" % [
-				RunData.win_condition_color_progress, RunData.win_condition_color_target, RunData.win_condition_color,
-			]
-		RunData.WIN_COTTON_CANDY:
-			win_line += "   %d / %d" % [RunData.cotton_candy_destroyed, RunData.cotton_candy_target]
-		RunData.WIN_JELLY:
-			win_line += "   %d / %d" % [RunData.jelly_destroyed, RunData.jelly_target]
-		RunData.WIN_DEFUSE_BOMBS:
-			win_line += "   %d / %d" % [RunData.bombs_defused, RunData.bombs_to_defuse]
-		RunData.WIN_CASCADE_CHAIN:
-			win_line += "   %d / %d" % [RunData.cascade_events_this_round, RunData.cascade_events_target]
-		RunData.WIN_SUPER_ACTIVATION:
-			win_line += "   %d / %d" % [RunData.supers_activated_this_round, RunData.supers_activated_target]
-		RunData.WIN_LONG_MATCH:
-			win_line += "   %d / %d" % [RunData.long_matches_this_round, RunData.long_matches_target]
-		RunData.WIN_RAINBOW:
-			win_line += "   per-color target %d" % RunData.rainbow_color_target
-		RunData.WIN_WAVE_SCORE:
-			win_line += "   best %d / target %d" % [RunData.best_wave_score_this_round, RunData.wave_score_target]
-		RunData.WIN_BIG_POP:
-			win_line += "   best %d / target %d" % [RunData.best_pop_size_this_round, RunData.big_pop_target]
-		RunData.WIN_CASCADE_SCORE:
-			win_line += "   best %d / target %d" % [RunData.best_cascade_score_this_round, RunData.cascade_score_target]
+	if win_t == RunData.WIN_SCORE:
+		win_line += "   target %d" % RunData.compute_target_for(RunData.WIN_SCORE)
+	else:
+		win_line += RunData.win_debug_text(win_t)
 	lines.append(win_line)
 
 	# Boss

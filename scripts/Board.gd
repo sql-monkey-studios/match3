@@ -724,7 +724,7 @@ func add_banked_swaps(n: int) -> void:
 func spawn_cotton_candy_tiles() -> void:
 	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		return
-	var count: int = RunData.cotton_candy_target
+	var count: int = RunData.win_target(RunData.WIN_COTTON_CANDY)
 	var all_cells: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
@@ -777,7 +777,7 @@ func _spread_one_cotton_candy(active_match_cells: Array) -> void:
 	candidates.shuffle()
 	var cell: Vector2i = candidates[0]
 	(grid[cell.x][cell.y] as Tile).set_cotton_candy(true)
-	RunData.cotton_candy_target += 1
+	RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
 	cotton_candy_target_changed.emit()
 
 
@@ -822,10 +822,10 @@ func spawn_jelly_tiles() -> void:
 	if RunData.win_condition_type != RunData.WIN_JELLY:
 		return
 	var layers_per_cell: int = RunData.JELLY_LAYERS_DEFAULT
-	var cell_count: int = RunData.jelly_target
+	var cell_count: int = RunData.win_target(RunData.WIN_JELLY)
 	if RunData.current_boss_id == Bosses.BOSS_JELLY:
 		layers_per_cell = RunData.jelly_boss_layers_for_ante(RunData.get_ante())
-		cell_count = RunData.jelly_target / layers_per_cell
+		cell_count = RunData.win_target(RunData.WIN_JELLY) / layers_per_cell
 	var all_cells: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
@@ -1787,7 +1787,7 @@ func _execute_cotton_spinner() -> void:
 		# Bump the cotton candy target if the win condition is active, so the
 		# player is rewarded for making more targets to destroy.
 		if RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
-			RunData.cotton_candy_target += 1
+			RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
 			cotton_candy_target_changed.emit()
 
 
@@ -2103,7 +2103,7 @@ func _resolve_cascade() -> void:
 		if spread_active:
 			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
 				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
-				if RunData.cotton_candy_destroyed >= RunData.cotton_candy_target:
+				if RunData.win_progress(RunData.WIN_COTTON_CANDY) >= RunData.win_target(RunData.WIN_COTTON_CANDY):
 					break
 				_spread_one_cotton_candy(pop_cells)
 		# Jelly: decrement layers under each popped cell this wave.

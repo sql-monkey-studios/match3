@@ -48,19 +48,10 @@ var _joker_hud: JokerHud
 # version-control without conflict). Driven by board.gravity_direction_changed.
 var _gravity_arrow_label: Label = null
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
-@onready var color_progress_label: RichTextLabel = $UI/ColorProgressLabel
-@onready var cotton_candy_progress_label: RichTextLabel = $UI/CottonCandyProgressLabel
-@onready var jelly_progress_label: RichTextLabel = $UI/JellyProgressLabel
-@onready var bomb_progress_label: RichTextLabel = $UI/BombProgressLabel
 @onready var wave_progress_label: RichTextLabel = $UI/WaveProgressLabel
-# Win conditions pack — May 14 2026
-@onready var cascade_chain_progress_label: RichTextLabel = $UI/CascadeChainProgressLabel
-@onready var super_activation_progress_label: RichTextLabel = $UI/SuperActivationProgressLabel
-@onready var long_match_progress_label: RichTextLabel = $UI/LongMatchProgressLabel
-@onready var rainbow_progress_label: RichTextLabel = $UI/RainbowProgressLabel
-@onready var wave_score_progress_label: RichTextLabel = $UI/WaveScoreProgressLabel
-@onready var big_pop_progress_label: RichTextLabel = $UI/BigPopProgressLabel
-@onready var cascade_score_progress_label: RichTextLabel = $UI/CascadeScoreProgressLabel
+# Win-condition HUD labels: type -> RichTextLabel, resolved lazily from
+# RunData.WIN_CONDITIONS[type]["hud_node"] (see _win_label).
+var _win_labels: Dictionary = {}
 @onready var score_burst_button: Button = $UI/ConsumableButtons/ScoreBurstButton
 @onready var free_lookahead_button: Button = $UI/ConsumableButtons/FreeLookaheadButton
 @onready var cherry_pick_button: Button = $UI/ConsumableButtons/CherryPickButton
@@ -186,7 +177,7 @@ func _ready() -> void:
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	board.tiles_scored.connect(_on_tiles_scored)
 	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
-	board.cotton_candy_target_changed.connect(_refresh_cotton_candy_label)
+	board.cotton_candy_target_changed.connect(_refresh_win_label.bind(RunData.WIN_COTTON_CANDY))
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
 	board.wave_state_changed.connect(_on_wave_state_changed)
 	board.gravity_direction_changed.connect(_on_gravity_direction_changed)
@@ -317,72 +308,47 @@ func _on_score_changed(new_score: int) -> void:
 			pending_win = true
 	else:
 		score_label.text = "Score: %d" % new_score
-	# Win conditions pack — May 14 2026: score_changed fires after every wave —
-	# use it to check and refresh counter-style conditions whose state was updated
-	# by Board's bump_* helpers during the same wave.
+	# score_changed fires after every wave — use it to check and refresh the
+	# counter-style conditions (WIN_CONDITIONS "on_score") whose state was
+	# updated by Board's bump_* helpers during the same wave.
 	if round_over:
 		return
-	match RunData.win_condition_type:
-		RunData.WIN_CASCADE_CHAIN:
-			_refresh_cascade_chain_label()
-			if not pending_win and RunData.cascade_events_this_round >= RunData.cascade_events_target and RunData.cascade_events_target > 0:
-				pending_win = true
-		RunData.WIN_SUPER_ACTIVATION:
-			_refresh_super_activation_label()
-			if not pending_win and RunData.supers_activated_this_round >= RunData.supers_activated_target and RunData.supers_activated_target > 0:
-				pending_win = true
-		RunData.WIN_LONG_MATCH:
-			_refresh_long_match_label()
-			if not pending_win and RunData.long_matches_this_round >= RunData.long_matches_target and RunData.long_matches_target > 0:
-				pending_win = true
-		RunData.WIN_RAINBOW:
-			_refresh_rainbow_label()
-			if not pending_win and RunData.is_rainbow_complete():
-				pending_win = true
-		RunData.WIN_WAVE_SCORE:
-			_refresh_wave_score_label()
-			if not pending_win and RunData.best_wave_score_this_round >= RunData.wave_score_target and RunData.wave_score_target > 0:
-				pending_win = true
-		RunData.WIN_BIG_POP:
-			_refresh_big_pop_label()
-			if not pending_win and RunData.best_pop_size_this_round >= RunData.big_pop_target and RunData.big_pop_target > 0:
-				pending_win = true
-		RunData.WIN_CASCADE_SCORE:
-			_refresh_cascade_score_label()
-			if not pending_win and RunData.best_cascade_score_this_round >= RunData.cascade_score_target and RunData.cascade_score_target > 0:
-				pending_win = true
+	var type: String = RunData.win_condition_type
+	if RunData.WIN_CONDITIONS.get(type, {}).get("on_score", false):
+		_refresh_win_label(type)
+		if not pending_win and RunData.win_met(type):
+			pending_win = true
+
+
+# Event-driven conditions (collect color, cotton candy, jelly, bombs): add the
+# gained progress, refresh the HUD, flag the win. Caller has already checked
+# round_over and that `type` is the active condition.
+func _on_win_progress(type: String, amount: int) -> void:
+	RunData.add_win_progress(type, amount)
+	_refresh_win_label(type)
+	if not pending_win and RunData.win_met(type):
+		pending_win = true
 
 
 func _on_tiles_scored(type_counts: Dictionary) -> void:
 	if round_over or RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
 		return
-	var color: int = RunData.win_condition_color
-	var gained: int = type_counts.get(color, 0)
+	var gained: int = type_counts.get(RunData.win_color(), 0)
 	if gained <= 0:
 		return
-	RunData.win_condition_color_progress += gained
-	_refresh_color_progress_label()
-	if not pending_win and RunData.win_condition_color_progress >= RunData.win_condition_color_target:
-		pending_win = true
+	_on_win_progress(RunData.WIN_COLLECT_COLOR, gained)
 
 
 func _on_cotton_candy_destroyed(count: int) -> void:
 	if round_over or RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		return
-	RunData.cotton_candy_destroyed += count
-	_refresh_cotton_candy_label()
-	if not pending_win and RunData.cotton_candy_destroyed >= RunData.cotton_candy_target:
-		pending_win = true
+	_on_win_progress(RunData.WIN_COTTON_CANDY, count)
 
 
 func _on_jelly_layer_destroyed(count: int) -> void:
 	if round_over or RunData.win_condition_type != RunData.WIN_JELLY:
 		return
-	RunData.jelly_destroyed += count
-	_refresh_jelly_label()
-	if not pending_win and RunData.jelly_destroyed >= RunData.jelly_target:
-		pending_win = true
-
+	_on_win_progress(RunData.WIN_JELLY, count)
 
 # Drought boss progress. Board emits at the end of every cascade with the
 # bank toward the next refill, the threshold itself, and whether a refill
@@ -399,11 +365,10 @@ func _on_wave_state_changed(cleared: int, threshold: int, refilled_this_cascade:
 func _on_bomb_defused() -> void:
 	if round_over or RunData.win_condition_type != RunData.WIN_DEFUSE_BOMBS:
 		return
-	RunData.bombs_defused += 1
-	_refresh_bomb_label()
-	if not pending_win and RunData.bombs_defused >= RunData.bombs_to_defuse:
-		pending_win = true
-	elif not board.has_active_bomb():
+	var was_pending: bool = pending_win
+	_on_win_progress(RunData.WIN_DEFUSE_BOMBS, 1)
+	var newly_won: bool = pending_win and not was_pending
+	if not newly_won and not board.has_active_bomb():
 		_moves_since_bomb_spawn = 0
 		board.spawn_bomb()
 
@@ -531,18 +496,10 @@ func _end_round(won: bool) -> void:
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
-	color_progress_label.hide()
-	cotton_candy_progress_label.hide()
-	jelly_progress_label.hide()
-	bomb_progress_label.hide()
+	for type in RunData.WIN_CONDITIONS.keys():
+		if _win_label(type) != null:
+			_win_label(type).hide()
 	wave_progress_label.hide()
-	cascade_chain_progress_label.hide()
-	super_activation_progress_label.hide()
-	long_match_progress_label.hide()
-	rainbow_progress_label.hide()
-	wave_score_progress_label.hide()
-	big_pop_progress_label.hide()
-	cascade_score_progress_label.hide()
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
@@ -574,52 +531,10 @@ func _end_round(won: bool) -> void:
 		if interest > 0:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
-		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
-			var name: String = GameUI.shape_name(RunData.win_condition_color)
-			result_text = "Round %d cleared!\nCollected %d %ss\n" % [
-				RunData.round_number, RunData.win_condition_color_progress, name,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
-			result_text = "Round %d cleared!\nDestroyed %d cotton candy\n" % [
-				RunData.round_number, RunData.cotton_candy_destroyed,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_JELLY:
-			result_text = "Round %d cleared!\nCleared %d jelly cells\n" % [
-				RunData.round_number, RunData.jelly_destroyed,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_DEFUSE_BOMBS:
-			result_text = "Round %d cleared!\nDefused %d bombs\n" % [
-				RunData.round_number, RunData.bombs_defused,
-			] + result_text.substr(result_text.find("\n") + 1)
-		# Win conditions pack — May 14 2026
-		elif RunData.win_condition_type == RunData.WIN_CASCADE_CHAIN:
-			result_text = "Round %d cleared!\n%d cascade events\n" % [
-				RunData.round_number, RunData.cascade_events_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_SUPER_ACTIVATION:
-			result_text = "Round %d cleared!\n%d supers activated\n" % [
-				RunData.round_number, RunData.supers_activated_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_LONG_MATCH:
-			result_text = "Round %d cleared!\n%d long matches\n" % [
-				RunData.round_number, RunData.long_matches_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_RAINBOW:
-			result_text = "Round %d cleared!\nAll 6 colors matched!\n" % [
-				RunData.round_number,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
-			result_text = "Round %d cleared!\nBest wave: %d pts\n" % [
-				RunData.round_number, RunData.best_wave_score_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_BIG_POP:
-			result_text = "Round %d cleared!\nBest pop: %d tiles\n" % [
-				RunData.round_number, RunData.best_pop_size_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
-		elif RunData.win_condition_type == RunData.WIN_CASCADE_SCORE:
-			result_text = "Round %d cleared!\nBest cascade: %d pts\n" % [
-				RunData.round_number, RunData.best_cascade_score_this_round,
-			] + result_text.substr(result_text.find("\n") + 1)
+		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
+		if win_line != "":
+			result_text = "Round %d cleared!\n%s\n" % [RunData.round_number, win_line] \
+				+ result_text.substr(result_text.find("\n") + 1)
 		primary_button.text = "Enter Shop"
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
@@ -664,67 +579,9 @@ func _end_round(won: bool) -> void:
 			] + result_text
 	else:
 		RunData.delete_save()
-		if RunData.win_condition_type == RunData.WIN_COLLECT_COLOR:
-			var name: String = GameUI.shape_name(RunData.win_condition_color)
-			result_label.text = "Out of swaps!\nCollected %d / %d %ss\nRound %d — Run ended." % [
-				RunData.win_condition_color_progress,
-				RunData.win_condition_color_target,
-				name,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
-			result_label.text = "Out of swaps!\nDestroyed %d / %d cotton candy\nRound %d — Run ended." % [
-				RunData.cotton_candy_destroyed,
-				RunData.cotton_candy_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_JELLY:
-			result_label.text = "Out of swaps!\nCleared %d / %d jelly cells\nRound %d — Run ended." % [
-				RunData.jelly_destroyed,
-				RunData.jelly_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_DEFUSE_BOMBS:
-			result_label.text = "Bombs detonated!\nDefused %d / %d bombs\nRound %d — Run ended." % [
-				RunData.bombs_defused,
-				RunData.bombs_to_defuse,
-				RunData.round_number,
-			]
-		# Win conditions pack — May 14 2026
-		elif RunData.win_condition_type == RunData.WIN_CASCADE_CHAIN:
-			result_label.text = "Out of swaps!\nCascades: %d / %d\nRound %d — Run ended." % [
-				RunData.cascade_events_this_round,
-				RunData.cascade_events_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_SUPER_ACTIVATION:
-			result_label.text = "Out of swaps!\nSupers: %d / %d\nRound %d — Run ended." % [
-				RunData.supers_activated_this_round,
-				RunData.supers_activated_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_LONG_MATCH:
-			result_label.text = "Out of swaps!\nLong matches: %d / %d\nRound %d — Run ended." % [
-				RunData.long_matches_this_round,
-				RunData.long_matches_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_RAINBOW:
-			result_label.text = "Out of swaps!\nNot all colors matched\nRound %d — Run ended." % [
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
-			result_label.text = "Out of swaps!\nBest wave: %d / %d\nRound %d — Run ended." % [
-				RunData.best_wave_score_this_round,
-				RunData.wave_score_target,
-				RunData.round_number,
-			]
-		elif RunData.win_condition_type == RunData.WIN_BIG_POP:
-			result_label.text = "Out of swaps!\nBest pop: %d / %d tiles\nRound %d — Run ended." % [
-				RunData.best_pop_size_this_round,
-				RunData.big_pop_target,
-				RunData.round_number,
-			]
+		var loss_text: String = RunData.loss_result_text(RunData.win_condition_type)
+		if loss_text != "":
+			result_label.text = loss_text + "\nRound %d — Run ended." % RunData.round_number
 		else:
 			result_label.text = "Out of swaps!\nRound %d — %d / %d.\nRun ended." % [
 				RunData.round_number, board.score, target_score,
@@ -790,18 +647,8 @@ func _refresh_ui(current_score: int) -> void:
 		score_label.text = "Score: %d" % current_score
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	gold_label.text = "Gold: %d" % RunData.gold
-	_refresh_color_progress_label()
-	_refresh_cotton_candy_label()
-	_refresh_jelly_label()
-	_refresh_bomb_label()
+	_refresh_all_win_labels()
 	_refresh_wave_label()
-	_refresh_cascade_chain_label()
-	_refresh_super_activation_label()
-	_refresh_long_match_label()
-	_refresh_rainbow_label()
-	_refresh_wave_score_label()
-	_refresh_big_pop_label()
-	_refresh_cascade_score_label()
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
@@ -824,36 +671,6 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_tommy_consumable_buttons()
 
 
-func _refresh_cotton_candy_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
-		cotton_candy_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.cotton_candy_destroyed
-	var target: int = RunData.cotton_candy_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	cotton_candy_progress_label.text = "[color=#ff99cc]Candy[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	cotton_candy_progress_label.show()
-
-
-func _refresh_jelly_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_JELLY:
-		jelly_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.jelly_destroyed
-	var target: int = RunData.jelly_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	jelly_progress_label.text = "[color=#88ccff]Jelly[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	jelly_progress_label.show()
-
-
 func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 	if RunData.current_boss_id != Bosses.BOSS_WAVE:
 		wave_progress_label.hide()
@@ -869,156 +686,36 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 	wave_progress_label.show()
 
 
-# --- Win conditions pack refresh functions — May 14 2026 --------------------
+# --- Win-condition HUD (table-driven; see RunData.WIN_CONDITIONS) -------------
 
-func _refresh_cascade_chain_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_CASCADE_CHAIN:
-		cascade_chain_progress_label.hide()
+# Label node for a win condition, resolved from its "hud_node" table field.
+# null for conditions without a HUD label (Score).
+func _win_label(type: String) -> RichTextLabel:
+	if not _win_labels.has(type):
+		var node_name: String = RunData.WIN_CONDITIONS.get(type, {}).get("hud_node", "")
+		_win_labels[type] = get_node_or_null("UI/" + node_name) if node_name != "" else null
+	return _win_labels[type]
+
+
+# Show this condition's progress label while it is the active condition, hide it
+# otherwise (and bring the plain Score label back when the round is Score).
+func _refresh_win_label(type: String) -> void:
+	var label: RichTextLabel = _win_label(type)
+	if label == null:
+		return
+	if RunData.win_condition_type != type:
+		label.hide()
 		if RunData.win_condition_type == RunData.WIN_SCORE:
 			score_label.show()
 		return
-	var progress: int = RunData.cascade_events_this_round
-	var target: int = RunData.cascade_events_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	cascade_chain_progress_label.text = "[color=#aaddff]Cascades[/color]  %d / %d%s" % [progress, target, check]
+	label.text = RunData.win_hud_text(type)
 	score_label.hide()
-	cascade_chain_progress_label.show()
+	label.show()
 
 
-func _refresh_super_activation_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_SUPER_ACTIVATION:
-		super_activation_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.supers_activated_this_round
-	var target: int = RunData.supers_activated_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	super_activation_progress_label.text = "[color=#ffdd88]Supers[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	super_activation_progress_label.show()
-
-
-func _refresh_long_match_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_LONG_MATCH:
-		long_match_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.long_matches_this_round
-	var target: int = RunData.long_matches_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	long_match_progress_label.text = "[color=#99ffcc]Long Matches[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	long_match_progress_label.show()
-
-
-func _refresh_rainbow_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_RAINBOW:
-		rainbow_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var k: int = RunData.rainbow_color_target
-	# Per-color tally. Completed colors (count >= k) drop off the list entirely
-	# so the player's HUD only shows what's left to clear. Per-color chip wraps
-	# count + indicator in [nobr]...[/nobr] so a tight panel can't split "4/4"
-	# from its checkmark mid-cell.
-	var parts: Array = []
-	for c in range(6):
-		var count: int = int(RunData.rainbow_color_counts.get(c, 0))
-		if count >= k:
-			continue
-		var hex: String = GameUI.shape_color_hex(c)
-		var icon: String = GameUI.shape_icon_bbcode(c, 18)
-		parts.append("[nobr]%s [color=%s]%d/%d[/color][/nobr]" % [icon, hex, count, k])
-	if parts.is_empty():
-		# All colors complete — show a done marker until the win check fires.
-		rainbow_progress_label.text = "[color=#88ff99]Rainbow complete [x][/color]"
-	else:
-		rainbow_progress_label.text = "  ".join(parts)
-	score_label.hide()
-	rainbow_progress_label.show()
-
-
-func _refresh_wave_score_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_WAVE_SCORE:
-		wave_score_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.best_wave_score_this_round
-	var target: int = RunData.wave_score_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	wave_score_progress_label.text = "[color=#ffcc66]Best Wave[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	wave_score_progress_label.show()
-
-
-func _refresh_big_pop_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_BIG_POP:
-		big_pop_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.best_pop_size_this_round
-	var target: int = RunData.big_pop_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	big_pop_progress_label.text = "[color=#ff8877]Big Pop[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	big_pop_progress_label.show()
-
-
-func _refresh_cascade_score_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_CASCADE_SCORE:
-		cascade_score_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.best_cascade_score_this_round
-	var target: int = RunData.cascade_score_target
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	cascade_score_progress_label.text = "[color=#88ddaa]Best Cascade[/color]  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	cascade_score_progress_label.show()
-
-
-func _refresh_bomb_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_DEFUSE_BOMBS:
-		bomb_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var progress: int = RunData.bombs_defused
-	var target: int = RunData.bombs_to_defuse
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	bomb_progress_label.text = "[color=#ff4444][B][/color] Defused  %d / %d%s" % [progress, target, check]
-	score_label.hide()
-	bomb_progress_label.show()
-
-
-func _refresh_color_progress_label() -> void:
-	if RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
-		color_progress_label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	var color: int = RunData.win_condition_color
-	var progress: int = RunData.win_condition_color_progress
-	var target: int = RunData.win_condition_color_target
-	var icon: String = GameUI.shape_icon_bbcode(color, 22)
-	var done: bool = progress >= target
-	var check: String = " [x]" if done else ""
-	color_progress_label.text = "%s  %d / %d%s" % [icon, progress, target, check]
-	score_label.hide()
-	color_progress_label.show()
+func _refresh_all_win_labels() -> void:
+	for type in RunData.WIN_CONDITIONS.keys():
+		_refresh_win_label(type)
 
 
 func _refresh_items_label() -> void:
@@ -1904,7 +1601,7 @@ func _on_jelly_solvent_pressed() -> void:
 
 func _on_jelly_solvent_used() -> void:
 	_on_consumable_used()
-	_refresh_jelly_label()
+	_refresh_win_label(RunData.WIN_JELLY)
 
 
 func _refresh_cotton_spinner_button() -> void:
@@ -1948,20 +1645,16 @@ func _consume_pending_win_condition() -> void:
 		# Rainbow when a Blackout-type boss is active (same rule as roll_alt_offer).
 		# Post-PR: Cascade Score added as the friendlier always-available alt;
 		# Wave Score gated to ante 4+ to keep boss rounds achievable early.
-		var pool: Array = [
-			RunData.WIN_SCORE, RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY,
-			RunData.WIN_JELLY, RunData.WIN_CASCADE_CHAIN, RunData.WIN_SUPER_ACTIVATION,
-			RunData.WIN_LONG_MATCH, RunData.WIN_RAINBOW, RunData.WIN_WAVE_SCORE,
-			RunData.WIN_BIG_POP, RunData.WIN_CASCADE_SCORE,
-		]
+		# Pool = Score + the shared eligible alt pool (RunData.eligible_alt_pool
+		# applies the Rainbow / Wave Score / Super Activation gates from the
+		# WIN_CONDITIONS table; it reads ante_boss_id, see note below).
+		var pool: Array = [RunData.WIN_SCORE] + RunData.eligible_alt_pool()
 		# Read from `ante_boss_id` (set in _roll_boss at run start / ante crossing)
 		# NOT `current_boss_id`. Main._ready calls _consume_pending_win_condition
 		# BEFORE it copies ante_boss_id → current_boss_id, so the latter is "" here
 		# on fresh round entry. Tommy May-17 feedback caught this: the older
 		# Rainbow-erase guard was also reading the empty field, letting Rainbow
 		# slip through on Blackout boss rounds even though we thought it was gated.
-		if RunData.ante_boss_id == Bosses.BOSS_BLACKOUT or RunData.ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
-			pool.erase(RunData.WIN_RAINBOW)
 		# Blackout's match-blocking is too punishing in combination with most
 		# objectives (cotton candy can't be cleared, collect-color may roll the
 		# blackout color, etc.). Pre-EA: force Score on Blackout boss rounds.
@@ -1973,10 +1666,6 @@ func _consume_pending_win_condition() -> void:
 				or RunData.ante_boss_id == Bosses.BOSS_TIGHT_DEADLINE:
 			RunData.apply_win_condition(RunData.WIN_SCORE)
 			return
-		if RunData.get_ante() < RunData.WAVE_SCORE_MIN_ANTE:
-			pool.erase(RunData.WIN_WAVE_SCORE)
-		if not RunData.has_super_source():
-			pool.erase(RunData.WIN_SUPER_ACTIVATION)
 		RunData.apply_win_condition(pool[randi() % pool.size()])
 		return
 	var pending: String = RunData.pending_win_condition
@@ -2003,8 +1692,8 @@ func _apply_boss_modifiers() -> void:
 			# Pre-EA tuning (May 17 feedback): lowered base 3 → 2. Tommy ran out
 			# of swaps at 1/3 on ante 1; the boss is too punishing with the per-
 			# ante slope of 2 starting from 3. Now ante 1 = 2 / ante 2 = 4 / 3+ = 6.
-			RunData.bombs_to_defuse = 2 + (ante - 1) * 2
-			RunData.bombs_defused = 0
+			RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 2 + (ante - 1) * 2)
+			RunData.set_win_progress(RunData.WIN_DEFUSE_BOMBS, 0)
 			# Initial bombs scale with ante: max(1, ante). 1 at ante 1, 2 at ante 2,
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
 			# choke at start. Was a flat 3 — overwhelming at ante 1.
@@ -2037,7 +1726,7 @@ func _apply_boss_modifiers() -> void:
 			var cells: int = 5 + (ante - 1)
 			var layers_per_cell: int = RunData.jelly_boss_layers_for_ante(ante)
 			RunData.apply_win_condition(RunData.WIN_JELLY)
-			RunData.jelly_target = cells * layers_per_cell
+			RunData.set_win_target(RunData.WIN_JELLY, cells * layers_per_cell)
 		Bosses.BOSS_WAVE:
 			# Board reads current_boss_id during cascade and suppresses in-cascade
 			# refills, then refills once per cleared threshold. Set the starting
