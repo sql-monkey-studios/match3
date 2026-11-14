@@ -660,6 +660,17 @@ func _test_content_fixes() -> void:
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
 	_check(Items.by_id("match_mulligan").is_empty() and not Items.by_id("sticky_candy").is_empty(), "83 catalog: match_mulligan removed, sticky_candy kept")
 
+	# Gravity Flip spin (#83 C2): down -> right -> up -> left -> down.
+	var gd: String = "down"
+	var seq: Array = []
+	for _i in range(5):
+		gd = Board.next_spin_direction(gd)
+		seq.append(gd)
+	_check(seq == ["right", "up", "left", "down", "right"], "83 gravity flip: spin order", str(seq))
+	_check(Board.next_spin_direction("down") == "right", "83 gravity flip: first step equals the old single flip")
+	for d in Board.GRAVITY_DIRECTIONS:
+		_check(Board.GRAVITY_SPIN_NEXT.has(d), "83 gravity flip: spin covers %s" % d)
+
 	# Joker Polish (#82 D).
 	for jid in RunData.POLISH_EXCLUDED:
 		_check(not Jokers.by_id(jid).is_empty(), "82 polish: excluded id '%s' exists in joker catalog" % jid)

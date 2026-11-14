@@ -43,7 +43,7 @@ const POLISH_TEXT: Dictionary = {
 	"color_sweep": "Polished: sweeps a 7x7 area instead of 5x5.",
 	"color_bomb": "Polished: also destroys every tile of one random other color.",
 	"void": "Polished: removes the 2 least common colors.",
-	"gravity_flip": "Polished: the flip also applies to your next swap.",
+	"gravity_flip": "Polished: the spin also starts on your next swap.",
 	"buffer": "Polished: two free matchless swaps per round.",
 }
 static var _cached_catalog: Array = []
@@ -108,7 +108,7 @@ static func _build_catalog() -> Array:
 			100, "shape_intersection", "uncommon"))
 	list.append(_make("area_bomb",      "Area Bomb",        "When the super candy activates, destroys all tiles in a 3×3 area centered on it.",
 			100, "shape_intersection", "uncommon"))
-	list.append(_make("gravity_flip",   "Gravity Flip",     "When the super candy activates, gravity shifts 90° for one full cascade.",
+	list.append(_make("gravity_flip",   "Gravity Flip",     "When the super candy activates, gravity rotates 90° after every wave for the rest of the cascade (down, right, up, left, ...).",
 			130, "shape_intersection", "rare"))
 	list.append(_make("color_sweep",    "Color Sweep",      "When the super candy activates, destroys all same-color tiles within a 5×5 area.",
 			110, "shape_intersection", "uncommon"))

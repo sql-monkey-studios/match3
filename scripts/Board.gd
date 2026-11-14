@@ -246,6 +246,13 @@ var _spread_cc_match_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
+# Gravity Flip spin order: down -> right -> up -> left -> down. The first step
+# (down -> right) is the old single flip, so existing behavior is preserved.
+const GRAVITY_SPIN_NEXT: Dictionary = {"down": "right", "right": "up", "up": "left", "left": "down"}
+
+
+static func next_spin_direction(direction: String) -> String:
+	return GRAVITY_SPIN_NEXT.get(direction, "down")
 # Drought boss (BOSS_WAVE): in-cascade refills are suppressed. The player banks
 # every tile they clear (across cascades AND across swaps) until they reach the
 # current threshold — at that point a refill fires, the threshold bumps for
@@ -1642,8 +1649,9 @@ func _resolve_cascade() -> void:
 	#                        gravity + refill for the remainder of the cascade
 	#                        (the chain usually dies soon after since no new
 	#                        tiles arrive to match).
-	#   gravity_direction  — "down" by default; flipped to "right" when
-	#                        Gravity Flip (intersection) fires; resets when
+	#   gravity_direction  — "down" by default; Gravity Flip
+	#                        (intersection) starts a spin (gravity_spin) that
+	#                        rotates it one step after every wave; resets when
 	#                        the cascade ends (local var).
 	var cascade_depth: int = 0
 	var combo_seed_bonus: int = 0
@@ -1666,8 +1674,14 @@ func _resolve_cascade() -> void:
 	var gravity_direction: String = pending_gravity_direction
 	if wedge_active and gravity_direction == "down":
 		gravity_direction = "right"
-	if _gravity_flip_carry > 0 and gravity_direction == "down":
-		gravity_direction = "right"   # carried over from a polished Gravity Flip
+	# Gravity Flip spin (cascade-local): once a Gravity Flip fires, gravity rotates
+	# one step after EVERY wave for the rest of this cascade. Consumable waves
+	# (Cherry Pick etc.) never set it, so they do not spin.
+	var gravity_spin: bool = false
+	if _gravity_flip_carry > 0:
+		# Carried over from a polished Gravity Flip: the spin starts this cascade.
+		gravity_spin = true
+		gravity_direction = next_spin_direction(gravity_direction)
 		_gravity_flip_carry -= 1
 	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
@@ -1809,8 +1823,9 @@ func _resolve_cascade() -> void:
 		if wave.freeze_frame_armed and not gravity_frozen:
 			gravity_frozen = true
 			wave.skip_gravity = true
-		if wave.gravity_flipped and gravity_direction == "down":
-			gravity_direction = "right"
+		if wave.gravity_flipped and not gravity_spin:
+			gravity_spin = true
+			gravity_direction = next_spin_direction(gravity_direction)
 		# Transmutes run on tile types before popping/scoring so affected tiles
 		# score under their new color in this wave.
 		for tm in wave.transmutes:
@@ -1969,6 +1984,10 @@ func _resolve_cascade() -> void:
 		else:
 			last_iter_deferred = defer_gravity_for_spawn
 		cascade_depth += 1
+		# Gravity Flip: rotate before the next wave (the activation wave already
+		# rotated once above). Skipped while Freeze Frame holds gravity.
+		if gravity_spin and not gravity_frozen:
+			gravity_direction = next_spin_direction(gravity_direction)
 		# Compound Sweetness: track wave index within this swap's cascade.
 		_compound_sweetness_wave_index += 1
 		# Cash Cascade: track the deepest cascade depth reached this round.
@@ -2771,8 +2790,8 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 # Gravity slides tiles in the given direction and returns when the tween is
 # done. Direction "down" (default) is the standard match-3 behavior: tiles
 # fall to the bottom row. Direction "right" is the Gravity Flip mode (tiles
-# slide toward the right column). Only "down" and "right" are supported right
-# now — adding more directions is a matter of mirroring the write-pointer loop.
+# slide toward the right column). "up" and "left" are also supported (Gravity
+# Shift boss, Gravity Flip spin).
 func _apply_gravity(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
