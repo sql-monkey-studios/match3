@@ -164,3 +164,200 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		await board._refill(gdir)
 	await board._resolve_cascade()
 	board.super_cherry_pick_used.emit()
+
+
+func _handle_barrel_roll_click(cell: Vector2i) -> void:
+	var tile = board.grid[cell.x][cell.y]
+	if tile == null:
+		return
+	board._armed_consumable = ""
+	RunData.consume("barrel_roll")
+	board.busy = true
+	await _execute_barrel_roll(cell)
+	board.busy = false
+
+
+# Rotate the 3×3 grid centered on `center` by 90° clockwise in-place.
+# Formula: offset (dx, dy) → new offset (-dy, dx).
+# Each tile sweeps along a circular arc around the center point.
+# Near board edges some tiles may have no valid destination and are freed;
+# gravity + refill + cascade run after to settle any resulting gaps.
+func _execute_barrel_roll(center: Vector2i) -> void:
+	var snapshot: Dictionary = {}
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var src := Vector2i(center.x + dx, center.y + dy)
+			if board._in_bounds(src):
+				snapshot[Vector2i(dx, dy)] = board.grid[src.x][src.y]
+	for offset: Vector2i in snapshot.keys():
+		board.grid[center.x + offset.x][center.y + offset.y] = null
+
+	var center_pos: Vector2 = board._grid_to_pos(center.x, center.y)
+	var tween := board.create_tween().set_parallel(true)
+	var any_animated: bool = false
+
+	for offset: Vector2i in snapshot.keys():
+		var tile = snapshot[offset]
+		var rotated := Vector2i(-offset.y, offset.x)
+		var dst := Vector2i(center.x + rotated.x, center.y + rotated.y)
+		if not board._in_bounds(dst):
+			if tile != null:
+				tile.queue_free()
+			continue
+		board.grid[dst.x][dst.y] = tile
+		if tile == null:
+			continue
+		# 90° CW in screen coords (Y-down) = +PI/2 radians.
+		# Center tile (r ≈ 0) has no arc to sweep; snap it directly.
+		var r: float = (tile.position - center_pos).length()
+		if r < 1.0:
+			tile.position = board._grid_to_pos(dst.x, dst.y)
+			continue
+		var a0: float = atan2(tile.position.y - center_pos.y, tile.position.x - center_pos.x)
+		var a1: float = a0 + PI / 2.0
+		tween.tween_method(
+			_barrel_roll_arc.bind(tile, center_pos, r, a0, a1),
+			0.0, 1.0, board._anim(Board.FALL_TIME)
+		)
+		any_animated = true
+
+	if any_animated:
+		await tween.finished
+	else:
+		tween.kill()
+	await board._apply_gravity("down")
+	await board._refill("down")
+	await board._resolve_cascade()
+	board.barrel_roll_used.emit()
+
+
+# Moves `tile` along a circular arc of radius `r` around `center_pos`,
+# sweeping from angle `a0` to `a1` as t goes 0→1.
+func _barrel_roll_arc(t: float, tile: Node2D, center_pos: Vector2, r: float, a0: float, a1: float) -> void:
+	var angle: float = lerp(a0, a1, t)
+	tile.position = center_pos + Vector2(cos(angle) * r, sin(angle) * r)
+
+
+# --- Chromatic Bomb ---------------------------------------------------------
+# Pick a color → every non-special tile of that color is destroyed and scored
+# as a single wave (cascade depth 0). Bombs and cotton candy on the targeted
+# color are skipped so the item can't be used as a backdoor bomb-defuse or
+# cotton-candy clearer. Super candies of that color ARE included since they
+# score normally and their effects can fire via the subsequent _resolve_cascade.
+func use_chromatic_bomb(color: int) -> void:
+	if RunData.count_consumable("chromatic_bomb") <= 0:
+		return
+	if board.busy:
+		return
+	RunData.consume("chromatic_bomb")
+	board.busy = true
+	await _execute_chromatic_bomb(color)
+	board.busy = false
+	board.chromatic_bomb_used.emit()
+
+
+func _execute_chromatic_bomb(color: int) -> void:
+	var wave: Dictionary = {
+		"cascade_depth": 0,
+		"virtual_depth": 0,
+		"bonus_chips": 0,
+		"extra_destroys": {},
+		"void_destroys": {},
+		"moves_refunded": 0,
+		"combo_seed_added": 0,
+		"mult_surge_added": 0,
+		"freeze_frame_armed": false,
+		"skip_gravity": false,
+		"gravity_flipped": false,
+		"transmutes": [],
+		"score_mirror_mult": 1.0,
+	}
+	var score_cells: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var tile = board.grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_bomb or t.is_cotton_candy:
+				continue
+			# Wildcards are color-agnostic — chromatic bomb targets one specific
+			# color, so wildcards are intentionally left on the board.
+			if t.is_wildcard:
+				continue
+			if t.type == color:
+				score_cells.append(Vector2i(x, y))
+	if score_cells.is_empty():
+		return
+	# Tracking for collect-color win condition.
+	var type_counts: Dictionary = {color: score_cells.size()}
+	board.tiles_scored.emit(type_counts)
+	var gained: int = board._score_wave(score_cells, wave)
+	board.score += gained
+	board.score_changed.emit(board.score)
+	await board._pop_matches(score_cells, {})
+	board._damage_jelly_for_consumable(score_cells)
+	await board._apply_gravity("down")
+	await board._refill("down")
+	await board._resolve_cascade()
+
+
+# --- Re-shuffle -------------------------------------------------------------
+# Randomize the type of every non-special tile on the board. Bombs, super
+# candies, and cotton candy keep their state. Does not auto-cascade — the
+# RNG retries up to 20 times to land on a no-immediate-match distribution,
+# then falls back to the deadlock resolver to guarantee a playable board.
+# Blackout color is treated as forbidden everywhere (not just the bottom row)
+# so the player can't be stranded with a board of unmatchable tiles.
+func use_reshuffle() -> void:
+	if RunData.count_consumable("reshuffle") <= 0:
+		return
+	if board.busy:
+		return
+	RunData.consume("reshuffle")
+	board.busy = true
+	await _execute_reshuffle()
+	board.busy = false
+	board.reshuffle_used.emit()
+
+
+func _execute_reshuffle() -> void:
+	var include_squares: bool = board._effective_include_squares()
+	var eligible: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var tile = board.grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard:
+				continue
+			eligible.append(Vector2i(x, y))
+	var max_attempts: int = 20
+	for attempt in range(max_attempts):
+		for cell in eligible:
+			var pick: int = board._weighted_random_type()
+			if RunData.blackout_color >= 0:
+				while pick == RunData.blackout_color:
+					pick = board._weighted_random_type()
+			(board.grid[cell.x][cell.y] as Tile).set_type(pick)
+		if BoardMatcher.find_all_matches(board.grid, include_squares).is_empty():
+			break
+	# Always run the deadlock resolver after — guarantees a valid swap exists
+	# even if max_attempts didn't land on a match-free distribution.
+	board._resolve_deadlock()
+	# Brief scale pulse so the player perceives the reassignment.
+	var tween1 := board.create_tween().set_parallel(true)
+	for cell in eligible:
+		var t = board.grid[cell.x][cell.y]
+		if t != null:
+			tween1.tween_property(t, "scale", Vector2(1.15, 1.15), 0.06)
+	if not eligible.is_empty():
+		await tween1.finished
+	var tween2 := board.create_tween().set_parallel(true)
+	for cell in eligible:
+		var t = board.grid[cell.x][cell.y]
+		if t != null:
+			tween2.tween_property(t, "scale", Vector2.ONE, 0.06)
+	if not eligible.is_empty():
+		await tween2.finished
