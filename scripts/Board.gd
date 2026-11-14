@@ -227,6 +227,9 @@ var _buffer_used_this_round: bool = false
 var _compound_sweetness_wave_index: int = 0
 # Swap Anywhere: first click cell (-1,-1 = unset). Cleared after use or disarm.
 var _swap_anywhere_first_cell: Vector2i = Vector2i(-1, -1)
+# Set by _try_swap when the swap was reverted (no match, no commit). Swap
+# Anywhere reads it so the charge is only spent on a swap that actually stuck.
+var _last_swap_reverted: bool = false
 # Idle hint: set of highlighted cells (best available swap) + seconds idle.
 var _color_sense_cells: Dictionary = {}
 const IDLE_HINT_SECONDS: float = 10.0
@@ -510,6 +513,7 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	busy = true
+	_last_swap_reverted = false
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
 	await _swap_tiles(a, b)
@@ -579,6 +583,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
 				_buffer_used_this_round = true
 				_streak_bonus = 0
+				_last_swap_reverted = true
 				await _swap_tiles(a, b)
 			else:
 				_streak_bonus = 0
@@ -596,6 +601,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				await _resolve_deadlock()
 		else:
 			# Invalid swap — revert, no move consumed.
+			_last_swap_reverted = true
 			await _swap_tiles(a, b)
 			# Streak joker: a failed swap wipes the accumulated bonus regardless
 			# of whether the joker is currently equipped (cheap to reset anyway).
@@ -1557,9 +1563,13 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 	if from == cell:
 		# Same cell clicked twice — deselect without disarming.
 		return
+	# Stay armed until the swap actually sticks: a reverted (matchless) swap
+	# keeps the charge so the player can retry.
+	await _try_swap(from, cell)
+	if _last_swap_reverted:
+		return
 	_armed_consumable = ""
 	RunData.consume("swap_anywhere")
-	await _try_swap(from, cell)
 	swap_anywhere_used.emit()
 
 
@@ -2284,7 +2294,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# capped 50g. Per design this double-dips — round-end interest still pays too.
 			# Easy Money adds +1 per copy regardless of interest amount.
 			var gold_before: int = RunData.gold
-			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, 50)
+			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, RunData.effective_interest_cap())
 			var total: int = interest + RunData.count_permanent("easy_money")
 			if total > 0:
 				RunData.add_gold(int(float(total) * RunData.gold_gain_multiplier()))
@@ -3015,6 +3025,11 @@ func serialize() -> Dictionary:
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
 		"wave_cleared":   _wave_cleared,
+		"buffer_used":    _buffer_used_this_round,
+		"color_matches":  _color_match_count.duplicate(),
+		"conn_colors":    _connoisseur_colors_seen.keys(),
+		"spread_cc":      _spread_cc_match_count,
+		"wc_charges":     _wildcard_charges_remaining,
 	}
 
 
@@ -3079,6 +3094,24 @@ func deserialize(data: Dictionary) -> void:
 	# saves predating these fields fall back to defaults (no progress to keep).
 	_wave_threshold = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
 	_wave_cleared   = int(data.get("wave_cleared", 0))
+	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
+	# JSON turns int dict keys into strings, so re-int them on load.
+	_buffer_used_this_round = bool(data.get("buffer_used", false))
+	_color_match_count.clear()
+	var cm: Dictionary = data.get("color_matches", {})
+	for k in cm:
+		_color_match_count[int(k)] = int(cm[k])
+	_connoisseur_colors_seen.clear()
+	for c in Array(data.get("conn_colors", [])):
+		_connoisseur_colors_seen[int(c)] = true
+	_spread_cc_match_count = int(data.get("spread_cc", 0))
+	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
+	# the remaining placements are not lost across save/load.
+	_wildcard_charges_remaining = int(data.get("wc_charges", 0))
+	if _wildcard_charges_remaining > 0 and _wildcard_charges_remaining < WILDCARD_PLACEMENTS_PER_USE:
+		_armed_consumable = "wildcard_candy"
+	else:
+		_wildcard_charges_remaining = 0
 
 
 # Score and pop any blackout-colored tiles that have settled on the bottom row.

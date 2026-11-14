@@ -34,15 +34,15 @@ mechanics.
 Hot shared files in match3: `scripts/RunData.gd`, `scripts/Board.gd`,
 `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`
 (catalogs: append, never reorder), `scenes/Main.tscn`, `scenes/Shop.tscn`,
-`CHANGELOG.md` and `FUTURE_IDEAS.md` (add at the top / end, keep both sides on conflict).
+`FUTURE_IDEAS.md` (add at the end, keep both sides on conflict). Changelog entries are fragments under `changelog.d/`, never edits to `CHANGELOG.md`.
 
 ## Branches, commits, PRs
 
 - One issue = one branch (`<type>/issue-<n>-<slug>`) = one PR against `main`.
   Atlas worktrees live under `.claude/worktrees/<issue>/match3`.
 - Commit and push to your branch often so work is never stranded on one laptop.
-- **Before opening a PR, run `/wrapup`** (CHANGELOG, FUTURE_IDEAS, CLAUDE.md,
-  README stats, `RunData.VERSION` bump). No exceptions, even for small PRs.
+- **Before opening a PR, run `/wrapup`** (changelog fragment, FUTURE_IDEAS, CLAUDE.md,
+  README stats; the version is stamped at ship time by `pf-ship.sh`). No exceptions, even for small PRs.
 - **CI check:** `.github/workflows/ci.yml` runs on every PR and push to `main`
   (import + boot check). Do not merge a PR whose check is red.
 - **Never push to or force-push `main`**, and never push to the other dev's
