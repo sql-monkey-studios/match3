@@ -199,6 +199,14 @@ func _test_scorer() -> void:
 	for d in range(0, 8):
 		_check(BoardScorer.mult_lock_value(d) >= BoardScorer.cascade_multiplier(d, 0.0) - 0.0001, "scorer: mult_lock_value >= live at depth %d" % d)
 
+	_check(_approx(BoardScorer.grizzled_factor(9, 1), 1.3), "scorer: grizzled round 9, 1 copy = 1.3")
+	_check(_approx(BoardScorer.grizzled_factor(9, 1, 1.3), 1.69), "scorer: grizzled replay compounds below the cap")
+	_check(_approx(BoardScorer.grizzled_factor(9, 3), 2.0), "scorer: grizzled 3 copies capped at 2.0")
+	_check(_approx(BoardScorer.grizzled_factor(9, 1, 1.9), 2.0), "scorer: grizzled cap applies to the total")
+	_check(_approx(BoardScorer.grizzled_factor(0, 2), 1.0), "scorer: grizzled round 0 = 1.0")
+	_check(BoardScorer.risk_taker_active(3) and BoardScorer.risk_taker_active(0) and not BoardScorer.risk_taker_active(4), "scorer: risk taker fires at <= 3 swaps")
+	_check(BoardScorer.dual_match_active(0, 2) and not BoardScorer.dual_match_active(1, 2) and not BoardScorer.dual_match_active(0, 1), "scorer: dual match gate (depth 0, 2+ groups)")
+
 	RunData.permanent_items = ["compound_sweetness"]
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 0), 1.0), "scorer: compound wave 0 no bonus")
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 3), 1.0 + 0.05 * 3), "scorer: compound works without cascade bonus")

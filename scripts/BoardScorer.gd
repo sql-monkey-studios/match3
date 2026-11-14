@@ -81,3 +81,25 @@ const MULT_LOCK_FLOOR_PER_DEPTH: float = 0.25
 static func mult_lock_value(virtual_depth: int, compound_wave_index: int = 0) -> float:
 	var live: float = cascade_multiplier(virtual_depth, 0.0, compound_wave_index)
 	return maxf(live, MULT_LOCK_FLOOR_BASE + MULT_LOCK_FLOOR_PER_DEPTH * float(virtual_depth))
+
+
+# Grizzled (#82): per-wave multiplier = (1 + sqrt(round)/8 floored to 0.1) ^ copies,
+# compounded onto `prior` (an earlier Wax / Apprentice replay in the same wave)
+# and capped at GRIZZLED_MULT_CAP on the TOTAL.
+const GRIZZLED_MULT_CAP: float = 2.0
+static func grizzled_factor(round_number: int, copies: int, prior: float = 1.0) -> float:
+	var factor: float = 1.0 + sqrt(float(round_number)) / 8.0
+	factor = floor(factor * 10.0) / 10.0
+	return minf(prior * pow(factor, copies), GRIZZLED_MULT_CAP)
+
+
+# Risk Taker fires at this many swaps left or fewer (caller subtracts the swap
+# that is still in flight).
+const RISK_TAKER_MOVES: int = 3
+static func risk_taker_active(moves_left: int) -> bool:
+	return moves_left <= RISK_TAKER_MOVES
+
+
+# Dual Match fires only on the wave a swap directly caused, with 2+ groups.
+static func dual_match_active(cascade_depth: int, group_count: int) -> bool:
+	return cascade_depth == 0 and group_count >= 2

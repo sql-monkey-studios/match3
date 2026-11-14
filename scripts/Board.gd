@@ -145,7 +145,7 @@ const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly 
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
-const GRIZZLED_MULT_CAP: float = 2.0           # grizzled: max cascade mult factor (hit ~round 64)
+const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
 const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker sell total / this
 const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
 const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
@@ -1769,18 +1769,17 @@ func _resolve_cascade() -> void:
 		# Joker Wax: double a chosen joker's effect on next match, then clear.
 		_dispatch_joker_wax_effects(groups, wave)
 		if run_apprentice:
+			# First on_match joker (in slot order) whose replay would really do
+			# something. The use is only spent when one fires (#82).
 			var first_on_match_id: String = ""
 			for jid in RunData.joker_slots:
-				if Jokers.by_id(jid).get("category", "") == "on_match":
+				if Jokers.by_id(jid).get("category", "") == "on_match" and _on_match_would_fire(jid, groups, wave):
 					first_on_match_id = jid
 					break
 			if first_on_match_id != "":
 				RunData.apprentice_used = true
 				for _ac in range(apprentice_copies):
 					_dispatch_on_match_effects_for_joker(first_on_match_id, groups, wave)
-		# Streak joker: contribute flat bonus chips to this wave.
-		if _player_has_joker("streak"):
-			wave.bonus_chips += _streak_bonus
 		# Activate every super candy currently in a match. Each activation
 		# dispatches its joker-effect list into `wave`.
 		var activated_cells: Dictionary = {}
@@ -2208,44 +2207,98 @@ func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
 # Used by Joker Wax and Apprentice.
 func _dispatch_on_match_effects_for_joker(joker_id: String, groups: Array, wave: Dictionary) -> void:
 	var owned_single: Dictionary = {joker_id: true}
-	_apply_on_match_per_wave(owned_single, wave)
+	_apply_on_match_per_wave(owned_single, groups, wave)
 	for group in groups:
 		_apply_on_match_per_group(owned_single, group, wave)
 
 
 # Apply every on-match joker the player owns. Per-wave effects fire once for
 # the whole cascade wave; per-group effects fire once for each matched group.
-# New on-match jokers belong in one of the two helpers below.
+# New on-match jokers belong in one of the two helpers below (so Joker Wax and
+# Apprentice can replay them). Color tracking runs exactly once per group here,
+# never inside the replayable helpers (#82).
 func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
-	if RunData.joker_slots.is_empty():
+	if RunData.joker_slots.is_empty() or groups.is_empty():
 		return
 	var owned: Dictionary = {}
 	for j in RunData.get_jokers_for_category("on_match"):
 		owned[j.id] = true
-	if owned.is_empty():
-		return
-	# Dual Match: fires only on the wave directly caused by the player's swap
-	# (cascade_depth == 0) when 2+ separate match groups exist. Cascade-driven
-	# multi-group waves don't qualify — must be a direct dual-match swap.
-	if owned.has("dual_match") and int(wave.cascade_depth) == 0 and groups.size() >= 2:
-		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
-		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
-	_apply_on_match_per_wave(owned, wave)
+	if not owned.is_empty():
+		_apply_on_match_per_wave(owned, groups, wave)
 	for group in groups:
-		_apply_on_match_per_group(owned, group, wave)
+		# Tracked even with no on_match joker owned: Connoisseur (passive) reads it.
+		_track_match_colors(group)
+		if not owned.is_empty():
+			_apply_on_match_per_group(owned, group, wave)
+
+
+# Color Hoarder / Connoisseur bookkeeping. Called once per matched group.
+# Stamps the group with its running count so replays read it without mutating.
+func _track_match_colors(group: Dictionary) -> void:
+	var group_color: int = int(group.type)
+	if group_color < 0:
+		return
+	var count: int = int(_color_match_count.get(group_color, 0)) + 1
+	_color_match_count[group_color] = count
+	group["color_count_after"] = count
+	_connoisseur_colors_seen[group_color] = true
+
+
+# Would replaying this on_match joker (Apprentice) change anything this wave?
+# Only the conditional jokers can no-op; everything else always does something.
+func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
+	match jid:
+		"dual_match":
+			return BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size())
+		"risk_taker":
+			return BoardScorer.risk_taker_active(RunData.moves_remaining - (1 if _swap_in_progress else 0))
+		"streak":
+			return _streak_bonus > 0
+		"grizzled":
+			return float(wave.get("grizzled_mult", 1.0)) < BoardScorer.GRIZZLED_MULT_CAP
+		"color_hoarder":
+			for g in groups:
+				if int(g.get("color_count_after", 0)) >= 5:
+					return true
+			return false
+		"oversize":
+			for g in groups:
+				if int(g.cells.size()) > 3:
+					return true
+			return false
+		"lone_wolf":
+			return LONE_WOLF_BASE - (RunData.joker_slots.size() - 1) * LONE_WOLF_PENALTY > 0
+		"portfolio":
+			var sell_total: int = 0
+			for other in RunData.joker_slots:
+				if other != "portfolio":
+					sell_total += RunData.get_joker_sell_price(other)
+			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
+	return true
 
 
 # Effects that fire once per cascade wave regardless of group count.
-func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
-	# Grizzled — multiplies cascade mult by (1 + sqrt(round)/8), capped at ×2.
-	# Cap is applied AFTER the per-copy pow() expansion so polished Grizzled
-	# can't compound past the cap.
+func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary) -> void:
+	# Streak: flat chips from the running bonus. Growth (already copy-aware)
+	# happens in _try_swap, so a replay adds one more _streak_bonus, not copies x.
+	if owned.has("streak"):
+		wave.bonus_chips += _streak_bonus
+	# Grizzled: multiplies cascade mult by (1 + sqrt(round)/8), capped at x2 on
+	# the TOTAL. A replay (Wax / Apprentice) compounds again below the cap.
 	if owned.has("grizzled"):
-		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
-		factor = floor(factor * 10.0) / 10.0
-		var compounded: float = pow(factor, RunData.count_joker_copies("grizzled"))
-		wave["grizzled_mult"] = min(compounded, GRIZZLED_MULT_CAP)
+		wave["grizzled_mult"] = BoardScorer.grizzled_factor(RunData.round_number, RunData.count_joker_copies("grizzled"), float(wave.get("grizzled_mult", 1.0)))
+	# Risk Taker: +50% per copy at <= 3 swaps left; additive across replays so a
+	# Wax of one copy reads as x2.0. Applied in _score_wave after Sugar Rush.
+	if owned.has("risk_taker"):
+		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
+		if BoardScorer.risk_taker_active(rt_moves):
+			wave["risk_taker_bonus"] = float(wave.get("risk_taker_bonus", 0.0)) + 0.5 * RunData.count_joker_copies("risk_taker")
+	# Dual Match: only the wave directly caused by the player's swap
+	# (cascade_depth == 0) with 2+ separate match groups.
+	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
+		var dm_copies: int = RunData.count_joker_copies("dual_match")
+		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
+		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 
 
 # Effects that fire once per matched group within the wave.
@@ -2296,15 +2349,10 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# --- Austin content-pack on-match jokers ---
 	# Color Hoarder: after 5+ matches of a color this round, every additional
 	# match of that color adds +20 base chips. The 5th match itself counts.
-	# Connoisseur: track distinct colors matched this round (used by _score_wave).
-	# Both feed off the same group.type so they share an extracted color.
-	var group_color: int = int(group.type)
-	if group_color >= 0:
-		var prev: int = int(_color_match_count.get(group_color, 0))
-		_color_match_count[group_color] = prev + 1
-		if owned.has("color_hoarder") and prev + 1 >= 5:
-			wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
-		_connoisseur_colors_seen[group_color] = true
+	# Reads the count stamped by _track_match_colors (read-only here, so
+	# replays from Wax / Apprentice never bump the counters).
+	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
+		wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -2626,13 +2674,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# Sugar Rush: +40% on each charged swap's cascade waves (was 1.5× pre-EA).
 	if RunData.sugar_rush_charges > 0:
 		base_total *= 1.4
-	# Risk Taker: +50% base chips per copy while moves_remaining ≤ 3. The
-	# pending swap-cost decrement hasn't applied yet in _swap_in_progress
-	# cascades, so subtract 1 for parity with Last Stand's check.
-	if _player_has_joker("risk_taker"):
-		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
-		if rt_moves <= 3:
-			base_total *= (1.0 + 0.5 * RunData.count_joker_copies("risk_taker"))
+	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
+	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
+	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).

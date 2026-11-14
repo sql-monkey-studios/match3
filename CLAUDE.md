@@ -81,6 +81,7 @@ wave_base += bonus_chips
 wave_base *= score_mirror_mult        # ×1.25 per Score Mirror activation this wave (resets per wave)
 wave_base *= spice_up_mult()          # flat Spice Up multiplier (1.0 if no copies)
 wave_base *= 1.4 if sugar_rush active # one charge consumed per wave (was 1.5 pre-EA)
+wave_base *= 1 + wave.risk_taker_bonus                # 0.5 per Risk Taker copy at <= 3 swaps; set per wave in _apply_on_match_per_wave (additive over Wax/Apprentice replays), read here (#82)
 wave_base *= 1 + 0.75 × first_strike_copies if first_strike   # one-shot per round, additive over copies (was 2× multiplicative)
 wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock, compound_sweetness_wave_index))
 ```
@@ -158,6 +159,8 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 **Pre-EA balance pass — Trickle counter (B9):** `RunData.trickle_match_counter` is the rolling counter. Run-scoped, reset only on `start_new_run` and persisted via save/load. Previously lived on Board as `_trickle_counter` which reset every round (Board reloads per round) — that contradicted the joker's "rolling" framing.
 
 **Pre-EA balance pass — Quick Hands consume site (B11):** Quick Hands voucher consumption moved into Board's `_try_swap` success branch ONLY. It emits `move_refunded(+1)` before `move_made` so net cost is 0, and Main's `_on_move_made` now unconditionally deducts -1. Matchless commits (Sticky / Mulligan / bomb-defuse) already pay 0 via their own refund(+1)/move_made(-1) pair — letting QH eat its charge there was wasted gold.
+
+**On-match dispatch (#82):** Joker Wax and Apprentice replay an on_match joker through `_dispatch_on_match_effects_for_joker`, which only calls `_apply_on_match_per_wave(owned, groups, wave)` and `_apply_on_match_per_group(owned, group, wave)`. Streak, Grizzled, Risk Taker and Dual Match therefore live in the per-wave helper (replay-safe: Streak adds one more `_streak_bonus`, Grizzled compounds below the x2 total cap, Risk Taker adds to `wave.risk_taker_bonus`). Color tracking (`_track_match_colors`, stamps `group.color_count_after`) runs once per group in `_dispatch_on_match_effects` and also for Connoisseur-only builds (no early return on an empty on_match set); Color Hoarder reads the stamp and never mutates the counters. Apprentice scans slots for the first on_match joker for which `_on_match_would_fire` is true and only sets `apprentice_used` when one fires. Consumable/blackout mini-waves never go through the dispatch, so they no longer get Risk Taker.
 
 **Pre-EA balance pass — Apprentice slot scan (F-003):** Apprentice fires the FIRST on_match joker (scanned via `for jid in RunData.joker_slots`), not blindly `joker_slots[0]`. `_sort_joker_slots` puts passive jokers at index 0, so owning any passive (Reckless / Buffer / Patience / Last Stand / Diagonal Hop / Long Reach / Connoisseur / Shiny Candy) used to silently no-op Apprentice while still burning the round-use flag. The `apprentice_used` flag now sets only when the scan finds a real on_match joker to fire.
 
