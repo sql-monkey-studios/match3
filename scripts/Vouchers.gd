@@ -293,11 +293,14 @@ static func by_id(id: String) -> Dictionary:
 	return _cached_by_id.get(id, {})
 
 
+# Vouchers kept in the catalog (old saves, Board checks) but never offered.
+const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN]
+
 # Returns vouchers not yet purchased this run. Fresh array, but dicts inside
 # are shared cache references — read-only.
 static func available(purchased: Array) -> Array:
 	var out: Array = []
 	for v in catalog():
-		if not purchased.has(v.id):
+		if not purchased.has(v.id) and not NOT_OFFERED.has(v.id):
 			out.append(v)
 	return out

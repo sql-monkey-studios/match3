@@ -27,10 +27,9 @@ signal cherry_pick_used
 signal super_cherry_pick_used
 # Emitted after a Barrel Roll action fully resolves.
 signal barrel_roll_used
-# Chromatic Bomb / Bomb Diffuser / Re-shuffle: emitted after each consumable's
+# Chromatic Bomb / Re-shuffle: emitted after each consumable's
 # effect fully resolves. Main listens to refresh the HUD and persist mid-round.
 signal chromatic_bomb_used
-signal bomb_diffuser_used
 signal reshuffle_used
 # Wildcard Candy: emitted once after all 3 placements are made and the item is
 # fully consumed. Main saves mid-round and refreshes the HUD on this signal.
@@ -74,11 +73,7 @@ signal sticky_candy_used
 signal swap_anywhere_used
 signal sugar_crusher_used
 signal joker_wax_used
-signal antidote_used
-signal blackout_buster_used
 signal gravity_wedge_used
-signal jelly_solvent_used
-signal cotton_spinner_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -1218,47 +1213,6 @@ func _execute_chromatic_bomb(color: int) -> void:
 	await _resolve_cascade()
 
 
-# --- Bomb Diffuser ----------------------------------------------------------
-# Defuse the bomb closest to detonating (lowest fuse). Tie-break: lowest row
-# first, then leftmost column. Routes through the existing bomb_defused signal
-# so Main's _on_bomb_defused increments WIN_DEFUSE_BOMBS progress and respawns
-# a bomb if needed. No-op (and item NOT consumed) if no bombs are on the board.
-func use_bomb_diffuser() -> bool:
-	if RunData.count_consumable("bomb_diffuser") <= 0:
-		return false
-	if busy:
-		return false
-	if not has_active_bomb():
-		return false
-	var best_cell: Vector2i = Vector2i(-1, -1)
-	var best_timer: int = BOMB_TIMER_START + 1
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null or not (tile as Tile).is_bomb:
-				continue
-			var t: int = (tile as Tile).bomb_timer
-			var better: bool = (
-				t < best_timer or
-				(t == best_timer and y > best_cell.y) or
-				(t == best_timer and y == best_cell.y and x < best_cell.x)
-			)
-			if better:
-				best_timer = t
-				best_cell = Vector2i(x, y)
-	if best_cell.x < 0:
-		return false
-	RunData.consume("bomb_diffuser")
-	busy = true
-	await _pop_matches([best_cell], {})
-	bomb_defused.emit()
-	await _apply_gravity("down")
-	await _refill("down")
-	busy = false
-	bomb_diffuser_used.emit()
-	return true
-
-
 # --- Re-shuffle -------------------------------------------------------------
 # Randomize the type of every non-special tile on the board. Bombs, super
 # candies, and cotton candy keep their state. Does not auto-cascade — the
@@ -1640,81 +1594,6 @@ func _input(event: InputEvent) -> void:
 		_clear_idle_hint()
 
 
-# --- Antidote -----------------------------------------------------------------
-# Remove all cotton candy tiles without scoring and without crediting the win condition.
-
-func use_antidote() -> void:
-	if RunData.count_consumable("antidote") <= 0:
-		return
-	RunData.consume("antidote")
-	busy = true
-	await _execute_antidote()
-	busy = false
-	antidote_used.emit()
-
-
-func _execute_antidote() -> void:
-	var cells: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile != null and (tile as Tile).is_cotton_candy:
-				cells.append(Vector2i(x, y))
-	if cells.is_empty():
-		return
-	# Pop without scoring, without CC win-condition credit.
-	var tween: Tween = create_tween().set_parallel(true)
-	for c in cells:
-		var tile: Node2D = grid[c.x][c.y]
-		if tile == null:
-			continue
-		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
-		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
-	if not cells.is_empty():
-		await tween.finished
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
-
-
-# --- Blackout Buster ----------------------------------------------------------
-# Convert every blackout-color tile to a random non-blackout color.
-# The blackout color (RunData.blackout_color) itself does NOT change.
-
-func use_blackout_buster() -> void:
-	if RunData.count_consumable("blackout_buster") <= 0:
-		return
-	if busy:
-		return
-	RunData.consume("blackout_buster")
-	busy = true
-	await _execute_blackout_buster()
-	busy = false
-	blackout_buster_used.emit()
-
-
-func _execute_blackout_buster() -> void:
-	if RunData.blackout_color < 0:
-		return  # no blackout active — safe no-op
-	var changed: bool = false
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.type == RunData.blackout_color and not t.is_cotton_candy and not t.is_bomb and not t.is_super and not t.is_wildcard:
-				var new_type: int = randi() % NUM_TYPES
-				while new_type == RunData.blackout_color:
-					new_type = randi() % NUM_TYPES
-				t.set_type(new_type)
-				changed = true
-	# After converting, a cascade may form.
-	if changed:
-		await _resolve_cascade()
-
-
 # --- Gravity Wedge ------------------------------------------------------------
 # Arm flag in RunData; consumed at the start of the next _resolve_cascade call.
 
@@ -1728,67 +1607,6 @@ func arm_gravity_wedge() -> bool:
 
 func is_gravity_wedge_armed() -> bool:
 	return RunData.gravity_wedge_armed
-
-
-# --- Jelly Solvent ------------------------------------------------------------
-# Strip 1 jelly layer from every jellied cell.
-
-func use_jelly_solvent() -> void:
-	if RunData.count_consumable("jelly_solvent") <= 0:
-		return
-	RunData.consume("jelly_solvent")
-	busy = true
-	await _execute_jelly_solvent()
-	busy = false
-	jelly_solvent_used.emit()
-
-
-func _execute_jelly_solvent() -> void:
-	var stripped: int = 0
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			if jelly_grid[x][y] > 0:
-				jelly_grid[x][y] = max(0, jelly_grid[x][y] - 1)
-				stripped += 1
-	if stripped > 0:
-		jelly_layer_destroyed.emit(stripped)
-		_refresh_jelly_overlay()
-
-
-# --- Cotton Spinner -----------------------------------------------------------
-# Spawn 3 cotton candies on random normal tiles.
-
-func use_cotton_spinner() -> void:
-	if RunData.count_consumable("cotton_spinner") <= 0:
-		return
-	RunData.consume("cotton_spinner")
-	busy = true
-	_execute_cotton_spinner()
-	busy = false
-	cotton_spinner_used.emit()
-
-
-func _execute_cotton_spinner() -> void:
-	var candidates: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.is_cotton_candy or t.is_bomb or t.is_super or t.is_wildcard:
-				continue
-			candidates.append(Vector2i(x, y))
-	candidates.shuffle()
-	var to_spawn: int = mini(3, candidates.size())
-	for i in range(to_spawn):
-		var cell: Vector2i = candidates[i]
-		(grid[cell.x][cell.y] as Tile).set_cotton_candy(true)
-		# Bump the cotton candy target if the win condition is active, so the
-		# player is rewarded for making more targets to destroy.
-		if RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
-			RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
-			cotton_candy_target_changed.emit()
 
 
 # Called by Main to freeze the board at round end.

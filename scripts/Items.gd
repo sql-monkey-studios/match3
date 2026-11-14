@@ -136,16 +136,6 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_RARE,
 	})
 	list.append({
-		"id": "bomb_diffuser",
-		"name": "Bomb Diffuser",
-		"description": "Defuse the bomb closest to detonating. Counts as a defuse. Costs no swaps.",
-		"cost": 30,
-		"category": "consumable",
-		"effect": "bomb_diffuser",
-		"rarity": "uncommon",
-		"weight": WEIGHT_UNCOMMON,
-	})
-	list.append({
 		"id": "reshuffle",
 		"name": "Re-shuffle",
 		"description": "Randomly reassign every candy's color. Bombs, super candies, and cotton candy are untouched. Costs no swaps.",
@@ -379,27 +369,6 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
-	# Boss-specific counters
-	list.append({
-		"id": "antidote",
-		"name": "Antidote",
-		"description": "Clears all cotton candy on the board. Does NOT count toward Cotton Candy win goal.",
-		"cost": 35,
-		"category": "consumable",
-		"effect": "antidote",
-		"rarity": "uncommon",
-		"weight": WEIGHT_UNCOMMON,
-	})
-	list.append({
-		"id": "blackout_buster",
-		"name": "Blackout Buster",
-		"description": "Converts every blackout-color tile to a random non-blackout color. Does not change the blackout color itself.",
-		"cost": 30,
-		"category": "consumable",
-		"effect": "blackout_buster",
-		"rarity": "uncommon",
-		"weight": WEIGHT_UNCOMMON,
-	})
 	list.append({
 		"id": "gravity_wedge",
 		"name": "Gravity Wedge",
@@ -407,27 +376,6 @@ static func _build_catalog() -> Array:
 		"cost": 25,
 		"category": "consumable",
 		"effect": "gravity_wedge",
-		"rarity": "common",
-		"weight": WEIGHT_COMMON,
-	})
-	# Win-condition assists
-	list.append({
-		"id": "jelly_solvent",
-		"name": "Jelly Solvent",
-		"description": "Strip 1 jelly layer from every jellied cell. Great against Layered Jelly boss.",
-		"cost": 50,
-		"category": "consumable",
-		"effect": "jelly_solvent",
-		"rarity": "uncommon",
-		"weight": WEIGHT_UNCOMMON,
-	})
-	list.append({
-		"id": "cotton_spinner",
-		"name": "Cotton Spinner",
-		"description": "Spawn 3 cotton candies on random normal tiles. Use to fill targets or set up adjacency clears.",
-		"cost": 22,
-		"category": "consumable",
-		"effect": "cotton_spinner",
 		"rarity": "common",
 		"weight": WEIGHT_COMMON,
 	})

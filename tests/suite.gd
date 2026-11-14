@@ -27,6 +27,7 @@ func run() -> int:
 	_test_repeat_pick()
 	_test_win_table()
 	_test_catalogs()
+	_test_content_fixes()
 	_test_save_roundtrip()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -438,7 +439,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 2, "win migrate: v1 stamped v2")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 3, "win migrate: v1 stamped current (3)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -569,6 +570,33 @@ func _test_catalogs() -> void:
 	_check(all_colors, "catalog items: shape boost for every tile color")
 
 
+# --- #82 content fixes -------------------------------------------------------
+
+func _test_content_fixes() -> void:
+	for id in ["bomb_diffuser", "antidote", "blackout_buster", "jelly_solvent", "cotton_spinner"]:
+		_check(Items.by_id(id).is_empty(), "82: %s removed from item catalog" % id)
+		_check(RunData.REMOVED_CONSUMABLE_REFUNDS.has(id), "82: %s has a refund entry" % id)
+	_check(not Vouchers.by_id("lucky_spawn").is_empty(), "82: lucky_spawn still in voucher catalog")
+	var offered: bool = false
+	for v in Vouchers.available([]):
+		if v.id == "lucky_spawn":
+			offered = true
+	_check(not offered, "82: lucky_spawn not in the offer pool")
+
+	var v2: Dictionary = {"save_version": 2, "gold": 10,
+		"consumables": ["antidote", "cherry_pick", "jelly_solvent"],
+		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
+	var m: Dictionary = RunData._migrate_save(v2)
+	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
+	_check(m["save_version"] == 3 and not m.has("ante_voucher_id"), "82 migrate: stamped v3, unpurchased lucky_spawn offer erased")
+	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
+	var kept: Dictionary = RunData._migrate_save({"save_version": 2, "ante_voucher_id": "lucky_spawn", "purchased_vouchers": ["lucky_spawn"]})
+	_check(kept["ante_voucher_id"] == "lucky_spawn" and kept["purchased_vouchers"] == ["lucky_spawn"], "82 migrate: purchased lucky_spawn stays")
+	var bare: Dictionary = RunData._migrate_save({"save_version": 2, "scene": "shop"})
+	_check(not bare.has("gold") and not bare.has("consumables"), "82 migrate: absent keys stay absent")
+
+
 # --- RunData save/load round trip -------------------------------------------
 
 # Non-default value for a field, chosen by type. Overrides cover fields that
@@ -675,6 +703,14 @@ func _test_save_roundtrip() -> void:
 	RunData.consumables = ["color_sense", "score_burst", "color_sense"]
 	RunData.gold = 100
 	RunData.save_game("main")
+	# Re-stamp the file as version 2 so the v2 -> v3 migration step runs on load.
+	var old_file: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.READ)
+	var old_save: Dictionary = JSON.parse_string(old_file.get_as_text())
+	old_file.close()
+	old_save["save_version"] = 2
+	old_file = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	old_file.store_string(JSON.stringify(old_save))
+	old_file.close()
 	RunData.consumables = []
 	RunData.gold = 0
 	RunData.load_game()
@@ -836,8 +872,8 @@ func _test_idle_hint() -> void:
 
 	# Catalog: Color Sense is gone; removed-id migration is pure and correct.
 	_check(Items.by_id("color_sense").is_empty(), "hint: color_sense not in item catalog")
-	var mig: Dictionary = RunData.strip_removed_consumables(["color_sense", "antidote", "color_sense"])
-	_check(mig["consumables"] == ["antidote"] and mig["refund"] == 30, "hint: strip_removed_consumables drops + refunds", str(mig))
+	var mig: Dictionary = RunData.strip_removed_consumables(["color_sense", "cherry_pick", "color_sense"])
+	_check(mig["consumables"] == ["cherry_pick"] and mig["refund"] == 30, "hint: strip_removed_consumables drops + refunds", str(mig))
 
 	# Settings toggle persists (test file only, never the real settings.cfg).
 	var test_path: String = "user://settings_test_tmp.cfg"
