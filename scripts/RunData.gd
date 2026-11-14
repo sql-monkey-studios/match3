@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.101"
+const VERSION: String = "0.102"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -387,12 +387,9 @@ var _shop_state: Dictionary = {}
 #                         a round, Saving Grace auto-restores +3 swaps and sets
 #                         this to true. Reset only on start_new_run.
 # skip_tokens_used_this_ante — ante-scoped counter. Reset on ante crossover.
-# mulligan_armed        — round-scoped. Set when Match Mulligan is used;
-#                         consumed by the next failed swap.
 var quick_hands_available: bool = false
 var saving_grace_used: bool = false
 var skip_tokens_used_this_ante: int = 0
-var mulligan_armed: bool = false
 
 # --- Tommy's items pack state — May 14 2026 ---
 # sugar_rush_charges      — how many +50%-score swaps remain (0 = inactive).
@@ -472,7 +469,6 @@ func start_new_run() -> void:
 	quick_hands_available = false
 	saving_grace_used = false
 	skip_tokens_used_this_ante = 0
-	mulligan_armed = false
 	# Tommy's items pack
 	sugar_rush_charges = 0
 	first_strike_used = false
@@ -572,7 +568,9 @@ func compute_target_for(type: String) -> int:
 	var spec: Dictionary = WIN_CONDITIONS.get(type, {}).get("target", {})
 	match spec.get("kind", ""):
 		"linear":
-			raw = int((float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])) * mult)
+			var lin: float = float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])
+			# Picks 0 keeps the floor (Rainbow 4.5 -> 4); the repeat factor rounds.
+			raw = int(lin) if mult == 1.0 else roundi(lin * mult)
 		"score_frac":
 			# Fraction of the ante's Score base (extrapolated past ante 8). Score
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
@@ -587,10 +585,13 @@ func compute_target_for(type: String) -> int:
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
 				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
-			raw = int(float(base) * round_mult * mult)
+			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 300),
+			# the repeat factor rounds once on the unrounded product (no inner int()).
+			var sx: float = float(base) * round_mult
+			raw = int(sx) if mult == 1.0 else roundi(sx * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
-		raw = int(float(raw) * 0.9)
+		raw = roundi(float(raw) * 0.9)
 	return raw
 
 
@@ -1050,13 +1051,14 @@ func effective_negative_chance() -> float:
 	return NEGATIVE_OFFER_CHANCE
 
 
-# Additional cascade-bonus stacks granted by vouchers, on top of the
-# `cascade_bonus` items the player owns. Vanilla: 0.
-# Used by: BoardScorer.cascade_multiplier (combined with permanent_items.count("cascade_bonus")).
-func effective_cascade_bonus_stacks() -> int:
+# Flat multiplier bonus the Cascade Boost voucher adds to every cascade wave
+# (depth >= 1), additive with Cascade Bonus items and usable without them.
+# Vanilla: 0.0. Used by: BoardScorer._live_cascade_multiplier.
+const CASCADE_BOOST_FLAT: float = 0.5
+func cascade_flat_bonus() -> float:
 	if purchased_vouchers.has(Vouchers.VOUCHER_CASCADE_BOOST):
-		return 1
-	return 0
+		return CASCADE_BOOST_FLAT
+	return 0.0
 
 
 # Effective reroll cost, applying all reroll-related voucher effects in order.
@@ -1347,7 +1349,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 3
+const SAVE_VERSION: int = 4
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1364,7 +1366,6 @@ const SAVED_FIELDS: Array = [
 	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
 	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
 	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",
-	"mulligan_armed",
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
@@ -1445,6 +1446,16 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		var purchased = out.get("purchased_vouchers", [])
 		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
 			out.erase("ante_voucher_id")
+	if version < 4:
+		# v3 -> v4 (#83): Match Mulligan merged into Sticky Candy.
+		var cons = out.get("consumables", null)
+		if cons is Array:
+			for i in range(cons.size()):
+				if cons[i] == "match_mulligan":
+					cons[i] = "sticky_candy"
+		if bool(out.get("mulligan_armed", false)):
+			out["sticky_candy_armed"] = true
+		out.erase("mulligan_armed")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:

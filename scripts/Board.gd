@@ -113,8 +113,6 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # --- Phase 2 effect tuning --------------------------------------------------
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
-const LONE_WOLF_BASE: int = 25                 # lone wolf: base chips per match
-const LONE_WOLF_PENALTY: int = 3               # lone wolf: chips lost per other joker owned
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
@@ -138,7 +136,7 @@ const GILDED_GOLD_FRACTION: float = 0.25       # gilded: +25% of current gold as
 const MULT_SURGE_DEPTH: int = 1                # mult surge: +1 virtual depth (smaller combo seed)
 # 5-in-a-row super candy.
 const MOVE_SURGE_COUNT: int = 3                # move surge: +3 moves
-const SCORE_NUKE_BONUS: int = 200              # score nuke: +200 base chips
+const SCORE_NUKE_MULT: float = 1.0             # score nuke: +1.0 to the wave mult_bonus bucket (wave x2.0)
 const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
@@ -150,7 +148,8 @@ const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker 
 const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
 const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
 # Dual Match (on_match): triggers when a single swap creates 2+ separate match groups directly.
-const DUAL_MATCH_BONUS_CHIPS: int = 250
+const DUAL_MATCH_MULT: float = 1.5               # dual match: +1.5 to the wave mult_bonus bucket (wave x2.5)
+const COLOR_HOARDER_MULT: float = 0.35           # color hoarder: +0.35 to mult_bonus per qualifying group
 const DUAL_MATCH_REFUND_MOVES: int = 1
 
 # 2D array: grid[x][y] -> Tile or null.
@@ -212,9 +211,9 @@ var _color_match_count: Dictionary = {}
 # Connoisseur: distinct colors matched this round. Each unique color adds
 # +0.05× to cascade multiplier (cap +0.30× at all 6 colors).
 var _connoisseur_colors_seen: Dictionary = {}
-# Buffer: round-scoped one-shot. First failed swap of the round that would
-# trigger Reckless's commit cost is forgiven (revert path, no commit).
-var _buffer_uses: int = 0   # Buffer forgivenesses spent this round (limit = copies, Polish adds one)
+# Buffer: round-scoped charges. With Reckless, the first matchless swap per
+# charge is committed for 0 swaps instead of 2.
+var _buffer_uses: int = 0   # Buffer charges spent this round (limit = copies, Polish adds one)
 var _gravity_flip_carry: int = 0   # Polished Gravity Flip: flips the NEXT cascade too
 
 # --- Tommy's items pack state (per-round, resets on Board reload) ---
@@ -247,6 +246,13 @@ var _spread_cc_match_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
+# Gravity Flip spin order: down -> right -> up -> left -> down. The first step
+# (down -> right) is the old single flip, so existing behavior is preserved.
+const GRAVITY_SPIN_NEXT: Dictionary = {"down": "right", "right": "up", "up": "left", "left": "down"}
+
+
+static func next_spin_direction(direction: String) -> String:
+	return GRAVITY_SPIN_NEXT.get(direction, "down")
 # Drought boss (BOSS_WAVE): in-cascade refills are suppressed. The player banks
 # every tile they clear (across cascades AND across swaps) until they reach the
 # current threshold — at that point a refill fires, the threshold bumps for
@@ -541,9 +547,9 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				move_refunded.emit(1)
 			move_made.emit()
 		# Sticky Candy: player-armed "free matchless swap". Fires FIRST (before
-		# Mulligan / Reckless) — commit the swap at 0 cost, no match needed.
+		# Reckless) — commit the swap at 0 cost, no match needed.
 		# Does not consume a swap (move_refunded(+1) / move_made pair for 0 net).
-		# Deadlock check follows like the Mulligan path.
+		# Deadlock check follows like the Reckless commit path.
 		elif RunData.sticky_candy_armed:
 			RunData.sticky_candy_armed = false
 			_streak_bonus = 0
@@ -551,36 +557,22 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_made.emit()        # −1 base → net 0
 			await _resolve_deadlock()
 			sticky_candy_used.emit()
-		# Match Mulligan: explicit player arm — commits the matchless swap at
-		# 0 swap cost regardless of Reckless ownership. Fires BEFORE the Reckless
-		# branch so a Reckless player's MM use upgrades from a forced revert to
-		# a free commit. Banked swap is preserved (MM handles the cost waiver
-		# itself via the move_refunded(+1) / move_made pair).
-		elif RunData.mulligan_armed:
-			RunData.mulligan_armed = false
-			_streak_bonus = 0
-			move_refunded.emit(1)   # +1 pre-cancel
-			move_made.emit()        # -1 base → net 0
-			# Board is now in a non-match state; check for deadlock just like
-			# the Reckless commit path.
-			await _resolve_deadlock()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
 		elif RunData.joker_slots.has("reckless"):
-			# Buffer is the Reckless-coupled fallback: passive, once-per-round
-			# budget. With Reckless + Buffer, the first matchless commit of the
-			# round is converted into a revert. Without Reckless, Buffer is a
-			# no-op (matchless swaps already revert at 0 cost — see the else
-			# branch below). MM has already been checked above, so this branch
-			# only runs when MM isn't armed.
+			# Buffer (requires Reckless): the first matchless swap per round (per
+			# copy, Polish adds one) is committed for 0 swaps instead of 2. The
+			# round-scoped charge is spent BEFORE the banked-swap check so a banked
+			# swap is kept. Same refund-before-move_made invariant as Sticky Candy.
 			if RunData.joker_slots.has("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
 				_buffer_uses += 1
 				_streak_bonus = 0
-				_last_swap_reverted = true
-				await _swap_tiles(a, b)
+				move_refunded.emit(1)   # +1 pre-cancel
+				move_made.emit()        # -1 base -> net 0
+				await _resolve_deadlock()
 			else:
 				_streak_bonus = 0
 				if _free_swap_queued:
@@ -1460,7 +1452,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 
 # --- Sticky Candy -------------------------------------------------------------
 # Arm it; next swap is committed regardless of match requirement.
-# Resolution: sticky_candy check in _try_swap fires BEFORE Match Mulligan.
+# Resolution: sticky_candy check in _try_swap fires BEFORE the Reckless check.
 
 func arm_sticky_candy() -> bool:
 	if RunData.count_consumable("sticky_candy") <= 0:
@@ -1657,8 +1649,9 @@ func _resolve_cascade() -> void:
 	#                        gravity + refill for the remainder of the cascade
 	#                        (the chain usually dies soon after since no new
 	#                        tiles arrive to match).
-	#   gravity_direction  — "down" by default; flipped to "right" when
-	#                        Gravity Flip (intersection) fires; resets when
+	#   gravity_direction  — "down" by default; Gravity Flip
+	#                        (intersection) starts a spin (gravity_spin) that
+	#                        rotates it one step after every wave; resets when
 	#                        the cascade ends (local var).
 	var cascade_depth: int = 0
 	var combo_seed_bonus: int = 0
@@ -1681,8 +1674,14 @@ func _resolve_cascade() -> void:
 	var gravity_direction: String = pending_gravity_direction
 	if wedge_active and gravity_direction == "down":
 		gravity_direction = "right"
-	if _gravity_flip_carry > 0 and gravity_direction == "down":
-		gravity_direction = "right"   # carried over from a polished Gravity Flip
+	# Gravity Flip spin (cascade-local): once a Gravity Flip fires, gravity rotates
+	# one step after EVERY wave for the rest of this cascade. Consumable waves
+	# (Cherry Pick etc.) never set it, so they do not spin.
+	var gravity_spin: bool = false
+	if _gravity_flip_carry > 0:
+		# Carried over from a polished Gravity Flip: the spin starts this cascade.
+		gravity_spin = true
+		gravity_direction = next_spin_direction(gravity_direction)
 		_gravity_flip_carry -= 1
 	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
@@ -1824,8 +1823,9 @@ func _resolve_cascade() -> void:
 		if wave.freeze_frame_armed and not gravity_frozen:
 			gravity_frozen = true
 			wave.skip_gravity = true
-		if wave.gravity_flipped and gravity_direction == "down":
-			gravity_direction = "right"
+		if wave.gravity_flipped and not gravity_spin:
+			gravity_spin = true
+			gravity_direction = next_spin_direction(gravity_direction)
 		# Transmutes run on tile types before popping/scoring so affected tiles
 		# score under their new color in this wave.
 		for tm in wave.transmutes:
@@ -1984,6 +1984,10 @@ func _resolve_cascade() -> void:
 		else:
 			last_iter_deferred = defer_gravity_for_spawn
 		cascade_depth += 1
+		# Gravity Flip: rotate before the next wave (the activation wave already
+		# rotated once above). Skipped while Freeze Frame holds gravity.
+		if gravity_spin and not gravity_frozen:
+			gravity_direction = next_spin_direction(gravity_direction)
 		# Compound Sweetness: track wave index within this swap's cascade.
 		_compound_sweetness_wave_index += 1
 		# Cash Cascade: track the deepest cascade depth reached this round.
@@ -2185,7 +2189,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				_collect_row_destroys(cell.y, wave)
 				_collect_column_destroys(cell.x, wave)
 		"score_nuke":
-			wave.bonus_chips += SCORE_NUKE_BONUS
+			_add_mult_bonus(wave, SCORE_NUKE_MULT)
 		"demolisher":
 			if polish_pass:
 				_destroy_cells(EffectShapes.clipped_manhattan(cell, DEMOLISHER_RADIUS + 1, 2 * DEMOLISHER_RADIUS), wave)
@@ -2297,7 +2301,7 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 					return true
 			return false
 		"lone_wolf":
-			return LONE_WOLF_BASE - (RunData.joker_slots.size() - 1) * LONE_WOLF_PENALTY > 0
+			return BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1) > 0.0
 		"portfolio":
 			var sell_total: int = 0
 			for other in RunData.joker_slots:
@@ -2305,6 +2309,12 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 					sell_total += RunData.get_joker_sell_price(other)
 			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
 	return true
+
+
+# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf
+# and Color Hoarder. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
+func _add_mult_bonus(wave: Dictionary, amount: float) -> void:
+	wave["mult_bonus"] = float(wave.get("mult_bonus", 0.0)) + amount
 
 
 # Effects that fire once per cascade wave regardless of group count.
@@ -2323,11 +2333,17 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 		if BoardScorer.risk_taker_active(rt_moves):
 			wave["risk_taker_bonus"] = float(wave.get("risk_taker_bonus", 0.0)) + 0.5 * RunData.count_joker_copies("risk_taker")
+	# Lone Wolf: once per wave, +0.5 mult_bonus minus 0.1 per other joker (min 0),
+	# per copy. Capped with the rest of the bucket in _score_wave.
+	if owned.has("lone_wolf"):
+		var lw: float = BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1)
+		if lw > 0.0:
+			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")))
 	# Dual Match: only the wave directly caused by the player's swap
 	# (cascade_depth == 0) with 2+ separate match groups.
 	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
 		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
+		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies))
 		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 
 
@@ -2358,12 +2374,6 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# Trickle — rolling counter on RunData. +1 swap per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
 		wave.moves_refunded += RunData.bump_trickle(RunData.count_joker_copies("trickle"), TRICKLE_THRESHOLD)
-	# Lone Wolf — +20 chips per group, −5 per other joker owned.
-	if owned.has("lone_wolf"):
-		var others: int = RunData.joker_slots.size() - 1
-		var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
-		if bonus > 0:
-			wave.bonus_chips += bonus * RunData.count_joker_copies("lone_wolf")
 	# Stonks — +1 sell value per match group (carries over between rounds).
 	# Excluded from Polish (POLISH_EXCLUDED) — left as a flat +1 to preserve
 	# stable mid-round sell-value accounting.
@@ -2382,7 +2392,7 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# Reads the count stamped by _track_match_colors (read-only here, so
 	# replays from Wax / Apprentice never bump the counters).
 	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
-		wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
+		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")))
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -2717,6 +2727,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
 	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
 	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
+	# Joker mult bucket (Score Nuke, Dual Match, Lone Wolf, Color Hoarder): additive
+	# inside the bucket, capped, separate from every other multiplier.
+	base_total *= 1.0 + minf(float(wave.get("mult_bonus", 0.0)), BoardScorer.JOKER_MULT_BONUS_CAP)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
@@ -2777,8 +2790,8 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 # Gravity slides tiles in the given direction and returns when the tween is
 # done. Direction "down" (default) is the standard match-3 behavior: tiles
 # fall to the bottom row. Direction "right" is the Gravity Flip mode (tiles
-# slide toward the right column). Only "down" and "right" are supported right
-# now — adding more directions is a matter of mirroring the write-pointer loop.
+# slide toward the right column). "up" and "left" are also supported (Gravity
+# Shift boss, Gravity Flip spin).
 func _apply_gravity(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false

@@ -43,8 +43,8 @@ const POLISH_TEXT: Dictionary = {
 	"color_sweep": "Polished: sweeps a 7x7 area instead of 5x5.",
 	"color_bomb": "Polished: also destroys every tile of one random other color.",
 	"void": "Polished: removes the 2 least common colors.",
-	"gravity_flip": "Polished: the flip also applies to your next swap.",
-	"buffer": "Polished: two safe reverts per round.",
+	"gravity_flip": "Polished: the spin also starts on your next swap.",
+	"buffer": "Polished: two free matchless swaps per round.",
 }
 static var _cached_catalog: Array = []
 static var _cached_by_id: Dictionary = {}
@@ -79,14 +79,14 @@ static func _build_catalog() -> Array:
 			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
-	list.append(_make("lone_wolf",      "Lone Wolf",        "+25 base points per match. −3 for each other joker you own. (At full 5-joker capacity: +13)",
+	list.append(_make("lone_wolf",      "Lone Wolf",        "Once per wave, adds +0.5x to the wave multiplier, minus 0.1x for each other joker you own (min 0). Solo: +0.5x. At full 5-joker capacity: +0.1x. Shares one capped bonus pool with Dual Match, Score Nuke and Color Hoarder (max +3.0x total).",
 			45,  "on_match", "uncommon"))
 
 	list.append(_make("portfolio",      "Portfolio",        "Every match earns base points equal to 1/10th of the total sell value of your other owned jokers.",
 			75,  "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
-	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), add +250 base points and refund 1 swap.",
+	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke and Color Hoarder (max +3.0x total).",
 			120, "on_match", "rare"))
 
 	# --- 4-in-a-row (super candy effects) ----------------------------------
@@ -108,7 +108,7 @@ static func _build_catalog() -> Array:
 			100, "shape_intersection", "uncommon"))
 	list.append(_make("area_bomb",      "Area Bomb",        "When the super candy activates, destroys all tiles in a 3×3 area centered on it.",
 			100, "shape_intersection", "uncommon"))
-	list.append(_make("gravity_flip",   "Gravity Flip",     "When the super candy activates, gravity shifts 90° for one full cascade.",
+	list.append(_make("gravity_flip",   "Gravity Flip",     "When the super candy activates, gravity rotates 90° after every wave for the rest of the cascade (down, right, up, left, ...).",
 			130, "shape_intersection", "rare"))
 	list.append(_make("color_sweep",    "Color Sweep",      "When the super candy activates, destroys all same-color tiles within a 5×5 area.",
 			110, "shape_intersection", "uncommon"))
@@ -116,7 +116,7 @@ static func _build_catalog() -> Array:
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("free_lookahead", "Free Lookahead",   "Each super candy activated in a single swap (including chains) banks 2 free swaps. Banked swaps carry over and are spent one at a time via the HUD button.",
 			135, "shape_intersection", "rare"))
-	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is. Needs Cascade Bonus to do anything.",
+	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is. Needs Cascade Bonus or Cascade Boost to do anything.",
 			120, "shape_intersection", "rare"))
 
 	list.append(_make("barnstormer",    "Barnstormer",      "When the super candy activates, adds 1 Barrel Roll to your inventory.",
@@ -129,7 +129,7 @@ static func _build_catalog() -> Array:
 			110, "shape_5", "uncommon"))
 	list.append(_make("full_cross",     "Full Cross",       "When the super candy activates, clears the entire row AND column of the super candy.",
 			115, "shape_5", "uncommon"))
-	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +200 base points before multipliers.",
+	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +1.0x to the wave multiplier (the wave scores double). Shares one capped bonus pool with Dual Match, Lone Wolf and Color Hoarder (max +3.0x total).",
 			115, "shape_5", "uncommon"))
 	list.append(_make("demolisher",     "Demolisher",       "When the super candy activates, destroys all tiles in a 5×5 area centered on it.",
 			125, "shape_5", "rare"))
@@ -152,7 +152,7 @@ static func _build_catalog() -> Array:
 			115, "shape_square", "uncommon"))
 	list.append(_make("interest_spike", "Interest Spike",   "When the super candy activates, pays this round's interest immediately. Interest also pays normally at round end.",
 			120, "shape_square", "rare"))
-	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves. Needs Cascade Bonus to do anything.",
+	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves. Needs Cascade Bonus or Cascade Boost to do anything.",
 			135, "shape_square", "rare"))
 
 	# --- Passive (non-powerup) ---------------------------------------------
@@ -191,7 +191,7 @@ static func _build_catalog() -> Array:
 			"While you have 3 or fewer swaps remaining, every match earns +50% base points.",
 			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
-			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +20 base points.",
+			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +0.35x to that wave multiplier (shared capped pool, max +3.0x total).",
 			35,  "on_match", "common"))
 	list.append(_make("sniper",         "Sniper",
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
@@ -200,7 +200,7 @@ static func _build_catalog() -> Array:
 			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
-			"Requires Reckless to do anything. Once per round (per copy), your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",
+			"Requires Reckless. The first matchless swap each round (per copy) is committed for 0 swaps instead of reverting or costing 2.",
 			95, "passive", "rare"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
