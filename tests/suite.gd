@@ -29,6 +29,7 @@ func run() -> int:
 	_test_catalogs()
 	_test_content_fixes()
 	_test_save_roundtrip()
+	_test_round_stats()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -897,6 +898,54 @@ func _test_save_migration() -> void:
 				TYPE_ARRAY: want = []
 				_: want = {}
 		_check(_same(got, want), "minimal save: '%s' defaults correctly" % f, "got %s want %s" % [str(got), str(want)])
+
+
+func _test_round_stats() -> void:
+	var st: Dictionary = RunData.stats_new()
+	RunData.stats_add(st, "cascades")
+	RunData.stats_add(st, "cascades", 2)
+	RunData.stats_max(st, "big_pop", 9)
+	RunData.stats_max(st, "big_pop", 5)
+	RunData.stats_color(st, "colors", 2, 4)
+	RunData.stats_color(st, "colors", 2, 1)
+	RunData.stats_color(st, "colors", 9, 7)  # out of range ignored
+	_check(st["cascades"] == 3, "stats: add accumulates")
+	_check(st["big_pop"] == 9, "stats: max keeps the largest")
+	_check(st["colors"] == [0, 0, 5, 0, 0, 0], "stats: per-colour accumulates, bad colour ignored")
+	var partial: Dictionary = {}
+	RunData.stats_add(partial, "long")
+	RunData.stats_color(partial, "color_waves", 1)
+	_check(partial["long"] == 1 and partial["color_waves"][1] == 1 and partial["color_waves"].size() == 6, "stats: missing keys tolerated")
+
+	var rs: Dictionary = {}
+	for i in range(30):
+		RunData.stats_roll(rs, {"round": i + 1}, 24)
+	_check(rs["hist"].size() == 24 and rs["hist"][0]["round"] == 7 and rs["hist"][23]["round"] == 30, "stats: roll-over keeps only the last 24")
+	_check(rs["cur"] == {}, "stats: roll clears current")
+
+	var saved_rs: Dictionary = RunData.round_stats
+	var saved_wc: String = RunData.win_condition_type
+	var saved_round: int = RunData.round_number
+	RunData.round_stats = {}
+	RunData.round_number = 5
+	RunData.win_condition_type = RunData.WIN_SCORE
+	RunData.stat_begin_round()
+	RunData.stat_add("supers", 2)
+	RunData.stat_finish_round(true)
+	var rec: Dictionary = RunData.round_stats["hist"][0]
+	_check(RunData.round_stats["hist"].size() == 1 and rec["won"] == true and rec["round"] == 5 and rec["supers"] == 2, "stats: finish stamps and rolls a record")
+	var line: String = RunData.round_stats_summary(3)
+	_check(line.begins_with("R5 ") and line.contains("sup2") and line.to_ascii_buffer().size() == line.length(), "stats: summary is one ASCII line")
+
+	# Save round trip with real-shaped stats (JSON turns ints into floats).
+	RunData.save_game()
+	var before: String = RunData.round_stats_summary(3)
+	RunData.round_stats = {}
+	RunData.load_game()
+	_check(RunData.round_stats_summary(3) == before and before != "(none)", "stats: real-shaped round_stats survives save/load")
+	RunData.round_stats = saved_rs
+	RunData.win_condition_type = saved_wc
+	RunData.round_number = saved_round
 
 
 func _copy(v):

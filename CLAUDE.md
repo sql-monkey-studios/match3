@@ -95,6 +95,8 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 
 ## Non-Obvious Mechanics
 
+**Round stats (#99):** `RunData.round_stats` (`{"cur", "hist"}`, saved via SAVED_FIELDS, last `STATS_HISTORY_MAX = 24` rounds) records per-round gameplay stats every round, unguarded by win condition, purely for calibrating alt targets; it never feeds gameplay. `Main._ready` calls `stat_begin_round()` on fresh entry, `Main._end_round` calls `stat_finish_round(won)` once. Hooks sit next to the win_state bumps in Board (cascades, long, supers, big_pop, best_wave, best_cascade) and in Main's signal handlers (colours, jelly, cotton, swaps). To add a stat: add a key to `stats_new()`, call `RunData.stat_add/stat_max/stat_color` from the hook, optionally extend `round_stats_summary()`. Missing keys are tolerated, so no save bump is needed.
+
 **Reckless joker:** `move_refunded(+1)` must emit BEFORE `move_made` when a banked swap absorbs matchless cost — wrong order causes a brief incorrect `moves_remaining`. The bomb-bottom-defuse matchless commit honors the same invariant.
 
 **Last Stand cascade-scoring:** Reads `RunData.moves_remaining` mid-cascade, but the swap that triggered the cascade isn't decremented until after `move_made` fires. Board sets `_swap_in_progress = true` around the cascade in `_try_swap`'s match-success branch only; Last Stand subtracts 1 when the flag is set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false — they don't consume a swap.

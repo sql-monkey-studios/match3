@@ -109,6 +109,7 @@ func _ready() -> void:
 		# side-effect (boss bombs, banked swaps, cotton candy, jelly tiles)
 		# has run; see the _save_mid_round() at the end of this branch.
 		_consume_pending_win_condition()
+		RunData.stat_begin_round()  # round stats (#99)
 		RunData.moves_remaining = starting_moves
 		# Joker Polish is round-scoped — clear any leftover from the previous
 		# round before the player can use a freshly-purchased Polish charge.
@@ -312,6 +313,9 @@ func _on_win_progress(type: String, amount: int) -> void:
 
 
 func _on_tiles_scored(type_counts: Dictionary) -> void:
+	for _c in type_counts.keys():  # round stats (#99), always on
+		RunData.stat_color("colors", int(_c), int(type_counts[_c]))
+		RunData.stat_color("color_waves", int(_c))
 	if round_over or RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
 		return
 	var gained: int = type_counts.get(RunData.win_color(), 0)
@@ -321,12 +325,14 @@ func _on_tiles_scored(type_counts: Dictionary) -> void:
 
 
 func _on_cotton_candy_destroyed(count: int) -> void:
+	RunData.stat_add("cotton", count)  # round stats (#99), always on
 	if round_over or RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
 		return
 	_on_win_progress(RunData.WIN_COTTON_CANDY, count)
 
 
 func _on_jelly_layer_destroyed(count: int) -> void:
+	RunData.stat_add("jelly", count)  # round stats (#99), always on
 	if round_over or RunData.win_condition_type != RunData.WIN_JELLY:
 		return
 	_on_win_progress(RunData.WIN_JELLY, count)
@@ -367,6 +373,7 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 func _on_move_made() -> void:
 	if round_over:
 		return
+	RunData.stat_add("swaps")  # round stats (#99): swap commits, refunds not netted
 	boss_banner.hide()
 	# Quick Hands consume lives in Board._try_swap's success branch — it emits
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
@@ -457,6 +464,7 @@ func _end_round(won: bool) -> void:
 		return
 	round_over = true
 	won_this_round = won
+	RunData.stat_finish_round(won)  # round stats (#99)
 	board.disable()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()

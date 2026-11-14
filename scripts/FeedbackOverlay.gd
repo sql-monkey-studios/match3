@@ -290,6 +290,15 @@ func _build_context() -> String:
 	else:
 		win_line += RunData.win_debug_text(win_t)
 	lines.append(win_line)
+	lines.append("Round stats: %s" % RunData.round_stats_summary(3))
+	var cur_st = RunData.round_stats.get("cur", {})
+	if cur_st is Dictionary and not cur_st.is_empty():
+		lines.append("This round: cas%d lm%d sup%d pop%d bw%d bc%d sw%d" % [
+			int(cur_st.get("cascades", 0)), int(cur_st.get("long", 0)),
+			int(cur_st.get("supers", 0)), int(cur_st.get("big_pop", 0)),
+			int(cur_st.get("best_wave", 0)), int(cur_st.get("best_cascade", 0)),
+			int(cur_st.get("swaps", 0)),
+		])
 
 	# Boss
 	var boss_line: String = "Boss: "
