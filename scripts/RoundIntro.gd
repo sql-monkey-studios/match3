@@ -179,7 +179,19 @@ func _fill_alt_card_nodes(
 func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> void:
 	var picks: int = int(RunData.win_condition_picks.get(type, 0))
 	picks_label.text = "First pick" if picks == 0 else "Picked ×%d" % picks
-	hint_label.text = "Next time: %.1f× harder" % (1.0 + 0.5 * float(picks + 1))
+	# Issue #91: show the current repeat-pick penalty only when it applies.
+	var factor: float = RunData.repeat_pick_factor(type)
+	if factor > 1.0:
+		var times: String = "once" if picks == 1 else ("twice" if picks == 2 else "%d times" % picks)
+		picks_label.text = "×%.1f (picked %s)" % [factor, times]
+		picks_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		picks_label.tooltip_text = "Each time you pick this goal its target grows 50%."
+	else:
+		picks_label.tooltip_text = ""
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
+		hint_label.text = "Steady Hand: no repeat penalty"
+	else:
+		hint_label.text = "Next time: %.1f× harder" % (1.0 + 0.5 * float(picks + 1))
 
 
 func _on_score_chosen() -> void:

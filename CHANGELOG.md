@@ -10,6 +10,12 @@ After 10 seconds of no input on a settled board (not mid-cascade, no consumable 
 
 ### Files touched
 `scripts/Board.gd`, `scripts/BoardMatcher.gd`, `scripts/ColorSenseOverlay.gd`, `scripts/Settings.gd` (new), `scripts/Items.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd` (migration, VERSION 0.96), `scripts/StartMenu.gd`, `tests/suite.gd`, `CLAUDE.md`, `README.md`
+## [Austin] Nov 13, 2026 - Repeat-pick penalty shown on round cards (#91)
+
+RoundIntro cards now show the repeat-pick difficulty factor (e.g. "x1.5 (picked twice)") with a tooltip explaining each pick grows the target 50%. Hidden when the factor is 1 (first pick, or Steady Hand). New `RunData.repeat_pick_factor(type)` is now used by `compute_target_for`, so display and math cannot drift; targets unchanged. Added tests.
+
+### Files touched
+`scripts/RoundIntro.gd`, `scripts/RunData.gd` (VERSION 0.95), `tests/suite.gd`
 
 ---
 
