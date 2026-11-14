@@ -207,6 +207,16 @@ func _test_scorer() -> void:
 	_check(BoardScorer.risk_taker_active(3) and BoardScorer.risk_taker_active(0) and not BoardScorer.risk_taker_active(4), "scorer: risk taker fires at <= 3 swaps")
 	_check(BoardScorer.dual_match_active(0, 2) and not BoardScorer.dual_match_active(1, 2) and not BoardScorer.dual_match_active(0, 1), "scorer: dual match gate (depth 0, 2+ groups)")
 
+	_check(_approx(BoardScorer.lone_wolf_bonus(0), 0.5), "scorer: lone_wolf_bonus solo = 0.5")
+	_check(_approx(BoardScorer.lone_wolf_bonus(1), 0.4), "scorer: lone_wolf_bonus 1 other = 0.4")
+	_check(_approx(BoardScorer.lone_wolf_bonus(4), 0.1), "scorer: lone_wolf_bonus full slots = 0.1")
+	_check(_approx(BoardScorer.lone_wolf_bonus(5), 0.0) and _approx(BoardScorer.lone_wolf_bonus(9), 0.0), "scorer: lone_wolf_bonus floors at 0")
+	_check(_approx(BoardScorer.JOKER_MULT_BONUS_CAP, 3.0), "scorer: joker mult bonus cap is 3.0")
+	# Bucket arithmetic as _score_wave applies it: 1 + min(bucket, cap), at most x4.0.
+	var all_four: float = 1.0 + 1.5 + 0.5 + 0.35 * 2.0 + 1.0
+	_check(_approx(1.0 + minf(all_four, BoardScorer.JOKER_MULT_BONUS_CAP), 4.0), "scorer: mult bucket caps at x4.0")
+	_check(_approx(1.0 + minf(1.5, BoardScorer.JOKER_MULT_BONUS_CAP), 2.5), "scorer: Dual Match alone is x2.5")
+
 	RunData.permanent_items = ["compound_sweetness"]
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 0), 1.0), "scorer: compound wave 0 no bonus")
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 3), 1.0 + 0.05 * 3), "scorer: compound works without cascade bonus")

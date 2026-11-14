@@ -102,6 +102,15 @@ static func risk_taker_active(moves_left: int) -> bool:
 	return moves_left <= RISK_TAKER_MOVES
 
 
+# Joker multiplier bucket (#83): Score Nuke, Dual Match, Lone Wolf and Color Hoarder
+# add into one per-wave additive bonus, capped here (at most x4.0 from the bucket).
+const JOKER_MULT_BONUS_CAP: float = 3.0
+const LONE_WOLF_MULT_BASE: float = 0.5
+const LONE_WOLF_MULT_PENALTY: float = 0.1
+static func lone_wolf_bonus(other_jokers: int) -> float:
+	return maxf(0.0, LONE_WOLF_MULT_BASE - LONE_WOLF_MULT_PENALTY * float(other_jokers))
+
+
 # Dual Match fires only on the wave a swap directly caused, with 2+ groups.
 static func dual_match_active(cascade_depth: int, group_count: int) -> bool:
 	return cascade_depth == 0 and group_count >= 2

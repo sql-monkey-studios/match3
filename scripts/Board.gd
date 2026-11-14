@@ -113,8 +113,6 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # --- Phase 2 effect tuning --------------------------------------------------
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
-const LONE_WOLF_BASE: int = 25                 # lone wolf: base chips per match
-const LONE_WOLF_PENALTY: int = 3               # lone wolf: chips lost per other joker owned
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
@@ -138,7 +136,7 @@ const GILDED_GOLD_FRACTION: float = 0.25       # gilded: +25% of current gold as
 const MULT_SURGE_DEPTH: int = 1                # mult surge: +1 virtual depth (smaller combo seed)
 # 5-in-a-row super candy.
 const MOVE_SURGE_COUNT: int = 3                # move surge: +3 moves
-const SCORE_NUKE_BONUS: int = 200              # score nuke: +200 base chips
+const SCORE_NUKE_MULT: float = 1.0             # score nuke: +1.0 to the wave mult_bonus bucket (wave x2.0)
 const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
@@ -150,7 +148,8 @@ const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker 
 const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
 const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
 # Dual Match (on_match): triggers when a single swap creates 2+ separate match groups directly.
-const DUAL_MATCH_BONUS_CHIPS: int = 250
+const DUAL_MATCH_MULT: float = 1.5               # dual match: +1.5 to the wave mult_bonus bucket (wave x2.5)
+const COLOR_HOARDER_MULT: float = 0.35           # color hoarder: +0.35 to mult_bonus per qualifying group
 const DUAL_MATCH_REFUND_MOVES: int = 1
 
 # 2D array: grid[x][y] -> Tile or null.
@@ -2185,7 +2184,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				_collect_row_destroys(cell.y, wave)
 				_collect_column_destroys(cell.x, wave)
 		"score_nuke":
-			wave.bonus_chips += SCORE_NUKE_BONUS
+			_add_mult_bonus(wave, SCORE_NUKE_MULT)
 		"demolisher":
 			if polish_pass:
 				_destroy_cells(EffectShapes.clipped_manhattan(cell, DEMOLISHER_RADIUS + 1, 2 * DEMOLISHER_RADIUS), wave)
@@ -2297,7 +2296,7 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 					return true
 			return false
 		"lone_wolf":
-			return LONE_WOLF_BASE - (RunData.joker_slots.size() - 1) * LONE_WOLF_PENALTY > 0
+			return BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1) > 0.0
 		"portfolio":
 			var sell_total: int = 0
 			for other in RunData.joker_slots:
@@ -2305,6 +2304,12 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 					sell_total += RunData.get_joker_sell_price(other)
 			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
 	return true
+
+
+# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf
+# and Color Hoarder. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
+func _add_mult_bonus(wave: Dictionary, amount: float) -> void:
+	wave["mult_bonus"] = float(wave.get("mult_bonus", 0.0)) + amount
 
 
 # Effects that fire once per cascade wave regardless of group count.
@@ -2323,11 +2328,17 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 		if BoardScorer.risk_taker_active(rt_moves):
 			wave["risk_taker_bonus"] = float(wave.get("risk_taker_bonus", 0.0)) + 0.5 * RunData.count_joker_copies("risk_taker")
+	# Lone Wolf: once per wave, +0.5 mult_bonus minus 0.1 per other joker (min 0),
+	# per copy. Capped with the rest of the bucket in _score_wave.
+	if owned.has("lone_wolf"):
+		var lw: float = BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1)
+		if lw > 0.0:
+			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")))
 	# Dual Match: only the wave directly caused by the player's swap
 	# (cascade_depth == 0) with 2+ separate match groups.
 	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
 		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
+		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies))
 		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 
 
@@ -2358,12 +2369,6 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# Trickle — rolling counter on RunData. +1 swap per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
 		wave.moves_refunded += RunData.bump_trickle(RunData.count_joker_copies("trickle"), TRICKLE_THRESHOLD)
-	# Lone Wolf — +20 chips per group, −5 per other joker owned.
-	if owned.has("lone_wolf"):
-		var others: int = RunData.joker_slots.size() - 1
-		var bonus: int = max(0, LONE_WOLF_BASE - others * LONE_WOLF_PENALTY)
-		if bonus > 0:
-			wave.bonus_chips += bonus * RunData.count_joker_copies("lone_wolf")
 	# Stonks — +1 sell value per match group (carries over between rounds).
 	# Excluded from Polish (POLISH_EXCLUDED) — left as a flat +1 to preserve
 	# stable mid-round sell-value accounting.
@@ -2382,7 +2387,7 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# Reads the count stamped by _track_match_colors (read-only here, so
 	# replays from Wax / Apprentice never bump the counters).
 	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
-		wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
+		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")))
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -2717,6 +2722,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
 	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
 	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
+	# Joker mult bucket (Score Nuke, Dual Match, Lone Wolf, Color Hoarder): additive
+	# inside the bucket, capped, separate from every other multiplier.
+	base_total *= 1.0 + minf(float(wave.get("mult_bonus", 0.0)), BoardScorer.JOKER_MULT_BONUS_CAP)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).

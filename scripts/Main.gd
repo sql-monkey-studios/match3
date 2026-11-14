@@ -272,16 +272,17 @@ func _process(_delta: float) -> void:
 		gold_label.text = current_gold_text
 	_refresh_free_lookahead_button()
 	# Points formula: always visible. Shows base points/tile plus any flat bonuses
-	# from jokers that are currently active (Streak, Lone Wolf, etc.).
+	# from jokers that are currently active (Streak, etc.).
 	var bonus: int = 0
 	if _player_has_joker_id("streak"):
 		bonus += board.get_streak_bonus()
-	if _player_has_joker_id("lone_wolf"):
-		var others: int = RunData.joker_slots.size() - 1
-		bonus += max(0, Board.LONE_WOLF_BASE - others * Board.LONE_WOLF_PENALTY)
 	var formula: String = "%d points/tile" % BoardScorer.BASE_SCORE_PER_TILE
 	if bonus > 0:
 		formula += "  +  %d points" % bonus
+	if _player_has_joker_id("lone_wolf"):
+		var lw: float = BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1) * float(RunData.count_joker_copies("lone_wolf"))
+		if lw > 0.0:
+			formula += "  +  %.1fx wave mult (Lone Wolf)" % lw
 	if chips_formula_label.text != formula:
 		chips_formula_label.text = formula
 
