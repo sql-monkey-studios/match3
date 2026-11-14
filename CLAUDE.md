@@ -87,7 +87,7 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 - `BASE_SCORE_PER_TILE = 10` const in `BoardScorer.gd`
 - `shape_multiplier` = 1 + 0.25×(shape boost copies) + 0.05×(Sweet Glaze copies)
 - `sweet_spot_mult(cell)` = 1 + 0.25×(sweet_spot copies) when cell is in inner 4×4 (cols/rows 2–5), else 1.0
-- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth + 0.05×(Compound Sweetness copies)×min(wave_index, 5)
+- `cascade_multiplier` = 1 + 0.25×(Cascade Bonus stacks)×depth + 0.05×(Compound Sweetness copies)×min(wave_index, 5); with Mult Lock the result is `max(round_mult_lock, that)` — the lock is a floor. `BoardScorer.mult_lock_value(depth, idx)` = `max(live, 1.5 + 0.25×depth)` is what the joker locks (#82)
 - `spice_up_mult()` = 1 + 0.25×(Spice Up copies)
 - Square matches only exist when a `shape_square` joker is owned — 2×2 clusters are invisible otherwise.
 

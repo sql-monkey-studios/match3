@@ -4,6 +4,8 @@ Four commits on one branch.
 
 **A. Removals.** Bomb Diffuser, Antidote, Blackout Buster, Jelly Solvent and Cotton Spinner are gone (catalog, Board functions and signals, Main buttons and Main.tscn nodes). Save format bumped to v3: `_migrate_save` refunds any of them in an old save at their old shop price (30/35/30/50/22g). Lucky Spawn stays in the voucher catalog (old saves, Board checks) but `Vouchers.NOT_OFFERED` keeps it out of the shop pool; an unpurchased Lucky Spawn offer in an old save is re-rolled. Layered Jelly boss is about a third harder without Jelly Solvent (not compensated).
 
+**B. Mult Lock.** The joker now locks `BoardScorer.mult_lock_value` (at least x1.5, +0.25 per cascade depth, never below the live multiplier) instead of possibly locking x1.0, and the lock is a floor: later waves score at `max(lock, live)`, so deeper cascades with Cascade Bonus can still beat it.
+
 ### Files touched
 `scripts/Items.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd`, `scripts/Vouchers.gd`, `tests/suite.gd`, `CLAUDE.md`, `README.md`
 

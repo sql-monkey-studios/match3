@@ -183,6 +183,22 @@ func _test_scorer() -> void:
 	_check(_approx(BoardScorer.cascade_multiplier(2, 0.0), 1.0 + 0.25 * 2 * 2), "scorer: cascade 1 + 0.25*stacks*depth")
 	_check(_approx(BoardScorer.cascade_multiplier(2, 3.0), 3.0), "scorer: mult lock overrides")
 
+	_check(_approx(BoardScorer.cascade_multiplier(6, 2.0), 4.0), "scorer: live multiplier can exceed the lock (2 stacks, depth 6)")
+	_check(_approx(BoardScorer.mult_lock_value(2), 2.0), "scorer: mult_lock_value 2 stacks depth 2 = 2.0")
+
+	RunData.permanent_items = []
+	_check(_approx(BoardScorer.mult_lock_value(0), 1.5), "scorer: mult_lock_value depth 0 no stacks = 1.5")
+	_check(_approx(BoardScorer.mult_lock_value(1), 1.75), "scorer: mult_lock_value depth 1 no stacks = 1.75")
+	_check(_approx(BoardScorer.mult_lock_value(3), 2.25), "scorer: mult_lock_value depth 3 no stacks = 2.25")
+	_check(_approx(BoardScorer.cascade_multiplier(5, 1.5), 1.5), "scorer: lock floor holds without Cascade Bonus")
+	RunData.permanent_items = ["cascade_bonus", "cascade_bonus", "cascade_bonus"]
+	_check(_approx(BoardScorer.mult_lock_value(0), 1.5), "scorer: mult_lock_value depth 0 3 stacks = 1.5")
+	_check(_approx(BoardScorer.mult_lock_value(3), 3.25), "scorer: mult_lock_value depth 3 3 stacks = live 3.25")
+	RunData.permanent_items = ["cascade_bonus"]
+	_check(_approx(BoardScorer.mult_lock_value(2), 2.0), "scorer: mult_lock_value 1 stack depth 2 = floor 2.0")
+	for d in range(0, 8):
+		_check(BoardScorer.mult_lock_value(d) >= BoardScorer.cascade_multiplier(d, 0.0) - 0.0001, "scorer: mult_lock_value >= live at depth %d" % d)
+
 	RunData.permanent_items = ["compound_sweetness"]
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 0), 1.0), "scorer: compound wave 0 no bonus")
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 3), 1.0 + 0.05 * 3), "scorer: compound works without cascade bonus")

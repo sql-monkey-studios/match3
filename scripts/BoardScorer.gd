@@ -42,9 +42,9 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 #   else              → 1 + 0.25 × cascade_bonus_stacks × depth
 #                         + 0.05 × compound_sweetness_copies × min(wave_idx, CAP)
 #
-# round_mult_lock > 0 overrides everything — Multiplier Lock (5+ super effect)
-# snapshots a wave's multiplier and forces every subsequent wave in the round
-# to use that value.
+# round_mult_lock > 0 is a FLOOR — Multiplier Lock (5+ super effect) snapshots a
+# multiplier (see mult_lock_value) and every later wave this round scores at
+# max(lock, live multiplier), so the lock can never drag the multiplier down.
 #
 # compound_sweetness_wave_index: 0-based wave index within the current swap's
 # cascade. Wave 0 = no bonus; capped at COMPOUND_SWEETNESS_WAVE_CAP so an
@@ -53,8 +53,13 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 # bonus (no early-return when one is zero).
 const COMPOUND_SWEETNESS_WAVE_CAP: int = 5
 static func cascade_multiplier(cascade_depth: int, round_mult_lock: float, compound_sweetness_wave_index: int = 0) -> float:
+	var live: float = _live_cascade_multiplier(cascade_depth, compound_sweetness_wave_index)
 	if round_mult_lock > 0.0:
-		return round_mult_lock
+		return maxf(round_mult_lock, live)
+	return live
+
+
+static func _live_cascade_multiplier(cascade_depth: int, compound_sweetness_wave_index: int) -> float:
 	if cascade_depth == 0:
 		return 1.0
 	var base: float = 1.0
@@ -66,3 +71,13 @@ static func cascade_multiplier(cascade_depth: int, round_mult_lock: float, compo
 		var capped_idx: int = mini(compound_sweetness_wave_index, COMPOUND_SWEETNESS_WAVE_CAP)
 		base += 0.05 * float(cs_copies) * float(capped_idx)
 	return base
+
+
+# Multiplier Lock (#82): the value snapshotted when the joker activates. Never
+# below the live multiplier, and never below a floor that grows with depth, so a
+# depth-0 activation locks 1.5x instead of 1.0x.
+const MULT_LOCK_FLOOR_BASE: float = 1.5
+const MULT_LOCK_FLOOR_PER_DEPTH: float = 0.25
+static func mult_lock_value(virtual_depth: int, compound_wave_index: int = 0) -> float:
+	var live: float = cascade_multiplier(virtual_depth, 0.0, compound_wave_index)
+	return maxf(live, MULT_LOCK_FLOOR_BASE + MULT_LOCK_FLOOR_PER_DEPTH * float(virtual_depth))

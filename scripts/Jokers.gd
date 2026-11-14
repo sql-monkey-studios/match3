@@ -118,7 +118,7 @@ static func _build_catalog() -> Array:
 			125, "shape_5", "rare"))
 	list.append(_make("color_bomb",     "Color Bomb",       "When the super candy activates, destroys every tile on the board matching its color.",
 			135, "shape_5", "rare"))
-	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, freezes your cascade multiplier at its current value for the rest of the round.",
+	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, locks a cascade multiplier floor for the rest of the round: at least x1.5 (+0.25 per cascade depth). Deeper cascades can still score higher.",
 			135, "shape_5", "rare"))
 
 	list.append(_make("pinata",         "Pinata",           "When the super candy activates, adds 1 random common item to your inventory.",

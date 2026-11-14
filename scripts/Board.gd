@@ -2169,12 +2169,12 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"color_bomb":
 			_collect_color_bomb_destroys(tile.type, wave)
 		"mult_lock":
-			# Freeze the cascade multiplier at its CURRENT (pre-this-wave)
-			# virtual-depth value for the rest of the round. The current wave
-			# then scores at the locked value, and every subsequent wave /
-			# cascade this round uses the same frozen mult regardless of depth.
+			# Lock a multiplier FLOOR for the rest of the round (#82): the value is
+			# BoardScorer.mult_lock_value (never below 1.5x + 0.25x per depth, never
+			# below the live multiplier). Later waves score at max(lock, live), so a
+			# deeper cascade can still beat the lock.
 			if _round_mult_lock <= 0.0:
-				_round_mult_lock = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
+				_round_mult_lock = BoardScorer.mult_lock_value(int(wave.virtual_depth), _compound_sweetness_wave_index)
 		"pinata":
 			var common_item: Dictionary = Items.get_random_common()
 			if not common_item.is_empty():
