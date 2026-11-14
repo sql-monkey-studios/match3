@@ -22,6 +22,6 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "bash \"$CLAUDE_PROJECT_DIR/tools/agents/statusline-usage.sh\""
+    "command": "bash \"${CLAUDE_PROJECT_DIR:-.}/tools/agents/statusline-usage.sh\""
   }
 }

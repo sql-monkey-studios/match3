@@ -4,7 +4,7 @@
 # plus open AND closed issues. Spelling variants match ("hitstop" finds "hit-stop", "hit_stop", "HitStop").
 # Prints at most ~20 compact lines. Exit 1 when anything plausible matches, 0 when clean.
 [ $# -gt 0 ] || { echo "usage: pf-dupe-check.sh \"<keywords...>\"" >&2; exit 2; }
-. "$(dirname "$0")/pf-env.sh" 2>/dev/null
+. "$(dirname "$0")/pf-env.sh" 2>/dev/null; : "${REPO:=tkneeland/match3}"
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 words=$(echo "$*" | tr -cs '[:alnum:]' ' ')
 rx=""

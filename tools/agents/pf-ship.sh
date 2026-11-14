@@ -15,7 +15,7 @@ if ! git merge -q origin/main >/dev/null 2>&1; then
   u=$(git diff --name-only --diff-filter=U)
   # append-only docs: keep both sides. Anything else (scripts, scenes) needs a human merge.
   for cf in $u; do case $cf in CHANGELOG.md|FUTURE_IDEAS.md) sed -i.bak -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' "$cf"; rm -f "$cf.bak";; *) echo "CONFLICT $i: $cf needs a human merge"; exit 2;; esac; done
-  GODOT=${GODOT_BIN:-godot}
+  GODOT=${GODOT_BIN:-godot}; rm -f .godot/global_script_class_cache.cfg
   if "$GODOT" --headless --path . --quit 2>&1 | grep -qE "SCRIPT ERROR|Failed to load script"; then echo "CONFLICT $i: boot check failed after auto-resolve"; exit 2; fi
   git add -A && git commit -qm "merge: main into #$i" || exit 2
 fi

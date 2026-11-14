@@ -3,7 +3,7 @@
 #   1. reminds the agent to read docs/agents/team-memory.md
 #   2. restarts this machine's dead private-channel supervisor (listener + heartbeat), and on Windows the
 #      triage/automerge/beacon supervisors too (reusing windows/pf-start.ps1; macOS: `screen` + windows/pf-supervise.sh)
-#   3. prints `pf-hive.sh status --short` (#1210) when that script exists, else a one-line local status
+#   3. prints `pf-hive.sh status --short` when that script exists, else a one-line local status
 # Silent on success apart from the status. Never blocks or fails the session: the whole check runs under a watchdog
 # (PF_HIVE_TIMEOUT seconds, default 4) and the exit code is always 0. No network use of its own.
 # Env (tests): PF_HIVE_OS=windows|unix, PF_HIVE_TIMEOUT, PF_STATE_DIR, PF_ACCOUNT, PF_HIVE_STALE (msg status max age s, default 180).
