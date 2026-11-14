@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
+
+First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.
+
+### Files touched
+`tests/run.gd`, `tests/suite.gd`, `.github/workflows/ci.yml`, `docs/agents/testing.md`, `scripts/RunData.gd` (VERSION 0.85)
+
+---
+
 ## [Austin] Nov 13, 2026 — Hive setup: pickfight's agent workflow ported to match3
 
 Replaced the old ad-hoc setup with pickfight's "hive" (Discord deliberately deferred). No gameplay code changed.
