@@ -887,45 +887,14 @@ func wildcard_charges_remaining() -> int:
 	return _wildcard_charges_remaining
 
 
+# Delegates to BoardConsumables.arm_wildcard_candy.
 func arm_wildcard_candy() -> bool:
-	if RunData.count_consumable("wildcard_candy") <= 0:
-		return false
-	if _armed_consumable == "wildcard_candy":
-		# Toggle off — only allowed before the first placement (charges full).
-		if _wildcard_charges_remaining == WILDCARD_PLACEMENTS_PER_USE:
-			_armed_consumable = ""
-			_wildcard_charges_remaining = 0
-		return false
-	if not _arm_consumable("wildcard_candy"):
-		return false
-	_wildcard_charges_remaining = WILDCARD_PLACEMENTS_PER_USE
-	return true
+	return _consumables.arm_wildcard_candy()
 
 
-# Handle a click while wildcard candy is armed. Converts the clicked tile to
-# a wildcard if it's a normal candy (not super / bomb / cotton candy / already
-# wildcard). Each successful placement decrements the charge counter; the item
-# is consumed on the FIRST placement so partial-use can't be exploited via a
-# cancel. The last placement clears the armed state.
+# Delegates to BoardConsumables._handle_wildcard_candy_click.
 func _handle_wildcard_candy_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	var t: Tile = tile as Tile
-	# Wildcards can only replace normal candies — converting a super/bomb/
-	# cotton-candy would either erase a paid-for effect or unblock a boss
-	# obstacle for free. Keep the click "armed" so the player can re-aim.
-	if t.is_super or t.is_bomb or t.is_cotton_candy or t.is_wildcard:
-		return
-	# Consume on first placement so a mid-use cancel can't refund the item.
-	if _wildcard_charges_remaining == WILDCARD_PLACEMENTS_PER_USE:
-		RunData.consume("wildcard_candy")
-	t.set_wildcard(true)
-	_wildcard_charges_remaining -= 1
-	wildcard_candy_placement.emit(_wildcard_charges_remaining)
-	if _wildcard_charges_remaining <= 0:
-		_armed_consumable = ""
-		wildcard_candy_used.emit()
+	_consumables._handle_wildcard_candy_click(cell)
 
 
 # Barrel Roll helpers.
@@ -1039,48 +1008,14 @@ func is_swap_anywhere_armed() -> bool:
 	return _armed_consumable == "swap_anywhere"
 
 
+# Delegates to BoardConsumables.arm_swap_anywhere.
 func arm_swap_anywhere() -> bool:
-	if RunData.count_consumable("swap_anywhere") <= 0:
-		return false
-	if _armed_consumable == "swap_anywhere":
-		# Toggle off: only if no first click yet.
-		if _swap_anywhere_first_cell == Vector2i(-1, -1):
-			_armed_consumable = ""
-		return false
-	if not _arm_consumable("swap_anywhere"):
-		return false
-	_swap_anywhere_first_cell = Vector2i(-1, -1)
-	return true
+	return _consumables.arm_swap_anywhere()
 
 
+# Delegates to BoardConsumables._handle_swap_anywhere_click.
 func _handle_swap_anywhere_click(cell: Vector2i) -> void:
-	var tile = grid[cell.x][cell.y]
-	if tile == null:
-		return
-	var t: Tile = tile as Tile
-	# Skip non-swappable tiles.
-	if t.is_cotton_candy:
-		return
-	if _swap_anywhere_first_cell == Vector2i(-1, -1):
-		# First click: set the source tile.
-		_swap_anywhere_first_cell = cell
-		_set_highlight(cell, true)
-		return
-	# Second click: attempt the swap.
-	var from: Vector2i = _swap_anywhere_first_cell
-	_set_highlight(from, false)
-	_swap_anywhere_first_cell = Vector2i(-1, -1)
-	if from == cell:
-		# Same cell clicked twice — deselect without disarming.
-		return
-	# Stay armed until the swap actually sticks: a reverted (matchless) swap
-	# keeps the charge so the player can retry.
-	await _try_swap(from, cell)
-	if _last_swap_reverted:
-		return
-	_armed_consumable = ""
-	RunData.consume("swap_anywhere")
-	swap_anywhere_used.emit()
+	await _consumables._handle_swap_anywhere_click(cell)
 
 
 # --- Joker Wax ----------------------------------------------------------------

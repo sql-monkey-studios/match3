@@ -557,7 +557,7 @@ const NO_HANDLER_ALLOWLIST: Dictionary = {
 }
 
 const HANDLER_SOURCES: Array = [
-	"res://scripts/Board.gd", "res://scripts/RunData.gd",
+	"res://scripts/Board.gd", "res://scripts/BoardConsumables.gd", "res://scripts/RunData.gd",
 	"res://scripts/Main.gd", "res://scripts/Shop.gd",
 	"res://scripts/BoardScorer.gd", "res://scripts/JokerHud.gd", "res://scripts/RoundIntro.gd",
 ]
