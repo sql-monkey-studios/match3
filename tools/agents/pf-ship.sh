@@ -55,7 +55,7 @@ pr=$(gh pr view $n --json url -q .url 2>/dev/null); pr=${pr:-$n}
 else pr=$(set -o pipefail; gh pr create --title "$t" --body "$body" | tail -1) || { echo "ABORT $i: gh pr create failed: $pr"; exit 1; }
 n=${pr##*/}; case $n in ''|*[!0-9]*) echo "ABORT $i: no PR number in '$pr'"; exit 1;; esac; fi; echo "PR $pr"
 # Version stamps the PR number at ship time (not at PR creation), so open PRs never conflict on this line.
-if bash "$PF_DIR/pf-bump-version.sh" "$n" | grep -q -- '->'; then git add scripts/RunData.gd && git commit -qm "chore: version 0.$n" && git push -q origin HEAD 2>&1 | grep -v remote; fi
+if bash "$PF_DIR/pf-bump-version.sh" "$n" | grep -q -- '->'; then git add scripts/RunData.gd && git commit -qm "chore: version 0.$n" && { git push -q origin HEAD 2>&1 | grep -v remote; [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "ABORT $i: version push failed"; exit 1; }; }; fi
 [ "$kw" = Refs ] && echo "REFS: PR $n says 'Refs #$i'; ticket #$i stays open after merge (no close or transition step runs)."
 if gh pr view $n --json labels -q '.labels[].name' | grep -qx conflict-risk && ! pf_is_triagemaster; then echo "CONFLICT-RISK PR $n opened; only the triagemaster ($(pf_triagemaster)) merges it. Not merging."; exit 0; fi
 sleep 20; i=0; until s=$(gh pr checks $n 2>&1); ! echo "$s" | grep -qE "pending|no checks"; do i=$((i+1)); [ $i -gt 60 ] && { echo "CI TIMEOUT $n (conflict?)"; exit 1; }; sleep 30; done
