@@ -225,7 +225,69 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 	_check(lookup_ok, "catalog %s: by_id resolves every entry" % label)
 
 
+# Catalog ids with no handler reference outside their catalog file (currently none;
+# the scaffolded VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT / WIDER_SELECTION consts
+# are not catalog entries, so they never reach this check).
+# reason; a listed id that DOES have a handler fails (stale entry).
+const NO_HANDLER_ALLOWLIST: Dictionary = {
+}
+
+const HANDLER_SOURCES: Array = [
+	"res://scripts/Board.gd", "res://scripts/RunData.gd",
+	"res://scripts/Main.gd", "res://scripts/Shop.gd",
+	"res://scripts/BoardScorer.gd", "res://scripts/JokerHud.gd", "res://scripts/RoundIntro.gd",
+]
+
+
+# Names of consts in a catalog file whose string value equals `value`.
+func _consts_for(catalog_src: String, value: String) -> Array:
+	var out: Array = []
+	for line in catalog_src.split("\n"):
+		var s: String = line.strip_edges()
+		if s.begins_with("const ") and s.ends_with("\"" + value + "\""):
+			out.append(s.get_slice(":", 0).substr(6).strip_edges())
+	return out
+
+
+func _test_handlers() -> void:
+	var haystack: String = ""
+	for p in HANDLER_SOURCES:
+		haystack += FileAccess.get_file_as_string(p) + "\n"
+	_check(haystack.length() > 10000, "handlers: source files readable")
+	var sets: Array = [
+		["jokers", Jokers.catalog(), "res://scripts/Jokers.gd"],
+		["items", Items.catalog(), "res://scripts/Items.gd"],
+		["vouchers", Vouchers.catalog(), "res://scripts/Vouchers.gd"],
+		["bosses", Bosses.catalog(), "res://scripts/Bosses.gd"],
+	]
+	for set in sets:
+		var src: String = FileAccess.get_file_as_string(set[2])
+		var missing: Array = []
+		for entry in set[1]:
+			var id: String = entry.id
+			var keys: Array = ["\"" + id + "\""]
+			if entry.has("effect"):
+				keys.append("\"" + str(entry.effect) + "\"")
+			if entry.has("modifier_type"):
+				keys.append("\"" + str(entry.modifier_type) + "\"")
+			for k in keys.duplicate():
+				for c in _consts_for(src, k.trim_prefix("\"").trim_suffix("\"")):
+					keys.append(c)
+			var found: bool = false
+			for k in keys:
+				if haystack.contains(k):
+					found = true
+					break
+			var allowed: bool = NO_HANDLER_ALLOWLIST.has(id)
+			if allowed:
+				_check(not found, "handlers: allowlisted %s '%s' really has no handler" % [set[0], id], "now handled; remove from NO_HANDLER_ALLOWLIST")
+			elif not found:
+				missing.append(id)
+		_check(missing.is_empty(), "handlers: every %s entry has a handler" % set[0], str(missing))
+
+
 func _test_catalogs() -> void:
+	_test_handlers()
 	var base: Array = ["id", "name", "description", "cost", "category", "effect"]
 	_check_catalog("jokers", Jokers.catalog(), base + ["rarity"])
 	_check_catalog("items", Items.catalog(), base + ["rarity"])
@@ -263,7 +325,7 @@ func _sentinel(field: String, current):
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
 	match typeof(current):
 		TYPE_INT:
-			return 7
+			return 7 if current != 7 else 8
 		TYPE_BOOL:
 			return not current
 		TYPE_FLOAT:
@@ -279,10 +341,21 @@ func _sentinel(field: String, current):
 
 func _test_save_roundtrip() -> void:
 	# Never clobber a real dev save: back it up and restore afterward.
+	# The backup also goes to disk (BACKUP_PATH) so a crash mid-test leaves the real
+	# save recoverable; a stale backup from a crashed run is restored first.
+	var BACKUP_PATH: String = "user://save_data.json.testbak"
+	if FileAccess.file_exists(BACKUP_PATH):
+		var stale: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+		stale.store_buffer(FileAccess.get_file_as_bytes(BACKUP_PATH))
+		stale.close()
+		DirAccess.remove_absolute(BACKUP_PATH)
 	var had_save: bool = FileAccess.file_exists(RunData.SAVE_PATH)
 	var backup: PackedByteArray = PackedByteArray()
 	if had_save:
 		backup = FileAccess.get_file_as_bytes(RunData.SAVE_PATH)
+		var bk: FileAccess = FileAccess.open(BACKUP_PATH, FileAccess.WRITE)
+		bk.store_buffer(backup)
+		bk.close()
 
 	var fields: Array = []
 	for p in RunData.get_script().get_script_property_list():
@@ -333,6 +406,7 @@ func _test_save_roundtrip() -> void:
 		fw.close()
 	else:
 		RunData.delete_save()
+	DirAccess.remove_absolute("user://save_data.json.testbak")
 
 
 func _copy(v):
