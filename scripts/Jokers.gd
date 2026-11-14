@@ -44,7 +44,7 @@ const POLISH_TEXT: Dictionary = {
 	"color_bomb": "Polished: also destroys every tile of one random other color.",
 	"void": "Polished: removes the 2 least common colors.",
 	"gravity_flip": "Polished: the flip also applies to your next swap.",
-	"buffer": "Polished: two safe reverts per round.",
+	"buffer": "Polished: two free matchless swaps per round.",
 }
 static var _cached_catalog: Array = []
 static var _cached_by_id: Dictionary = {}
@@ -200,7 +200,7 @@ static func _build_catalog() -> Array:
 			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
-			"Requires Reckless to do anything. Once per round (per copy), your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",
+			"Requires Reckless. The first matchless swap each round (per copy) is committed for 0 swaps instead of reverting or costing 2.",
 			95, "passive", "rare"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",

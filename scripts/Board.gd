@@ -211,9 +211,9 @@ var _color_match_count: Dictionary = {}
 # Connoisseur: distinct colors matched this round. Each unique color adds
 # +0.05× to cascade multiplier (cap +0.30× at all 6 colors).
 var _connoisseur_colors_seen: Dictionary = {}
-# Buffer: round-scoped one-shot. First failed swap of the round that would
-# trigger Reckless's commit cost is forgiven (revert path, no commit).
-var _buffer_uses: int = 0   # Buffer forgivenesses spent this round (limit = copies, Polish adds one)
+# Buffer: round-scoped charges. With Reckless, the first matchless swap per
+# charge is committed for 0 swaps instead of 2.
+var _buffer_uses: int = 0   # Buffer charges spent this round (limit = copies, Polish adds one)
 var _gravity_flip_carry: int = 0   # Polished Gravity Flip: flips the NEXT cascade too
 
 # --- Tommy's items pack state (per-round, resets on Board reload) ---
@@ -556,17 +556,16 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
 		elif RunData.joker_slots.has("reckless"):
-			# Buffer is the Reckless-coupled fallback: passive, once-per-round
-			# budget. With Reckless + Buffer, the first matchless commit of the
-			# round is converted into a revert. Without Reckless, Buffer is a
-			# no-op (matchless swaps already revert at 0 cost — see the else
-			# branch below). MM has already been checked above, so this branch
-			# only runs when MM isn't armed.
+			# Buffer (requires Reckless): the first matchless swap per round (per
+			# copy, Polish adds one) is committed for 0 swaps instead of 2. The
+			# round-scoped charge is spent BEFORE the banked-swap check so a banked
+			# swap is kept. Same refund-before-move_made invariant as Sticky Candy.
 			if RunData.joker_slots.has("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
 				_buffer_uses += 1
 				_streak_bonus = 0
-				_last_swap_reverted = true
-				await _swap_tiles(a, b)
+				move_refunded.emit(1)   # +1 pre-cancel
+				move_made.emit()        # -1 base -> net 0
+				await _resolve_deadlock()
 			else:
 				_streak_bonus = 0
 				if _free_swap_queued:
