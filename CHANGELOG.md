@@ -4,6 +4,12 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 — Bug batch from the game review (#79)
+
+Fixes: null `_joker_hud` guard in `Main._process` during the Blackout init await; Quit/Debug-menu ignored while the board is busy (no half-cascade saves); shop's first roll saved (no free reroll by quit+Continue); Board round-scoped state (Buffer, Connoisseur, Spreading Cotton Candy, Wildcard charges) and Main's gold-drain and bomb counters now saved and restored (old saves still load); Stonks value resets when the last copy is sold; Interest Spike honours the Raised Interest Cap via `RunData.effective_interest_cap()`; Tight Deadline boss forces Score; Swap Anywhere is only consumed on a successful swap.
+
+### Files touched
+`scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/RunData.gd` (VERSION 0.87)
 ## [Austin] Nov 13, 2026 - Reflect-driven save + save_version (#88)
 
 `RunData.save_game` / `load_game` no longer hand-list ~70 keys: they loop over `SAVED_FIELDS` using `get()`/`set()`, with `SAVE_KEY_OVERRIDES` (`_shop_state` -> `shop_state`), `SAVE_DEFAULTS` and `SAVE_MIN_VALUES` for the special cases. Saves now carry `save_version` (1; missing = 0) and `_migrate_save(data)` upgrades old dicts (v0 -> v1: `free_swap` -> `reckless`). Old saves written by the previous code load unchanged (verified by writing one with the old code and loading it with the new). Unknown extra keys are ignored. Behaviour change: `load_game` now rolls a boss/voucher only when the key is absent from the save (pre-vouchers / pre-boss-preview saves), not when it is present but empty. To persist a new RunData field, add it to `SAVED_FIELDS`.
