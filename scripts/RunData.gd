@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.102"
+const VERSION: String = "0.103"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -373,6 +373,8 @@ var win_condition_type: String = WIN_SCORE
 # raise_win_progress / win_color, never index it directly. The per-condition
 # spec (labels, target formula, win check, texts) is WIN_CONDITIONS.
 var win_state: Dictionary = {}
+# Always-on per-round stats (#99): {"cur": {...}, "hist": [...]}. Observation only.
+var round_stats: Dictionary = {}
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -447,6 +449,7 @@ func start_new_run() -> void:
 	moves_remaining = 0
 	win_condition_type = WIN_SCORE
 	win_state = {}
+	round_stats = {}
 	stonks_value = 0
 	polished_joker_id = ""
 	win_condition_picks = {
@@ -781,6 +784,106 @@ func is_rainbow_complete() -> bool:
 		if int(counts.get(c, 0)) < k:
 			return false
 	return true
+
+
+# --- Round stats (#99) ------------------------------------------------------
+# Recorded EVERY round regardless of win condition so alt targets can be
+# calibrated from real play. Never feeds back into gameplay. To add a stat:
+# add it to stats_new() (int, or Array of 6 ints for per-colour), then call
+# stat_add / stat_max / stat_color from the Board/Main hook (unguarded).
+const STATS_HISTORY_MAX: int = 24
+const STAT_COLORS: int = 6
+
+
+func stats_new() -> Dictionary:
+	return {
+		"cascades": 0, "long": 0, "supers": 0, "big_pop": 0,
+		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
+		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
+		"swaps": 0,
+	}
+
+
+func _stats_cur() -> Dictionary:
+	if not round_stats.get("cur") is Dictionary or round_stats["cur"].is_empty():
+		round_stats["cur"] = stats_new()
+	return round_stats["cur"]
+
+
+# Pure helpers: operate on the given stats dict, tolerate missing keys.
+func stats_add(st: Dictionary, key: String, n: int = 1) -> void:
+	st[key] = int(st.get(key, 0)) + n
+
+
+func stats_max(st: Dictionary, key: String, v: int) -> void:
+	st[key] = maxi(int(st.get(key, 0)), v)
+
+
+func stats_color(st: Dictionary, key: String, color: int, n: int = 1) -> void:
+	if color < 0 or color >= STAT_COLORS:
+		return
+	var arr: Array = Array(st[key]) if st.get(key) is Array else []
+	while arr.size() < STAT_COLORS:
+		arr.append(0)
+	arr[color] = int(arr[color]) + n
+	st[key] = arr
+
+
+# Close a stats record into history and keep only the last `cap`.
+func stats_roll(rs: Dictionary, rec: Dictionary, cap: int = STATS_HISTORY_MAX) -> void:
+	var hist: Array = Array(rs["hist"]) if rs.get("hist") is Array else []
+	hist.append(rec)
+	while hist.size() > cap:
+		hist.pop_front()
+	rs["hist"] = hist
+	rs["cur"] = {}
+
+
+func stat_add(key: String, n: int = 1) -> void:
+	stats_add(_stats_cur(), key, n)
+
+
+func stat_max(key: String, v: int) -> void:
+	stats_max(_stats_cur(), key, v)
+
+
+func stat_color(key: String, color: int, n: int = 1) -> void:
+	stats_color(_stats_cur(), key, color, n)
+
+
+# Fresh round entry (Main._ready, not on a mid-round reload).
+func stat_begin_round() -> void:
+	round_stats["cur"] = stats_new()
+
+
+# Round ended (Main._end_round, once). Stamps round/ante/win/won and rolls.
+func stat_finish_round(won: bool) -> void:
+	var rec: Dictionary = _stats_cur().duplicate(true)
+	rec["round"] = round_number
+	rec["ante"] = get_ante()
+	rec["win"] = win_condition_type
+	rec["won"] = won
+	stats_roll(round_stats, rec)
+
+
+# One-line digest of the last `n` finished rounds, ASCII only.
+func round_stats_summary(n: int = 3) -> String:
+	var hist: Array = Array(round_stats["hist"]) if round_stats.get("hist") is Array else []
+	if hist.is_empty():
+		return "(none)"
+	var parts: PackedStringArray = PackedStringArray()
+	for rec in hist.slice(maxi(0, hist.size() - n)):
+		if not rec is Dictionary:
+			continue
+		parts.append("R%d %s %s cas%d lm%d sup%d pop%d bw%d bc%d sw%d j%d cc%d" % [
+			int(rec.get("round", 0)), str(rec.get("win", "?")),
+			"W" if bool(rec.get("won", false)) else "L",
+			int(rec.get("cascades", 0)), int(rec.get("long", 0)),
+			int(rec.get("supers", 0)), int(rec.get("big_pop", 0)),
+			int(rec.get("best_wave", 0)), int(rec.get("best_cascade", 0)),
+			int(rec.get("swaps", 0)), int(rec.get("jelly", 0)), int(rec.get("cotton", 0)),
+		])
+	return " | ".join(parts)
 
 
 # Called by Board to increment cascade event count (for WIN_CASCADE_CHAIN).
@@ -1370,6 +1473,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter",
+	"round_stats",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).

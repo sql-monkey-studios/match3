@@ -1719,6 +1719,8 @@ func _resolve_cascade() -> void:
 		# A swap with a 3-deep chain contributes 2 events (depths 1 and 2).
 		# Consumable cascades that call _resolve_cascade separately also count
 		# (spec says Cherry Pick / Barrel Roll / Chromatic Bomb DO count).
+		if cascade_depth > 0:
+			RunData.stat_add("cascades")  # round stats (#99), always on
 		if cascade_depth > 0 and RunData.win_condition_type == RunData.WIN_CASCADE_CHAIN:
 			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
@@ -1739,6 +1741,9 @@ func _resolve_cascade() -> void:
 		# Win conditions pack — May 14 2026: count long match groups (size >= 4).
 		# Square 2×2 is 4 tiles and counts. Super Activation owns the "supers"
 		# axis — we do NOT exclude groups that will produce a super here.
+		for _grp in groups:
+			if int(_grp.cells.size()) >= 4:
+				RunData.stat_add("long")  # round stats (#99), always on
 		if RunData.win_condition_type == RunData.WIN_LONG_MATCH:
 			for _grp in groups:
 				if int(_grp.cells.size()) >= 4:
@@ -1888,6 +1893,7 @@ func _resolve_cascade() -> void:
 			if patience_copies > 0 and idle_supers > 0:
 				RunData.add_gold(int(float(patience_copies * idle_supers) * RunData.gold_gain_multiplier()))
 		# Win conditions pack — May 14 2026: track best single-wave score.
+		RunData.stat_max("best_wave", gained)  # round stats (#99)
 		if RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
 			RunData.update_best_wave_score(gained)
 		# Cascade Score post-PR: sum across all waves in this cascade chain.
@@ -1909,6 +1915,7 @@ func _resolve_cascade() -> void:
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
 		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
 		# full count for this resolution, matching the Big Pop design spec.
+		RunData.stat_max("big_pop", pop_cells.size())  # round stats (#99)
 		if RunData.win_condition_type == RunData.WIN_BIG_POP:
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
@@ -2014,6 +2021,7 @@ func _resolve_cascade() -> void:
 	# Cascade Score win condition — commit this cascade's running total. We emit
 	# score_changed below via Main's _on_score_changed-driven refresh, so the
 	# HUD will pick up the new best if it bumped.
+	RunData.stat_max("best_cascade", cascade_score_total)  # round stats (#99)
 	if RunData.win_condition_type == RunData.WIN_CASCADE_SCORE and cascade_score_total > 0:
 		RunData.update_best_cascade_score(cascade_score_total)
 		score_changed.emit(score)
@@ -2064,6 +2072,7 @@ func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void
 	# Win conditions pack — May 14 2026: Super Activation — single chokepoint.
 	# Increments once per activation regardless of Joker Polish doubling or how
 	# many effects the candy carries.
+	RunData.stat_add("supers")  # round stats (#99)
 	if RunData.win_condition_type == RunData.WIN_SUPER_ACTIVATION:
 		RunData.bump_supers_activated()
 	# Free Lookahead: bank two free swaps for EVERY super candy activation while
