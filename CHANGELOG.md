@@ -4,6 +4,12 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 - Reflect-driven save + save_version (#88)
+
+`RunData.save_game` / `load_game` no longer hand-list ~70 keys: they loop over `SAVED_FIELDS` using `get()`/`set()`, with `SAVE_KEY_OVERRIDES` (`_shop_state` -> `shop_state`), `SAVE_DEFAULTS` and `SAVE_MIN_VALUES` for the special cases. Saves now carry `save_version` (1; missing = 0) and `_migrate_save(data)` upgrades old dicts (v0 -> v1: `free_swap` -> `reckless`). Old saves written by the previous code load unchanged (verified by writing one with the old code and loading it with the new). Unknown extra keys are ignored. Behaviour change: `load_game` now rolls a boss/voucher only when the key is absent from the save (pre-vouchers / pre-boss-preview saves), not when it is present but empty. To persist a new RunData field, add it to `SAVED_FIELDS`.
+
+### Files touched
+`scripts/RunData.gd` (VERSION 0.94), `tests/suite.gd` (migration + unknown-key tests, 140 checks), `docs/agents/testing.md`
 ## [Austin] Nov 13, 2026 - Repeat-pick penalty shown on round cards (#91)
 
 RoundIntro cards now show the repeat-pick difficulty factor (e.g. "x1.5 (picked twice)") with a tooltip explaining each pick grows the target 50%. Hidden when the factor is 1 (first pick, or Steady Hand). New `RunData.repeat_pick_factor(type)` is now used by `compute_target_for`, so display and math cannot drift; targets unchanged. Added tests.

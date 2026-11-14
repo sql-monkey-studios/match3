@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.95"
+const VERSION: String = "0.94"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1153,79 +1153,147 @@ func get_shop_state() -> Dictionary:
 	return _shop_state
 
 
+# Bump when the save layout changes in a way that needs _migrate_save() work.
+# Saves written before this existed have no "save_version" and count as 0.
+const SAVE_VERSION: int = 1
+
+# Every RunData field persisted at the top level of the save file. The JSON key
+# equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
+# new field: add its name here (and a SAVE_DEFAULTS entry if its missing-key
+# default is not the type's zero value). tests/suite.gd reflects over every
+# RunData var and fails if one is neither here nor in UNSAVED_ALLOWLIST.
+const SAVED_FIELDS: Array = [
+	"gold", "round_number", "permanent_items", "consumables",
+	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_modifiers",
+	"_shop_state",
+	"win_condition_type", "win_condition_color", "win_condition_color_target",
+	"win_condition_color_progress", "cotton_candy_target", "cotton_candy_destroyed",
+	"jelly_target", "jelly_destroyed", "bombs_to_defuse", "bombs_defused",
+	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
+	"next_ante_boss_id", "current_round_chosen_type", "purchased_vouchers",
+	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
+	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
+	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",
+	"mulligan_armed",
+	# Tommy's items pack
+	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
+	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
+	"max_cascade_depth_this_round", "trickle_match_counter",
+	# Win conditions pack — May 14 2026
+	"cascade_events_this_round", "cascade_events_target",
+	"supers_activated_this_round", "supers_activated_target",
+	"long_matches_this_round", "long_matches_target",
+	"rainbow_color_counts", "rainbow_color_target",
+	"best_wave_score_this_round", "wave_score_target",
+	"best_pop_size_this_round", "big_pop_target",
+	"best_cascade_score_this_round", "cascade_score_target",
+]
+
+# JSON key differs from the field name (kept for compatibility with old saves).
+const SAVE_KEY_OVERRIDES: Dictionary = {"_shop_state": "shop_state"}
+
+# Value used when a key is missing from the save, where it is not the zero
+# value of the field's type.
+const SAVE_DEFAULTS: Dictionary = {
+	"win_condition_type": WIN_SCORE,
+	"win_condition_color": -1,
+	"pending_win_condition_color": -1,
+	"blackout_color": -1,
+}
+
+# Minimum clamps applied on load.
+const SAVE_MIN_VALUES: Dictionary = {
+	"gold": 0, "round_number": 1, "pending_bonus_moves": 0, "pending_banked_swaps": 0,
+}
+
+# Fields filled/validated by dedicated code in load_game (not the generic path).
+const SAVE_SPECIAL_LOAD: Array = [
+	"joker_slots", "joker_modifiers", "win_condition_picks", "rainbow_color_counts",
+	"_shop_state",
+]
+
+
+func _save_key(field: String) -> String:
+	return SAVE_KEY_OVERRIDES.get(field, field)
+
+
 func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> void:
 	var data: Dictionary = {
+		"save_version": SAVE_VERSION,
 		"scene": scene_hint,
-		"gold": gold,
-		"round_number": round_number,
-		"permanent_items": permanent_items.duplicate(),
-		"consumables": consumables.duplicate(),
-		"pending_bonus_moves": pending_bonus_moves,
-		"pending_banked_swaps": pending_banked_swaps,
-		"joker_slots": joker_slots.duplicate(),
-		"joker_modifiers": joker_modifiers.duplicate(true),
 		"round_state": round_state,
-		"shop_state": _shop_state.duplicate(),
-		"win_condition_type": win_condition_type,
-		"win_condition_color": win_condition_color,
-		"win_condition_color_target": win_condition_color_target,
-		"win_condition_color_progress": win_condition_color_progress,
-		"cotton_candy_target": cotton_candy_target,
-		"cotton_candy_destroyed": cotton_candy_destroyed,
-		"jelly_target": jelly_target,
-		"jelly_destroyed": jelly_destroyed,
-		"bombs_to_defuse": bombs_to_defuse,
-		"bombs_defused": bombs_defused,
-		"stonks_value": stonks_value,
-		"polished_joker_id": polished_joker_id,
-		"current_boss_id": current_boss_id,
-		"ante_boss_id": ante_boss_id,
-		"next_ante_boss_id": next_ante_boss_id,
-		"current_round_chosen_type": current_round_chosen_type,
-		"purchased_vouchers": purchased_vouchers.duplicate(),
-		"ante_voucher_id": ante_voucher_id,
-		"bonus_joker_slots": bonus_joker_slots,
-		"blackout_color": blackout_color,
-		"win_condition_picks": win_condition_picks.duplicate(),
-		"pending_win_condition": pending_win_condition,
-		"pending_win_condition_color": pending_win_condition_color,
-		"ante_alt_offers_used": ante_alt_offers_used.duplicate(),
-		"quick_hands_available": quick_hands_available,
-		"saving_grace_used": saving_grace_used,
-		"skip_tokens_used_this_ante": skip_tokens_used_this_ante,
-		"mulligan_armed": mulligan_armed,
-		# Tommy's items pack
-		"sugar_rush_charges": sugar_rush_charges,
-		"first_strike_used": first_strike_used,
-		"echo_used": echo_used,
-		"apprentice_used": apprentice_used,
-		"wax_joker_id": wax_joker_id,
-		"gravity_wedge_armed": gravity_wedge_armed,
-		"sticky_candy_armed": sticky_candy_armed,
-		"max_cascade_depth_this_round": max_cascade_depth_this_round,
-		"trickle_match_counter": trickle_match_counter,
-		# Win conditions pack — May 14 2026
-		"cascade_events_this_round": cascade_events_this_round,
-		"cascade_events_target": cascade_events_target,
-		"supers_activated_this_round": supers_activated_this_round,
-		"supers_activated_target": supers_activated_target,
-		"long_matches_this_round": long_matches_this_round,
-		"long_matches_target": long_matches_target,
-		"rainbow_color_counts": rainbow_color_counts.duplicate(),
-		"rainbow_color_target": rainbow_color_target,
-		"best_wave_score_this_round": best_wave_score_this_round,
-		"wave_score_target": wave_score_target,
-		"best_pop_size_this_round": best_pop_size_this_round,
-		"big_pop_target": big_pop_target,
-		"best_cascade_score_this_round": best_cascade_score_this_round,
-		"cascade_score_target": cascade_score_target,
 	}
+	for field in SAVED_FIELDS:
+		var v = get(field)
+		data[_save_key(field)] = v.duplicate(true) if (v is Array or v is Dictionary) else v
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
 		push_error("[RunData] Could not write save file: " + SAVE_PATH)
 		return
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
+
+
+# Upgrade a parsed save dict to SAVE_VERSION. Pure: returns a new dict, never
+# touches RunData. Absent keys are left absent (load_game applies defaults and
+# uses absence to decide whether to backfill boss / voucher rolls).
+func _migrate_save(data: Dictionary) -> Dictionary:
+	var out: Dictionary = data.duplicate(true)
+	var version: int = int(out.get("save_version", 0))
+	if version < 1:
+		# v0 -> v1: legacy joker id "free_swap" was renamed "reckless".
+		var js = out.get("joker_slots", null)
+		if js is Array:
+			for i in range(js.size()):
+				if js[i] == "free_swap":
+					js[i] = "reckless"
+	if version > SAVE_VERSION:
+		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
+	if version < 1:
+		# The renamed joker id also keys joker_modifiers.
+		var jm = out.get("joker_modifiers", null)
+		if jm is Dictionary and jm.has("free_swap"):
+			if not jm.has("reckless"):
+				jm["reckless"] = jm["free_swap"]
+			jm.erase("free_swap")
+	out["save_version"] = SAVE_VERSION
+	return out
+
+
+# True zero value of a field's declared type (fresh container each call).
+func _zero_for(field: String):
+	match typeof(get(field)):
+		TYPE_INT:
+			return 0
+		TYPE_BOOL:
+			return false
+		TYPE_FLOAT:
+			return 0.0
+		TYPE_STRING:
+			return ""
+		TYPE_ARRAY:
+			return []
+		TYPE_DICTIONARY:
+			return {}
+	return null
+
+
+# Coerce a raw JSON value to the type of the field's current value.
+func _coerce_saved(field: String, raw):
+	match typeof(get(field)):
+		TYPE_INT:
+			return int(raw)
+		TYPE_BOOL:
+			return bool(raw)
+		TYPE_FLOAT:
+			return float(raw)
+		TYPE_STRING:
+			return str(raw)
+		TYPE_ARRAY:
+			return Array(raw) if raw is Array else []
+		TYPE_DICTIONARY:
+			return raw if raw is Dictionary else {}
+	return raw
 
 
 # Deserialize a save file into RunData. Returns the scene_hint ("main" or
@@ -1243,20 +1311,28 @@ func load_game() -> String:
 	if json.parse(text) != OK:
 		push_error("[RunData] Failed to parse save file.")
 		return ""
-	var data = json.get_data()
-	if not data is Dictionary:
+	var raw_data = json.get_data()
+	if not raw_data is Dictionary:
 		return ""
-	gold                 = max(0, int(data.get("gold", 0)))
-	round_number         = max(1, int(data.get("round_number", 1)))
-	permanent_items      = Array(data.get("permanent_items", []))
-	consumables          = Array(data.get("consumables", []))
-	pending_bonus_moves  = max(0, int(data.get("pending_bonus_moves", 0)))
-	pending_banked_swaps = max(0, int(data.get("pending_banked_swaps", 0)))
-	joker_slots          = Array(data.get("joker_slots", []))
-	# Migration: rename legacy joker id "free_swap" → "reckless".
-	for i in range(joker_slots.size()):
-		if joker_slots[i] == "free_swap":
-			joker_slots[i] = "reckless"
+	var data: Dictionary = _migrate_save(raw_data)
+
+	# Generic path: every SAVED_FIELD not handled specially below.
+	for field in SAVED_FIELDS:
+		if SAVE_SPECIAL_LOAD.has(field):
+			continue
+		var key: String = _save_key(field)
+		var v
+		if data.has(key):
+			v = _coerce_saved(field, data[key])
+		elif SAVE_DEFAULTS.has(field):
+			v = SAVE_DEFAULTS[field]
+		else:
+			v = _zero_for(field)
+		if SAVE_MIN_VALUES.has(field):
+			v = max(SAVE_MIN_VALUES[field], v)
+		set(field, v)
+
+	joker_slots = Array(data.get("joker_slots", []))
 	# Prune any joker IDs no longer in the catalog (e.g. removed between versions).
 	# Silent demotion to category "99" would otherwise mask data loss.
 	var pruned: Array = []
@@ -1273,99 +1349,38 @@ func load_game() -> String:
 	for key in joker_modifiers.keys():
 		if not joker_slots.has(key):
 			joker_modifiers.erase(key)
-	win_condition_type          = str(data.get("win_condition_type", WIN_SCORE))
-	win_condition_color         = int(data.get("win_condition_color", -1))
-	win_condition_color_target  = int(data.get("win_condition_color_target", 0))
-	win_condition_color_progress = int(data.get("win_condition_color_progress", 0))
-	cotton_candy_target    = int(data.get("cotton_candy_target", 0))
-	cotton_candy_destroyed = int(data.get("cotton_candy_destroyed", 0))
-	jelly_target    = int(data.get("jelly_target", 0))
-	jelly_destroyed = int(data.get("jelly_destroyed", 0))
-	bombs_to_defuse = int(data.get("bombs_to_defuse", 0))
-	bombs_defused   = int(data.get("bombs_defused", 0))
-	stonks_value      = int(data.get("stonks_value", 0))
-	polished_joker_id = str(data.get("polished_joker_id", ""))
-	current_boss_id     = str(data.get("current_boss_id", ""))
-	ante_boss_id        = str(data.get("ante_boss_id", ""))
-	next_ante_boss_id   = str(data.get("next_ante_boss_id", ""))
-	purchased_vouchers = Array(data.get("purchased_vouchers", []))
-	ante_voucher_id   = str(data.get("ante_voucher_id", ""))
-	# Backfill for saves written before vouchers became per-ante: roll one
-	# now so the player sees an offer this ante. Skipped if all purchased.
-	if ante_voucher_id == "" and not Vouchers.available(purchased_vouchers).is_empty():
-		_roll_ante_voucher()
-	bonus_joker_slots = int(data.get("bonus_joker_slots", 0))
-	blackout_color    = int(data.get("blackout_color", -1))
-	# Backfill new win-condition-choice fields for saves written before this system.
+
+	# Per-type pick counters: every known type present, unknown keys dropped.
+	var picks: Dictionary = {
+		WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
+		WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
+		WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0, WIN_CASCADE_SCORE: 0,
+	}
 	var wcp = data.get("win_condition_picks", null)
 	if wcp is Dictionary:
-		win_condition_picks = {
-			WIN_SCORE:            int(wcp.get(WIN_SCORE, 0)),
-			WIN_COLLECT_COLOR:    int(wcp.get(WIN_COLLECT_COLOR, 0)),
-			WIN_COTTON_CANDY:     int(wcp.get(WIN_COTTON_CANDY, 0)),
-			WIN_JELLY:            int(wcp.get(WIN_JELLY, 0)),
-			WIN_CASCADE_CHAIN:    int(wcp.get(WIN_CASCADE_CHAIN, 0)),
-			WIN_SUPER_ACTIVATION: int(wcp.get(WIN_SUPER_ACTIVATION, 0)),
-			WIN_LONG_MATCH:       int(wcp.get(WIN_LONG_MATCH, 0)),
-			WIN_RAINBOW:          int(wcp.get(WIN_RAINBOW, 0)),
-			WIN_WAVE_SCORE:       int(wcp.get(WIN_WAVE_SCORE, 0)),
-			WIN_BIG_POP:          int(wcp.get(WIN_BIG_POP, 0)),
-			WIN_CASCADE_SCORE:    int(wcp.get(WIN_CASCADE_SCORE, 0)),
-		}
-	else:
-		win_condition_picks = {
-			WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
-			WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
-			WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0, WIN_CASCADE_SCORE: 0,
-		}
-	pending_win_condition       = str(data.get("pending_win_condition", ""))
-	pending_win_condition_color = int(data.get("pending_win_condition_color", -1))
-	current_round_chosen_type   = str(data.get("current_round_chosen_type", ""))
-	var aao = data.get("ante_alt_offers_used", [])
-	ante_alt_offers_used = Array(aao) if aao is Array else []
-	quick_hands_available      = bool(data.get("quick_hands_available", false))
-	saving_grace_used          = bool(data.get("saving_grace_used", false))
-	skip_tokens_used_this_ante = int(data.get("skip_tokens_used_this_ante", 0))
-	mulligan_armed             = bool(data.get("mulligan_armed", false))
-	# Tommy's items pack
-	sugar_rush_charges        = int(data.get("sugar_rush_charges", 0))
-	first_strike_used         = bool(data.get("first_strike_used", false))
-	echo_used                 = bool(data.get("echo_used", false))
-	apprentice_used           = bool(data.get("apprentice_used", false))
-	wax_joker_id              = str(data.get("wax_joker_id", ""))
-	gravity_wedge_armed       = bool(data.get("gravity_wedge_armed", false))
-	sticky_candy_armed        = bool(data.get("sticky_candy_armed", false))
-	max_cascade_depth_this_round = int(data.get("max_cascade_depth_this_round", 0))
-	trickle_match_counter     = int(data.get("trickle_match_counter", 0))
-	# Win conditions pack — May 14 2026: backfill with 0 for old saves.
-	cascade_events_this_round   = int(data.get("cascade_events_this_round", 0))
-	cascade_events_target       = int(data.get("cascade_events_target", 0))
-	supers_activated_this_round = int(data.get("supers_activated_this_round", 0))
-	supers_activated_target     = int(data.get("supers_activated_target", 0))
-	long_matches_this_round     = int(data.get("long_matches_this_round", 0))
-	long_matches_target         = int(data.get("long_matches_target", 0))
+		for k in picks.keys():
+			picks[k] = int(wcp.get(k, 0))
+	win_condition_picks = picks
+
+	# JSON object keys are strings; rainbow counts need int keys.
+	rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
 	var rcc = data.get("rainbow_color_counts", null)
 	if rcc is Dictionary:
-		rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
 		for k in rcc.keys():
 			rainbow_color_counts[int(k)] = int(rcc[k])
-	else:
-		rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
-	rainbow_color_target        = int(data.get("rainbow_color_target", 0))
-	best_wave_score_this_round  = int(data.get("best_wave_score_this_round", 0))
-	wave_score_target           = int(data.get("wave_score_target", 0))
-	best_pop_size_this_round    = int(data.get("best_pop_size_this_round", 0))
-	big_pop_target              = int(data.get("big_pop_target", 0))
-	best_cascade_score_this_round = int(data.get("best_cascade_score_this_round", 0))
-	cascade_score_target          = int(data.get("cascade_score_target", 0))
-	# If loading and the ante's boss preview was never rolled (old save predating
-	# this system), roll one now so RoundIntro has something to show.
-	if ante_boss_id == "" and not Bosses.catalog().is_empty():
+
+	var ss = data.get("shop_state", {})
+	_shop_state = ss if ss is Dictionary else {}
+
+	# Backfills only when the key is genuinely absent (saves predating per-ante
+	# vouchers / boss preview). A present-but-empty value is respected, so a
+	# stale or hand-edited save never has its boss/voucher silently re-rolled.
+	if not data.has("ante_voucher_id") and not Vouchers.available(purchased_vouchers).is_empty():
+		_roll_ante_voucher()
+	if not data.has("ante_boss_id") and not Bosses.catalog().is_empty():
 		_roll_boss()
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
-	var ss = data.get("shop_state", {})
-	_shop_state         = ss if ss is Dictionary else {}
 	return str(data.get("scene", "main"))
 
 
