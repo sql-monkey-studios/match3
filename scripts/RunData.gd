@@ -585,7 +585,10 @@ func compute_target_for(type: String) -> int:
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
 				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
-			raw = roundi(float(int(float(base) * round_mult)) * mult)
+			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 300),
+			# the repeat factor rounds once on the unrounded product (no inner int()).
+			var sx: float = float(base) * round_mult
+			raw = int(sx) if mult == 1.0 else roundi(sx * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = roundi(float(raw) * 0.9)
