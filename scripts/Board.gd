@@ -540,9 +540,9 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				move_refunded.emit(1)
 			move_made.emit()
 		# Sticky Candy: player-armed "free matchless swap". Fires FIRST (before
-		# Mulligan / Reckless) — commit the swap at 0 cost, no match needed.
+		# Reckless) — commit the swap at 0 cost, no match needed.
 		# Does not consume a swap (move_refunded(+1) / move_made pair for 0 net).
-		# Deadlock check follows like the Mulligan path.
+		# Deadlock check follows like the Reckless commit path.
 		elif RunData.sticky_candy_armed:
 			RunData.sticky_candy_armed = false
 			_streak_bonus = 0
@@ -550,19 +550,6 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_made.emit()        # −1 base → net 0
 			await _resolve_deadlock()
 			sticky_candy_used.emit()
-		# Match Mulligan: explicit player arm — commits the matchless swap at
-		# 0 swap cost regardless of Reckless ownership. Fires BEFORE the Reckless
-		# branch so a Reckless player's MM use upgrades from a forced revert to
-		# a free commit. Banked swap is preserved (MM handles the cost waiver
-		# itself via the move_refunded(+1) / move_made pair).
-		elif RunData.mulligan_armed:
-			RunData.mulligan_armed = false
-			_streak_bonus = 0
-			move_refunded.emit(1)   # +1 pre-cancel
-			move_made.emit()        # -1 base → net 0
-			# Board is now in a non-match state; check for deadlock just like
-			# the Reckless commit path.
-			await _resolve_deadlock()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
 		# of reverting. Normally costs 2 total swaps (-1 extra via move_refunded
 		# + -1 from move_made). If a banked swap is armed, it absorbs the entire
@@ -1459,7 +1446,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 
 # --- Sticky Candy -------------------------------------------------------------
 # Arm it; next swap is committed regardless of match requirement.
-# Resolution: sticky_candy check in _try_swap fires BEFORE Match Mulligan.
+# Resolution: sticky_candy check in _try_swap fires BEFORE the Reckless check.
 
 func arm_sticky_candy() -> bool:
 	if RunData.count_consumable("sticky_candy") <= 0:

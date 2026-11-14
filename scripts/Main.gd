@@ -60,7 +60,6 @@ var _win_labels: Dictionary = {}
 @onready var chromatic_bomb_button: Button = $UI/ConsumableButtons/ChromaticBombButton
 @onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
 @onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
-@onready var match_mulligan_button: Button = $UI/ConsumableButtons/MatchMulliganButton
 @onready var mystery_box_button: Button = $UI/ConsumableButtons/MysteryBoxButton
 @onready var detonator_button: Button = $UI/ConsumableButtons/DetonatorButton
 @onready var color_convert_button: Button = $UI/ConsumableButtons/ColorConvertButton
@@ -148,9 +147,6 @@ func _ready() -> void:
 		# (Reset on mid-round reload would erase a flag the player already used,
 		# so only the fresh-entry branch touches it.)
 		RunData.quick_hands_available = RunData.purchased_vouchers.has(Vouchers.VOUCHER_QUICK_HANDS)
-		# Match Mulligan is consumable-armed within a round; clear any stale arm
-		# state carried over from the previous round.
-		RunData.mulligan_armed = false
 	else:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
@@ -207,7 +203,6 @@ func _ready() -> void:
 	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
 	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
 	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
-	match_mulligan_button.pressed.connect(_on_match_mulligan_button_pressed)
 	mystery_box_button.pressed.connect(_on_mystery_box_button_pressed)
 	detonator_button.pressed.connect(_on_detonator_button_pressed)
 	color_convert_button.pressed.connect(_on_color_convert_button_pressed)
@@ -471,7 +466,6 @@ func _end_round(won: bool) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
-	_refresh_match_mulligan_button()
 	_refresh_mystery_box_button()
 	_refresh_detonator_button()
 	_refresh_color_convert_button()
@@ -645,7 +639,6 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
-	_refresh_match_mulligan_button()
 	_refresh_mystery_box_button()
 	_refresh_detonator_button()
 	_refresh_color_convert_button()
@@ -1100,32 +1093,6 @@ func _refresh_joker_polish_button() -> void:
 # consumes inventory + arms/applies effect; Board hook (where needed) revokes
 # the armed state on a click or matchless-swap event.
 
-func _refresh_match_mulligan_button() -> void:
-	if RunData.mulligan_armed:
-		match_mulligan_button.visible = true
-		match_mulligan_button.text = "Mulligan: ARMED"
-		match_mulligan_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("match_mulligan")
-	if n > 0 and not round_over:
-		match_mulligan_button.visible = true
-		match_mulligan_button.text = "Match Mulligan (%d)" % n
-		match_mulligan_button.disabled = false
-	else:
-		match_mulligan_button.visible = false
-
-
-func _on_match_mulligan_button_pressed() -> void:
-	if round_over or RunData.mulligan_armed:
-		return
-	if RunData.count_consumable("match_mulligan") <= 0:
-		return
-	RunData.consume("match_mulligan")
-	RunData.mulligan_armed = true
-	hint_label.text = "Match Mulligan armed — next failed swap forgiven"
-	_on_consumable_used()
-
-
 func _refresh_mystery_box_button() -> void:
 	var n: int = RunData.count_consumable("mystery_box")
 	if n > 0 and not round_over:
@@ -1259,7 +1226,6 @@ func _on_consumable_used() -> void:
 	_refresh_chromatic_bomb_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
-	_refresh_match_mulligan_button()
 	_refresh_mystery_box_button()
 	_refresh_detonator_button()
 	_refresh_color_convert_button()

@@ -184,16 +184,6 @@ static func _build_catalog() -> Array:
 	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
 	# logic. Scaffolded in FUTURE_IDEAS for follow-up.
 	list.append({
-		"id": "match_mulligan",
-		"name": "Match Mulligan",
-		"description": "Arm it, then make a swap that doesn't match — it stays in place and costs no swap. Use for board positioning.",
-		"cost": 18,
-		"category": "consumable",
-		"effect": "match_mulligan",
-		"rarity": "uncommon",
-		"weight": WEIGHT_UNCOMMON,
-	})
-	list.append({
 		"id": "detonator",
 		"name": "Detonator",
 		"description": "Arm it, then click any tile to destroy the 5-tile + shape centered on it. Costs no swaps.",
@@ -289,7 +279,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "sticky_candy",
 		"name": "Sticky Candy",
-		"description": "Arm it, then swap any two adjacent tiles without requiring a match. No swap cost.",
+		"description": "Arm it, then swap two adjacent tiles without needing a match. Costs no swap.",
 		"cost": 22,
 		"category": "consumable",
 		"effect": "sticky_candy",

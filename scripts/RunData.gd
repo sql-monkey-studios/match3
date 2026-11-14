@@ -387,12 +387,9 @@ var _shop_state: Dictionary = {}
 #                         a round, Saving Grace auto-restores +3 swaps and sets
 #                         this to true. Reset only on start_new_run.
 # skip_tokens_used_this_ante — ante-scoped counter. Reset on ante crossover.
-# mulligan_armed        — round-scoped. Set when Match Mulligan is used;
-#                         consumed by the next failed swap.
 var quick_hands_available: bool = false
 var saving_grace_used: bool = false
 var skip_tokens_used_this_ante: int = 0
-var mulligan_armed: bool = false
 
 # --- Tommy's items pack state — May 14 2026 ---
 # sugar_rush_charges      — how many +50%-score swaps remain (0 = inactive).
@@ -472,7 +469,6 @@ func start_new_run() -> void:
 	quick_hands_available = false
 	saving_grace_used = false
 	skip_tokens_used_this_ante = 0
-	mulligan_armed = false
 	# Tommy's items pack
 	sugar_rush_charges = 0
 	first_strike_used = false
@@ -1350,7 +1346,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 3
+const SAVE_VERSION: int = 4
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1367,7 +1363,6 @@ const SAVED_FIELDS: Array = [
 	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
 	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
 	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",
-	"mulligan_armed",
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
@@ -1448,6 +1443,16 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		var purchased = out.get("purchased_vouchers", [])
 		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
 			out.erase("ante_voucher_id")
+	if version < 4:
+		# v3 -> v4 (#83): Match Mulligan merged into Sticky Candy.
+		var cons = out.get("consumables", null)
+		if cons is Array:
+			for i in range(cons.size()):
+				if cons[i] == "match_mulligan":
+					cons[i] = "sticky_candy"
+		if bool(out.get("mulligan_armed", false)):
+			out["sticky_candy_armed"] = true
+		out.erase("mulligan_armed")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
