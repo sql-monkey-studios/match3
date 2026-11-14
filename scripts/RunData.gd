@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.85"
+const VERSION: String = "0.95"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -448,14 +448,19 @@ func _roll_ante_voucher() -> void:
 
 # --- Win condition choice helpers -------------------------------------------
 
+# Repeat-pick difficulty factor (1 + 0.5 * picks). Steady Hand ignores it.
+# Shared by compute_target_for and the RoundIntro cards so they cannot drift.
+func repeat_pick_factor(type: String) -> float:
+	if purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
+		return 1.0
+	return 1.0 + 0.5 * float(int(win_condition_picks.get(type, 0)))
+
+
 # Returns the computed target for a given win condition type, factoring in the
 # current ante and how many times the player has previously chosen that type.
 func compute_target_for(type: String) -> int:
 	var ante: int = get_ante()
-	var picks: int = int(win_condition_picks.get(type, 0))
-	# Steady Hand: ignore the repeat-difficulty multiplier entirely.
-	var effective_picks: int = 0 if purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND) else picks
-	var mult: float = 1.0 + 0.5 * float(effective_picks)
+	var mult: float = repeat_pick_factor(type)
 	var raw: int = 0
 	match type:
 		WIN_SCORE:

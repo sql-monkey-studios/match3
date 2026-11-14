@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 - Repeat-pick penalty shown on round cards (#91)
+
+RoundIntro cards now show the repeat-pick difficulty factor (e.g. "x1.5 (picked twice)") with a tooltip explaining each pick grows the target 50%. Hidden when the factor is 1 (first pick, or Steady Hand). New `RunData.repeat_pick_factor(type)` is now used by `compute_target_for`, so display and math cannot drift; targets unchanged. Added tests.
+
+### Files touched
+`scripts/RoundIntro.gd`, `scripts/RunData.gd` (VERSION 0.95), `tests/suite.gd`
+
+---
+
 ## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
 
 First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.
