@@ -116,7 +116,7 @@ static func _build_catalog() -> Array:
 			110, "shape_intersection", "uncommon"))
 	list.append(_make("free_lookahead", "Free Lookahead",   "Each super candy activated in a single swap (including chains) banks 2 free swaps. Banked swaps carry over and are spent one at a time via the HUD button.",
 			135, "shape_intersection", "rare"))
-	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is. Needs Cascade Bonus to do anything.",
+	list.append(_make("mult_surge",     "Multiplier Surge", "The cascade containing the activation is scored as one depth deeper than it actually is. Needs Cascade Bonus or Cascade Boost to do anything.",
 			120, "shape_intersection", "rare"))
 
 	list.append(_make("barnstormer",    "Barnstormer",      "When the super candy activates, adds 1 Barrel Roll to your inventory.",
@@ -152,7 +152,7 @@ static func _build_catalog() -> Array:
 			115, "shape_square", "uncommon"))
 	list.append(_make("interest_spike", "Interest Spike",   "When the super candy activates, pays this round's interest immediately. Interest also pays normally at round end.",
 			120, "shape_square", "rare"))
-	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves. Needs Cascade Bonus to do anything.",
+	list.append(_make("combo_seed",     "Combo Seed",       "When the super candy activates, counts as 3 cascade depths, spiking the cascade multiplier before the rest of the chain resolves. Needs Cascade Bonus or Cascade Boost to do anything.",
 			135, "shape_square", "rare"))
 
 	# --- Passive (non-powerup) ---------------------------------------------

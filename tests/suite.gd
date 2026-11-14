@@ -214,7 +214,14 @@ func _test_scorer() -> void:
 
 	RunData.permanent_items = []
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_CASCADE_BOOST]
-	_check(_approx(BoardScorer.cascade_multiplier(2, 0.0), 1.5), "scorer: Cascade Boost voucher adds a stack")
+	_check(_approx(BoardScorer.cascade_multiplier(0, 0.0), 1.0), "scorer: Cascade Boost depth 0 = 1.0")
+	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0), 1.5), "scorer: Cascade Boost depth 1 = 1.5 without the item")
+	_check(_approx(BoardScorer.cascade_multiplier(3, 0.0), 1.5), "scorer: Cascade Boost is flat at depth 3")
+	_check(_approx(RunData.cascade_flat_bonus(), 0.5), "scorer: cascade_flat_bonus 0.5 with voucher")
+	RunData.permanent_items = ["cascade_bonus", "cascade_bonus"]
+	_check(_approx(BoardScorer.cascade_multiplier(2, 0.0), 1.0 + 0.5 + 0.25 * 2 * 2), "scorer: Cascade Boost additive with 2 Cascade Bonus (2.5)")
+	RunData.purchased_vouchers = []
+	_check(_approx(RunData.cascade_flat_bonus(), 0.0), "scorer: cascade_flat_bonus 0 without voucher")
 
 	RunData.permanent_items = saved_items
 	RunData.purchased_vouchers = saved_vouchers
@@ -235,6 +242,18 @@ func _test_repeat_pick() -> void:
 	RunData.win_condition_picks[RunData.WIN_SCORE] = 2
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_STEADY_HAND]
 	_check(_approx(RunData.repeat_pick_factor(RunData.WIN_SCORE), 1.0), "repeat_pick: Steady Hand forces 1.0")
+	# roundi (#83): repeat factor 1.5 on 21 -> 32 (was 31); Modest Goals on 3 -> 3 (was 2).
+	var saved_round: int = RunData.round_number
+	RunData.round_number = 4  # ante 2, round 1: Collect Color base 21
+	RunData.purchased_vouchers = []
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
+	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 32, "repeat_pick: 21 x 1.5 rounds to 32")
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
+	RunData.round_number = 1
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
+	_check(RunData.compute_target_for(RunData.WIN_SUPER_ACTIVATION) == 3, "modest goals: 3 x 0.9 rounds to 3")
+	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 16, "modest goals: 18 x 0.9 = 16")
+	RunData.round_number = saved_round
 	RunData.win_condition_picks = saved_picks
 	RunData.purchased_vouchers = saved_vouchers
 
@@ -245,21 +264,21 @@ func _test_repeat_pick() -> void:
 # Expected values captured from the pre-refactor code on origin/main by driving
 # the real Main scene (targets, HUD label text, win flag); see the PR.
 const OLD_TARGETS: Dictionary = {
-	"score": [300, 450, 601, 334, 501, 668, 367, 551, 734, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
-	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 31, 42, 21, 31, 42, 21, 31, 42, 27, 40, 54, 27, 40, 54, 27, 40, 54, 39, 58, 78, 39, 58, 78, 39, 58, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
-	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 13, 18, 9, 13, 18, 9, 13, 18, 11, 16, 22, 11, 16, 22, 11, 16, 22, 15, 22, 30, 15, 22, 30, 15, 22, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
+	"score": [300, 450, 600, 334, 501, 668, 367, 551, 734, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
+	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 32, 42, 21, 32, 42, 21, 32, 42, 27, 41, 54, 27, 41, 54, 27, 41, 54, 39, 59, 78, 39, 59, 78, 39, 59, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
+	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 14, 18, 9, 14, 18, 9, 14, 18, 11, 17, 22, 11, 17, 22, 11, 17, 22, 15, 23, 30, 15, 23, 30, 15, 23, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
 	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
-	"cascade_chain": [7, 10, 14, 7, 10, 14, 7, 10, 14, 10, 15, 20, 10, 15, 20, 10, 15, 20, 16, 24, 32, 16, 24, 32, 16, 24, 32, 28, 42, 56, 28, 42, 56, 28, 42, 56, 31, 46, 62, 31, 46, 62, 31, 46, 62],
-	"super_activation": [3, 4, 6, 3, 4, 6, 3, 4, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 16, 22, 11, 16, 22, 11, 16, 22],
-	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 7, 10, 5, 7, 10, 5, 7, 10, 7, 10, 14, 7, 10, 14, 7, 10, 14, 11, 16, 22, 11, 16, 22, 11, 16, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
-	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 6, 9, 4, 6, 9, 4, 6, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
-	"wave_score": [83, 124, 166, 83, 124, 166, 83, 124, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 712, 950, 475, 712, 950, 475, 712, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
+	"cascade_chain": [7, 11, 14, 7, 11, 14, 7, 11, 14, 10, 15, 20, 10, 15, 20, 10, 15, 20, 16, 24, 32, 16, 24, 32, 16, 24, 32, 28, 42, 56, 28, 42, 56, 28, 42, 56, 31, 47, 62, 31, 47, 62, 31, 47, 62],
+	"super_activation": [3, 5, 6, 3, 5, 6, 3, 5, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 17, 22, 11, 17, 22, 11, 17, 22],
+	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 8, 10, 5, 8, 10, 5, 8, 10, 7, 11, 14, 7, 11, 14, 7, 11, 14, 11, 17, 22, 11, 17, 22, 11, 17, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
+	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 7, 9, 4, 7, 9, 4, 7, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
+	"wave_score": [83, 125, 166, 83, 125, 166, 83, 125, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 713, 950, 475, 713, 950, 475, 713, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
 	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
-	"cascade_score": [167, 250, 334, 167, 250, 334, 167, 250, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+	"cascade_score": [167, 251, 334, 167, 251, 334, 167, 251, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
 }
 
 const OLD_VOUCHER_TARGETS: Dictionary = {
-	"modest_goals": [1336, 32, 13, 21, 17, 6, 8, 6, 370, 13, 742],
+	"modest_goals": [1337, 32, 14, 22, 18, 7, 8, 7, 372, 14, 743],
 	"steady_hand": [990, 24, 10, 16, 13, 5, 6, 5, 275, 10, 550],
 }
 

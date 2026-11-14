@@ -572,7 +572,9 @@ func compute_target_for(type: String) -> int:
 	var spec: Dictionary = WIN_CONDITIONS.get(type, {}).get("target", {})
 	match spec.get("kind", ""):
 		"linear":
-			raw = int((float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])) * mult)
+			var lin: float = float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])
+			# Picks 0 keeps the floor (Rainbow 4.5 -> 4); the repeat factor rounds.
+			raw = int(lin) if mult == 1.0 else roundi(lin * mult)
 		"score_frac":
 			# Fraction of the ante's Score base (extrapolated past ante 8). Score
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
@@ -587,10 +589,10 @@ func compute_target_for(type: String) -> int:
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
 				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
-			raw = int(float(base) * round_mult * mult)
+			raw = roundi(float(int(float(base) * round_mult)) * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
-		raw = int(float(raw) * 0.9)
+		raw = roundi(float(raw) * 0.9)
 	return raw
 
 
@@ -1050,13 +1052,14 @@ func effective_negative_chance() -> float:
 	return NEGATIVE_OFFER_CHANCE
 
 
-# Additional cascade-bonus stacks granted by vouchers, on top of the
-# `cascade_bonus` items the player owns. Vanilla: 0.
-# Used by: BoardScorer.cascade_multiplier (combined with permanent_items.count("cascade_bonus")).
-func effective_cascade_bonus_stacks() -> int:
+# Flat multiplier bonus the Cascade Boost voucher adds to every cascade wave
+# (depth >= 1), additive with Cascade Bonus items and usable without them.
+# Vanilla: 0.0. Used by: BoardScorer._live_cascade_multiplier.
+const CASCADE_BOOST_FLAT: float = 0.5
+func cascade_flat_bonus() -> float:
 	if purchased_vouchers.has(Vouchers.VOUCHER_CASCADE_BOOST):
-		return 1
-	return 0
+		return CASCADE_BOOST_FLAT
+	return 0.0
 
 
 # Effective reroll cost, applying all reroll-related voucher effects in order.

@@ -175,7 +175,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_CASCADE_BOOST,
 		"name": "Cascade Boost",
-		"description": "Cascades score as if you own one extra Cascade Bonus item.",
+		"description": "Every cascade wave after the first scores +0.5x, even without Cascade Bonus. Stacks with it.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_CASCADE_BOOST,

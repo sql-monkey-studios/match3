@@ -39,7 +39,8 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 
 # Cascade multiplier for the given (virtual) depth:
 #   depth 0           → 1.0 (first match of a swap, never bonused)
-#   else              → 1 + 0.25 × cascade_bonus_stacks × depth
+#   else              → 1 + 0.25 × cascade_bonus_stacks × depth + cascade_flat_bonus()
+#                         (Cascade Boost voucher: flat +0.5, additive, no item needed)
 #                         + 0.05 × compound_sweetness_copies × min(wave_idx, CAP)
 #
 # round_mult_lock > 0 is a FLOOR — Multiplier Lock (5+ super effect) snapshots a
@@ -63,9 +64,10 @@ static func _live_cascade_multiplier(cascade_depth: int, compound_sweetness_wave
 	if cascade_depth == 0:
 		return 1.0
 	var base: float = 1.0
-	var stacks: int = RunData.count_permanent("cascade_bonus") + RunData.effective_cascade_bonus_stacks()
+	var stacks: int = RunData.count_permanent("cascade_bonus")
 	if stacks > 0:
 		base += 0.25 * float(stacks) * float(cascade_depth)
+	base += RunData.cascade_flat_bonus()
 	var cs_copies: int = RunData.count_permanent("compound_sweetness")
 	if cs_copies > 0 and compound_sweetness_wave_index > 0:
 		var capped_idx: int = mini(compound_sweetness_wave_index, COMPOUND_SWEETNESS_WAVE_CAP)
