@@ -32,6 +32,20 @@ const WEIGHT_RARE:     int = 10
 #
 # CONTRACT: callers MUST NOT mutate the returned array or its dicts. If you
 # need to mutate (sort, append, set fields), call `.duplicate(true)` first.
+# What Joker Polish does for jokers whose effect is a footprint or a counter (#82).
+# Shown in the Polished hint and the Polish picker; optional catalog key "polish_text".
+const POLISH_TEXT: Dictionary = {
+	"row_clearer": "Polished: also clears the adjacent row.",
+	"column_clearer": "Polished: also clears the adjacent column.",
+	"full_cross": "Polished: also clears the adjacent row and column.",
+	"area_bomb": "Polished: the blast also reaches the 4 cells two steps away.",
+	"demolisher": "Polished: blast radius grows to 7x7 with the corners trimmed (37 cells).",
+	"color_sweep": "Polished: sweeps a 7x7 area instead of 5x5.",
+	"color_bomb": "Polished: also destroys every tile of one random other color.",
+	"void": "Polished: removes the 2 least common colors.",
+	"gravity_flip": "Polished: the flip also applies to your next swap.",
+	"buffer": "Polished: two safe reverts per round.",
+}
 static var _cached_catalog: Array = []
 static var _cached_by_id: Dictionary = {}
 
@@ -39,6 +53,9 @@ static var _cached_by_id: Dictionary = {}
 static func catalog() -> Array:
 	if _cached_catalog.is_empty():
 		_cached_catalog = _build_catalog()
+		for j in _cached_catalog:
+			if POLISH_TEXT.has(j.id):
+				j["polish_text"] = POLISH_TEXT[j.id]
 		for j in _cached_catalog:
 			_cached_by_id[j.id] = j
 	return _cached_catalog
@@ -118,7 +135,7 @@ static func _build_catalog() -> Array:
 			125, "shape_5", "rare"))
 	list.append(_make("color_bomb",     "Color Bomb",       "When the super candy activates, destroys every tile on the board matching its color.",
 			135, "shape_5", "rare"))
-	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, freezes your cascade multiplier at its current value for the rest of the round.",
+	list.append(_make("mult_lock",      "Multiplier Lock",  "When the super candy activates, locks a cascade multiplier floor for the rest of the round: at least x1.5 (+0.25 per cascade depth). Deeper cascades can still score higher.",
 			135, "shape_5", "rare"))
 
 	list.append(_make("pinata",         "Pinata",           "When the super candy activates, adds 1 random common item to your inventory.",
@@ -183,7 +200,7 @@ static func _build_catalog() -> Array:
 			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("buffer",          "Buffer",
-			"Requires Reckless to do anything. Once per round, your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",
+			"Requires Reckless to do anything. Once per round (per copy), your first matchless swap reverts safely instead of being committed — saves the swap Reckless would have consumed.",
 			95, "passive", "rare"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",

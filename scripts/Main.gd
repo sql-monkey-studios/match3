@@ -58,7 +58,6 @@ var _win_labels: Dictionary = {}
 @onready var super_cherry_pick_button: Button = $UI/ConsumableButtons/SuperCherryPickButton
 @onready var barrel_roll_button: Button = $UI/ConsumableButtons/BarrelRollButton
 @onready var chromatic_bomb_button: Button = $UI/ConsumableButtons/ChromaticBombButton
-@onready var bomb_diffuser_button: Button = $UI/ConsumableButtons/BombDiffuserButton
 @onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
 @onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
 @onready var match_mulligan_button: Button = $UI/ConsumableButtons/MatchMulliganButton
@@ -71,11 +70,7 @@ var _win_labels: Dictionary = {}
 @onready var swap_anywhere_button: Button = $UI/ConsumableButtons/SwapAnywhereButton
 @onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
 @onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
-@onready var antidote_button: Button = $UI/ConsumableButtons/AntidoteButton
-@onready var blackout_buster_button: Button = $UI/ConsumableButtons/BlackoutBusterButton
 @onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
-@onready var jelly_solvent_button: Button = $UI/ConsumableButtons/JellySolventButton
-@onready var cotton_spinner_button: Button = $UI/ConsumableButtons/CottonSpinnerButton
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
 @onready var quit_button: Button = $UI/QuitButton
@@ -191,7 +186,6 @@ func _ready() -> void:
 	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
 	board.barrel_roll_used.connect(_on_barrel_roll_used)
 	board.chromatic_bomb_used.connect(_on_consumable_used)
-	board.bomb_diffuser_used.connect(_on_consumable_used)
 	board.reshuffle_used.connect(_on_consumable_used)
 	board.wildcard_candy_used.connect(_on_consumable_used)
 	board.wildcard_candy_placement.connect(_on_wildcard_candy_placement)
@@ -203,11 +197,7 @@ func _ready() -> void:
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
 	board.joker_wax_used.connect(_on_consumable_used)
-	board.antidote_used.connect(_on_consumable_used)
-	board.blackout_buster_used.connect(_on_consumable_used)
 	board.gravity_wedge_used.connect(_on_consumable_used)
-	board.jelly_solvent_used.connect(_on_jelly_solvent_used)
-	board.cotton_spinner_used.connect(_on_consumable_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -215,7 +205,6 @@ func _ready() -> void:
 	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
 	barrel_roll_button.pressed.connect(_on_barrel_roll_button_pressed)
 	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
-	bomb_diffuser_button.pressed.connect(_on_bomb_diffuser_pressed)
 	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
 	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
 	match_mulligan_button.pressed.connect(_on_match_mulligan_button_pressed)
@@ -228,11 +217,7 @@ func _ready() -> void:
 	swap_anywhere_button.pressed.connect(_on_swap_anywhere_pressed)
 	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
 	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
-	antidote_button.pressed.connect(_on_antidote_pressed)
-	blackout_buster_button.pressed.connect(_on_blackout_buster_pressed)
 	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
-	jelly_solvent_button.pressed.connect(_on_jelly_solvent_pressed)
-	cotton_spinner_button.pressed.connect(_on_cotton_spinner_pressed)
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -483,7 +468,6 @@ func _end_round(won: bool) -> void:
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
 	_refresh_chromatic_bomb_button()
-	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
 	_refresh_match_mulligan_button()
@@ -658,7 +642,6 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
 	_refresh_chromatic_bomb_button()
-	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
 	_refresh_match_mulligan_button()
@@ -800,7 +783,6 @@ func _refresh_left_items_label() -> void:
 		["super_cherry_pick", "#ff5533", "Super Cherry Pick"],
 		["barrel_roll",       "#88ddbb", "Barrel Roll"],
 		["chromatic_bomb",    "#ff77dd", "Chromatic Bomb"],
-		["bomb_diffuser",     "#88ff88", "Bomb Diffuser"],
 		["reshuffle",         "#aaaaff", "Re-shuffle"],
 		["wildcard_candy",    "#ffaadd", "Wildcard Candy"],
 		["joker_polish",      "#ffd070", "Joker Polish"],
@@ -817,7 +799,10 @@ func _refresh_left_items_label() -> void:
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
 		var body_p: String = "[color=#ffd070]Polished:[/color] %s" % jname
-		lines.append(_wrap_hint(body_p, "Joker Polish is active — %s's effect fires twice this round." % jname))
+		var polish_hint: String = str(Jokers.by_id(RunData.polished_joker_id).get("polish_text", ""))
+		if polish_hint == "":
+			polish_hint = "Joker Polish is active — %s's effect fires twice this round." % jname
+		lines.append(_wrap_hint(body_p, polish_hint))
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		var body_b: String = "[color=#aaddff]Banked Swaps: %d[/color]" % banked
@@ -1008,19 +993,6 @@ func _on_chromatic_bomb_pressed() -> void:
 			board.use_chromatic_bomb(color))
 
 
-# Bomb Diffuser: instantly defuses the bomb closest to detonating. Item is
-# only consumed if a bomb is actually present.
-func _on_bomb_diffuser_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("bomb_diffuser") <= 0:
-		return
-	if not board.has_active_bomb():
-		hint_label.text = "No bombs to defuse"
-		return
-	board.use_bomb_diffuser()
-
-
 # Wildcard Candy: arms the next 3 board clicks to convert tiles to wildcards.
 # Toggle off (refund) only while no placements have been made; once the player
 # clicks the first tile, the item is consumed by Board (see Board.arm_wildcard
@@ -1095,16 +1067,6 @@ func _refresh_chromatic_bomb_button() -> void:
 		chromatic_bomb_button.text = "Chromatic Bomb (%d)" % count
 	else:
 		chromatic_bomb_button.visible = false
-
-
-func _refresh_bomb_diffuser_button() -> void:
-	var count: int = RunData.count_consumable("bomb_diffuser")
-	if count > 0 and not round_over:
-		bomb_diffuser_button.visible = true
-		bomb_diffuser_button.disabled = false
-		bomb_diffuser_button.text = "Bomb Diffuser (%d)" % count
-	else:
-		bomb_diffuser_button.visible = false
 
 
 func _refresh_reshuffle_button() -> void:
@@ -1294,7 +1256,6 @@ func _on_consumable_used() -> void:
 	_refresh_super_cherry_pick_button()
 	_refresh_barrel_roll_button()
 	_refresh_chromatic_bomb_button()
-	_refresh_bomb_diffuser_button()
 	_refresh_reshuffle_button()
 	_refresh_wildcard_candy_button()
 	_refresh_match_mulligan_button()
@@ -1335,11 +1296,7 @@ func _refresh_tommy_consumable_buttons() -> void:
 	_refresh_swap_anywhere_button()
 	_refresh_sugar_crusher_button()
 	_refresh_joker_wax_button()
-	_refresh_antidote_button()
-	_refresh_blackout_buster_button()
 	_refresh_gravity_wedge_button()
-	_refresh_jelly_solvent_button()
-	_refresh_cotton_spinner_button()
 
 
 func _refresh_sugar_rush_button() -> void:
@@ -1514,46 +1471,6 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 			layer.queue_free())
 
 
-func _refresh_antidote_button() -> void:
-	var n: int = RunData.count_consumable("antidote")
-	if n > 0 and not round_over:
-		antidote_button.visible = true
-		antidote_button.text = "Antidote (%d)" % n
-		antidote_button.disabled = false
-	else:
-		antidote_button.visible = false
-
-
-func _on_antidote_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("antidote") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_antidote()
-
-
-func _refresh_blackout_buster_button() -> void:
-	var n: int = RunData.count_consumable("blackout_buster")
-	if n > 0 and not round_over:
-		blackout_buster_button.visible = true
-		blackout_buster_button.text = "Blackout Buster (%d)" % n
-		blackout_buster_button.disabled = false
-	else:
-		blackout_buster_button.visible = false
-
-
-func _on_blackout_buster_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("blackout_buster") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_blackout_buster()
-
-
 func _refresh_gravity_wedge_button() -> void:
 	if RunData.gravity_wedge_armed:
 		gravity_wedge_button.visible = true
@@ -1577,52 +1494,6 @@ func _on_gravity_wedge_pressed() -> void:
 	if board.arm_gravity_wedge():
 		hint_label.text = "Gravity Wedge armed — next cascade gravity flipped"
 		_on_consumable_used()
-
-
-func _refresh_jelly_solvent_button() -> void:
-	var n: int = RunData.count_consumable("jelly_solvent")
-	if n > 0 and not round_over:
-		jelly_solvent_button.visible = true
-		jelly_solvent_button.text = "Jelly Solvent (%d)" % n
-		jelly_solvent_button.disabled = false
-	else:
-		jelly_solvent_button.visible = false
-
-
-func _on_jelly_solvent_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("jelly_solvent") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_jelly_solvent()
-
-
-func _on_jelly_solvent_used() -> void:
-	_on_consumable_used()
-	_refresh_win_label(RunData.WIN_JELLY)
-
-
-func _refresh_cotton_spinner_button() -> void:
-	var n: int = RunData.count_consumable("cotton_spinner")
-	if n > 0 and not round_over:
-		cotton_spinner_button.visible = true
-		cotton_spinner_button.text = "Cotton Spinner (%d)" % n
-		cotton_spinner_button.disabled = false
-	else:
-		cotton_spinner_button.visible = false
-
-
-func _on_cotton_spinner_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("cotton_spinner") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_cotton_spinner()
-	_on_consumable_used()
 
 
 # Reckless button — visible only if the passive joker is owned and the round

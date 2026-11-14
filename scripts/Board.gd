@@ -27,10 +27,9 @@ signal cherry_pick_used
 signal super_cherry_pick_used
 # Emitted after a Barrel Roll action fully resolves.
 signal barrel_roll_used
-# Chromatic Bomb / Bomb Diffuser / Re-shuffle: emitted after each consumable's
+# Chromatic Bomb / Re-shuffle: emitted after each consumable's
 # effect fully resolves. Main listens to refresh the HUD and persist mid-round.
 signal chromatic_bomb_used
-signal bomb_diffuser_used
 signal reshuffle_used
 # Wildcard Candy: emitted once after all 3 placements are made and the item is
 # fully consumed. Main saves mid-round and refreshes the HUD on this signal.
@@ -74,11 +73,7 @@ signal sticky_candy_used
 signal swap_anywhere_used
 signal sugar_crusher_used
 signal joker_wax_used
-signal antidote_used
-signal blackout_buster_used
 signal gravity_wedge_used
-signal jelly_solvent_used
-signal cotton_spinner_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -150,7 +145,7 @@ const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly 
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
-const GRIZZLED_MULT_CAP: float = 2.0           # grizzled: max cascade mult factor (hit ~round 64)
+const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
 const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker sell total / this
 const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
 const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
@@ -219,7 +214,8 @@ var _color_match_count: Dictionary = {}
 var _connoisseur_colors_seen: Dictionary = {}
 # Buffer: round-scoped one-shot. First failed swap of the round that would
 # trigger Reckless's commit cost is forgiven (revert path, no commit).
-var _buffer_used_this_round: bool = false
+var _buffer_uses: int = 0   # Buffer forgivenesses spent this round (limit = copies, Polish adds one)
+var _gravity_flip_carry: int = 0   # Polished Gravity Flip: flips the NEXT cascade too
 
 # --- Tommy's items pack state (per-round, resets on Board reload) ---
 # Compound Sweetness: wave index within the current swap's cascade. Reset to 0
@@ -580,8 +576,8 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			# no-op (matchless swaps already revert at 0 cost — see the else
 			# branch below). MM has already been checked above, so this branch
 			# only runs when MM isn't armed.
-			if RunData.joker_slots.has("buffer") and not _buffer_used_this_round:
-				_buffer_used_this_round = true
+			if RunData.joker_slots.has("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
+				_buffer_uses += 1
 				_streak_bonus = 0
 				_last_swap_reverted = true
 				await _swap_tiles(a, b)
@@ -1218,47 +1214,6 @@ func _execute_chromatic_bomb(color: int) -> void:
 	await _resolve_cascade()
 
 
-# --- Bomb Diffuser ----------------------------------------------------------
-# Defuse the bomb closest to detonating (lowest fuse). Tie-break: lowest row
-# first, then leftmost column. Routes through the existing bomb_defused signal
-# so Main's _on_bomb_defused increments WIN_DEFUSE_BOMBS progress and respawns
-# a bomb if needed. No-op (and item NOT consumed) if no bombs are on the board.
-func use_bomb_diffuser() -> bool:
-	if RunData.count_consumable("bomb_diffuser") <= 0:
-		return false
-	if busy:
-		return false
-	if not has_active_bomb():
-		return false
-	var best_cell: Vector2i = Vector2i(-1, -1)
-	var best_timer: int = BOMB_TIMER_START + 1
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null or not (tile as Tile).is_bomb:
-				continue
-			var t: int = (tile as Tile).bomb_timer
-			var better: bool = (
-				t < best_timer or
-				(t == best_timer and y > best_cell.y) or
-				(t == best_timer and y == best_cell.y and x < best_cell.x)
-			)
-			if better:
-				best_timer = t
-				best_cell = Vector2i(x, y)
-	if best_cell.x < 0:
-		return false
-	RunData.consume("bomb_diffuser")
-	busy = true
-	await _pop_matches([best_cell], {})
-	bomb_defused.emit()
-	await _apply_gravity("down")
-	await _refill("down")
-	busy = false
-	bomb_diffuser_used.emit()
-	return true
-
-
 # --- Re-shuffle -------------------------------------------------------------
 # Randomize the type of every non-special tile on the board. Bombs, super
 # candies, and cotton candy keep their state. Does not auto-cascade — the
@@ -1640,81 +1595,6 @@ func _input(event: InputEvent) -> void:
 		_clear_idle_hint()
 
 
-# --- Antidote -----------------------------------------------------------------
-# Remove all cotton candy tiles without scoring and without crediting the win condition.
-
-func use_antidote() -> void:
-	if RunData.count_consumable("antidote") <= 0:
-		return
-	RunData.consume("antidote")
-	busy = true
-	await _execute_antidote()
-	busy = false
-	antidote_used.emit()
-
-
-func _execute_antidote() -> void:
-	var cells: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile != null and (tile as Tile).is_cotton_candy:
-				cells.append(Vector2i(x, y))
-	if cells.is_empty():
-		return
-	# Pop without scoring, without CC win-condition credit.
-	var tween: Tween = create_tween().set_parallel(true)
-	for c in cells:
-		var tile: Node2D = grid[c.x][c.y]
-		if tile == null:
-			continue
-		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
-		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
-	if not cells.is_empty():
-		await tween.finished
-	await _apply_gravity("down")
-	await _refill("down")
-	await _resolve_cascade()
-
-
-# --- Blackout Buster ----------------------------------------------------------
-# Convert every blackout-color tile to a random non-blackout color.
-# The blackout color (RunData.blackout_color) itself does NOT change.
-
-func use_blackout_buster() -> void:
-	if RunData.count_consumable("blackout_buster") <= 0:
-		return
-	if busy:
-		return
-	RunData.consume("blackout_buster")
-	busy = true
-	await _execute_blackout_buster()
-	busy = false
-	blackout_buster_used.emit()
-
-
-func _execute_blackout_buster() -> void:
-	if RunData.blackout_color < 0:
-		return  # no blackout active — safe no-op
-	var changed: bool = false
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.type == RunData.blackout_color and not t.is_cotton_candy and not t.is_bomb and not t.is_super and not t.is_wildcard:
-				var new_type: int = randi() % NUM_TYPES
-				while new_type == RunData.blackout_color:
-					new_type = randi() % NUM_TYPES
-				t.set_type(new_type)
-				changed = true
-	# After converting, a cascade may form.
-	if changed:
-		await _resolve_cascade()
-
-
 # --- Gravity Wedge ------------------------------------------------------------
 # Arm flag in RunData; consumed at the start of the next _resolve_cascade call.
 
@@ -1728,67 +1608,6 @@ func arm_gravity_wedge() -> bool:
 
 func is_gravity_wedge_armed() -> bool:
 	return RunData.gravity_wedge_armed
-
-
-# --- Jelly Solvent ------------------------------------------------------------
-# Strip 1 jelly layer from every jellied cell.
-
-func use_jelly_solvent() -> void:
-	if RunData.count_consumable("jelly_solvent") <= 0:
-		return
-	RunData.consume("jelly_solvent")
-	busy = true
-	await _execute_jelly_solvent()
-	busy = false
-	jelly_solvent_used.emit()
-
-
-func _execute_jelly_solvent() -> void:
-	var stripped: int = 0
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			if jelly_grid[x][y] > 0:
-				jelly_grid[x][y] = max(0, jelly_grid[x][y] - 1)
-				stripped += 1
-	if stripped > 0:
-		jelly_layer_destroyed.emit(stripped)
-		_refresh_jelly_overlay()
-
-
-# --- Cotton Spinner -----------------------------------------------------------
-# Spawn 3 cotton candies on random normal tiles.
-
-func use_cotton_spinner() -> void:
-	if RunData.count_consumable("cotton_spinner") <= 0:
-		return
-	RunData.consume("cotton_spinner")
-	busy = true
-	_execute_cotton_spinner()
-	busy = false
-	cotton_spinner_used.emit()
-
-
-func _execute_cotton_spinner() -> void:
-	var candidates: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.is_cotton_candy or t.is_bomb or t.is_super or t.is_wildcard:
-				continue
-			candidates.append(Vector2i(x, y))
-	candidates.shuffle()
-	var to_spawn: int = mini(3, candidates.size())
-	for i in range(to_spawn):
-		var cell: Vector2i = candidates[i]
-		(grid[cell.x][cell.y] as Tile).set_cotton_candy(true)
-		# Bump the cotton candy target if the win condition is active, so the
-		# player is rewarded for making more targets to destroy.
-		if RunData.win_condition_type == RunData.WIN_COTTON_CANDY:
-			RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
-			cotton_candy_target_changed.emit()
 
 
 # Called by Main to freeze the board at round end.
@@ -1862,6 +1681,9 @@ func _resolve_cascade() -> void:
 	var gravity_direction: String = pending_gravity_direction
 	if wedge_active and gravity_direction == "down":
 		gravity_direction = "right"
+	if _gravity_flip_carry > 0 and gravity_direction == "down":
+		gravity_direction = "right"   # carried over from a polished Gravity Flip
+		_gravity_flip_carry -= 1
 	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
 	# count is cumulative across the whole round — every match adds to it,
@@ -1951,18 +1773,17 @@ func _resolve_cascade() -> void:
 		# Joker Wax: double a chosen joker's effect on next match, then clear.
 		_dispatch_joker_wax_effects(groups, wave)
 		if run_apprentice:
+			# First on_match joker (in slot order) whose replay would really do
+			# something. The use is only spent when one fires (#82).
 			var first_on_match_id: String = ""
 			for jid in RunData.joker_slots:
-				if Jokers.by_id(jid).get("category", "") == "on_match":
+				if Jokers.by_id(jid).get("category", "") == "on_match" and _on_match_would_fire(jid, groups, wave):
 					first_on_match_id = jid
 					break
 			if first_on_match_id != "":
 				RunData.apprentice_used = true
 				for _ac in range(apprentice_copies):
 					_dispatch_on_match_effects_for_joker(first_on_match_id, groups, wave)
-		# Streak joker: contribute flat bonus chips to this wave.
-		if _player_has_joker("streak"):
-			wave.bonus_chips += _streak_bonus
 		# Activate every super candy currently in a match. Each activation
 		# dispatches its joker-effect list into `wave`.
 		var activated_cells: Dictionary = {}
@@ -2248,26 +2069,35 @@ func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void
 		_free_move_armed_this_swap += 2 * RunData.count_joker_copies("free_lookahead")
 	for eid in tile.effects:
 		_dispatch_super_effect(eid, tile, cell, wave)
-		# Joker Polish: fire the polished super-effect a second time. Effect
-		# branches that write to dicts/sets (Area Bomb, Color Sweep, Row/Col
-		# Clearer, etc.) are idempotent; branches with quantitative output
-		# (Score Spike, Gold Vein, Score Nuke, etc.) double naturally.
+		# Joker Polish: fire the polished super-effect a second time with
+		# polish_pass = true. Quantitative branches (Score Spike, Gold Vein, ...)
+		# just double; footprint branches (Row/Col Clearer, Area Bomb, ...) add
+		# their extra cells instead of repeating the same ones.
 		if RunData.polished_joker_id == eid:
-			_dispatch_super_effect(eid, tile, cell, wave)
+			_dispatch_super_effect(eid, tile, cell, wave, true)
 
 
 # Single super effect dispatch. Kept as a match block so each effect's
 # contract is legible at a glance; the numeric tuning lives as module-level
 # constants (SCORE_SPIKE_BONUS, GOLD_VEIN_AMOUNT, etc.).
-func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
+# polish_pass is true only for the SECOND call Joker Polish makes: the base pass
+# already ran, so idempotent (footprint) effects add just their extra cells there,
+# while quantitative effects ignore the flag and simply fire again.
+func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dictionary, polish_pass: bool = false) -> void:
 	match eid:
 		# --- 4-in-a-row (Phase 2) ---
 		"scatter":
 			_collect_scatter_destroys(wave)
 		"row_clearer":
-			_collect_row_destroys(cell.y, wave)
+			if polish_pass:
+				_collect_row_destroys(EffectShapes.adjacent_index(cell.y, GRID_HEIGHT), wave)
+			else:
+				_collect_row_destroys(cell.y, wave)
 		"column_clearer":
-			_collect_column_destroys(cell.x, wave)
+			if polish_pass:
+				_collect_column_destroys(EffectShapes.adjacent_index(cell.x, GRID_WIDTH), wave)
+			else:
+				_collect_column_destroys(cell.x, wave)
 		"score_spike":
 			wave.bonus_chips += SCORE_SPIKE_BONUS
 		"move_refund_j":
@@ -2308,7 +2138,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"freeze_frame":
 			wave.freeze_frame_armed = true
 		"void":
-			_collect_void_destroys(wave)
+			_collect_void_destroys(wave, 2 if polish_pass else 1)
 		# --- Intersection (Phase 3) ---
 		"transmute":
 			# Queue a from→to recolor of every tile of a random present color.
@@ -2322,11 +2152,17 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				wave.transmutes.append(tm)
 			wave.moves_refunded += 1
 		"area_bomb":
-			_collect_area_destroys(cell, AREA_BOMB_RADIUS, wave)
+			if polish_pass:
+				_destroy_cells(EffectShapes.diamond_arms(cell, AREA_BOMB_RADIUS + 1), wave)
+			else:
+				_collect_area_destroys(cell, AREA_BOMB_RADIUS, wave)
 		"gravity_flip":
 			wave.gravity_flipped = true
+			if polish_pass:
+				_gravity_flip_carry = 1   # the flip also applies to the next swap's cascade
 		"color_sweep":
-			_collect_color_sweep_destroys(cell, tile.type, COLOR_SWEEP_RADIUS, wave)
+			# Polished: a superset (radius +1), so the base pass stays idempotent.
+			_collect_color_sweep_destroys(cell, tile.type, COLOR_SWEEP_RADIUS + (1 if polish_pass else 0), wave)
 		"gilded":
 			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
 		"free_lookahead":
@@ -2342,21 +2178,32 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"jackpot":
 			RunData.add_gold(int(float(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
 		"full_cross":
-			_collect_row_destroys(cell.y, wave)
-			_collect_column_destroys(cell.x, wave)
+			if polish_pass:
+				_collect_row_destroys(EffectShapes.adjacent_index(cell.y, GRID_HEIGHT), wave)
+				_collect_column_destroys(EffectShapes.adjacent_index(cell.x, GRID_WIDTH), wave)
+			else:
+				_collect_row_destroys(cell.y, wave)
+				_collect_column_destroys(cell.x, wave)
 		"score_nuke":
 			wave.bonus_chips += SCORE_NUKE_BONUS
 		"demolisher":
-			_collect_area_destroys(cell, DEMOLISHER_RADIUS, wave)
+			if polish_pass:
+				_destroy_cells(EffectShapes.clipped_manhattan(cell, DEMOLISHER_RADIUS + 1, 2 * DEMOLISHER_RADIUS), wave)
+			else:
+				_collect_area_destroys(cell, DEMOLISHER_RADIUS, wave)
 		"color_bomb":
 			_collect_color_bomb_destroys(tile.type, wave)
+			if polish_pass:
+				var other_color: int = _random_present_color_except(tile.type)
+				if other_color >= 0:
+					_collect_color_bomb_destroys(other_color, wave)
 		"mult_lock":
-			# Freeze the cascade multiplier at its CURRENT (pre-this-wave)
-			# virtual-depth value for the rest of the round. The current wave
-			# then scores at the locked value, and every subsequent wave /
-			# cascade this round uses the same frozen mult regardless of depth.
+			# Lock a multiplier FLOOR for the rest of the round (#82): the value is
+			# BoardScorer.mult_lock_value (never below 1.5x + 0.25x per depth, never
+			# below the live multiplier). Later waves score at max(lock, live), so a
+			# deeper cascade can still beat the lock.
 			if _round_mult_lock <= 0.0:
-				_round_mult_lock = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock)
+				_round_mult_lock = BoardScorer.mult_lock_value(int(wave.virtual_depth), _compound_sweetness_wave_index)
 		"pinata":
 			var common_item: Dictionary = Items.get_random_common()
 			if not common_item.is_empty():
@@ -2390,44 +2237,98 @@ func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
 # Used by Joker Wax and Apprentice.
 func _dispatch_on_match_effects_for_joker(joker_id: String, groups: Array, wave: Dictionary) -> void:
 	var owned_single: Dictionary = {joker_id: true}
-	_apply_on_match_per_wave(owned_single, wave)
+	_apply_on_match_per_wave(owned_single, groups, wave)
 	for group in groups:
 		_apply_on_match_per_group(owned_single, group, wave)
 
 
 # Apply every on-match joker the player owns. Per-wave effects fire once for
 # the whole cascade wave; per-group effects fire once for each matched group.
-# New on-match jokers belong in one of the two helpers below.
+# New on-match jokers belong in one of the two helpers below (so Joker Wax and
+# Apprentice can replay them). Color tracking runs exactly once per group here,
+# never inside the replayable helpers (#82).
 func _dispatch_on_match_effects(groups: Array, wave: Dictionary) -> void:
-	if RunData.joker_slots.is_empty():
+	if RunData.joker_slots.is_empty() or groups.is_empty():
 		return
 	var owned: Dictionary = {}
 	for j in RunData.get_jokers_for_category("on_match"):
 		owned[j.id] = true
-	if owned.is_empty():
-		return
-	# Dual Match: fires only on the wave directly caused by the player's swap
-	# (cascade_depth == 0) when 2+ separate match groups exist. Cascade-driven
-	# multi-group waves don't qualify — must be a direct dual-match swap.
-	if owned.has("dual_match") and int(wave.cascade_depth) == 0 and groups.size() >= 2:
-		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
-		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
-	_apply_on_match_per_wave(owned, wave)
+	if not owned.is_empty():
+		_apply_on_match_per_wave(owned, groups, wave)
 	for group in groups:
-		_apply_on_match_per_group(owned, group, wave)
+		# Tracked even with no on_match joker owned: Connoisseur (passive) reads it.
+		_track_match_colors(group)
+		if not owned.is_empty():
+			_apply_on_match_per_group(owned, group, wave)
+
+
+# Color Hoarder / Connoisseur bookkeeping. Called once per matched group.
+# Stamps the group with its running count so replays read it without mutating.
+func _track_match_colors(group: Dictionary) -> void:
+	var group_color: int = int(group.type)
+	if group_color < 0:
+		return
+	var count: int = int(_color_match_count.get(group_color, 0)) + 1
+	_color_match_count[group_color] = count
+	group["color_count_after"] = count
+	_connoisseur_colors_seen[group_color] = true
+
+
+# Would replaying this on_match joker (Apprentice) change anything this wave?
+# Only the conditional jokers can no-op; everything else always does something.
+func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
+	match jid:
+		"dual_match":
+			return BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size())
+		"risk_taker":
+			return BoardScorer.risk_taker_active(RunData.moves_remaining - (1 if _swap_in_progress else 0))
+		"streak":
+			return _streak_bonus > 0
+		"grizzled":
+			return float(wave.get("grizzled_mult", 1.0)) < BoardScorer.GRIZZLED_MULT_CAP
+		"color_hoarder":
+			for g in groups:
+				if int(g.get("color_count_after", 0)) >= 5:
+					return true
+			return false
+		"oversize":
+			for g in groups:
+				if int(g.cells.size()) > 3:
+					return true
+			return false
+		"lone_wolf":
+			return LONE_WOLF_BASE - (RunData.joker_slots.size() - 1) * LONE_WOLF_PENALTY > 0
+		"portfolio":
+			var sell_total: int = 0
+			for other in RunData.joker_slots:
+				if other != "portfolio":
+					sell_total += RunData.get_joker_sell_price(other)
+			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
+	return true
 
 
 # Effects that fire once per cascade wave regardless of group count.
-func _apply_on_match_per_wave(owned: Dictionary, wave: Dictionary) -> void:
-	# Grizzled — multiplies cascade mult by (1 + sqrt(round)/8), capped at ×2.
-	# Cap is applied AFTER the per-copy pow() expansion so polished Grizzled
-	# can't compound past the cap.
+func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary) -> void:
+	# Streak: flat chips from the running bonus. Growth (already copy-aware)
+	# happens in _try_swap, so a replay adds one more _streak_bonus, not copies x.
+	if owned.has("streak"):
+		wave.bonus_chips += _streak_bonus
+	# Grizzled: multiplies cascade mult by (1 + sqrt(round)/8), capped at x2 on
+	# the TOTAL. A replay (Wax / Apprentice) compounds again below the cap.
 	if owned.has("grizzled"):
-		var factor: float = 1.0 + sqrt(float(RunData.round_number)) / 8.0
-		factor = floor(factor * 10.0) / 10.0
-		var compounded: float = pow(factor, RunData.count_joker_copies("grizzled"))
-		wave["grizzled_mult"] = min(compounded, GRIZZLED_MULT_CAP)
+		wave["grizzled_mult"] = BoardScorer.grizzled_factor(RunData.round_number, RunData.count_joker_copies("grizzled"), float(wave.get("grizzled_mult", 1.0)))
+	# Risk Taker: +50% per copy at <= 3 swaps left; additive across replays so a
+	# Wax of one copy reads as x2.0. Applied in _score_wave after Sugar Rush.
+	if owned.has("risk_taker"):
+		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
+		if BoardScorer.risk_taker_active(rt_moves):
+			wave["risk_taker_bonus"] = float(wave.get("risk_taker_bonus", 0.0)) + 0.5 * RunData.count_joker_copies("risk_taker")
+	# Dual Match: only the wave directly caused by the player's swap
+	# (cascade_depth == 0) with 2+ separate match groups.
+	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
+		var dm_copies: int = RunData.count_joker_copies("dual_match")
+		wave.bonus_chips += DUAL_MATCH_BONUS_CHIPS * dm_copies
+		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 
 
 # Effects that fire once per matched group within the wave.
@@ -2478,15 +2379,10 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	# --- Austin content-pack on-match jokers ---
 	# Color Hoarder: after 5+ matches of a color this round, every additional
 	# match of that color adds +20 base chips. The 5th match itself counts.
-	# Connoisseur: track distinct colors matched this round (used by _score_wave).
-	# Both feed off the same group.type so they share an extracted color.
-	var group_color: int = int(group.type)
-	if group_color >= 0:
-		var prev: int = int(_color_match_count.get(group_color, 0))
-		_color_match_count[group_color] = prev + 1
-		if owned.has("color_hoarder") and prev + 1 >= 5:
-			wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
-		_connoisseur_colors_seen[group_color] = true
+	# Reads the count stamped by _track_match_colors (read-only here, so
+	# replays from Wax / Apprentice never bump the counters).
+	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
+		wave.bonus_chips += 20 * RunData.count_joker_copies("color_hoarder")
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -2516,22 +2412,26 @@ func _collect_scatter_destroys(wave: Dictionary) -> void:
 
 # Row Clearer: mark every non-null cell in the row for destruction (scored).
 func _collect_row_destroys(row: int, wave: Dictionary) -> void:
-	for x in range(GRID_WIDTH):
-		if grid[x][row] != null:
-			wave.extra_destroys[Vector2i(x, row)] = true
+	_destroy_cells(EffectShapes.row(row), wave)
+
+
+# Queue every non-null cell of `cells` for destruction (scored). Shared by the
+# row / column / area collectors and the Polish extra footprints.
+func _destroy_cells(cells: Array, wave: Dictionary) -> void:
+	for c in cells:
+		if grid[c.x][c.y] != null:
+			wave.extra_destroys[c] = true
 
 
 # Column Clearer: mark every non-null cell in the column for destruction (scored).
 func _collect_column_destroys(col: int, wave: Dictionary) -> void:
-	for y in range(GRID_HEIGHT):
-		if grid[col][y] != null:
-			wave.extra_destroys[Vector2i(col, y)] = true
+	_destroy_cells(EffectShapes.column(col), wave)
 
 
 # Void: remove every tile of the least common color currently on the board.
 # Per spec these are NOT scored — they go into void_destroys so the scoring
 # pass skips them.
-func _collect_void_destroys(wave: Dictionary) -> void:
+func _collect_void_destroys(wave: Dictionary, n_colors: int = 1) -> void:
 	var counts: Dictionary = {}
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
@@ -2541,17 +2441,14 @@ func _collect_void_destroys(wave: Dictionary) -> void:
 			counts[tile.type] = counts.get(tile.type, 0) + 1
 	if counts.is_empty():
 		return
-	var least_type: int = -1
-	var least_count: int = 0x7fffffff
-	for t in counts.keys():
-		var c: int = counts[t]
-		if c < least_count:
-			least_count = c
-			least_type = t
+	# Least-common first; ties broken by color index so the pick is stable.
+	var by_rarity: Array = counts.keys()
+	by_rarity.sort_custom(func(a, b): return counts[a] < counts[b] or (counts[a] == counts[b] and a < b))
+	var doomed: Array = by_rarity.slice(0, maxi(1, n_colors))
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and tile.type == least_type:
+			if tile != null and doomed.has(tile.type):
 				wave.void_destroys[Vector2i(x, y)] = true
 
 
@@ -2622,13 +2519,7 @@ func _apply_transmute_now(from_type: int, to_type: int) -> void:
 # distance, so radius=1 is a 3×3 box, radius=2 is 5×5). Scored like matches.
 # Used by Area Bomb (intersection) and Demolisher (5+).
 func _collect_area_destroys(center: Vector2i, radius: int, wave: Dictionary) -> void:
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			var c := Vector2i(center.x + dx, center.y + dy)
-			if not _in_bounds(c):
-				continue
-			if grid[c.x][c.y] != null:
-				wave.extra_destroys[c] = true
+	_destroy_cells(EffectShapes.area(center, radius), wave)
 
 
 # Color Sweep (intersection): destroy every tile of `color` within `radius` of
@@ -2651,6 +2542,21 @@ func _collect_color_bomb_destroys(color: int, wave: Dictionary) -> void:
 			var tile = grid[x][y]
 			if tile != null and tile.type == color:
 				wave.extra_destroys[Vector2i(x, y)] = true
+
+
+# Polished Color Bomb: a random color currently on the board other than
+# `except`, or -1 when there is none. Random (not "most common") so it is not
+# always the max.
+func _random_present_color_except(except: int) -> int:
+	var present: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and tile.type != except and not present.has(tile.type) and not tile.is_wildcard and not tile.is_super:
+				present.append(tile.type)
+	if present.is_empty():
+		return -1
+	return present[randi() % present.size()]
 
 
 # Count the tiles on the board currently of the given type. Used by Jackpot.
@@ -2808,13 +2714,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# Sugar Rush: +40% on each charged swap's cascade waves (was 1.5× pre-EA).
 	if RunData.sugar_rush_charges > 0:
 		base_total *= 1.4
-	# Risk Taker: +50% base chips per copy while moves_remaining ≤ 3. The
-	# pending swap-cost decrement hasn't applied yet in _swap_in_progress
-	# cascades, so subtract 1 for parity with Last Stand's check.
-	if _player_has_joker("risk_taker"):
-		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
-		if rt_moves <= 3:
-			base_total *= (1.0 + 0.5 * RunData.count_joker_copies("risk_taker"))
+	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
+	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
+	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
@@ -3025,7 +2927,8 @@ func serialize() -> Dictionary:
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
 		"wave_cleared":   _wave_cleared,
-		"buffer_used":    _buffer_used_this_round,
+		"buffer_used":    _buffer_uses,
+		"gflip_carry":    _gravity_flip_carry,
 		"color_matches":  _color_match_count.duplicate(),
 		"conn_colors":    _connoisseur_colors_seen.keys(),
 		"spread_cc":      _spread_cc_match_count,
@@ -3096,7 +2999,9 @@ func deserialize(data: Dictionary) -> void:
 	_wave_cleared   = int(data.get("wave_cleared", 0))
 	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
 	# JSON turns int dict keys into strings, so re-int them on load.
-	_buffer_used_this_round = bool(data.get("buffer_used", false))
+	# "buffer_used" was a bool before #82; int() reads true as 1 and false as 0.
+	_buffer_uses = int(data.get("buffer_used", 0))
+	_gravity_flip_carry = int(data.get("gflip_carry", 0))
 	_color_match_count.clear()
 	var cm: Dictionary = data.get("color_matches", {})
 	for k in cm:

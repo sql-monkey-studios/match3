@@ -60,6 +60,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 		if copies > 1:
 			label = "%s ×%d" % [label, copies]
 		btn.text = label
+		btn.tooltip_text = str(jdata.get("polish_text", jdata.get("description", "")))
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var picked_id: String = jid

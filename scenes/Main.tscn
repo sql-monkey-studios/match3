@@ -460,12 +460,6 @@ custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Chromatic Bomb"
 
-[node name="BombDiffuserButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Bomb Diffuser"
-
 [node name="ReshuffleButton" type="Button" parent="UI/ConsumableButtons"]
 visible = false
 custom_minimum_size = Vector2(0, 40)
@@ -563,35 +557,11 @@ custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Joker Wax"
 
-[node name="AntidoteButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Antidote"
-
-[node name="BlackoutBusterButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Blackout Buster"
-
 [node name="GravityWedgeButton" type="Button" parent="UI/ConsumableButtons"]
 visible = false
 custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Gravity Wedge"
-
-[node name="JellySolventButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Jelly Solvent"
-
-[node name="CottonSpinnerButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Cotton Spinner"
 
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0

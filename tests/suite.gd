@@ -27,6 +27,7 @@ func run() -> int:
 	_test_repeat_pick()
 	_test_win_table()
 	_test_catalogs()
+	_test_content_fixes()
 	_test_save_roundtrip()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -181,6 +182,30 @@ func _test_scorer() -> void:
 	_check(_approx(BoardScorer.cascade_multiplier(0, 0.0), 1.0), "scorer: depth 0 never bonused")
 	_check(_approx(BoardScorer.cascade_multiplier(2, 0.0), 1.0 + 0.25 * 2 * 2), "scorer: cascade 1 + 0.25*stacks*depth")
 	_check(_approx(BoardScorer.cascade_multiplier(2, 3.0), 3.0), "scorer: mult lock overrides")
+
+	_check(_approx(BoardScorer.cascade_multiplier(6, 2.0), 4.0), "scorer: live multiplier can exceed the lock (2 stacks, depth 6)")
+	_check(_approx(BoardScorer.mult_lock_value(2), 2.0), "scorer: mult_lock_value 2 stacks depth 2 = 2.0")
+
+	RunData.permanent_items = []
+	_check(_approx(BoardScorer.mult_lock_value(0), 1.5), "scorer: mult_lock_value depth 0 no stacks = 1.5")
+	_check(_approx(BoardScorer.mult_lock_value(1), 1.75), "scorer: mult_lock_value depth 1 no stacks = 1.75")
+	_check(_approx(BoardScorer.mult_lock_value(3), 2.25), "scorer: mult_lock_value depth 3 no stacks = 2.25")
+	_check(_approx(BoardScorer.cascade_multiplier(5, 1.5), 1.5), "scorer: lock floor holds without Cascade Bonus")
+	RunData.permanent_items = ["cascade_bonus", "cascade_bonus", "cascade_bonus"]
+	_check(_approx(BoardScorer.mult_lock_value(0), 1.5), "scorer: mult_lock_value depth 0 3 stacks = 1.5")
+	_check(_approx(BoardScorer.mult_lock_value(3), 3.25), "scorer: mult_lock_value depth 3 3 stacks = live 3.25")
+	RunData.permanent_items = ["cascade_bonus"]
+	_check(_approx(BoardScorer.mult_lock_value(2), 2.0), "scorer: mult_lock_value 1 stack depth 2 = floor 2.0")
+	for d in range(0, 8):
+		_check(BoardScorer.mult_lock_value(d) >= BoardScorer.cascade_multiplier(d, 0.0) - 0.0001, "scorer: mult_lock_value >= live at depth %d" % d)
+
+	_check(_approx(BoardScorer.grizzled_factor(9, 1), 1.3), "scorer: grizzled round 9, 1 copy = 1.3")
+	_check(_approx(BoardScorer.grizzled_factor(9, 1, 1.3), 1.69), "scorer: grizzled replay compounds below the cap")
+	_check(_approx(BoardScorer.grizzled_factor(9, 3), 2.0), "scorer: grizzled 3 copies capped at 2.0")
+	_check(_approx(BoardScorer.grizzled_factor(9, 1, 1.9), 2.0), "scorer: grizzled cap applies to the total")
+	_check(_approx(BoardScorer.grizzled_factor(0, 2), 1.0), "scorer: grizzled round 0 = 1.0")
+	_check(BoardScorer.risk_taker_active(3) and BoardScorer.risk_taker_active(0) and not BoardScorer.risk_taker_active(4), "scorer: risk taker fires at <= 3 swaps")
+	_check(BoardScorer.dual_match_active(0, 2) and not BoardScorer.dual_match_active(1, 2) and not BoardScorer.dual_match_active(0, 1), "scorer: dual match gate (depth 0, 2+ groups)")
 
 	RunData.permanent_items = ["compound_sweetness"]
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 0), 1.0), "scorer: compound wave 0 no bonus")
@@ -438,7 +463,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 2, "win migrate: v1 stamped v2")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 3, "win migrate: v1 stamped current (3)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -569,6 +594,49 @@ func _test_catalogs() -> void:
 	_check(all_colors, "catalog items: shape boost for every tile color")
 
 
+# --- #82 content fixes -------------------------------------------------------
+
+func _test_content_fixes() -> void:
+	for id in ["bomb_diffuser", "antidote", "blackout_buster", "jelly_solvent", "cotton_spinner"]:
+		_check(Items.by_id(id).is_empty(), "82: %s removed from item catalog" % id)
+		_check(RunData.REMOVED_CONSUMABLE_REFUNDS.has(id), "82: %s has a refund entry" % id)
+	_check(not Vouchers.by_id("lucky_spawn").is_empty(), "82: lucky_spawn still in voucher catalog")
+	var offered: bool = false
+	for v in Vouchers.available([]):
+		if v.id == "lucky_spawn":
+			offered = true
+	_check(not offered, "82: lucky_spawn not in the offer pool")
+
+	var v2: Dictionary = {"save_version": 2, "gold": 10,
+		"consumables": ["antidote", "cherry_pick", "jelly_solvent"],
+		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
+	var m: Dictionary = RunData._migrate_save(v2)
+	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
+	_check(m["save_version"] == 3 and not m.has("ante_voucher_id"), "82 migrate: stamped v3, unpurchased lucky_spawn offer erased")
+	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
+	var kept: Dictionary = RunData._migrate_save({"save_version": 2, "ante_voucher_id": "lucky_spawn", "purchased_vouchers": ["lucky_spawn"]})
+	_check(kept["ante_voucher_id"] == "lucky_spawn" and kept["purchased_vouchers"] == ["lucky_spawn"], "82 migrate: purchased lucky_spawn stays")
+	var bare: Dictionary = RunData._migrate_save({"save_version": 2, "scene": "shop"})
+	_check(not bare.has("gold") and not bare.has("consumables"), "82 migrate: absent keys stay absent")
+
+	# Joker Polish (#82 D).
+	for jid in RunData.POLISH_EXCLUDED:
+		_check(not Jokers.by_id(jid).is_empty(), "82 polish: excluded id '%s' exists in joker catalog" % jid)
+	_check(not RunData.can_polish("freeze_frame"), "82 polish: freeze_frame excluded")
+	for jid in ["row_clearer", "column_clearer", "full_cross", "area_bomb", "demolisher", "color_sweep", "color_bomb", "void", "gravity_flip", "buffer"]:
+		_check(RunData.can_polish(jid) and str(Jokers.by_id(jid).get("polish_text", "")) != "", "82 polish: '%s' polishable with polish_text" % jid)
+	_check(EffectShapes.adjacent_index(7, 8) == 6 and EffectShapes.adjacent_index(0, 8) == 1 and EffectShapes.adjacent_index(3, 8) == 4, "82 shapes: adjacent_index")
+	_check(EffectShapes.row(3).size() == 8 and EffectShapes.column(0).size() == 8 and EffectShapes.row(8).is_empty(), "82 shapes: row/column lengths")
+	_check(EffectShapes.row(3)[5] == Vector2i(5, 3) and EffectShapes.column(2)[4] == Vector2i(2, 4), "82 shapes: row/column cells")
+	_check(EffectShapes.area(Vector2i(3, 3), 1).size() == 9 and EffectShapes.area(Vector2i(3, 3), 2).size() == 25, "82 shapes: area 3x3 / 5x5")
+	_check(EffectShapes.area(Vector2i(0, 0), 1).size() == 4, "82 shapes: area clipped at the corner")
+	_check(EffectShapes.diamond_arms(Vector2i(3, 3), 2).size() == 4 and EffectShapes.diamond_arms(Vector2i(0, 0), 2).size() == 2, "82 shapes: diamond_arms count (clipped at the corner)")
+	_check(EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).size() == 37, "82 shapes: clipped_manhattan(3,4) = 37 cells")
+	_check(EffectShapes.clipped_manhattan(Vector2i(0, 3), 3, 4).size() < 37, "82 shapes: clipped_manhattan fewer at an edge")
+	_check(EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).has(Vector2i(6, 3)) and not EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).has(Vector2i(6, 6)), "82 shapes: clipped_manhattan trims corners")
+
+
 # --- RunData save/load round trip -------------------------------------------
 
 # Non-default value for a field, chosen by type. Overrides cover fields that
@@ -675,6 +743,14 @@ func _test_save_roundtrip() -> void:
 	RunData.consumables = ["color_sense", "score_burst", "color_sense"]
 	RunData.gold = 100
 	RunData.save_game("main")
+	# Re-stamp the file as version 2 so the v2 -> v3 migration step runs on load.
+	var old_file: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.READ)
+	var old_save: Dictionary = JSON.parse_string(old_file.get_as_text())
+	old_file.close()
+	old_save["save_version"] = 2
+	old_file = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	old_file.store_string(JSON.stringify(old_save))
+	old_file.close()
 	RunData.consumables = []
 	RunData.gold = 0
 	RunData.load_game()
@@ -836,8 +912,8 @@ func _test_idle_hint() -> void:
 
 	# Catalog: Color Sense is gone; removed-id migration is pure and correct.
 	_check(Items.by_id("color_sense").is_empty(), "hint: color_sense not in item catalog")
-	var mig: Dictionary = RunData.strip_removed_consumables(["color_sense", "antidote", "color_sense"])
-	_check(mig["consumables"] == ["antidote"] and mig["refund"] == 30, "hint: strip_removed_consumables drops + refunds", str(mig))
+	var mig: Dictionary = RunData.strip_removed_consumables(["color_sense", "cherry_pick", "color_sense"])
+	_check(mig["consumables"] == ["cherry_pick"] and mig["refund"] == 30, "hint: strip_removed_consumables drops + refunds", str(mig))
 
 	# Settings toggle persists (test file only, never the real settings.cfg).
 	var test_path: String = "user://settings_test_tmp.cfg"

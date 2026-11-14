@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.100"
+const VERSION: String = "0.101"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -129,10 +129,12 @@ var polished_joker_id: String = ""
 # multiplier quadruples instead of doubling (count_joker_copies inside the
 # polish double-loop). Sniper: round-scoped flag already consumed in the first
 # dispatch — polish second dispatch is a no-op. Free Lookahead: doubling the
-# bank rate creates an infinite-swap exploit.
+# bank rate creates an infinite-swap exploit. Freeze Frame: skip_gravity plus the
+# suppressed final-settle pass already look fragile (possible null cells after the
+# cascade); a two-cascade freeze is unsafe until that is confirmed in-game (#82).
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
-	"magpie", "sniper", "free_lookahead",
+	"magpie", "sniper", "free_lookahead", "freeze_frame",
 ]
 
 
@@ -1278,8 +1280,12 @@ func get_jokers_for_category(category: String) -> Array:
 const SAVE_PATH: String = "user://save_data.json"
 
 # Consumable ids removed from the shop catalog, mapped to the gold refunded when
-# an old save still holds one. color_sense (15g) became the passive idle hint (#92).
-const REMOVED_CONSUMABLE_REFUNDS: Dictionary = {"color_sense": 15}
+# an old save still holds one (their old shop price). color_sense became the passive
+# idle hint (#92); the other five were cut in #82.
+const REMOVED_CONSUMABLE_REFUNDS: Dictionary = {
+	"color_sense": 15, "bomb_diffuser": 30, "antidote": 35, "blackout_buster": 30,
+	"jelly_solvent": 50, "cotton_spinner": 22,
+}
 
 
 # Pure: drops removed consumable ids from a saved list and totals their refund.
@@ -1341,7 +1347,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1429,6 +1435,16 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		for spec in WIN_CONDITIONS.values():
 			for key in spec.get("legacy", {}).values():
 				out.erase(key)
+	if version < 3:
+		# v2 -> v3 (#82): removed consumables are refunded; Lucky Spawn left the offer pool.
+		if out.get("consumables", null) is Array:
+			var stripped: Dictionary = strip_removed_consumables(out["consumables"])
+			out["consumables"] = stripped["consumables"]
+			if int(stripped["refund"]) > 0:
+				out["gold"] = int(out.get("gold", 0)) + int(stripped["refund"])
+		var purchased = out.get("purchased_vouchers", [])
+		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
+			out.erase("ante_voucher_id")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
@@ -1566,11 +1582,7 @@ func load_game() -> String:
 		if SAVE_MIN_VALUES.has(field):
 			v = max(SAVE_MIN_VALUES[field], v)
 		set(field, v)
-	# Migration (#92): consumables removed from the catalog are refunded in gold
-	# (their old shop price) instead of lingering as unusable inventory.
-	var migrated: Dictionary = strip_removed_consumables(consumables)
-	consumables = migrated["consumables"]
-	gold += int(migrated["refund"])
+	# Removed consumables are refunded by _migrate_save (version < 3).
 
 	joker_slots = Array(data.get("joker_slots", []))
 	# Prune any joker IDs no longer in the catalog (e.g. removed between versions).
