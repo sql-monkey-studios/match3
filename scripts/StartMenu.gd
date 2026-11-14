@@ -108,6 +108,17 @@ func _ready() -> void:
 	glossary_btn.pressed.connect(_on_glossary_pressed)
 	vbox.add_child(glossary_btn)
 
+	# Idle hint toggle (#92) — persisted via Settings (user://settings.cfg),
+	# not the run save. On by default.
+	var hint_check := CheckButton.new()
+	hint_check.text = "Idle hint (highlight a move after 10s)"
+	hint_check.custom_minimum_size = Vector2(420, 40)
+	hint_check.add_theme_font_size_override("font_size", 16)
+	hint_check.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	hint_check.button_pressed = Settings.idle_hint_enabled()
+	hint_check.toggled.connect(func(on: bool) -> void: Settings.set_idle_hint_enabled(on))
+	vbox.add_child(hint_check)
+
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()
 	debug_btn.text = "Debug Menu"

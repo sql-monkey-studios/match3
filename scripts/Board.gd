@@ -74,7 +74,6 @@ signal sticky_candy_used
 signal swap_anywhere_used
 signal sugar_crusher_used
 signal joker_wax_used
-signal color_sense_used
 signal antidote_used
 signal blackout_buster_used
 signal gravity_wedge_used
@@ -231,9 +230,11 @@ var _swap_anywhere_first_cell: Vector2i = Vector2i(-1, -1)
 # Set by _try_swap when the swap was reverted (no match, no commit). Swap
 # Anywhere reads it so the charge is only spent on a swap that actually stuck.
 var _last_swap_reverted: bool = false
-# Color Sense: set of highlighted cells. Cleared on first matching swap.
+# Idle hint: set of highlighted cells (best available swap) + seconds idle.
 var _color_sense_cells: Dictionary = {}
-# Color Sense overlay: a child CanvasItem that draws the highlights.
+const IDLE_HINT_SECONDS: float = 10.0
+var _idle_seconds: float = 0.0
+# Hint overlay: a child CanvasItem that draws the highlights.
 var _color_sense_overlay: ColorSenseOverlay = null
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
@@ -417,7 +418,6 @@ func _unhandled_input(event: InputEvent) -> void:
 					"color_convert":     _handle_color_convert_click(cell)
 					"sugar_crusher":     _handle_sugar_crusher_click(cell)
 					"joker_wax":         _handle_joker_wax_click(cell)
-					"color_sense":       pass  # no click needed for color_sense
 					"swap_anywhere":     _handle_swap_anywhere_click(cell)
 			return
 		if not _in_bounds(cell):
@@ -428,7 +428,8 @@ func _unhandled_input(event: InputEvent) -> void:
 # Per-frame hover tracking for super candy tooltips. Cheap (one mouse->cell
 # conversion + a grid lookup) but only useful while the round is live, so
 # we stop processing when the board is disabled.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_tick_idle_hint(delta)
 	_update_super_candy_hover()
 
 
@@ -613,12 +614,8 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _player_has_joker("streak"):
 			var streak_cap: int = STREAK_MAX_BASE * RunData.get_ante()
 			_streak_bonus = mini(_streak_bonus + STREAK_PER_SWAP * RunData.count_joker_copies("streak"), streak_cap)
-		# Color Sense: clear highlight on first matching swap.
-		if not _color_sense_cells.is_empty():
-			_color_sense_cells.clear()
-			if _color_sense_overlay != null:
-				_color_sense_overlay.highlighted_cells.clear()
-				_color_sense_overlay.queue_redraw()
+		# Idle hint: clear on any successful swap.
+		_clear_idle_hint()
 		_swap_in_progress = true
 		await _resolve_cascade()
 		_swap_in_progress = false
@@ -1600,22 +1597,47 @@ func _handle_joker_wax_click(_cell: Vector2i) -> void:
 	pass
 
 
-# --- Color Sense --------------------------------------------------------------
-# Highlight all available matches until the next match resolves.
+# --- Idle hint ----------------------------------------------------------------
+# Passive replacement for the removed Color Sense consumable (#92). After
+# IDLE_HINT_SECONDS with no player input on a settled board, the best available
+# swap is highlighted through ColorSenseOverlay. Any click or key press clears
+# it and restarts the timer. Gated by the Settings.idle_hint_enabled() toggle.
 
-func use_color_sense() -> void:
-	if RunData.count_consumable("color_sense") <= 0:
+func _tick_idle_hint(delta: float) -> void:
+	if busy or _armed_consumable != "" or not Settings.idle_hint_enabled():
+		_clear_idle_hint()
 		return
-	RunData.consume("color_sense")
-	var include_squares: bool = _effective_include_squares()
-	# Hint at swaps that would produce matches — not pre-existing matches.
-	# A settled board has zero pre-existing matches between cascades, so
-	# find_all_matches would always return empty here.
-	_color_sense_cells = BoardMatcher.find_potential_swap_match_cells(grid, include_squares)
+	if not _color_sense_cells.is_empty():
+		return
+	_idle_seconds += delta
+	if _idle_seconds >= IDLE_HINT_SECONDS:
+		_show_idle_hint()
+
+
+func _show_idle_hint() -> void:
+	var best: Dictionary = BoardMatcher.find_best_swap(grid, _effective_include_squares())
+	if best.is_empty():
+		_idle_seconds = 0.0
+		return
+	_color_sense_cells = best["cells"]
 	if _color_sense_overlay != null:
 		_color_sense_overlay.highlighted_cells = _color_sense_cells
 		_color_sense_overlay.queue_redraw()
-	color_sense_used.emit()
+
+
+func _clear_idle_hint() -> void:
+	_idle_seconds = 0.0
+	if _color_sense_cells.is_empty():
+		return
+	_color_sense_cells = {}
+	if _color_sense_overlay != null:
+		_color_sense_overlay.highlighted_cells = {}
+		_color_sense_overlay.queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
+		_clear_idle_hint()
 
 
 # --- Antidote -----------------------------------------------------------------

@@ -80,7 +80,6 @@ var _gravity_arrow_label: Label = null
 @onready var swap_anywhere_button: Button = $UI/ConsumableButtons/SwapAnywhereButton
 @onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
 @onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
-@onready var color_sense_button: Button = $UI/ConsumableButtons/ColorSenseButton
 @onready var antidote_button: Button = $UI/ConsumableButtons/AntidoteButton
 @onready var blackout_buster_button: Button = $UI/ConsumableButtons/BlackoutBusterButton
 @onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
@@ -213,7 +212,6 @@ func _ready() -> void:
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
 	board.joker_wax_used.connect(_on_consumable_used)
-	board.color_sense_used.connect(_on_consumable_used)
 	board.antidote_used.connect(_on_consumable_used)
 	board.blackout_buster_used.connect(_on_consumable_used)
 	board.gravity_wedge_used.connect(_on_consumable_used)
@@ -239,7 +237,6 @@ func _ready() -> void:
 	swap_anywhere_button.pressed.connect(_on_swap_anywhere_pressed)
 	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
 	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
-	color_sense_button.pressed.connect(_on_color_sense_pressed)
 	antidote_button.pressed.connect(_on_antidote_pressed)
 	blackout_buster_button.pressed.connect(_on_blackout_buster_pressed)
 	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
@@ -1641,7 +1638,6 @@ func _refresh_tommy_consumable_buttons() -> void:
 	_refresh_swap_anywhere_button()
 	_refresh_sugar_crusher_button()
 	_refresh_joker_wax_button()
-	_refresh_color_sense_button()
 	_refresh_antidote_button()
 	_refresh_blackout_buster_button()
 	_refresh_gravity_wedge_button()
@@ -1819,26 +1815,6 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 	catcher.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			layer.queue_free())
-
-
-func _refresh_color_sense_button() -> void:
-	var n: int = RunData.count_consumable("color_sense")
-	if n > 0 and not round_over:
-		color_sense_button.visible = true
-		color_sense_button.text = "Color Sense (%d)" % n
-		color_sense_button.disabled = false
-	else:
-		color_sense_button.visible = false
-
-
-func _on_color_sense_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("color_sense") <= 0:
-		return
-	board.use_color_sense()
-	hint_label.text = "Color Sense — matches highlighted until your next match"
-	_on_consumable_used()
 
 
 func _refresh_antidote_button() -> void:

@@ -1,8 +1,8 @@
 extends Node2D
 class_name ColorSenseOverlay
 
-# Drawn as a child of Board. Highlights cells that are part of a valid match.
-# Active while Color Sense item is armed (until first matching swap resolves).
+# Drawn as a child of Board. Highlights cells for a suggested swap.
+# Renders the passive idle hint (best available swap) from Board; the Color Sense item it was built for is gone (#92).
 # `highlighted_cells` is a Dictionary of Vector2i -> true, set by Board.
 
 const TILE_SIZE: int = 72
