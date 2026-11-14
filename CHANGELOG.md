@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 - Reflect-driven save + save_version (#88)
+
+`RunData.save_game` / `load_game` no longer hand-list ~70 keys: they loop over `SAVED_FIELDS` using `get()`/`set()`, with `SAVE_KEY_OVERRIDES` (`_shop_state` -> `shop_state`), `SAVE_DEFAULTS` and `SAVE_MIN_VALUES` for the special cases. Saves now carry `save_version` (1; missing = 0) and `_migrate_save(data)` upgrades old dicts (v0 -> v1: `free_swap` -> `reckless`). Old saves written by the previous code load unchanged (verified by writing one with the old code and loading it with the new). Unknown extra keys are ignored. Behaviour change: `load_game` now rolls a boss/voucher only when the key is absent from the save (pre-vouchers / pre-boss-preview saves), not when it is present but empty. To persist a new RunData field, add it to `SAVED_FIELDS`.
+
+### Files touched
+`scripts/RunData.gd` (VERSION 0.94), `tests/suite.gd` (migration + unknown-key tests, 140 checks), `docs/agents/testing.md`
+
+---
+
 ## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
 
 First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.
