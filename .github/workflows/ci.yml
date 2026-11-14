@@ -1,0 +1,44 @@
+# Import + boot check on every PR and on pushes to main.
+# match3 has no automated gameplay suite; this catches script parse errors and
+# broken scene/resource references. `godot --headless --quit` exits 0 even when
+# scripts fail to load, so the output is grepped (docs/agents/testing.md).
+# The imported .godot/global_script_class_cache.cfg is deleted before the boot
+# check so a `class_name` dependency fails here exactly as it does on a fresh
+# clone (CLAUDE.md, Architecture notes).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  boot-check:
+    name: import + boot check
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.6.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Import project
+        run: godot --headless --import || true
+
+      - name: Drop class cache
+        run: rm -f .godot/global_script_class_cache.cfg
+
+      - name: Boot check
+        run: |
+          godot --headless --path . --quit > /tmp/boot.log 2>&1 || true
+          cat /tmp/boot.log
+          if grep -E "SCRIPT ERROR|Failed to load script|Parse Error" /tmp/boot.log; then
+            echo "boot check failed"
+            exit 1
+          fi
