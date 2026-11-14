@@ -19,7 +19,7 @@ rereading this guide.
 | Check | Command | Coverage | When | Status |
 |---|---|---|---|---|
 | boot-check | `godot --headless --path . --quit 2>&1 \| grep -E "SCRIPT ERROR\|Failed to load script"` (must print nothing) | GDScript parse errors and broken scene/resource references at project boot | Before opening a PR | verified |
-| fresh-clone boot | `rm -rf /tmp/m3-fresh && git clone -q . /tmp/m3-fresh && godot --headless --path /tmp/m3-fresh --quit 2>&1 \| grep -E "SCRIPT ERROR\|Failed to load script"` (must print nothing) | Catches `class_name` references that only resolve through the gitignored `.godot/` cache | Before opening a PR that adds or renames a script | verified |
+| fresh-clone boot | n/a | match3 uses `class_name` globals, so a fresh clone needs an import first; CI covers this | | n/a |
 | playtest | Run the game (`godot --path .`), exercise the changed mechanic for at least one full round, and describe what you did and saw in the PR | Gameplay behaviour, HUD, shop flow | Any gameplay or UI change | manual |
 | CI | `.github/workflows/ci.yml` on every PR and push to main: import, then the same boot check on Linux | Parse and load errors | Automatic; must be green before merging | verified |
 
