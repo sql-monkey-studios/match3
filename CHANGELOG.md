@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 — Bug batch from the game review (#79)
+
+Fixes: null `_joker_hud` guard in `Main._process` during the Blackout init await; Quit/Debug-menu ignored while the board is busy (no half-cascade saves); shop's first roll saved (no free reroll by quit+Continue); Board round-scoped state (Buffer, Connoisseur, Spreading Cotton Candy, Wildcard charges) and Main's gold-drain and bomb counters now saved and restored (old saves still load); Stonks value resets when the last copy is sold; Interest Spike honours the Raised Interest Cap via `RunData.effective_interest_cap()`; Tight Deadline boss forces Score; Swap Anywhere is only consumed on a successful swap.
+
+### Files touched
+`scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/RunData.gd` (VERSION 0.87)
+
+---
+
 ## [Austin] Nov 13, 2026 — Hive setup: pickfight's agent workflow ported to match3
 
 Replaced the old ad-hoc setup with pickfight's "hive" (Discord deliberately deferred). No gameplay code changed.
