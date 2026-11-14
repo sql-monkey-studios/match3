@@ -10,6 +10,12 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ### Files touched
 `scripts/RunData.gd` (VERSION 0.94), `tests/suite.gd` (migration + unknown-key tests, 140 checks), `docs/agents/testing.md`
+## [Austin] Nov 13, 2026 - Repeat-pick penalty shown on round cards (#91)
+
+RoundIntro cards now show the repeat-pick difficulty factor (e.g. "x1.5 (picked twice)") with a tooltip explaining each pick grows the target 50%. Hidden when the factor is 1 (first pick, or Steady Hand). New `RunData.repeat_pick_factor(type)` is now used by `compute_target_for`, so display and math cannot drift; targets unchanged. Added tests.
+
+### Files touched
+`scripts/RoundIntro.gd`, `scripts/RunData.gd` (VERSION 0.95), `tests/suite.gd`
 
 ---
 

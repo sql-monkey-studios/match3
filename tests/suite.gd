@@ -24,6 +24,7 @@ var _tiles: Array = []
 func run() -> int:
 	_test_matcher()
 	_test_scorer()
+	_test_repeat_pick()
 	_test_catalogs()
 	_test_save_roundtrip()
 	for t in _tiles:
@@ -190,6 +191,25 @@ func _test_scorer() -> void:
 	_check(_approx(BoardScorer.cascade_multiplier(2, 0.0), 1.5), "scorer: Cascade Boost voucher adds a stack")
 
 	RunData.permanent_items = saved_items
+	RunData.purchased_vouchers = saved_vouchers
+
+
+func _test_repeat_pick() -> void:
+	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
+	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
+	RunData.purchased_vouchers = []
+	for type in [RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_SCORE]:
+		RunData.win_condition_picks[type] = 0
+		var base: int = RunData.compute_target_for(type)
+		for picks in range(4):
+			RunData.win_condition_picks[type] = picks
+			var f: float = RunData.repeat_pick_factor(type)
+			_check(_approx(f, 1.0 + 0.5 * picks), "repeat_pick: %s picks=%d factor" % [type, picks])
+			_check(absi(RunData.compute_target_for(type) - int(float(base) * f)) <= 1, "repeat_pick: %s picks=%d matches compute_target_for" % [type, picks])
+	RunData.win_condition_picks[RunData.WIN_SCORE] = 2
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_STEADY_HAND]
+	_check(_approx(RunData.repeat_pick_factor(RunData.WIN_SCORE), 1.0), "repeat_pick: Steady Hand forces 1.0")
+	RunData.win_condition_picks = saved_picks
 	RunData.purchased_vouchers = saved_vouchers
 
 
