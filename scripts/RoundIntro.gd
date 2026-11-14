@@ -188,7 +188,10 @@ func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> v
 		picks_label.tooltip_text = "Each time you pick this goal its target grows 50%."
 	else:
 		picks_label.tooltip_text = ""
-	hint_label.text = "Next time: %.1f× harder" % (1.0 + 0.5 * float(picks + 1))
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
+		hint_label.text = "Steady Hand: no repeat penalty"
+	else:
+		hint_label.text = "Next time: %.1f× harder" % (1.0 + 0.5 * float(picks + 1))
 
 
 func _on_score_chosen() -> void:
