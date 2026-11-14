@@ -2993,6 +2993,11 @@ func serialize() -> Dictionary:
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
 		"wave_cleared":   _wave_cleared,
+		"buffer_used":    _buffer_used_this_round,
+		"color_matches":  _color_match_count.duplicate(),
+		"conn_colors":    _connoisseur_colors_seen.keys(),
+		"spread_cc":      _spread_cc_match_count,
+		"wc_charges":     _wildcard_charges_remaining,
 	}
 
 
@@ -3057,6 +3062,24 @@ func deserialize(data: Dictionary) -> void:
 	# saves predating these fields fall back to defaults (no progress to keep).
 	_wave_threshold = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
 	_wave_cleared   = int(data.get("wave_cleared", 0))
+	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
+	# JSON turns int dict keys into strings, so re-int them on load.
+	_buffer_used_this_round = bool(data.get("buffer_used", false))
+	_color_match_count.clear()
+	var cm: Dictionary = data.get("color_matches", {})
+	for k in cm:
+		_color_match_count[int(k)] = int(cm[k])
+	_connoisseur_colors_seen.clear()
+	for c in Array(data.get("conn_colors", [])):
+		_connoisseur_colors_seen[int(c)] = true
+	_spread_cc_match_count = int(data.get("spread_cc", 0))
+	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
+	# the remaining placements are not lost across save/load.
+	_wildcard_charges_remaining = int(data.get("wc_charges", 0))
+	if _wildcard_charges_remaining > 0 and _wildcard_charges_remaining < WILDCARD_PLACEMENTS_PER_USE:
+		_armed_consumable = "wildcard_candy"
+	else:
+		_wildcard_charges_remaining = 0
 
 
 # Score and pop any blackout-colored tiles that have settled on the bottom row.

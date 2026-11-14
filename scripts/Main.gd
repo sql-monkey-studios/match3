@@ -270,6 +270,8 @@ func _ready() -> void:
 		board.deserialize(saved_round)
 		var saved_score: int = int(saved_round.get("score", 0))
 		board.add_score(saved_score)
+		_gold_drain_this_round = int(saved_round.get("gold_drain", 0))
+		_moves_since_bomb_spawn = int(saved_round.get("bomb_spawn_ctr", 0))
 		_refresh_ui(saved_score)
 	else:
 		_refresh_ui(0)
@@ -284,6 +286,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _joker_hud == null:
+		return   # _ready is still awaiting the blackout sweep before building the HUD
 	_joker_hud.set_enabled(not round_over)
 	_joker_hud.update_tooltip()
 	# In-round gold can change via Penny, Gold Vein, Gold Cube, Interest Spike,
@@ -458,6 +462,8 @@ func _save_mid_round() -> void:
 	var round_state: Dictionary = board.serialize()
 	round_state["score"]           = board.score
 	round_state["moves_remaining"] = RunData.moves_remaining
+	round_state["gold_drain"]      = _gold_drain_this_round
+	round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
 	RunData.save_game("main", round_state)
 
 
@@ -747,11 +753,17 @@ func _on_keep_going_pressed() -> void:
 
 
 func _on_debug_menu_pressed() -> void:
+	# Mid-swap/cascade the grid has null cells and the move isn't deducted yet;
+	# serializing then would save a corrupt snapshot. Ignore the click.
+	if board.busy:
+		return
 	DebugMenu.caller = "main"
 	if not round_over:
 		var round_state: Dictionary = board.serialize()
 		round_state["score"]           = board.score
 		round_state["moves_remaining"] = RunData.moves_remaining
+		round_state["gold_drain"]      = _gold_drain_this_round
+		round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
 		RunData.set_saved_round_state(round_state)
 		RunData.save_game("main", round_state)
 	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
@@ -761,6 +773,8 @@ func _on_quit_pressed() -> void:
 	# Save mid-round state (if the round is still live) then return to the
 	# start menu. The start menu is a safer landing spot than quitting outright
 	# since the player might want to start a new run immediately.
+	if board.busy:
+		return   # don't snapshot a half-resolved board; player can click again
 	if not round_over:
 		_save_mid_round()
 	get_tree().change_scene_to_file("res://scenes/StartMenu.tscn")
