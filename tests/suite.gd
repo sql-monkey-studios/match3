@@ -620,6 +620,22 @@ func _test_content_fixes() -> void:
 	var bare: Dictionary = RunData._migrate_save({"save_version": 2, "scene": "shop"})
 	_check(not bare.has("gold") and not bare.has("consumables"), "82 migrate: absent keys stay absent")
 
+	# Joker Polish (#82 D).
+	for jid in RunData.POLISH_EXCLUDED:
+		_check(not Jokers.by_id(jid).is_empty(), "82 polish: excluded id '%s' exists in joker catalog" % jid)
+	_check(not RunData.can_polish("freeze_frame"), "82 polish: freeze_frame excluded")
+	for jid in ["row_clearer", "column_clearer", "full_cross", "area_bomb", "demolisher", "color_sweep", "color_bomb", "void", "gravity_flip", "buffer"]:
+		_check(RunData.can_polish(jid) and str(Jokers.by_id(jid).get("polish_text", "")) != "", "82 polish: '%s' polishable with polish_text" % jid)
+	_check(EffectShapes.adjacent_index(7, 8) == 6 and EffectShapes.adjacent_index(0, 8) == 1 and EffectShapes.adjacent_index(3, 8) == 4, "82 shapes: adjacent_index")
+	_check(EffectShapes.row(3).size() == 8 and EffectShapes.column(0).size() == 8 and EffectShapes.row(8).is_empty(), "82 shapes: row/column lengths")
+	_check(EffectShapes.row(3)[5] == Vector2i(5, 3) and EffectShapes.column(2)[4] == Vector2i(2, 4), "82 shapes: row/column cells")
+	_check(EffectShapes.area(Vector2i(3, 3), 1).size() == 9 and EffectShapes.area(Vector2i(3, 3), 2).size() == 25, "82 shapes: area 3x3 / 5x5")
+	_check(EffectShapes.area(Vector2i(0, 0), 1).size() == 4, "82 shapes: area clipped at the corner")
+	_check(EffectShapes.diamond_arms(Vector2i(3, 3), 2).size() == 4 and EffectShapes.diamond_arms(Vector2i(0, 0), 2).size() == 2, "82 shapes: diamond_arms count (clipped at the corner)")
+	_check(EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).size() == 37, "82 shapes: clipped_manhattan(3,4) = 37 cells")
+	_check(EffectShapes.clipped_manhattan(Vector2i(0, 3), 3, 4).size() < 37, "82 shapes: clipped_manhattan fewer at an edge")
+	_check(EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).has(Vector2i(6, 3)) and not EffectShapes.clipped_manhattan(Vector2i(3, 3), 3, 4).has(Vector2i(6, 6)), "82 shapes: clipped_manhattan trims corners")
+
 
 # --- RunData save/load round trip -------------------------------------------
 

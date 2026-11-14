@@ -8,7 +8,9 @@ Four commits on one branch.
 
 **C. Wax / Apprentice.** Streak, Grizzled, Risk Taker and Dual Match moved into the per-wave dispatch so Joker Wax and Apprentice really replay them (Risk Taker a Wax of one copy reads x2.0; Grizzled compounds below its x2 cap). Color Hoarder no longer double-counts when another joker is replayed (tracking runs once per group), Connoisseur now works with no on-match joker owned, and Apprentice only spends its use on the first match where an on-match joker really fires. Side effect: consumable and blackout mini-waves no longer get the Risk Taker multiplier.
 
+**D. Joker Polish.** Polish now does something real for the footprint jokers: Row/Column Clearer clear the adjacent line, Full Cross adds the adjacent row and column, Area Bomb adds its 4 outer arm cells, Demolisher grows to a 37-cell 7x7-minus-corners blast, Color Sweep sweeps 7x7, Color Bomb also takes one random other color, Void removes 2 colors, Gravity Flip carries to the next swap, Buffer gets a second use (and a second owned Buffer copy now works). Freeze Frame is excluded. New `scripts/EffectShapes.gd` (pure geometry), `Jokers.POLISH_TEXT` shown in the Polished hint and the picker tooltip. Void ties between equally rare colors are now broken by color index.
+
 ### Files touched
-`scripts/Items.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd`, `scripts/Vouchers.gd`, `tests/suite.gd`, `CLAUDE.md`, `README.md`
+`scripts/Items.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd`, `scripts/Vouchers.gd`, `tests/suite.gd`, `scripts/BoardScorer.gd`, `scripts/Jokers.gd`, `scripts/JokerPicker.gd`, `scripts/EffectShapes.gd` (new), `CLAUDE.md`, `README.md`
 
 ---

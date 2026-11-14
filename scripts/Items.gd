@@ -158,7 +158,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "joker_polish",
 		"name": "Joker Polish",
-		"description": "Pick a joker. For this round only, it counts as two copies — its effect doubles. Wears off at round end. Some jokers cannot be polished.",
+		"description": "Pick a joker. For this round only it counts as two copies: its effect doubles, or for area jokers is strengthened (bigger area, extra row or column, second target, extra use). Wears off at round end. Some jokers cannot be polished.",
 		"cost": 60,
 		"category": "consumable",
 		"effect": "joker_polish",

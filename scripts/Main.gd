@@ -799,7 +799,10 @@ func _refresh_left_items_label() -> void:
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
 		var body_p: String = "[color=#ffd070]Polished:[/color] %s" % jname
-		lines.append(_wrap_hint(body_p, "Joker Polish is active — %s's effect fires twice this round." % jname))
+		var polish_hint: String = str(Jokers.by_id(RunData.polished_joker_id).get("polish_text", ""))
+		if polish_hint == "":
+			polish_hint = "Joker Polish is active — %s's effect fires twice this round." % jname
+		lines.append(_wrap_hint(body_p, polish_hint))
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
 		var body_b: String = "[color=#aaddff]Banked Swaps: %d[/color]" % banked

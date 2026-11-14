@@ -129,10 +129,12 @@ var polished_joker_id: String = ""
 # multiplier quadruples instead of doubling (count_joker_copies inside the
 # polish double-loop). Sniper: round-scoped flag already consumed in the first
 # dispatch — polish second dispatch is a no-op. Free Lookahead: doubling the
-# bank rate creates an infinite-swap exploit.
+# bank rate creates an infinite-swap exploit. Freeze Frame: skip_gravity plus the
+# suppressed final-settle pass already look fragile (possible null cells after the
+# cascade); a two-cascade freeze is unsafe until that is confirmed in-game (#82).
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
-	"magpie", "sniper", "free_lookahead",
+	"magpie", "sniper", "free_lookahead", "freeze_frame",
 ]
 
 
