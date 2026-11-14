@@ -10,6 +10,18 @@ Fixes: null `_joker_hud` guard in `Main._process` during the Blackout init await
 
 ### Files touched
 `scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/RunData.gd` (VERSION 0.87)
+## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
+
+First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.
+
+### Files touched
+`tests/run.gd`, `tests/suite.gd`, `.github/workflows/ci.yml`, `docs/agents/testing.md`, `scripts/RunData.gd` (VERSION 0.85)
+## [Austin] Nov 13, 2026 — Honest descriptions (#80)
+
+Text-only: descriptions now match the code for Streak (cap is 2x ante), Score Mirror (x1.25 on the wave base), Freeze Frame (rest of the cascade), Color Convert (pick TO colour, click a tile), Magpie (all on-board tiles of the super's colour), Color Hoarder (5th match included), Multi-Debuff (8 swaps), Layered Jelly (2 layers, 3 from ante 2), Gold Drain (50g round cap), Combo Seed / Multiplier Surge (need Cascade Bonus). CLAUDE.md: alt pool is 10 types; itch deploy is disabled (#81). Cash Cascade does not depend on Cascade Bonus, so it got no note.
+
+### Files touched
+`scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Bosses.gd`, `CLAUDE.md`, `scripts/RunData.gd` (VERSION 0.86)
 
 ---
 
