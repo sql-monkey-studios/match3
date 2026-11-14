@@ -272,6 +272,43 @@ static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: in
 		out[c] = true
 
 
+# Idle hint (#92): the single best match-producing adjacent swap, or {} if none.
+# "Best" = the swap whose resulting match covers the most cells (ties go to the
+# first found, scanning x then y, horizontal before vertical, so it is stable).
+# Returns {"a": Vector2i, "b": Vector2i, "size": int, "cells": Dictionary}
+# where cells holds both swap cells plus every cell of the resulting matches.
+# Same swap-in-place-then-revert simulation as find_potential_swap_match_cells.
+static func find_best_swap(grid: Array, include_squares: bool) -> Dictionary:
+	var best: Dictionary = {}
+	var w: int = grid.size()
+	var h: int = grid[0].size() if w > 0 else 0
+	for x in range(w):
+		for y in range(h):
+			if not _is_matchable(grid[x][y]):
+				continue
+			if x + 1 < w and _is_matchable(grid[x + 1][y]):
+				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x + 1, y), include_squares)
+			if y + 1 < h and _is_matchable(grid[x][y + 1]):
+				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x, y + 1), include_squares)
+	return best
+
+
+static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i, include_squares: bool) -> Dictionary:
+	var tmp = grid[a.x][a.y]
+	grid[a.x][a.y] = grid[b.x][b.y]
+	grid[b.x][b.y] = tmp
+	var matches: Array = find_all_matches(grid, include_squares)
+	tmp = grid[a.x][a.y]
+	grid[a.x][a.y] = grid[b.x][b.y]
+	grid[b.x][b.y] = tmp
+	if matches.is_empty() or (not best.is_empty() and matches.size() <= int(best["size"])):
+		return best
+	var cells: Dictionary = {a: true, b: true}
+	for c in matches:
+		cells[c] = true
+	return {"a": a, "b": b, "size": matches.size(), "cells": cells}
+
+
 # Returns true if any swap on the current board would create a match.
 # Simulates every horizontal+vertical adjacency swap on a flat type grid.
 # Cell values: -1 = unmatchable, WILD_COLOR (-2) = wildcard, >= 0 = color.

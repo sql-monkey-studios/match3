@@ -358,17 +358,6 @@ static func _build_catalog() -> Array:
 		"rarity": "rare",
 		"weight": WEIGHT_RARE,
 	})
-	# Info / visibility
-	list.append({
-		"id": "color_sense",
-		"name": "Color Sense",
-		"description": "Highlights every available match on the board. Highlight clears after any match resolves.",
-		"cost": 15,
-		"category": "consumable",
-		"effect": "color_sense",
-		"rarity": "common",
-		"weight": WEIGHT_COMMON,
-	})
 	# Risk / cursed (downside items)
 	list.append({
 		"id": "spice_up",

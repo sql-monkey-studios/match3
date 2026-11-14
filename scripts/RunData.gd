@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.85"
+const VERSION: String = "0.96"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1103,6 +1103,23 @@ func get_jokers_for_category(category: String) -> Array:
 
 const SAVE_PATH: String = "user://save_data.json"
 
+# Consumable ids removed from the shop catalog, mapped to the gold refunded when
+# an old save still holds one. color_sense (15g) became the passive idle hint (#92).
+const REMOVED_CONSUMABLE_REFUNDS: Dictionary = {"color_sense": 15}
+
+
+# Pure: drops removed consumable ids from a saved list and totals their refund.
+# Returns {"consumables": Array, "refund": int}. Does not touch RunData state.
+static func strip_removed_consumables(list: Array) -> Dictionary:
+	var kept: Array = []
+	var refund: int = 0
+	for id in list:
+		if REMOVED_CONSUMABLE_REFUNDS.has(id):
+			refund += int(REMOVED_CONSUMABLE_REFUNDS[id])
+		else:
+			kept.append(id)
+	return {"consumables": kept, "refund": refund}
+
 # Populated by load_game() and consumed once by Main._ready(). Holds the full
 # board/score/move state from a mid-round quit so it can be restored on reload.
 var _saved_round_state: Dictionary = {}
@@ -1245,6 +1262,11 @@ func load_game() -> String:
 	round_number         = max(1, int(data.get("round_number", 1)))
 	permanent_items      = Array(data.get("permanent_items", []))
 	consumables          = Array(data.get("consumables", []))
+	# Migration (#92): consumables removed from the catalog are refunded in gold
+	# (their old shop price) instead of lingering as unusable inventory.
+	var migrated: Dictionary = strip_removed_consumables(consumables)
+	consumables = migrated["consumables"]
+	gold += int(migrated["refund"])
 	pending_bonus_moves  = max(0, int(data.get("pending_bonus_moves", 0)))
 	pending_banked_swaps = max(0, int(data.get("pending_banked_swaps", 0)))
 	joker_slots          = Array(data.get("joker_slots", []))

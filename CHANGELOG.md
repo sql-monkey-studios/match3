@@ -4,6 +4,15 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 - Idle valid-move hint replaces Color Sense (#92)
+
+After 10 seconds of no input on a settled board (not mid-cascade, no consumable armed), the best available swap (largest resulting match) is highlighted with the existing pulsing overlay. Any click or key press, or a successful swap, clears it and restarts the timer. On by default; a checkbox on the Start Menu turns it off and is saved in `user://settings.cfg` (new `Settings.gd`), not in the run save. The Color Sense consumable is removed from the shop and the Main HUD. Old saves that still own one load fine: it is dropped and refunded 15g each. Tests: best-swap selection, grid left untouched, old-save migration, settings persistence (129 checks).
+
+### Files touched
+`scripts/Board.gd`, `scripts/BoardMatcher.gd`, `scripts/ColorSenseOverlay.gd`, `scripts/Settings.gd` (new), `scripts/Items.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd` (migration, VERSION 0.96), `scripts/StartMenu.gd`, `tests/suite.gd`, `CLAUDE.md`, `README.md`
+
+---
+
 ## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
 
 First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.

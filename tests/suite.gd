@@ -397,6 +397,17 @@ func _test_save_roundtrip() -> void:
 	if not unsaved.is_empty():
 		print("UNSAVED FIELDS (persist in RunData.save_game/load_game): " + str(unsaved))
 
+	# Old save that still owns a removed consumable (color_sense, #92): loads
+	# without crashing, drops it from inventory, refunds 15g.
+	RunData.consumables = ["color_sense", "score_burst", "color_sense"]
+	RunData.gold = 100
+	RunData.save_game("main")
+	RunData.consumables = []
+	RunData.gold = 0
+	RunData.load_game()
+	_check(RunData.consumables == ["score_burst"], "save: removed color_sense consumable dropped on load", str(RunData.consumables))
+	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
+
 	# Restore RunData defaults and the dev's real save file.
 	for f in fields:
 		RunData.set(f, _copy(baseline[f]))
@@ -432,3 +443,60 @@ func _same(a, b) -> bool:
 				return false
 		return true
 	return a == b
+
+
+# --- Idle hint (#92) ---------------------------------------------------------
+
+func _test_idle_hint() -> void:
+	RunData.blackout_color = -1
+	# Two available swaps: (2,0)<->(2,1) makes a 5-run; (2,4)<->(2,5) makes a 3-run.
+	var g: Array = _grid(["00.00", "..0", "", "", "11.", "..1"])
+	var before: Array = []
+	for x in range(8):
+		for y in range(8):
+			before.append(g[x][y])
+	var best: Dictionary = BoardMatcher.find_best_swap(g, false)
+	_check(not best.is_empty(), "hint: finds a swap")
+	_check(best.get("size", 0) == 5, "hint: prefers the largest match", str(best.get("size", 0)))
+	var pair: Array = [best.get("a"), best.get("b")]
+	pair.sort()
+	_check(pair == [Vector2i(2, 0), Vector2i(2, 1)], "hint: swap cells are the 5-run swap", str(pair))
+	_check(best.get("cells", {}).has(Vector2i(0, 0)) and best.get("cells", {}).has(Vector2i(4, 0)), "hint: cells include the whole match")
+	var restored: bool = true
+	var i: int = 0
+	for x in range(8):
+		for y in range(8):
+			if g[x][y] != before[i]:
+				restored = false
+			i += 1
+	_check(restored, "hint: grid left unmodified")
+
+	# No swap available: a pattern with no adjacent swap producing a match.
+	var empty_grid: Array = []
+	for x in range(8):
+		var col: Array = []
+		for y in range(8):
+			var t: Tile = Tile.new()
+			_tiles.append(t)
+			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
+			col.append(t)
+		empty_grid.append(col)
+	_check(BoardMatcher.find_best_swap(empty_grid, false).is_empty(), "hint: empty result when no swap matches")
+
+	# Catalog: Color Sense is gone; removed-id migration is pure and correct.
+	_check(Items.by_id("color_sense").is_empty(), "hint: color_sense not in item catalog")
+	var mig: Dictionary = RunData.strip_removed_consumables(["color_sense", "antidote", "color_sense"])
+	_check(mig["consumables"] == ["antidote"] and mig["refund"] == 30, "hint: strip_removed_consumables drops + refunds", str(mig))
+
+	# Settings toggle persists (test file only, never the real settings.cfg).
+	var test_path: String = "user://settings_test_tmp.cfg"
+	var real_path: String = Settings.path
+	Settings.path = test_path
+	Settings.reload()
+	_check(Settings.idle_hint_enabled(), "hint: setting defaults to on")
+	Settings.set_idle_hint_enabled(false)
+	Settings.reload()
+	_check(not Settings.idle_hint_enabled(), "hint: setting persists across reload")
+	DirAccess.remove_absolute(test_path)
+	Settings.path = real_path
+	Settings.reload()
