@@ -29,7 +29,6 @@ func run() -> int:
 	_test_catalogs()
 	_test_content_fixes()
 	_test_save_roundtrip()
-	_test_round_stats()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -810,6 +809,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.consumables == ["score_burst"], "save: removed color_sense consumable dropped on load", str(RunData.consumables))
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
+	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
 
 	# Restore RunData defaults and the dev's real save file.
@@ -900,6 +900,7 @@ func _test_save_migration() -> void:
 		_check(_same(got, want), "minimal save: '%s' defaults correctly" % f, "got %s want %s" % [str(got), str(want)])
 
 
+# Runs inside _test_save_roundtrip (it calls save_game/load_game, so the dev real save must be backed up).
 func _test_round_stats() -> void:
 	var st: Dictionary = RunData.stats_new()
 	RunData.stats_add(st, "cascades")
