@@ -1,0 +1,38 @@
+{
+  "atlas_version": "0.1.0",
+  "cloud_tools": [],
+  "customized_files": {},
+  "guardrails_mode": "off",
+  "guardrails_off_authorization": null,
+  "hook_activation": {
+    "decision": "standard",
+    "hook_managers": [],
+    "preexisting_hooks_path": ""
+  },
+  "human_only_state_ids": [],
+  "human_only_states": [
+    "ready-for-human",
+    "closed"
+  ],
+  "managed_files": {},
+  "managed_sections": {},
+  "mattpocock_skills_marketplace": "claude-plugins-official",
+  "mattpocock_skills_tested": "1.2.0",
+  "repositories": [
+    {
+      "id": "match3",
+      "path": ".",
+      "protected_branches": [
+        "main"
+      ]
+    }
+  ],
+  "section_provenance": {},
+  "settings_provenance": {
+    "hooks": {},
+    "permissions": {
+      "ask": [],
+      "deny": []
+    }
+  }
+}

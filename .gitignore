@@ -43,3 +43,11 @@ Thumbs.db
 .claude/settings.local.json
 .claude/design_notes.md
 .claude/scheduled_tasks.lock
+
+# atlas-v3:gitignore:start
+.claude/worktrees/
+.claude/atlas-state/
+# Test evidence stays committable even where a team rule would ignore it.
+!test-results/
+!test-results/**
+# atlas-v3:gitignore:end

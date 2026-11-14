@@ -4,6 +4,26 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
+## [Austin] Nov 13, 2026 — Hive setup: pickfight's agent workflow ported to match3
+
+Replaced the old ad-hoc setup with pickfight's "hive" (Discord deliberately deferred). No gameplay code changed.
+
+### Added
+- **Atlas scaffolding** — `.atlas/manifest.json`, `docs/agents/{issue-tracker,triage-labels,planning,testing,tooling,domain}.md`, `docs/atlas-operators-guide.md`, Atlas workflow section in `CLAUDE.md`. The Atlas and mattpocock-skills plugins are already installed on this machine.
+- **Team docs** — `docs/agents/team-memory.md` (the hive), `collaboration.md` (ownership, Touches, self-merge rules), `autotriage.md` (AT mode, triagemaster tkneeland, reviewer gate, succession; 2 accounts).
+- **`tools/agents/`** — account-agnostic scripts ported from pickfight: triage watcher, auto-merge, `pf-ship.sh`, private ntfy channel (`pf-msg.sh`), usage beacon, succession, triagemaster self-check, dupe check, Windows supervisors. Local state in `~/.claude/m3/<handle>/` so it never mixes with pickfight's.
+- **`.claude/settings.json`** — SessionStart hook (`pf-hive-join.sh`) and status line.
+- **`.github/workflows/ci.yml`** — import + boot check on every PR (the check merges wait for).
+- GitHub labels: `needs-triage`, `ready-for-agent`, `ready-for-human`, `needs-info`, `p1/p2/p3`, `conflict-risk`, `review-passed`, `review-blocked`, `atlas:*`.
+
+### Not done yet
+Private ntfy channel topic (run `pf-msg.sh init`, share with Tommy out of band), Discord bridge, GitHub branch protection requiring `ci` + `review-passed`.
+
+### Files touched
+`CLAUDE.md`, `.gitignore`, `.gitattributes`, `.claude/settings.json`, `.atlas/`, `docs/`, `tools/agents/`, `.github/workflows/ci.yml`, `scripts/RunData.gd` (VERSION 0.77)
+
+---
+
 ## [Tommy] May 21, 2026 — Tester feedback batch through 5/21/2026 9:12:03
 
 Single-row batch — Jory's "Game is frozen with only 1 super candy on the screen" report from his ante-19 endless run (50 jokers, exploiting the pre-fix capped-reroll snowball). Code-read suggests the cascade resolver's `defer_gravity_for_spawn` path can chain many iterations with super-wild + chain destroyers, and a defer on the LAST iteration leaves the grid sparse — `_resolve_deadlock → _seed_guaranteed_match` then crashes on `grid[0][0].set_type()`. Defensive fix on three layers; no normal-play behavior change.
