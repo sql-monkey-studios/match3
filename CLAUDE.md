@@ -9,6 +9,29 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 **Austin:** when you first pull this repo, create `.claude/me.md` with one line:
 `You are talking to Austin. His collaborator is Tommy.`
 
+## Agent skills & the hive (ported from pickfight, 2026-11-13)
+
+### Team memory (the hive)
+Every session on every account reads `docs/agents/team-memory.md` first: the hive's shared rules and the devs' preferences. Add to it by PR when your dev gives team-wide feedback. A SessionStart hook (`tools/agents/pf-hive-join.sh`) reminds you and keeps this machine on the private channel.
+
+### Issue tracker & triage labels
+Issues live as GitHub Issues in `tkneeland/match3`. See `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus one of `p1`/`p2`/`p3` on every open ticket, and `conflict-risk`).
+
+### Collaboration & AT mode
+Two devs work in parallel, each with their own agent (`tkneeland` = triagemaster, `agage-JG`). Before claiming an issue, starting work, or editing a file another open issue lists under **Touches**, read and follow `docs/agents/collaboration.md`. AT mode, the triagemaster role, reviewer gate (`review-passed` / `review-blocked`) and per-account settings: `docs/agents/autotriage.md`. Helper scripts: `tools/agents/README.md`. **Whoever owns a ticket merges its PR once CI is green and the reviewer pass has labelled it `review-passed`.**
+
+### Planning, testing, tooling, domain
+Before planning work read `docs/agents/planning.md`; before writing acceptance criteria or verification read `docs/agents/testing.md` (boot check + CI + manual playtest; there is no scenario suite); `docs/agents/tooling.md` lists plugin capabilities; `docs/agents/domain.md` says the domain model lives in this file until a `CONTEXT.md` exists. `docs/atlas-operators-guide.md` explains Atlas for humans.
+
+### Atlas workflow
+Atlas workspace: **match3** (`.atlas/manifest.json`), repository `match3` at `.`, base `main`, source host `github`. Worktrees live under `.claude/worktrees/<work-package>/match3/`. Use the lightest route that fits:
+- Small, clear change: `/implement <description-or-spec>` then verify.
+- Normal feature: `/grill-with-docs` → optional prototype → `/to-spec` → optional `/to-tickets` → `/atlas-red-team` when required → optional `/atlas-plan <ticket-epic-or-spec>` → `/atlas-implement`.
+- Huge or unclear effort: `/wayfinder`, then rejoin at the spec route.
+- Existing ticket, epic, or stable spec: optional `/atlas-plan <work-package>` → `/atlas-implement <work-package>`.
+
+Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier model; implementation delegates to the cheapest capable worker. Invoking `/atlas-implement` approves the fixed work-package contract. `CLAUDE.md` is the agent entry point and policy router; the `docs/agents/*` files are authoritative for their scope. Existing match3 commands (`/wrapup`, `/ship`, `/tf`, `/new-feature`) still apply and sit on top of this flow: `/new-feature` for jokers/items, `/tf` as the tester-feedback intake, `/wrapup` before every PR.
+
 ## Session Protocol
 - **Start:** Read the most recent 1–2 entries in `CHANGELOG.md` to catch up on what your partner did. Older entries live in `CHANGELOG_ARCHIVE.md` — only consult on demand.
 - **End:** Append a `[Name] Date` entry to the top of `CHANGELOG.md`.
@@ -24,6 +47,7 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 - **Build version (`RunData.VERSION`):** format `"0.<next PR number>"`. `/wrapup` bumps it to the expected PR number for the branch being shipped (query `gh pr list --state all --limit 1 --json number` and add 1, accounting for any open issues that may have taken intermediate numbers). Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
 - `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
+- **Merging (changed 2026-11-13, pickfight rules):** no pause for human review. The ticket's owner merges its own PR (`gh pr merge <n> --merge --delete-branch`, or `tools/agents/pf-ship.sh` / `pf-automerge.sh`) after the `ci` check is green, `mergeable` is true, and the reviewer pass (`mattpocock-skills:code-review` + `/code-review high`) has added `review-passed`. `conflict-risk` PRs are merged only by the triagemaster (`tkneeland`). Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
 - Austin's gh CLI: `C:/Program Files/GitHub CLI/gh.exe`
 - Lock files in `.git/`: remove with `find ... -name "*.lock" | xargs rm`
 
