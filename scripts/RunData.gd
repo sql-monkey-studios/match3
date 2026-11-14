@@ -212,40 +212,165 @@ const WIN_CASCADE_SCORE:    String = "cascade_score"
 # entry-level alternative and is always available.
 const WAVE_SCORE_MIN_ANTE: int = 4
 
+# THE win-condition table. To add a condition: add a WIN_* constant, one entry
+# here (insertion order = alt-pool order, which seeds random picks), a
+# win_condition_picks key (start_new_run + load_game build it from the table), a
+# HUD label node named by "hud_node" in Main.tscn, and the Board hook that calls
+# add_win_progress / raise_win_progress. Nothing else needs touching: targets,
+# reset, save/load, HUD text, win check, result/loss text, RoundIntro card text,
+# debug line and pool gating all read this table.
+#   target     {"kind":"linear","base","per_ante"} | {"kind":"score_frac","frac","round_ramp"}
+#              (absent = no computed target, e.g. defuse_bombs is set by its boss)
+#   mode       "sum" (progress accumulates) | "max" (best single value) | "rainbow"
+#   hud_kind   "counter" (hud + "p / t [x]") | "color" (candy icon) | "rainbow"
+#   on_score   true = win checked + HUD refreshed from Main._on_score_changed
+#   needs_target true = a target of 0 never wins (set at apply time)
+#   alt/min_ante/needs_super_source/no_boss = eligibility for the alt-offer pool
+#   *_text     placeholders {p} progress, {t} target, {c} color name, {k} color id
+#   legacy     pre-win_state RunData field names, used only by _migrate_save (frozen)
+const WIN_CONDITIONS: Dictionary = {
+	WIN_SCORE: {
+		"label": "Score", "mode": "sum",
+		"target": {"kind": "score_frac", "frac": 1.0, "round_ramp": true},
+	},
+	WIN_COLLECT_COLOR: {
+		"label": "Collect Color", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_TARGET_COLOR_TILES, "per_ante": TARGET_COLOR_TILES_PER_ANTE},
+		"hud_kind": "color", "hud_node": "ColorProgressLabel",
+		"card_name": "{icon} Collect", "card_goal": "Collect {t} {c} tiles",
+		"win_text": "Collected {p} {c}s",
+		"loss_text": "Out of swaps!\nCollected {p} / {t} {c}s",
+		"debug_text": "   {p} / {t}  (color={k})",
+		"alt": true,
+		"legacy": {"progress": "win_condition_color_progress", "target": "win_condition_color_target", "color": "win_condition_color"},
+	},
+	WIN_COTTON_CANDY: {
+		"label": "Cotton Candy", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_COTTON_CANDY_COUNT, "per_ante": COTTON_CANDY_PER_ANTE},
+		"hud": "[color=#ff99cc]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
+		"card_name": "Cotton Candy", "card_goal": "Destroy {t} cotton candy",
+		"win_text": "Destroyed {p} cotton candy",
+		"loss_text": "Out of swaps!\nDestroyed {p} / {t} cotton candy",
+		"debug_text": "   {p} / {t}",
+		"alt": true,
+		"legacy": {"progress": "cotton_candy_destroyed", "target": "cotton_candy_target"},
+	},
+	WIN_JELLY: {
+		"label": "Jelly", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_JELLY_COUNT, "per_ante": JELLY_PER_ANTE},
+		"hud": "[color=#88ccff]Jelly[/color]", "hud_node": "JellyProgressLabel",
+		"card_name": "Jelly", "card_goal": "Clear {t} jelly cells",
+		"win_text": "Cleared {p} jelly cells",
+		"loss_text": "Out of swaps!\nCleared {p} / {t} jelly cells",
+		"debug_text": "   {p} / {t}",
+		"alt": true,
+		"legacy": {"progress": "jelly_destroyed", "target": "jelly_target"},
+	},
+	WIN_DEFUSE_BOMBS: {
+		"label": "Defuse Bombs", "mode": "sum",
+		"hud": "[color=#ff4444][B][/color] Defused", "hud_node": "BombProgressLabel",
+		"win_text": "Defused {p} bombs",
+		"loss_text": "Bombs detonated!\nDefused {p} / {t} bombs",
+		"debug_text": "   {p} / {t}",
+		"legacy": {"progress": "bombs_defused", "target": "bombs_to_defuse"},
+	},
+	WIN_CASCADE_CHAIN: {
+		"label": "Cascade Chain", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_CASCADE_EVENTS, "per_ante": CASCADE_EVENTS_PER_ANTE},
+		"hud": "[color=#aaddff]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Cascade Chain", "card_goal": "Trigger {t} cascade events",
+		"win_text": "{p} cascade events",
+		"loss_text": "Out of swaps!\nCascades: {p} / {t}",
+		"debug_text": "   {p} / {t}",
+		"alt": true,
+		"legacy": {"progress": "cascade_events_this_round", "target": "cascade_events_target"},
+	},
+	WIN_SUPER_ACTIVATION: {
+		"label": "Super Activation", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_SUPER_ACTIVATIONS, "per_ante": SUPER_ACTIVATIONS_PER_ANTE},
+		"hud": "[color=#ffdd88]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Super Activation", "card_goal": "Activate {t} super candies",
+		"win_text": "{p} supers activated",
+		"loss_text": "Out of swaps!\nSupers: {p} / {t}",
+		"debug_text": "   {p} / {t}",
+		"alt": true, "needs_super_source": true,
+		"legacy": {"progress": "supers_activated_this_round", "target": "supers_activated_target"},
+	},
+	WIN_LONG_MATCH: {
+		"label": "Long Match", "mode": "sum",
+		"target": {"kind": "linear", "base": BASE_LONG_MATCHES, "per_ante": LONG_MATCHES_PER_ANTE},
+		"hud": "[color=#99ffcc]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Long Match", "card_goal": "Make {t} matches of 4+ tiles",
+		"win_text": "{p} long matches",
+		"loss_text": "Out of swaps!\nLong matches: {p} / {t}",
+		"debug_text": "   {p} / {t}",
+		"alt": true,
+		"legacy": {"progress": "long_matches_this_round", "target": "long_matches_target"},
+	},
+	WIN_RAINBOW: {
+		"label": "Rainbow", "mode": "rainbow",
+		"target": {"kind": "linear", "base": BASE_RAINBOW_PER_COLOR, "per_ante": RAINBOW_PER_COLOR_PER_ANTE},
+		"hud_kind": "rainbow", "hud_node": "RainbowProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Rainbow", "card_goal": "Match each of 6 colors {t}+ times",
+		"win_text": "All 6 colors matched!",
+		"loss_text": "Out of swaps!\nNot all colors matched",
+		"debug_text": "   per-color target {t}",
+		"alt": true, "no_boss": [Bosses.BOSS_BLACKOUT, Bosses.BOSS_MULTI_DEBUFF],
+		"legacy": {"target": "rainbow_color_target", "counts": "rainbow_color_counts"},
+	},
+	WIN_WAVE_SCORE: {
+		"label": "Wave Score", "mode": "max",
+		"target": {"kind": "score_frac", "frac": 0.25, "round_ramp": false},
+		"hud": "[color=#ffcc66]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Wave Score", "card_goal": "Score {t} in one wave",
+		"win_text": "Best wave: {p} pts",
+		"loss_text": "Out of swaps!\nBest wave: {p} / {t}",
+		"debug_text": "   best {p} / target {t}",
+		"alt": true, "min_ante": WAVE_SCORE_MIN_ANTE,
+		"legacy": {"progress": "best_wave_score_this_round", "target": "wave_score_target"},
+	},
+	WIN_BIG_POP: {
+		"label": "Big Pop", "mode": "max",
+		"target": {"kind": "linear", "base": BASE_BIG_POP, "per_ante": BIG_POP_PER_ANTE},
+		"hud": "[color=#ff8877]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Big Pop", "card_goal": "Destroy {t} tiles in one resolution",
+		"win_text": "Best pop: {p} tiles",
+		"loss_text": "Out of swaps!\nBest pop: {p} / {t} tiles",
+		"debug_text": "   best {p} / target {t}",
+		"alt": true,
+		"legacy": {"progress": "best_pop_size_this_round", "target": "big_pop_target"},
+	},
+	# Cascade Score has no loss_text: its run-ended screen has always used the
+	# generic "Round N - score / target" fallback (preserved by the #89 refactor).
+	WIN_CASCADE_SCORE: {
+		"label": "Cascade Score", "mode": "max",
+		"target": {"kind": "score_frac", "frac": 0.50, "round_ramp": false},
+		"hud": "[color=#88ddaa]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
+		"on_score": true, "needs_target": true,
+		"card_name": "Cascade Score", "card_goal": "Score {t} across one cascade chain",
+		"win_text": "Best cascade: {p} pts",
+		"debug_text": "   best {p} / target {t}",
+		"alt": true,
+		"legacy": {"progress": "best_cascade_score_this_round", "target": "cascade_score_target"},
+	},
+}
+
 # Win condition for the current round.
-#   WIN_SCORE         — reach target_score (default)
-#   WIN_COLLECT_COLOR — collect win_condition_color_target tiles of win_condition_color
-#   WIN_COTTON_CANDY  — destroy cotton_candy_target cotton candy tiles via adjacency
-#   WIN_JELLY         — clear jelly_target jelly cells
-#   WIN_DEFUSE_BOMBS  — defuse bombs_to_defuse bombs (boss-only, never rolled)
 var win_condition_type: String = WIN_SCORE
-var win_condition_color: int = -1            # tile type 0–5; -1 means not applicable
-var win_condition_color_target: int = 0
-var win_condition_color_progress: int = 0
-var cotton_candy_target: int = 0
-var cotton_candy_destroyed: int = 0
-var jelly_target: int = 0
-var jelly_destroyed: int = 0
-var bombs_to_defuse: int = 0
-var bombs_defused: int = 0
-# Win conditions pack — May 14 2026
-var cascade_events_this_round: int = 0
-var cascade_events_target: int = 0
-var supers_activated_this_round: int = 0
-var supers_activated_target: int = 0
-var long_matches_this_round: int = 0
-var long_matches_target: int = 0
-# rainbow_color_counts: tile_type (0..5) → match count this round
-var rainbow_color_counts: Dictionary = {}
-var rainbow_color_target: int = 0
-var best_wave_score_this_round: int = 0
-var wave_score_target: int = 0
-var best_pop_size_this_round: int = 0
-var big_pop_target: int = 0
-# Cascade Score — sum of every wave's score within a single cascade chain.
-# Updated by Board at the end of each cascade; we track the best across the round.
-var best_cascade_score_this_round: int = 0
-var cascade_score_target: int = 0
+
+# Per-condition progress/targets for the current round, keyed by WIN_* type.
+# Entry: {"progress": int, "target": int} plus "color" (collect_color) or
+# "counts" (rainbow: tile_type -> matches). Written by apply_win_condition();
+# use win_target / win_progress / set_win_target / add_win_progress /
+# raise_win_progress / win_color, never index it directly. The per-condition
+# spec (labels, target formula, win check, texts) is WIN_CONDITIONS.
+var win_state: Dictionary = {}
 # Stonks joker — accumulated sell value, grows by 1 per match group.
 var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
@@ -322,29 +447,7 @@ func start_new_run() -> void:
 	blackout_color = -1
 	moves_remaining = 0
 	win_condition_type = WIN_SCORE
-	win_condition_color = -1
-	win_condition_color_target = 0
-	win_condition_color_progress = 0
-	cotton_candy_target = 0
-	cotton_candy_destroyed = 0
-	jelly_target = 0
-	jelly_destroyed = 0
-	bombs_to_defuse = 0
-	bombs_defused = 0
-	cascade_events_this_round = 0
-	cascade_events_target = 0
-	supers_activated_this_round = 0
-	supers_activated_target = 0
-	long_matches_this_round = 0
-	long_matches_target = 0
-	rainbow_color_counts = {}
-	rainbow_color_target = 0
-	best_wave_score_this_round = 0
-	wave_score_target = 0
-	best_pop_size_this_round = 0
-	big_pop_target = 0
-	best_cascade_score_this_round = 0
-	cascade_score_target = 0
+	win_state = {}
 	stonks_value = 0
 	polished_joker_id = ""
 	win_condition_picks = {
@@ -458,144 +561,197 @@ func repeat_pick_factor(type: String) -> float:
 
 # Returns the computed target for a given win condition type, factoring in the
 # current ante and how many times the player has previously chosen that type.
+# Driven by the "target" spec in WIN_CONDITIONS; unknown / spec-less types
+# (defuse_bombs) return 0.
 func compute_target_for(type: String) -> int:
 	var ante: int = get_ante()
 	var mult: float = repeat_pick_factor(type)
 	var raw: int = 0
-	match type:
-		WIN_SCORE:
-			var base: int
+	var spec: Dictionary = WIN_CONDITIONS.get(type, {}).get("target", {})
+	match spec.get("kind", ""):
+		"linear":
+			raw = int((float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])) * mult)
+		"score_frac":
+			# Fraction of the ante's Score base (extrapolated past ante 8). Score
+			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
+			# variants do not, so one big wave is reachable on any round.
+			var scaled: float
 			if ante <= ANTE_BASE_TARGETS.size():
-				base = ANTE_BASE_TARGETS[ante - 1]
+				scaled = float(ANTE_BASE_TARGETS[ante - 1])
 			else:
-				base = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()))
-			# Gentle round-in-ante ramp + pick-bump. Previously [0.8, 1.0, 1.25]
-			# made Score jump 25% round-to-round even when not picked — too steep.
-			# Shrinks to ±10% so unpicked Score barely drifts within an ante.
-			var round_mults: Array = [0.9, 1.0, 1.1]
-			raw = int(float(base) * round_mults[get_round_in_ante() - 1] * mult)
-		WIN_COLLECT_COLOR:
-			raw = int(float(BASE_TARGET_COLOR_TILES + (ante - 1) * TARGET_COLOR_TILES_PER_ANTE) * mult)
-		WIN_COTTON_CANDY:
-			raw = int(float(BASE_COTTON_CANDY_COUNT + (ante - 1) * COTTON_CANDY_PER_ANTE) * mult)
-		WIN_JELLY:
-			raw = int(float(BASE_JELLY_COUNT + (ante - 1) * JELLY_PER_ANTE) * mult)
-		# Win conditions pack — May 14 2026
-		WIN_CASCADE_CHAIN:
-			raw = int(float(BASE_CASCADE_EVENTS + (ante - 1) * CASCADE_EVENTS_PER_ANTE) * mult)
-		WIN_SUPER_ACTIVATION:
-			raw = int(float(BASE_SUPER_ACTIVATIONS + (ante - 1) * SUPER_ACTIVATIONS_PER_ANTE) * mult)
-		WIN_LONG_MATCH:
-			raw = int(float(BASE_LONG_MATCHES + (ante - 1) * LONG_MATCHES_PER_ANTE) * mult)
-		WIN_RAINBOW:
-			# K = required matches per color; win requires all 6 colors reach K.
-			# 4 / color at ante 1, ramping +0.5 per ante (rounded to int after scaling).
-			raw = int((BASE_RAINBOW_PER_COLOR + float(ante - 1) * RAINBOW_PER_COLOR_PER_ANTE) * mult)
-		WIN_WAVE_SCORE:
-			# Scale at ~25% of the round's Score target. No round-in-ante multiplier —
-			# a single big wave should be achievable on any round of the ante.
-			var base_ws: int
-			if ante <= ANTE_BASE_TARGETS.size():
-				base_ws = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.25)
-			else:
-				base_ws = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.25)
-			raw = int(float(base_ws) * mult)
-		WIN_BIG_POP:
-			raw = int(float(BASE_BIG_POP + (ante - 1) * BIG_POP_PER_ANTE) * mult)
-		WIN_CASCADE_SCORE:
-			# Sum of all waves within one cascade chain. Friendlier early-game
-			# alternative to Wave Score — a 3-wave cascade contributes 3× as much
-			# as a single wave would. Scale at ~50% of the round's Score target.
-			var base_cs: int
-			if ante <= ANTE_BASE_TARGETS.size():
-				base_cs = int(float(ANTE_BASE_TARGETS[ante - 1]) * 0.50)
-			else:
-				base_cs = int(float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size()) * 0.50)
-			raw = int(float(base_cs) * mult)
+				scaled = float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size())
+			var frac: float = float(spec["frac"])
+			var base: int = int(scaled * frac) if frac != 1.0 else int(scaled)
+			var round_mult: float = 1.0
+			if spec.get("round_ramp", false):
+				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
+			raw = int(float(base) * round_mult * mult)
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = int(float(raw) * 0.9)
 	return raw
 
 
-# Apply a win condition, resetting progress fields and setting all relevant
-# targets. Idempotent — does NOT bump win_condition_picks (that happens on
+# --- win_state accessors -----------------------------------------------------
+
+func win_target(type: String) -> int:
+	return int(win_state.get(type, {}).get("target", 0))
+
+
+func win_progress(type: String) -> int:
+	return int(win_state.get(type, {}).get("progress", 0))
+
+
+# Color rolled for the active collect_color condition; -1 when not applicable.
+func win_color() -> int:
+	return int(win_state.get(WIN_COLLECT_COLOR, {}).get("color", -1))
+
+
+func _win_entry(type: String) -> Dictionary:
+	if not win_state.has(type):
+		win_state[type] = {}
+	return win_state[type]
+
+
+func set_win_target(type: String, value: int) -> void:
+	_win_entry(type)["target"] = value
+
+
+func add_win_target(type: String, delta: int) -> void:
+	set_win_target(type, win_target(type) + delta)
+
+
+func set_win_progress(type: String, value: int) -> void:
+	_win_entry(type)["progress"] = value
+
+
+func add_win_progress(type: String, amount: int = 1) -> void:
+	set_win_progress(type, win_progress(type) + amount)
+
+
+# "max"-mode conditions (best wave / pop / cascade): keep the highest value seen.
+func raise_win_progress(type: String, value: int) -> void:
+	if value > win_progress(type):
+		set_win_progress(type, value)
+
+
+# True when the condition's win check passes (SCORE is judged by Main against
+# target_score and is not handled here).
+func win_met(type: String) -> bool:
+	var spec: Dictionary = WIN_CONDITIONS.get(type, {})
+	if spec.get("mode", "sum") == "rainbow":
+		return is_rainbow_complete()
+	var target: int = win_target(type)
+	if spec.get("needs_target", false) and target <= 0:
+		return false
+	return win_progress(type) >= target
+
+
+# Apply a win condition, resetting all progress and setting the new target.
+# Idempotent — does NOT bump win_condition_picks (that happens on
 # round transition in advance_round, only when the type was player-chosen via
 # RoundIntro / DebugMenu force).
 # color_override: pass the rolled color for WIN_COLLECT_COLOR (-1 = roll now).
 func apply_win_condition(type: String, color_override: int = -1) -> void:
 	win_condition_type = type
-	win_condition_color_progress = 0
-	cotton_candy_destroyed = 0
-	jelly_destroyed = 0
-	bombs_defused = 0
-	win_condition_color = -1
-	win_condition_color_target = 0
-	cotton_candy_target = 0
-	jelly_target = 0
-	# Win conditions pack — May 14 2026: reset all new progress fields on every
-	# condition switch (idempotent; harmless when the type isn't one of these).
-	cascade_events_this_round = 0
-	cascade_events_target = 0
-	supers_activated_this_round = 0
-	supers_activated_target = 0
-	long_matches_this_round = 0
-	long_matches_target = 0
-	rainbow_color_counts = {}
-	rainbow_color_target = 0
-	best_wave_score_this_round = 0
-	wave_score_target = 0
-	best_pop_size_this_round = 0
-	big_pop_target = 0
-	best_cascade_score_this_round = 0
-	cascade_score_target = 0
-	match type:
-		WIN_COLLECT_COLOR:
-			win_condition_color = color_override if color_override >= 0 else randi() % 6
-			win_condition_color_target = compute_target_for(type)
-		WIN_COTTON_CANDY:
-			cotton_candy_target = compute_target_for(type)
-		WIN_JELLY:
-			jelly_target = compute_target_for(type)
-		# Win conditions pack — May 14 2026
-		WIN_CASCADE_CHAIN:
-			cascade_events_target = compute_target_for(type)
-		WIN_SUPER_ACTIVATION:
-			supers_activated_target = compute_target_for(type)
-		WIN_LONG_MATCH:
-			long_matches_target = compute_target_for(type)
-		WIN_RAINBOW:
-			rainbow_color_target = compute_target_for(type)
-			rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
-		WIN_WAVE_SCORE:
-			wave_score_target = compute_target_for(type)
-		WIN_BIG_POP:
-			big_pop_target = compute_target_for(type)
-		WIN_CASCADE_SCORE:
-			cascade_score_target = compute_target_for(type)
+	win_state = {}
+	var spec: Dictionary = WIN_CONDITIONS.get(type, {})
+	if not spec.has("target") or type == WIN_SCORE:
+		return
+	var entry: Dictionary = {"progress": 0, "target": 0}
+	if type == WIN_COLLECT_COLOR:
+		entry["color"] = color_override if color_override >= 0 else randi() % 6
+	entry["target"] = compute_target_for(type)
+	if spec["mode"] == "rainbow":
+		entry.erase("progress")
+		entry["counts"] = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	win_state[type] = entry
+
+
+# Substitute the {p} {t} {c} {k} placeholders used by WIN_CONDITIONS text fields.
+func _fill_win_text(text: String, type: String) -> String:
+	var color: int = win_color()
+	return text.replace("{p}", str(win_progress(type))) \
+		.replace("{t}", str(win_target(type))) \
+		.replace("{c}", GameUI.shape_name(color)) \
+		.replace("{k}", str(color))
+
+
+# Round-cleared middle line for the result overlay ("" = none).
+func win_result_line(type: String) -> String:
+	return _fill_win_text(WIN_CONDITIONS.get(type, {}).get("win_text", ""), type)
+
+
+# Run-ended text up to (not including) the "Round N - Run ended." footer.
+# "" = use the generic score fallback.
+func loss_result_text(type: String) -> String:
+	return _fill_win_text(WIN_CONDITIONS.get(type, {}).get("loss_text", ""), type)
+
+
+# Feedback-overlay detail suffix, e.g. "   3 / 9".
+func win_debug_text(type: String) -> String:
+	return _fill_win_text(WIN_CONDITIONS.get(type, {}).get("debug_text", ""), type)
+
+
+# HUD progress text (BBCode) for a counter-style condition.
+func win_hud_text(type: String) -> String:
+	var spec: Dictionary = WIN_CONDITIONS.get(type, {})
+	var progress: int = win_progress(type)
+	var target: int = win_target(type)
+	var check: String = " [x]" if progress >= target else ""
+	match spec.get("hud_kind", "counter"):
+		"color":
+			return "%s  %d / %d%s" % [GameUI.shape_icon_bbcode(win_color(), 22), progress, target, check]
+		"rainbow":
+			# Per-color tally. Completed colors (count >= k) drop off the list so
+			# the HUD only shows what's left. Each chip is [nobr] so a tight panel
+			# can't split "4/4" from its checkmark mid-cell.
+			var counts: Dictionary = win_state.get(type, {}).get("counts", {})
+			var parts: Array = []
+			for c in range(6):
+				var count: int = int(counts.get(c, 0))
+				if count >= target:
+					continue
+				parts.append("[nobr]%s [color=%s]%d/%d[/color][/nobr]" % [
+					GameUI.shape_icon_bbcode(c, 18), GameUI.shape_color_hex(c), count, target])
+			if parts.is_empty():
+				return "[color=#88ff99]Rainbow complete [x][/color]"
+			return "  ".join(parts)
+	return "%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check]
+
+
+# RoundIntro card texts for a condition: {"name": BBCode title, "goal": line}.
+func win_card_texts(type: String, color: int) -> Dictionary:
+	var spec: Dictionary = WIN_CONDITIONS.get(type, {})
+	var name_text: String = spec.get("card_name", "").replace("{icon}", GameUI.shape_icon_bbcode(color, 24))
+	var goal: String = spec.get("card_goal", "") \
+		.replace("{t}", str(compute_target_for(type))) \
+		.replace("{c}", GameUI.shape_name(color))
+	return {"name": "[center]%s[/center]" % name_text, "goal": goal}
 
 
 # Pool of alt win conditions valid for THIS ante's boss/ante context. Shared
 # by `roll_alt_offer` (random single-pick) and RoundIntro's Branching Path
 # (random two-pick) so both stay in sync — F-006 existed because RoundIntro
 # inlined a near-copy of this filter and drifted (missing WIN_CASCADE_SCORE,
-# no ante-4 gate for WIN_WAVE_SCORE). Single source of truth lives here.
-# Rainbow excluded under Blackout/Multi-Debuff (one color unmatchable);
-# Wave Score gated to ante ≥ WAVE_SCORE_MIN_ANTE.
+# no ante-4 gate for WIN_WAVE_SCORE). Single source of truth: the "alt" /
+# "min_ante" / "no_boss" / "needs_super_source" fields of WIN_CONDITIONS.
+# Order = table order (random picks index into it). Rainbow is excluded under
+# Blackout/Multi-Debuff (one color unmatchable); Super Activation needs a
+# shape-category joker (supers only spawn for shapes the player owns).
 func eligible_alt_pool() -> Array:
-	var pool: Array = [
-		WIN_COLLECT_COLOR, WIN_COTTON_CANDY, WIN_JELLY,
-		WIN_CASCADE_CHAIN, WIN_SUPER_ACTIVATION, WIN_LONG_MATCH,
-		WIN_RAINBOW, WIN_WAVE_SCORE, WIN_BIG_POP, WIN_CASCADE_SCORE,
-	]
-	if ante_boss_id == Bosses.BOSS_BLACKOUT or ante_boss_id == Bosses.BOSS_MULTI_DEBUFF:
-		pool.erase(WIN_RAINBOW)
-	if get_ante() < WAVE_SCORE_MIN_ANTE:
-		pool.erase(WIN_WAVE_SCORE)
-	# Super Activation needs at least one shape-category joker to be winnable —
-	# super candies only spawn for shapes the player owns a joker for.
-	if not has_super_source():
-		pool.erase(WIN_SUPER_ACTIVATION)
+	var pool: Array = []
+	for type in WIN_CONDITIONS.keys():
+		var spec: Dictionary = WIN_CONDITIONS[type]
+		if not spec.get("alt", false):
+			continue
+		if spec.get("no_boss", []).has(ante_boss_id):
+			continue
+		if get_ante() < int(spec.get("min_ante", 0)):
+			continue
+		if spec.get("needs_super_source", false) and not has_super_source():
+			continue
+		pool.append(type)
 	return pool
 
 
@@ -610,57 +766,59 @@ func roll_alt_offer() -> String:
 	return available[randi() % available.size()]
 
 
-# --- Win conditions pack helpers — May 14 2026 -----------------------------
+# --- Win progress helpers (called by Board) ---------------------------------
 
 # True when every color's match count meets the rainbow target.
 func is_rainbow_complete() -> bool:
-	if rainbow_color_target <= 0:
+	var k: int = win_target(WIN_RAINBOW)
+	if k <= 0:
 		return false
+	var counts: Dictionary = win_state.get(WIN_RAINBOW, {}).get("counts", {})
 	for c in range(6):
-		if int(rainbow_color_counts.get(c, 0)) < rainbow_color_target:
+		if int(counts.get(c, 0)) < k:
 			return false
 	return true
 
 
 # Called by Board to increment cascade event count (for WIN_CASCADE_CHAIN).
 func bump_cascade_events() -> void:
-	cascade_events_this_round += 1
+	add_win_progress(WIN_CASCADE_CHAIN)
 
 
 # Called by Board per super activation (for WIN_SUPER_ACTIVATION).
 func bump_supers_activated() -> void:
-	supers_activated_this_round += 1
+	add_win_progress(WIN_SUPER_ACTIVATION)
 
 
 # Called by Board per long match group (size >= 4) (for WIN_LONG_MATCH).
 func bump_long_matches() -> void:
-	long_matches_this_round += 1
+	add_win_progress(WIN_LONG_MATCH)
 
 
 # Called by Board for each color matched in a wave (for WIN_RAINBOW).
 # color_type: int 0..5.
 func bump_rainbow_color(color_type: int) -> void:
-	rainbow_color_counts[color_type] = int(rainbow_color_counts.get(color_type, 0)) + 1
+	var entry: Dictionary = _win_entry(WIN_RAINBOW)
+	if not entry.has("counts"):
+		entry["counts"] = {}
+	entry["counts"][color_type] = int(entry["counts"].get(color_type, 0)) + 1
 
 
 # Called by Board at end of each wave (for WIN_WAVE_SCORE).
 func update_best_wave_score(wave_total: int) -> void:
-	if wave_total > best_wave_score_this_round:
-		best_wave_score_this_round = wave_total
+	raise_win_progress(WIN_WAVE_SCORE, wave_total)
 
 
 # Called by Board after popping a match resolution (for WIN_BIG_POP).
 func update_best_pop_size(pop_count: int) -> void:
-	if pop_count > best_pop_size_this_round:
-		best_pop_size_this_round = pop_count
+	raise_win_progress(WIN_BIG_POP, pop_count)
 
 
 # Called by Board at the end of each cascade (for WIN_CASCADE_SCORE). Pass the
 # summed wave_total across every wave in the cascade; we track the best across
 # the round.
 func update_best_cascade_score(cascade_total: int) -> void:
-	if cascade_total > best_cascade_score_this_round:
-		best_cascade_score_this_round = cascade_total
+	raise_win_progress(WIN_CASCADE_SCORE, cascade_total)
 
 
 # Trickle joker: bump the rolling match counter and return how many threshold
@@ -1183,7 +1341,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1194,9 +1352,7 @@ const SAVED_FIELDS: Array = [
 	"gold", "round_number", "permanent_items", "consumables",
 	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_modifiers",
 	"_shop_state",
-	"win_condition_type", "win_condition_color", "win_condition_color_target",
-	"win_condition_color_progress", "cotton_candy_target", "cotton_candy_destroyed",
-	"jelly_target", "jelly_destroyed", "bombs_to_defuse", "bombs_defused",
+	"win_condition_type", "win_state",
 	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
 	"next_ante_boss_id", "current_round_chosen_type", "purchased_vouchers",
 	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
@@ -1207,14 +1363,6 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter",
-	# Win conditions pack — May 14 2026
-	"cascade_events_this_round", "cascade_events_target",
-	"supers_activated_this_round", "supers_activated_target",
-	"long_matches_this_round", "long_matches_target",
-	"rainbow_color_counts", "rainbow_color_target",
-	"best_wave_score_this_round", "wave_score_target",
-	"best_pop_size_this_round", "big_pop_target",
-	"best_cascade_score_this_round", "cascade_score_target",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).
@@ -1224,7 +1372,6 @@ const SAVE_KEY_OVERRIDES: Dictionary = {"_shop_state": "shop_state"}
 # value of the field's type.
 const SAVE_DEFAULTS: Dictionary = {
 	"win_condition_type": WIN_SCORE,
-	"win_condition_color": -1,
 	"pending_win_condition_color": -1,
 	"blackout_color": -1,
 }
@@ -1236,7 +1383,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
-	"joker_slots", "joker_modifiers", "win_condition_picks", "rainbow_color_counts",
+	"joker_slots", "joker_modifiers", "win_condition_picks", "win_state",
 	"_shop_state",
 ]
 
@@ -1275,6 +1422,13 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 			for i in range(js.size()):
 				if js[i] == "free_swap":
 					js[i] = "reckless"
+	if version < 2 and not out.has("win_state"):
+		# v1 -> v2 (#89): the per-condition RunData fields became win_state.
+		out["win_state"] = _legacy_win_state(out)
+	if version < 2:
+		for spec in WIN_CONDITIONS.values():
+			for key in spec.get("legacy", {}).values():
+				out.erase(key)
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
@@ -1285,6 +1439,59 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 				jm["reckless"] = jm["free_swap"]
 			jm.erase("free_swap")
 	out["save_version"] = SAVE_VERSION
+	return out
+
+
+# Build win_state from the pre-v2 per-field keys (WIN_CONDITIONS[*].legacy).
+# Entries that are all-zero and not the active condition are dropped: v1 saves
+# carried a zeroed field for every condition.
+func _legacy_win_state(data: Dictionary) -> Dictionary:
+	var ws: Dictionary = {}
+	var active: String = str(data.get("win_condition_type", WIN_SCORE))
+	for type in WIN_CONDITIONS.keys():
+		var legacy: Dictionary = WIN_CONDITIONS[type].get("legacy", {})
+		if legacy.is_empty():
+			continue
+		var entry: Dictionary = {}
+		var nonzero: bool = false
+		for part in ["progress", "target"]:
+			if legacy.has(part) and data.has(legacy[part]):
+				entry[part] = int(data[legacy[part]])
+				nonzero = nonzero or entry[part] != 0
+		if legacy.has("color") and data.has(legacy["color"]):
+			entry["color"] = int(data[legacy["color"]])
+			nonzero = nonzero or entry["color"] >= 0
+		if legacy.has("counts") and data.get(legacy["counts"], null) is Dictionary:
+			var counts: Dictionary = {}
+			for k in data[legacy["counts"]].keys():
+				counts[int(k)] = int(data[legacy["counts"]][k])
+				nonzero = nonzero or counts[int(k)] != 0
+			entry["counts"] = counts
+		if not entry.is_empty() and (nonzero or type == active):
+			ws[type] = entry
+	return ws
+
+
+# Validate/normalize a win_state loaded from JSON: known types only, ints, and
+# int keys for the rainbow counts (JSON object keys come back as strings).
+func _load_win_state(raw) -> Dictionary:
+	var out: Dictionary = {}
+	if not raw is Dictionary:
+		return out
+	for type in WIN_CONDITIONS.keys():
+		var e = raw.get(type, null)
+		if not e is Dictionary:
+			continue
+		var entry: Dictionary = {}
+		for part in ["progress", "target", "color"]:
+			if e.has(part):
+				entry[part] = int(e[part])
+		if e.get("counts", null) is Dictionary:
+			var counts: Dictionary = {}
+			for k in e["counts"].keys():
+				counts[int(k)] = int(e["counts"][k])
+			entry["counts"] = counts
+		out[type] = entry
 	return out
 
 
@@ -1395,12 +1602,7 @@ func load_game() -> String:
 			picks[k] = int(wcp.get(k, 0))
 	win_condition_picks = picks
 
-	# JSON object keys are strings; rainbow counts need int keys.
-	rainbow_color_counts = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
-	var rcc = data.get("rainbow_color_counts", null)
-	if rcc is Dictionary:
-		for k in rcc.keys():
-			rainbow_color_counts[int(k)] = int(rcc[k])
+	win_state = _load_win_state(data.get("win_state", null))
 
 	var ss = data.get("shop_state", {})
 	_shop_state = ss if ss is Dictionary else {}

@@ -25,6 +25,7 @@ func run() -> int:
 	_test_matcher()
 	_test_scorer()
 	_test_repeat_pick()
+	_test_win_table()
 	_test_catalogs()
 	_test_save_roundtrip()
 	for t in _tiles:
@@ -213,6 +214,254 @@ func _test_repeat_pick() -> void:
 	RunData.purchased_vouchers = saved_vouchers
 
 
+
+# --- Win-condition table (#89) ------------------------------------------------
+
+# Expected values captured from the pre-refactor code on origin/main by driving
+# the real Main scene (targets, HUD label text, win flag); see the PR.
+const OLD_TARGETS: Dictionary = {
+	"score": [300, 450, 601, 334, 501, 668, 367, 551, 734, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
+	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 31, 42, 21, 31, 42, 21, 31, 42, 27, 40, 54, 27, 40, 54, 27, 40, 54, 39, 58, 78, 39, 58, 78, 39, 58, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
+	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 13, 18, 9, 13, 18, 9, 13, 18, 11, 16, 22, 11, 16, 22, 11, 16, 22, 15, 22, 30, 15, 22, 30, 15, 22, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
+	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
+	"cascade_chain": [7, 10, 14, 7, 10, 14, 7, 10, 14, 10, 15, 20, 10, 15, 20, 10, 15, 20, 16, 24, 32, 16, 24, 32, 16, 24, 32, 28, 42, 56, 28, 42, 56, 28, 42, 56, 31, 46, 62, 31, 46, 62, 31, 46, 62],
+	"super_activation": [3, 4, 6, 3, 4, 6, 3, 4, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 16, 22, 11, 16, 22, 11, 16, 22],
+	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 7, 10, 5, 7, 10, 5, 7, 10, 7, 10, 14, 7, 10, 14, 7, 10, 14, 11, 16, 22, 11, 16, 22, 11, 16, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
+	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 6, 9, 4, 6, 9, 4, 6, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
+	"wave_score": [83, 124, 166, 83, 124, 166, 83, 124, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 712, 950, 475, 712, 950, 475, 712, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
+	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
+	"cascade_score": [167, 250, 334, 167, 250, 334, 167, 250, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+}
+
+const OLD_VOUCHER_TARGETS: Dictionary = {
+	"modest_goals": [1336, 32, 13, 21, 17, 6, 8, 6, 370, 13, 742],
+	"steady_hand": [990, 24, 10, 16, 13, 5, 6, 5, 275, 10, 550],
+}
+
+# type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
+const OLD_HUD: Dictionary = {
+	"big_pop": {"target": 8, "hud": ["[color=#ff8877]Big Pop[/color]  0 / 8", "[color=#ff8877]Big Pop[/color]  7 / 8", "[color=#ff8877]Big Pop[/color]  8 / 8 [x]"]},
+	"cascade_chain": {"target": 10, "hud": ["[color=#aaddff]Cascades[/color]  0 / 10", "[color=#aaddff]Cascades[/color]  9 / 10", "[color=#aaddff]Cascades[/color]  10 / 10 [x]"]},
+	"cascade_score": {"target": 300, "hud": ["[color=#88ddaa]Best Cascade[/color]  0 / 300", "[color=#88ddaa]Best Cascade[/color]  299 / 300", "[color=#88ddaa]Best Cascade[/color]  300 / 300 [x]"]},
+	"collect_color": {"target": 21, "hud": ["[img=22]res://assets/icons/candies/triangle.svg[/img]  0 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  20 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  21 / 21 [x]"]},
+	"cotton_candy": {"target": 9, "hud": ["[color=#ff99cc]Candy[/color]  0 / 9", "[color=#ff99cc]Candy[/color]  8 / 9", "[color=#ff99cc]Candy[/color]  9 / 9 [x]"]},
+	"defuse_bombs": {"target": 6, "hud": ["[color=#ff4444][B][/color] Defused  0 / 6", "[color=#ff4444][B][/color] Defused  5 / 6", "[color=#ff4444][B][/color] Defused  6 / 6 [x]"]},
+	"jelly": {"target": 14, "hud": ["[color=#88ccff]Jelly[/color]  0 / 14", "[color=#88ccff]Jelly[/color]  13 / 14", "[color=#88ccff]Jelly[/color]  14 / 14 [x]"]},
+	"long_match": {"target": 5, "hud": ["[color=#99ffcc]Long Matches[/color]  0 / 5", "[color=#99ffcc]Long Matches[/color]  4 / 5", "[color=#99ffcc]Long Matches[/color]  5 / 5 [x]"]},
+	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]0/4[/color][/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]3/4[/color][/nobr]", "[color=#88ff99]Rainbow complete [x][/color]"]},
+	"super_activation": {"target": 4, "hud": ["[color=#ffdd88]Supers[/color]  0 / 4", "[color=#ffdd88]Supers[/color]  3 / 4", "[color=#ffdd88]Supers[/color]  4 / 4 [x]"]},
+	"wave_score": {"target": 150, "hud": ["[color=#ffcc66]Best Wave[/color]  0 / 150", "[color=#ffcc66]Best Wave[/color]  149 / 150", "[color=#ffcc66]Best Wave[/color]  150 / 150 [x]"]},
+}
+
+# [type, win line, loss text, card title, card goal template] at ante 2 round 2,
+# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro.
+const OLD_TEXTS: Array = [
+	["cotton_candy", "Destroyed 3 cotton candy", "Out of swaps!\nDestroyed 3 / 9 cotton candy", "Cotton Candy", "Destroy {t} cotton candy"],
+	["jelly", "Cleared 3 jelly cells", "Out of swaps!\nCleared 3 / 14 jelly cells", "Jelly", "Clear {t} jelly cells"],
+	["defuse_bombs", "Defused 3 bombs", "Bombs detonated!\nDefused 3 / 6 bombs", "", ""],
+	["cascade_chain", "3 cascade events", "Out of swaps!\nCascades: 3 / 10", "Cascade Chain", "Trigger {t} cascade events"],
+	["super_activation", "3 supers activated", "Out of swaps!\nSupers: 3 / 4", "Super Activation", "Activate {t} super candies"],
+	["long_match", "3 long matches", "Out of swaps!\nLong matches: 3 / 5", "Long Match", "Make {t} matches of 4+ tiles"],
+	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Match each of 6 colors {t}+ times"],
+	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 150", "Wave Score", "Score {t} in one wave"],
+	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Destroy {t} tiles in one resolution"],
+	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} across one cascade chain"],
+]
+
+const WIN_TYPES: Array = [
+	"score", "collect_color", "cotton_candy", "jelly", "cascade_chain", "super_activation",
+	"long_match", "rainbow", "wave_score", "big_pop", "cascade_score",
+]
+
+
+func _test_win_table() -> void:
+	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
+	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
+	var saved_round: int = RunData.round_number
+	var saved_state: Dictionary = RunData.win_state.duplicate(true)
+	var saved_type: String = RunData.win_condition_type
+	var saved_boss: String = RunData.ante_boss_id
+	var saved_jokers: Array = RunData.joker_slots.duplicate()
+	RunData.purchased_vouchers = []
+
+	# Every WIN_* constant used for picks has a table entry (and defuse_bombs too).
+	for t in WIN_TYPES:
+		_check(RunData.WIN_CONDITIONS.has(t), "win table: entry for %s" % t)
+	_check(RunData.WIN_CONDITIONS.has(RunData.WIN_DEFUSE_BOMBS), "win table: entry for defuse_bombs")
+	_check(RunData.WIN_CONDITIONS.size() == 12, "win table: 12 entries (11 + defuse_bombs)")
+
+	# compute_target_for: ante [1,2,4,8,9] x round 1..3 x picks 0..2, hard-coded
+	# from the pre-#89 code (captured from origin/main before the refactor).
+	for t in WIN_TYPES:
+		var got: Array = []
+		for ante in [1, 2, 4, 8, 9]:
+			for r in [1, 2, 3]:
+				RunData.round_number = (ante - 1) * 3 + r
+				for picks in [0, 1, 2]:
+					RunData.win_condition_picks[t] = picks
+					got.append(RunData.compute_target_for(t))
+		RunData.win_condition_picks[t] = 0
+		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches old code" % t, str(got))
+	_check(RunData.compute_target_for(RunData.WIN_DEFUSE_BOMBS) == 0, "win table: defuse_bombs has no computed target")
+	RunData.round_number = 7
+	for v in [Vouchers.VOUCHER_MODEST_GOALS, Vouchers.VOUCHER_STEADY_HAND]:
+		RunData.purchased_vouchers = [v]
+		var got2: Array = []
+		for t in WIN_TYPES:
+			RunData.win_condition_picks[t] = 1
+			got2.append(RunData.compute_target_for(t))
+			RunData.win_condition_picks[t] = 0
+		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match old code" % v, str(got2))
+	RunData.purchased_vouchers = []
+
+	# HUD text + win check before/after progress (ante 2, round 2, color 2).
+	RunData.round_number = 5
+	for t in OLD_HUD.keys():
+		RunData.apply_win_condition(t, 2)
+		if t == RunData.WIN_DEFUSE_BOMBS:
+			RunData.set_win_target(t, 6)
+		var target: int = RunData.win_target(t)
+		_check(target == OLD_HUD[t]["target"], "win table: %s target at ante 2" % t, str(target))
+		var progs: Array = [0, target - 1, target]
+		for i in range(3):
+			_win_set_progress(t, progs[i])
+			_check(RunData.win_hud_text(t) == OLD_HUD[t]["hud"][i], "win table: %s HUD text at progress %d" % [t, progs[i]], RunData.win_hud_text(t))
+		_win_set_progress(t, 0)
+		_check(not RunData.win_met(t), "win table: %s not won at 0" % t)
+		_win_set_progress(t, target - 1)
+		_check(not RunData.win_met(t), "win table: %s not won at target-1" % t)
+		_win_set_progress(t, target)
+		_check(RunData.win_met(t), "win table: %s won at target" % t)
+		_win_set_progress(t, target + 3)
+		_check(RunData.win_met(t), "win table: %s won above target" % t)
+		if RunData.WIN_CONDITIONS[t].get("needs_target", false):
+			RunData.set_win_target(t, 0)
+			_win_set_progress(t, 0)
+			_check(not RunData.win_met(t), "win table: %s zero target never wins" % t)
+
+	# Accumulate vs best-of semantics.
+	RunData.apply_win_condition(RunData.WIN_CASCADE_CHAIN)
+	RunData.bump_cascade_events()
+	RunData.bump_cascade_events()
+	_check(RunData.win_progress(RunData.WIN_CASCADE_CHAIN) == 2, "win table: bump_cascade_events accumulates")
+	RunData.apply_win_condition(RunData.WIN_WAVE_SCORE)
+	RunData.update_best_wave_score(50)
+	RunData.update_best_wave_score(30)
+	_check(RunData.win_progress(RunData.WIN_WAVE_SCORE) == 50, "win table: wave score keeps the best")
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	for c in range(6):
+		for _n in range(RunData.win_target(RunData.WIN_RAINBOW)):
+			RunData.bump_rainbow_color(c)
+		if c < 5:
+			_check(not RunData.is_rainbow_complete(), "win table: rainbow incomplete after color %d" % c)
+	_check(RunData.is_rainbow_complete() and RunData.win_met(RunData.WIN_RAINBOW), "win table: rainbow complete once all 6 colors reach target")
+	RunData.apply_win_condition(RunData.WIN_COLLECT_COLOR, 4)
+	_check(RunData.win_color() == 4, "win table: collect color override kept")
+	RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+	_check(RunData.win_color() == -1 and not RunData.win_state.has(RunData.WIN_COLLECT_COLOR), "win table: apply resets the previous condition's state")
+
+	# Result / loss / debug / card texts (pre-#89 strings).
+	RunData.round_number = 5
+	RunData.apply_win_condition(RunData.WIN_COLLECT_COLOR, 2)
+	RunData.set_win_progress(RunData.WIN_COLLECT_COLOR, 5)
+	_check(RunData.win_result_line(RunData.WIN_COLLECT_COLOR) == "Collected 5 triangles", "win table: collect win line", RunData.win_result_line(RunData.WIN_COLLECT_COLOR))
+	_check(RunData.loss_result_text(RunData.WIN_COLLECT_COLOR) == "Out of swaps!\nCollected 5 / 21 triangles", "win table: collect loss text", RunData.loss_result_text(RunData.WIN_COLLECT_COLOR))
+	_check(RunData.win_debug_text(RunData.WIN_COLLECT_COLOR) == "   5 / 21  (color=2)", "win table: collect debug text", RunData.win_debug_text(RunData.WIN_COLLECT_COLOR))
+	var card: Dictionary = RunData.win_card_texts(RunData.WIN_COLLECT_COLOR, 2)
+	_check(card["name"] == "[center][img=24]res://assets/icons/candies/triangle.svg[/img] Collect[/center]" and card["goal"] == "Collect 21 triangle tiles", "win table: collect card text", str(card))
+	for row in OLD_TEXTS:
+		RunData.apply_win_condition(row[0], 2)
+		if row[0] == RunData.WIN_DEFUSE_BOMBS:
+			RunData.set_win_target(row[0], 6)
+		RunData.set_win_progress(row[0], 3)
+		_check(RunData.win_result_line(row[0]) == row[1], "win table: %s win line" % row[0], RunData.win_result_line(row[0]))
+		_check(RunData.loss_result_text(row[0]) == row[2], "win table: %s loss text" % row[0], RunData.loss_result_text(row[0]))
+		if row[3] != "":
+			var c: Dictionary = RunData.win_card_texts(row[0], -1)
+			_check(c["name"] == "[center]%s[/center]" % row[3] and c["goal"] == row[4].replace("{t}", str(RunData.win_target(row[0]))), "win table: %s card text" % row[0], str(c))
+	_check(RunData.loss_result_text(RunData.WIN_SCORE) == "", "win table: score uses the generic loss text")
+
+	# Alt pool: order, ante gate, super-source gate, blackout rainbow gate.
+	RunData.joker_slots = []
+	RunData.ante_boss_id = ""
+	RunData.round_number = 1
+	_check(RunData.eligible_alt_pool() == ["collect_color", "cotton_candy", "jelly", "cascade_chain", "long_match", "rainbow", "big_pop", "cascade_score"], "win table: ante 1 pool", str(RunData.eligible_alt_pool()))
+	RunData.round_number = 10
+	_check(RunData.eligible_alt_pool().has("wave_score"), "win table: wave score offered from ante 4")
+	RunData.ante_boss_id = Bosses.BOSS_BLACKOUT
+	_check(not RunData.eligible_alt_pool().has("rainbow"), "win table: no rainbow under Blackout")
+	RunData.ante_boss_id = Bosses.BOSS_MULTI_DEBUFF
+	_check(not RunData.eligible_alt_pool().has("rainbow"), "win table: no rainbow under Multi-Debuff")
+	RunData.ante_boss_id = ""
+	for j in Jokers.catalog():
+		if j.get("category", "") == "shape_4":
+			RunData.joker_slots = [j.id]
+			break
+	_check(RunData.eligible_alt_pool() == ["collect_color", "cotton_candy", "jelly", "cascade_chain", "super_activation", "long_match", "rainbow", "wave_score", "big_pop", "cascade_score"], "win table: ante 4 pool with a super source", str(RunData.eligible_alt_pool()))
+
+	RunData.win_condition_picks = saved_picks
+	RunData.purchased_vouchers = saved_vouchers
+	RunData.round_number = saved_round
+	RunData.win_state = saved_state
+	RunData.win_condition_type = saved_type
+	RunData.ante_boss_id = saved_boss
+	RunData.joker_slots = saved_jokers
+
+
+# Set progress for any condition (rainbow: every color's count).
+func _win_set_progress(t: String, p: int) -> void:
+	if t == RunData.WIN_RAINBOW:
+		for c in range(6):
+			RunData.win_state[t]["counts"][c] = p
+	else:
+		RunData.set_win_progress(t, p)
+
+
+# win_state migration (#89): a v1 save with the per-condition fields upgrades.
+func _test_win_state_migration() -> void:
+	var v1: Dictionary = {
+		"save_version": 1, "scene": "main", "win_condition_type": "cotton_candy",
+		"win_condition_color": -1, "win_condition_color_target": 0, "win_condition_color_progress": 0,
+		"cotton_candy_target": 9, "cotton_candy_destroyed": 4,
+		"jelly_target": 0, "jelly_destroyed": 0, "bombs_to_defuse": 0, "bombs_defused": 0,
+		"cascade_events_this_round": 2, "cascade_events_target": 10,
+		"supers_activated_this_round": 0, "supers_activated_target": 0,
+		"long_matches_this_round": 0, "long_matches_target": 0,
+		"rainbow_color_counts": {"0": 3, "5": 9}, "rainbow_color_target": 6,
+		"best_wave_score_this_round": 0, "wave_score_target": 0,
+		"best_pop_size_this_round": 0, "big_pop_target": 0,
+		"best_cascade_score_this_round": 0, "cascade_score_target": 0,
+	}
+	var m: Dictionary = RunData._migrate_save(v1)
+	var want: Dictionary = {
+		"cotton_candy": {"progress": 4, "target": 9},
+		"cascade_chain": {"progress": 2, "target": 10},
+		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
+	}
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 2, "win migrate: v1 stamped v2")
+	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
+	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
+	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "win migrate: idempotent on v2")
+
+	# Active condition with all-zero values is kept (and collect color survives).
+	var v1b: Dictionary = {"save_version": 1, "win_condition_type": "collect_color",
+		"win_condition_color": 3, "win_condition_color_target": 21, "win_condition_color_progress": 0}
+	var mb: Dictionary = RunData._migrate_save(v1b)
+	_check(_same(mb["win_state"], {"collect_color": {"progress": 0, "target": 21, "color": 3}}), "win migrate: collect color + zero progress kept", str(mb["win_state"]))
+
+	# Through a real file: loads into win_state with int-keyed rainbow counts.
+	var fw: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(v1))
+	fw.close()
+	RunData.win_state = {}
+	RunData.load_game()
+	_check(RunData.win_condition_type == "cotton_candy", "win migrate: type loads")
+	_check(RunData.win_progress("cotton_candy") == 4 and RunData.win_target("cotton_candy") == 9, "win migrate: cotton candy progress/target load")
+	_check(RunData.win_target("cascade_chain") == 10 and RunData.win_progress("cascade_chain") == 2, "win migrate: cascade chain loads")
+	_check(RunData.win_state["rainbow"]["counts"].get(5, 0) == 9 and RunData.win_target("rainbow") == 6, "win migrate: rainbow counts get int keys")
+
+
 # --- Catalogs ---------------------------------------------------------------
 
 func _lookup(label: String, id: String) -> Dictionary:
@@ -335,8 +584,12 @@ func _sentinel(field: String, current):
 			for k in current.keys():
 				d[k] = 2
 			return d
-		"rainbow_color_counts":
-			return {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6}
+		"win_state":
+			return {
+				"collect_color": {"progress": 4, "target": 8, "color": 3},
+				"cascade_chain": {"progress": 3, "target": 9},
+				"rainbow": {"target": 5, "counts": {0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6}},
+			}
 		"ante_voucher_id":
 			return Vouchers.catalog()[0].id
 		"ante_boss_id":
@@ -428,6 +681,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.consumables == ["score_burst"], "save: removed color_sense consumable dropped on load", str(RunData.consumables))
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
+	_test_win_state_migration()
 
 	# Restore RunData defaults and the dev's real save file.
 	for f in fields:
@@ -468,7 +722,7 @@ func _test_save_migration() -> void:
 	_check(scene == "shop", "migrate: v0 file loads with extra keys")
 	_check(RunData.gold == 42 and RunData.round_number == 4, "migrate: v0 scalar fields load")
 	_check(RunData.joker_slots == ["reckless"], "migrate: v0 file joker renamed on load")
-	_check(RunData.rainbow_color_counts.get(5, 0) == 9 and RunData.rainbow_color_counts.get(3, -1) == 0, "migrate: JSON string keys become int keys")
+	_check(RunData.win_state.get("rainbow", {}).get("counts", {}).get(5, 0) == 9 and RunData.win_state["rainbow"]["counts"].get(0, 0) == 3, "migrate: JSON string keys become int keys")
 	_check(RunData.ante_boss_id == Bosses.catalog()[0].id, "migrate: saved boss not re-rolled")
 	_check(RunData.get("totally_unknown_key") == null, "migrate: unknown keys ignored")
 	# Present-but-empty voucher/boss must NOT be re-rolled (only absent keys backfill).
@@ -499,7 +753,7 @@ func _test_save_migration() -> void:
 		RunData.set(f, _sentinel(f, RunData.get(f)))
 	RunData.load_game()
 	for f in RunData.SAVED_FIELDS:
-		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks" or f == "rainbow_color_counts":
+		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks":
 			continue
 		var got = RunData.get(f)
 		var want

@@ -137,41 +137,10 @@ func _fill_alt_card_nodes(
 	alt_type: String,
 	alt_color: int,
 ) -> void:
-	var target: int = RunData.compute_target_for(alt_type)
-	match alt_type:
-		RunData.WIN_COLLECT_COLOR:
-			var icon: String = GameUI.shape_icon_bbcode(alt_color, 24)
-			var name: String = GameUI.shape_name(alt_color)
-			name_lbl.text = "[center]%s Collect[/center]" % icon
-			target_lbl.text = "Collect %d %s tiles" % [target, name]
-		RunData.WIN_COTTON_CANDY:
-			name_lbl.text = "[center]Cotton Candy[/center]"
-			target_lbl.text = "Destroy %d cotton candy" % target
-		RunData.WIN_JELLY:
-			name_lbl.text = "[center]Jelly[/center]"
-			target_lbl.text = "Clear %d jelly cells" % target
-		# Win conditions pack — May 14 2026
-		RunData.WIN_CASCADE_CHAIN:
-			name_lbl.text = "[center]Cascade Chain[/center]"
-			target_lbl.text = "Trigger %d cascade events" % target
-		RunData.WIN_SUPER_ACTIVATION:
-			name_lbl.text = "[center]Super Activation[/center]"
-			target_lbl.text = "Activate %d super candies" % target
-		RunData.WIN_LONG_MATCH:
-			name_lbl.text = "[center]Long Match[/center]"
-			target_lbl.text = "Make %d matches of 4+ tiles" % target
-		RunData.WIN_RAINBOW:
-			name_lbl.text = "[center]Rainbow[/center]"
-			target_lbl.text = "Match each of 6 colors %d+ times" % target
-		RunData.WIN_WAVE_SCORE:
-			name_lbl.text = "[center]Wave Score[/center]"
-			target_lbl.text = "Score %d in one wave" % target
-		RunData.WIN_BIG_POP:
-			name_lbl.text = "[center]Big Pop[/center]"
-			target_lbl.text = "Destroy %d tiles in one resolution" % target
-		RunData.WIN_CASCADE_SCORE:
-			name_lbl.text = "[center]Cascade Score[/center]"
-			target_lbl.text = "Score %d across one cascade chain" % target
+	# Titles and goal lines come from the RunData.WIN_CONDITIONS table.
+	var card: Dictionary = RunData.win_card_texts(alt_type, alt_color)
+	name_lbl.text = card["name"]
+	target_lbl.text = card["goal"]
 	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
 	btn.text = "Choose"
 
