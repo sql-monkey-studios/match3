@@ -361,3 +361,145 @@ func _execute_reshuffle() -> void:
 			tween2.tween_property(t, "scale", Vector2.ONE, 0.06)
 	if not eligible.is_empty():
 		await tween2.finished
+
+
+func _handle_detonator_click(cell: Vector2i) -> void:
+	var tile = board.grid[cell.x][cell.y]
+	if tile == null:
+		return
+	var t: Tile = tile as Tile
+	# Don't target bombs / cotton candy directly — leave armed so the player can
+	# pick a different center.
+	if t.is_bomb or t.is_cotton_candy:
+		return
+	board._armed_consumable = ""
+	RunData.consume("detonator")
+	board.busy = true
+	await _execute_detonator(cell)
+	board.busy = false
+	board.detonator_used.emit()
+
+
+func _execute_detonator(center: Vector2i) -> void:
+	var cells: Array = []
+	var color_counts: Dictionary = {}
+	var gained: int = 0
+	for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var c: Vector2i = center + offset
+		if not board._in_bounds(c):
+			continue
+		var tile = board.grid[c.x][c.y]
+		if tile == null:
+			continue
+		var t: Tile = tile as Tile
+		if t.is_bomb or t.is_cotton_candy:
+			continue
+		var scoring_color: int = -1 if t.is_wildcard else t.type
+		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color))
+		if scoring_color >= 0:
+			color_counts[scoring_color] = color_counts.get(scoring_color, 0) + 1
+		if board._player_has_joker("shiny_candy") and t.is_shiny:
+			RunData.add_gold(Board.SHINY_GOLD_PER_TILE)
+		cells.append(c)
+	if cells.is_empty():
+		return
+	await board._pop_matches(cells, {})
+	board._damage_jelly_for_consumable(cells)
+	board.score += gained
+	board.score_changed.emit(board.score)
+	if not color_counts.is_empty():
+		board.tiles_scored.emit(color_counts)
+	await board._apply_gravity("down")
+	await board._refill("down")
+	await board._resolve_cascade()
+
+
+func _handle_color_convert_click(cell: Vector2i) -> void:
+	var t = board.grid[cell.x][cell.y]
+	if t == null:
+		return
+	var tile: Tile = t as Tile
+	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
+		return
+	if tile.type == board._color_convert_target:
+		return
+	board._armed_consumable = ""
+	RunData.consume("color_convert")
+	board.busy = true
+	tile.set_type(board._color_convert_target)
+	board._color_convert_target = -1
+	# Conversion can directly create a match — cascade to resolve it.
+	await board._resolve_cascade()
+	board.busy = false
+	board.color_convert_used.emit()
+
+
+func arm_color_convert(to_color: int) -> void:
+	if RunData.count_consumable("color_convert") <= 0:
+		return
+	if board.selected != Vector2i(-1, -1):
+		board._set_highlight(board.selected, false)
+		board.selected = Vector2i(-1, -1)
+	board._color_convert_target = to_color
+	board._armed_consumable = "color_convert"
+
+
+func _handle_sugar_crusher_click(cell: Vector2i) -> void:
+	var tile = board.grid[cell.x][cell.y]
+	if tile == null:
+		return
+	board._armed_consumable = ""
+	RunData.consume("sugar_crusher")
+	board.busy = true
+	await _execute_sugar_crusher(cell)
+	board.busy = false
+	board.sugar_crusher_used.emit()
+
+
+func _execute_sugar_crusher(cell: Vector2i) -> void:
+	# Left half (columns 0-3) → destroy row; right half (columns 4-7) → destroy column.
+	var all_cells: Array = []
+	if cell.x <= 3:
+		for x in range(Board.GRID_WIDTH):
+			if board.grid[x][cell.y] != null:
+				all_cells.append(Vector2i(x, cell.y))
+	else:
+		for y in range(Board.GRID_HEIGHT):
+			if board.grid[cell.x][y] != null:
+				all_cells.append(Vector2i(cell.x, y))
+	# Filter: skip bombs and cotton candy.
+	var score_cells: Array = []
+	for c in all_cells:
+		var t = board.grid[c.x][c.y]
+		if t == null:
+			continue
+		var tile: Tile = t as Tile
+		if tile.is_bomb or tile.is_cotton_candy:
+			continue
+		score_cells.append(c)
+	if score_cells.is_empty():
+		return
+	# Score all cells (supers are included in pop but do NOT activate their effects).
+	var color_counts: Dictionary = {}
+	var gained: int = 0
+	for c in score_cells:
+		var t = board.grid[c.x][c.y]
+		if t == null:
+			continue
+		var tile: Tile = t as Tile
+		var scoring_color: int = -1 if tile.is_wildcard else tile.type
+		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color) * BoardScorer.sweet_spot_mult(c))
+		if scoring_color >= 0:
+			color_counts[scoring_color] = color_counts.get(scoring_color, 0) + 1
+		if board._player_has_joker("shiny_candy") and tile.is_shiny:
+			RunData.add_gold(Board.SHINY_GOLD_PER_TILE)
+	# Pop with empty spawn plan so supers are never promoted (they just disappear).
+	await board._pop_matches(score_cells, {})
+	board._damage_jelly_for_consumable(score_cells)
+	board.score += gained
+	board.score_changed.emit(board.score)
+	if not color_counts.is_empty():
+		board.tiles_scored.emit(color_counts)
+	await board._apply_gravity("down")
+	await board._refill("down")
+	await board._resolve_cascade()
