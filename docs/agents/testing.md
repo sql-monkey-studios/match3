@@ -29,7 +29,7 @@ rereading this guide.
 The exit code of `godot --headless --quit` is 0 even when scripts fail to
 parse, so always grep the output; any match means the check failed.
 
-A new `RunData` field must be added to `save_game`/`load_game`, or to
+A new `RunData` field must be added to `RunData.SAVED_FIELDS` (plus `SAVE_DEFAULTS` if its missing-key default is not the type zero), or to
 `UNSAVED_ALLOWLIST` in `tests/suite.gd` with a reason, or the round-trip test
 fails. The suite lives in `tests/suite.gd` and is loaded at runtime by
 `tests/run.gd`, because autoload names are not compile-time identifiers while
@@ -63,8 +63,8 @@ for an approved exception with the attempted command and reason.
   joker or item is not done until the existing catalog has been scanned for
   interactions (Reckless, Free Lookahead, Mult Lock, Stonks, same-category
   jokers, boss modifiers) and the result is in the PR body.
-- **Docs in sync:** every PR runs `/wrapup` first (CHANGELOG, FUTURE_IDEAS,
-  CLAUDE.md, README catalog stats, `RunData.VERSION`).
+- **Docs in sync:** every PR runs `/wrapup` first (changelog fragment, FUTURE_IDEAS,
+  CLAUDE.md, README catalog stats; `RunData.VERSION` is stamped at ship time).
 - **Web safety:** no glyph above U+00FF in user-facing text (CLAUDE.md, candy
   icons note).
 <!-- atlas-v3:testing:end -->

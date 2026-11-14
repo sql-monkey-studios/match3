@@ -417,6 +417,8 @@ func _test_save_roundtrip() -> void:
 	if not unsaved.is_empty():
 		print("UNSAVED FIELDS (persist in RunData.save_game/load_game): " + str(unsaved))
 
+	_test_save_migration()
+
 	# Restore RunData defaults and the dev's real save file.
 	for f in fields:
 		RunData.set(f, _copy(baseline[f]))
@@ -427,6 +429,82 @@ func _test_save_roundtrip() -> void:
 	else:
 		RunData.delete_save()
 	DirAccess.remove_absolute("user://save_data.json.testbak")
+
+
+# Version-0 (no save_version) dicts upgrade; unknown keys are ignored. Runs
+# inside _test_save_roundtrip so the dev's real save is already backed up.
+func _test_save_migration() -> void:
+	var legacy: Dictionary = {
+		"scene": "shop", "gold": 42, "round_number": 4,
+		"joker_slots": ["free_swap"], "joker_modifiers": {"free_swap": "negative"},
+		"rainbow_color_counts": {"0": 3, "5": 9},
+		"ante_boss_id": Bosses.catalog()[0].id,
+		"ante_voucher_id": Vouchers.catalog()[0].id,
+		"totally_unknown_key": {"x": 1}, "another_extra": 5,
+	}
+	var migrated: Dictionary = RunData._migrate_save(legacy)
+	_check(not legacy.has("save_version"), "migrate: input dict not mutated")
+	_check(migrated.get("save_version", -1) == RunData.SAVE_VERSION, "migrate: v0 stamped with current version")
+	_check(migrated["joker_slots"] == ["reckless"], "migrate: free_swap renamed to reckless")
+	_check(legacy["joker_slots"] == ["free_swap"], "migrate: original joker_slots untouched")
+	_check(RunData._migrate_save(migrated) == migrated, "migrate: idempotent on current version")
+
+	var fw: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(legacy))
+	fw.close()
+	RunData.joker_slots = []
+	RunData.joker_modifiers = {}
+	var scene: String = RunData.load_game()
+	_check(scene == "shop", "migrate: v0 file loads with extra keys")
+	_check(RunData.gold == 42 and RunData.round_number == 4, "migrate: v0 scalar fields load")
+	_check(RunData.joker_slots == ["reckless"], "migrate: v0 file joker renamed on load")
+	_check(RunData.rainbow_color_counts.get(5, 0) == 9 and RunData.rainbow_color_counts.get(3, -1) == 0, "migrate: JSON string keys become int keys")
+	_check(RunData.ante_boss_id == Bosses.catalog()[0].id, "migrate: saved boss not re-rolled")
+	_check(RunData.get("totally_unknown_key") == null, "migrate: unknown keys ignored")
+	# Present-but-empty voucher/boss must NOT be re-rolled (only absent keys backfill).
+	legacy["ante_boss_id"] = ""
+	legacy["ante_voucher_id"] = ""
+	fw = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(legacy))
+	fw.close()
+	RunData.load_game()
+	_check(RunData.ante_boss_id == "" and RunData.ante_voucher_id == "", "migrate: empty boss/voucher present in save not re-rolled")
+	legacy.erase("ante_boss_id")
+	legacy.erase("ante_voucher_id")
+	fw = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify(legacy))
+	fw.close()
+	RunData.load_game()
+	_check(RunData.ante_boss_id != "" and RunData.ante_voucher_id != "", "migrate: missing boss/voucher keys are backfilled")
+
+	# free_swap rename also applies to joker_modifiers.
+	var mm: Dictionary = RunData._migrate_save({"joker_slots": ["free_swap"], "joker_modifiers": {"free_swap": "negative"}})
+	_check(mm["joker_modifiers"] == {"reckless": "negative"}, "migrate: joker_modifiers key renamed too")
+
+	# Minimal dict: every missing field gets its default / type zero, never "0".
+	fw = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	fw.store_string(JSON.stringify({"scene": "main", "ante_boss_id": "x", "ante_voucher_id": "x"}))
+	fw.close()
+	for f in RunData.SAVED_FIELDS:
+		RunData.set(f, _sentinel(f, RunData.get(f)))
+	RunData.load_game()
+	for f in RunData.SAVED_FIELDS:
+		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks" or f == "rainbow_color_counts":
+			continue
+		var got = RunData.get(f)
+		var want
+		if RunData.SAVE_DEFAULTS.has(f):
+			want = RunData.SAVE_DEFAULTS[f]
+		elif RunData.SAVE_MIN_VALUES.has(f):
+			want = RunData.SAVE_MIN_VALUES[f]
+		else:
+			match typeof(got):
+				TYPE_STRING: want = ""
+				TYPE_INT: want = 0
+				TYPE_BOOL: want = false
+				TYPE_ARRAY: want = []
+				_: want = {}
+		_check(_same(got, want), "minimal save: '%s' defaults correctly" % f, "got %s want %s" % [str(got), str(want)])
 
 
 func _copy(v):

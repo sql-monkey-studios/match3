@@ -23,7 +23,7 @@ Run the `/wrapup` command (see `.claude/commands/wrapup.md`). Don't substitute y
 
 The wrapup may surface a `⚠️ Needs Attention` section. If it does, STOP. Report what needs attention and ask the user how to proceed. Do not ship through unresolved issues (stale docs, missing CHANGELOG entry, content stats mismatch, etc.).
 
-Wrapup typically produces edits (CHANGELOG addition, VERSION bump, README content stats refresh, FUTURE_IDEAS pruning). If those edits are uncommitted at the end of wrapup, you'll commit them in Stage 2 — wrapup does NOT commit by itself.
+Wrapup typically produces edits (a changelog.d fragment, README content stats refresh, FUTURE_IDEAS pruning). If those edits are uncommitted at the end of wrapup, you'll commit them in Stage 2 — wrapup does NOT commit by itself.
 
 ## Stage 2 — Commit pending edits + push
 
@@ -35,7 +35,7 @@ git status
 
 If there are uncommitted changes from wrapup, commit them. Group them under a single commit unless the changes are substantively different from each other:
 
-- Pure doc / version updates from wrapup: commit message like `docs: wrapup updates (CHANGELOG, VERSION, content stats)` or roll them into the most recent feature commit via a separate commit (NOT `--amend` — keep commit history honest).
+- Pure doc / version updates from wrapup: commit message like `docs: wrapup updates (changelog fragment, content stats)` or roll them into the most recent feature commit via a separate commit (NOT `--amend` — keep commit history honest).
 - If the wrapup turned up a code change that needed fixing (e.g. a stale Non-Obvious Mechanics blurb pointed at a renamed function), use a more specific message.
 
 Then push the branch:
@@ -60,7 +60,7 @@ gh pr list --head <branch> --json number,state,url
 
 Use a HEREDOC to pass the body to `gh pr create --body` so multiline formatting survives.
 
-**If a PR exists and is OPEN:** Refresh its body (`gh pr edit <num> --body "$(cat <<'EOF' ... EOF)"`) so it reflects the final CHANGELOG entry. If the PR title is significantly off from the final scope of the branch, update it too. Don't churn — only update if the change matters.
+**If a PR exists and is OPEN:** Refresh its body (`gh pr edit <num> --body "$(cat <<'EOF' ... EOF)"`) so it reflects the final changelog fragment. If the PR title is significantly off from the final scope of the branch, update it too. Don't churn — only update if the change matters.
 
 **If a PR exists and is CLOSED or MERGED:** Stop and ask the user. Either they meant to reopen, or this branch has already shipped and we shouldn't be here.
 
