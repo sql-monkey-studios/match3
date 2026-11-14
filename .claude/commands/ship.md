@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, squash-merges it, and cleans up local + remote branches. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
+description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, merges it (merge commit, pickfight rules: needs CI green and review-passed), and cleans up local + remote branches. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
 ---
 
 You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → merge → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, FUTURE_IDEAS, content stats) are what keep the docs in sync with what's actually shipping.
@@ -77,21 +77,21 @@ gh pr view <num> --json mergeable,mergeStateStatus,statusCheckRollup
 
 Decision matrix on `mergeStateStatus`:
 
-- **`CLEAN`** or **`UNSTABLE`** (latter just means checks are still running or non-required ones failed): proceed.
+- **`CLEAN`**: proceed once the PR carries `review-passed`. **`UNSTABLE`**: checks are still running or failed: wait for `ci` to go green, never merge on red or pending.
 - **`BLOCKED`**: required review or check is missing. Report what's missing and ask the user how to proceed.
 - **`BEHIND`**: branch is behind main. Run `git pull --rebase origin main`, push, re-check. If conflicts during rebase, stop and ask.
 - **`DIRTY`**: merge conflict with main. Stop. Show the user `gh pr view <num>` and ask whether to rebase, merge main in, or abandon. Don't silently resolve conflicts.
 - **`UNKNOWN`**: GitHub hasn't computed it yet. Wait a few seconds and re-query once before falling back to asking the user.
 
-When the state is acceptable, squash-merge with `--delete-branch` (deletes the remote branch as part of the merge):
+When the state is acceptable, merge (not squash) with `--delete-branch` (deletes the remote branch as part of the merge):
 
 ```bash
-gh pr merge <num> --squash --delete-branch
+gh pr merge <num> --merge --delete-branch
 ```
 
 ## Stage 5 — Local cleanup
 
-Switch back to main, pull the squashed commit, and delete the local feature branch:
+Switch back to main, pull the merge commit, and delete the local feature branch:
 
 ```bash
 git checkout main
@@ -99,7 +99,7 @@ git pull
 git branch -d <branch>
 ```
 
-If `git branch -d` fails with "branch not fully merged" (the squash means git's local clone doesn't recognize the commits as merged), tell the user before running `git branch -D` — that's a destructive op and warrants a one-line confirmation even though it's standard practice after a squash merge.
+If `git branch -d` fails with "branch not fully merged", tell the user before running `git branch -D` — that's a destructive op and warrants a one-line confirmation even though it's standard practice after a squash merge.
 
 After cleanup, verify:
 
@@ -108,7 +108,7 @@ git log --oneline -3
 git branch -a
 ```
 
-The top commit should be the squash-merge of the PR. The feature branch should be gone from both local and `remotes/origin/`.
+The top commit should be the merge commit of the PR. The feature branch should be gone from both local and `remotes/origin/`.
 
 ## Stage 6 — Final report
 

@@ -45,7 +45,7 @@ In `%USERPROFILE%\.claude\settings.json` (the path is your main checkout):
 ```json
 "statusLine": {
   "type": "command",
-  "command": "\"C:/Program Files/Git/bin/bash.exe\" -c \"PF_ACCOUNT=agage-JG bash /c/Users/agage/code/match3/tools/agents/statusline-usage.sh\""
+  "command": "\"C:/Program Files/Git/bin/bash.exe\" -c \"PF_ACCOUNT=<your-gh-login> bash /c/Users/<you>/code/match3/tools/agents/statusline-usage.sh\""
 }
 ```
 
