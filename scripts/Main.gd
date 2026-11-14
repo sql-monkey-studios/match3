@@ -556,7 +556,7 @@ func _end_round(won: bool) -> void:
 		if cash_cascade_copies > 0 and RunData.max_cascade_depth_this_round >= 2:
 			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
 			RunData.add_gold(cc_gold)
-		var interest_cap: int = 100 if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
+		var interest_cap: int = RunData.effective_interest_cap()
 		var interest_base: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
 		# Show the post-Greed-Token amount in the round summary so the displayed
 		# number matches the actual gold delta.

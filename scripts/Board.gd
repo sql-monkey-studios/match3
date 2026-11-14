@@ -2262,7 +2262,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# capped 50g. Per design this double-dips — round-end interest still pays too.
 			# Easy Money adds +1 per copy regardless of interest amount.
 			var gold_before: int = RunData.gold
-			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, 50)
+			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, RunData.effective_interest_cap())
 			var total: int = interest + RunData.count_permanent("easy_money")
 			if total > 0:
 				RunData.add_gold(int(float(total) * RunData.gold_gain_multiplier()))

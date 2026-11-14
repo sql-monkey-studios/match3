@@ -853,6 +853,12 @@ func effective_interest_divisor() -> int:
 	return 50
 
 
+# Max gold paid by interest (round-end interest and Interest Spike). Vanilla 50;
+# Raised Interest Cap voucher doubles it.
+func effective_interest_cap() -> int:
+	return 100 if purchased_vouchers.has(Vouchers.VOUCHER_RAISED_INTEREST_CAP) else 50
+
+
 # Fraction of original cost refunded when selling a joker/item. Vanilla: 0.5.
 # Used by: get_joker_sell_price + item-sell logic.
 func effective_sell_refund_pct() -> float:
@@ -1023,6 +1029,8 @@ func remove_joker_at(index: int) -> bool:
 	# Selling/removing the last copy of the polished joker clears the polish.
 	if polished_joker_id == jid and not joker_slots.has(jid):
 		polished_joker_id = ""
+	if jid == "stonks" and not joker_slots.has("stonks"):
+		stonks_value = 0
 	return true
 
 
@@ -1057,6 +1065,9 @@ func sell_joker_at(index: int) -> int:
 	# Selling the last copy of the polished joker clears the polish.
 	if polished_joker_id == jid and not joker_slots.has(jid):
 		polished_joker_id = ""
+	# Selling the last Stonks resets its accumulated value so a re-buy starts fresh.
+	if jid == "stonks" and not joker_slots.has("stonks"):
+		stonks_value = 0
 	add_gold(refund)
 	return refund
 
