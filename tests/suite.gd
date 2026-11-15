@@ -28,12 +28,78 @@ func run() -> int:
 	_test_win_table()
 	_test_catalogs()
 	_test_content_fixes()
+	_test_boss_reroll()
 	_test_save_roundtrip()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- Boss preview / Crystal Ball reroll (#93) -------------------------------
+
+func _test_boss_reroll() -> void:
+	var saved_boss: String = RunData.ante_boss_id
+	var saved_vouchers: Array = RunData.purchased_vouchers
+	var saved_round: int = RunData.round_number
+	var saved_flag: bool = RunData.boss_rerolled_this_run
+
+	# Catalog entry survives with its id and the new text.
+	var cb: Dictionary = Vouchers.by_id(Vouchers.VOUCHER_CRYSTAL_BALL)
+	_check(not cb.is_empty() and cb.id == "crystal_ball", "crystal ball: catalog entry kept")
+	_check(cb.get("description", "").to_lower().contains("reroll"), "crystal ball: description mentions reroll")
+
+	# Pool respects the endless-only gate.
+	var early: Array = RunData.boss_pool_for_ante(1)
+	var late: Array = RunData.boss_pool_for_ante(9)
+	_check(not early.has(Bosses.BOSS_MULTI_DEBUFF) and not early.has(Bosses.BOSS_SPREADING_CC_ENDLESS), "boss pool: ante 1 excludes endless-only")
+	_check(late.has(Bosses.BOSS_MULTI_DEBUFF), "boss pool: ante 9 includes endless-only")
+
+	# pick_different_boss never returns current; deterministic with seeded rng.
+	var rng := RandomNumberGenerator.new()
+	var never_same: bool = true
+	var never_gated: bool = true
+	for cur in early:
+		for n in range(20):
+			var pick: String = RunData.pick_different_boss(cur, 1, rng)
+			if pick == cur or pick == "":
+				never_same = false
+			if Bosses.is_endless_only(pick):
+				never_gated = false
+	_check(never_same, "pick_different_boss: never current, never empty")
+	_check(never_gated, "pick_different_boss: respects endless-only gate at ante 1")
+	var r1 := RandomNumberGenerator.new()
+	r1.seed = 42
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 42
+	_check(RunData.pick_different_boss(early[0], 1, r1) == RunData.pick_different_boss(early[0], 1, r2), "pick_different_boss: deterministic with seed")
+	_check(early.has(RunData.pick_different_boss(Bosses.BOSS_MULTI_DEBUFF, 1, rng)), "pick_different_boss: foreign current ok")
+
+	# Gating + one-shot.
+	RunData.purchased_vouchers = []
+	RunData.boss_rerolled_this_run = false
+	RunData.round_number = 1
+	RunData.ante_boss_id = early[0]
+	_check(not RunData.can_reroll_boss(), "reroll gate: needs Crystal Ball")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_CRYSTAL_BALL]
+	_check(RunData.can_reroll_boss(), "reroll gate: owned, unused, before boss round")
+	RunData.round_number = 3
+	_check(not RunData.can_reroll_boss(), "reroll gate: closed in the post-boss shop")
+	RunData.round_number = 2
+	_check(RunData.can_reroll_boss(), "reroll gate: open after round 2")
+	var before: String = RunData.ante_boss_id
+	_check(RunData.reroll_ante_boss(rng), "reroll: succeeds")
+	_check(RunData.ante_boss_id != before and RunData.ante_boss_id != "" and RunData.boss_rerolled_this_run, "reroll: new boss, flag set")
+	_check(not RunData.can_reroll_boss() and not RunData.reroll_ante_boss(rng), "reroll: only once per run")
+	RunData.boss_rerolled_this_run = false
+	RunData.ante_boss_id = ""
+	_check(not RunData.can_reroll_boss(), "reroll gate: no boss, no reroll")
+
+	RunData.ante_boss_id = saved_boss
+	RunData.purchased_vouchers = saved_vouchers
+	RunData.round_number = saved_round
+	RunData.boss_rerolled_this_run = saved_flag
 
 
 func _check(ok: bool, name: String, detail: String = "") -> void:
@@ -876,7 +942,8 @@ func _test_save_migration() -> void:
 
 	# Minimal dict: every missing field gets its default / type zero, never "0".
 	fw = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
-	fw.store_string(JSON.stringify({"scene": "main", "ante_boss_id": "x", "ante_voucher_id": "x"}))
+	# next_ante_boss_id is the pre-#93 Crystal Ball field: an old save carrying it must still load.
+	fw.store_string(JSON.stringify({"scene": "main", "ante_boss_id": "x", "ante_voucher_id": "x", "next_ante_boss_id": "x"}))
 	fw.close()
 	for f in RunData.SAVED_FIELDS:
 		RunData.set(f, _sentinel(f, RunData.get(f)))

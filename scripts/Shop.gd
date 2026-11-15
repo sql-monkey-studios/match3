@@ -42,6 +42,11 @@ var _joker_hud: JokerHud
 # its own CanvasLayer (see GameUI.open_text_modal).
 var _glossary_layer: CanvasLayer = null
 
+# Boss preview banner + Crystal Ball reroll button (#93). Built in code so the
+# scene file stays untouched; refreshed from RunData in _refresh_boss_preview.
+var _boss_banner: RichTextLabel = null
+var _boss_reroll_button: Button = null
+
 @onready var gold_label: Label = $GoldLabel
 @onready var items_label: RichTextLabel = $ItemsLabel
 @onready var subtitle: Label = $Subtitle
@@ -85,6 +90,7 @@ func _ready() -> void:
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	_build_glossary_button()
+	_build_boss_preview()
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
@@ -324,6 +330,7 @@ func _refresh_all() -> void:
 	_refresh_items_label()
 	_joker_hud.refresh_slots()
 	_refresh_reroll_button()
+	_refresh_boss_preview()
 	next_round_button.text = "Start Round %d" % (RunData.round_number + 1)
 	for i in range(cards.size()):
 		_refresh_card(i)
@@ -636,6 +643,51 @@ func _build_glossary_button() -> void:
 	btn.add_theme_font_size_override("font_size", 14)
 	btn.pressed.connect(_on_glossary_pressed)
 	add_child(btn)
+
+
+func _build_boss_preview() -> void:
+	_boss_banner = RichTextLabel.new()
+	_boss_banner.name = "BossBanner"
+	_boss_banner.bbcode_enabled = true
+	_boss_banner.fit_content = false
+	_boss_banner.scroll_active = false
+	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_boss_banner.offset_left = 24.0
+	_boss_banner.offset_top = 204.0
+	_boss_banner.offset_right = 470.0
+	_boss_banner.offset_bottom = 276.0
+	_boss_banner.add_theme_font_size_override("normal_font_size", 14)
+	add_child(_boss_banner)
+	_boss_reroll_button = Button.new()
+	_boss_reroll_button.name = "BossRerollButton"
+	_boss_reroll_button.text = "Reroll boss"
+	_boss_reroll_button.offset_left = 1100.0
+	_boss_reroll_button.offset_top = 204.0
+	_boss_reroll_button.offset_right = 1256.0
+	_boss_reroll_button.offset_bottom = 242.0
+	_boss_reroll_button.add_theme_font_size_override("font_size", 14)
+	_boss_reroll_button.pressed.connect(_on_boss_reroll_pressed)
+	add_child(_boss_reroll_button)
+
+
+# Banner shows this ante's boss in every shop before the boss round (free for
+# all players). Hidden in the post-boss shop: that ante's boss is already beaten.
+func _refresh_boss_preview() -> void:
+	var boss: Dictionary = Bosses.by_id(RunData.ante_boss_id)
+	var show_banner: bool = not _is_boss_shop and not boss.is_empty()
+	_boss_banner.visible = show_banner
+	if show_banner:
+		_boss_banner.text = "[color=#ff6655]Boss this ante: [b]%s[/b][/color] - [color=#ddbbaa]%s[/color]" % [
+			boss.get("name", ""), boss.get("description", ""),
+		]
+	_boss_reroll_button.visible = show_banner and RunData.can_reroll_boss()
+
+
+func _on_boss_reroll_pressed() -> void:
+	if RunData.reroll_ante_boss():
+		_save_shop_state()
+		status_label.text = "Boss rerolled."
+	_refresh_all()
 
 
 func _on_glossary_pressed() -> void:
