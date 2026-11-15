@@ -99,9 +99,9 @@ var current_boss_id: String = ""
 # from `ante_boss_id`) — keeps in-round modifier checks (Gold Drain swap,
 # bomb timer, BombDefuseZone, Blackout color) from firing on normal rounds.
 var ante_boss_id: String = ""
-# Crystal Ball voucher: pre-rolls the next ante's boss alongside this one so
-# RoundIntro can preview ante N+1's boss too. Empty when voucher not owned.
-var next_ante_boss_id: String = ""
+# Crystal Ball voucher (#93): the ante boss may be rerolled once per RUN. Set by
+# reroll_ante_boss(), cleared only by start_new_run(), persisted in saves.
+var boss_rerolled_this_run: bool = false
 var purchased_vouchers: Array = []
 # Voucher offered for the current ante. Rolled at run start and re-rolled
 # whenever a new ante begins (advance_round detects round-in-ante == 1).
@@ -441,7 +441,7 @@ func start_new_run() -> void:
 	_shop_state = {}
 	current_boss_id = ""
 	ante_boss_id = ""
-	next_ante_boss_id = ""
+	boss_rerolled_this_run = false
 	purchased_vouchers.clear()
 	ante_voucher_id = ""
 	bonus_joker_slots = 0
@@ -514,28 +514,64 @@ func advance_round() -> void:
 
 func _roll_boss() -> void:
 	ante_boss_id = _pick_boss_for_ante(get_ante())
-	# Crystal Ball: also pre-roll the next ante's boss for RoundIntro preview.
-	if purchased_vouchers.has(Vouchers.VOUCHER_CRYSTAL_BALL):
-		next_ante_boss_id = _pick_boss_for_ante(get_ante() + 1)
-	else:
-		next_ante_boss_id = ""
 
 
-# Picks a boss id for the given ante, respecting endless-only gating.
-# Endless-only bosses (e.g. Multi-Debuff) are excluded for any ante ≤ 8.
-# Returns "" if the catalog is empty.
+# Boss ids eligible for an ante. Endless-only bosses (e.g. Multi-Debuff) are
+# excluded for any ante <= 8. Shared by _roll_boss and the Crystal Ball reroll.
+func boss_pool_for_ante(target_ante: int) -> Array:
+	var ids: Array = []
+	for b in Bosses.catalog():
+		var id: String = b.get("id", "")
+		if target_ante <= ANTE_BASE_TARGETS.size() and Bosses.is_endless_only(id):
+			continue
+		ids.append(id)
+	if ids.is_empty():
+		for b in Bosses.catalog():
+			ids.append(b.get("id", ""))
+	return ids
+
+
+# Picks a boss id for the given ante. Returns "" if the catalog is empty.
 func _pick_boss_for_ante(target_ante: int) -> String:
-	var catalog: Array = Bosses.catalog()
-	if catalog.is_empty():
+	var pool: Array = boss_pool_for_ante(target_ante)
+	if pool.is_empty():
 		return ""
-	var pool: Array = catalog
-	if target_ante <= ANTE_BASE_TARGETS.size():
-		pool = catalog.filter(func(b: Dictionary) -> bool:
-			return not Bosses.is_endless_only(b.get("id", ""))
-		)
-		if pool.is_empty():
-			pool = catalog
-	return pool[randi() % pool.size()].get("id", "")
+	return pool[randi() % pool.size()]
+
+
+# Pure: a boss from the ante's pool that is NOT `current`. "" if there is none.
+# Pass a seeded RandomNumberGenerator for determinism (tests).
+func pick_different_boss(current: String, target_ante: int, rng: RandomNumberGenerator = null) -> String:
+	var pool: Array = boss_pool_for_ante(target_ante).filter(func(id: String) -> bool:
+		return id != current
+	)
+	if pool.is_empty():
+		return ""
+	var i: int = rng.randi() % pool.size() if rng != null else randi() % pool.size()
+	return pool[i]
+
+
+# Crystal Ball reroll gate: owns the voucher, reroll unused this run, the ante's
+# boss round has not started (a shop after the boss round belongs to a finished
+# ante), and a different boss exists.
+func can_reroll_boss() -> bool:
+	return purchased_vouchers.has(Vouchers.VOUCHER_CRYSTAL_BALL) \
+			and not boss_rerolled_this_run \
+			and not is_boss_round() \
+			and ante_boss_id != "" \
+			and pick_different_boss(ante_boss_id, get_ante()) != ""
+
+
+# Rerolls the ante boss (Crystal Ball, once per run). Only ante_boss_id changes:
+# current_boss_id is copied from it at boss-round start and every boss-keyed
+# rule (forced Score, defuse target, jelly layers, wave threshold, gravity
+# pre-roll) is derived then. Returns false if not allowed.
+func reroll_ante_boss(rng: RandomNumberGenerator = null) -> bool:
+	if not can_reroll_boss():
+		return false
+	ante_boss_id = pick_different_boss(ante_boss_id, get_ante(), rng)
+	boss_rerolled_this_run = true
+	return true
 
 
 # Roll the voucher offered for the current ante. Called by start_new_run
@@ -1087,11 +1123,6 @@ func apply_purchase(item: Dictionary) -> bool:
 			purchased_vouchers.append(item_id)
 			if item_id == Vouchers.VOUCHER_EXTRA_JOKER_SLOT:
 				bonus_joker_slots += 1
-			elif item_id == Vouchers.VOUCHER_CRYSTAL_BALL:
-				# Roll the next ante's boss now so the player sees it
-				# immediately in this ante's remaining shops + RoundIntros.
-				if next_ante_boss_id == "":
-					next_ante_boss_id = _pick_boss_for_ante(get_ante() + 1)
 	return true
 
 
@@ -1465,7 +1496,7 @@ const SAVED_FIELDS: Array = [
 	"_shop_state",
 	"win_condition_type", "win_state",
 	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
-	"next_ante_boss_id", "current_round_chosen_type", "purchased_vouchers",
+	"boss_rerolled_this_run", "current_round_chosen_type", "purchased_vouchers",
 	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
 	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
 	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",

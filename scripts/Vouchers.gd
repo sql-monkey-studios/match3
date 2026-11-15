@@ -212,7 +212,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_CRYSTAL_BALL,
 		"name": "Crystal Ball",
-		"description": "At the start of each ante, the next ante's boss is also revealed.",
+		"description": "Once per run, reroll the current ante's boss from the Shop (before the boss round starts).",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_CRYSTAL_BALL,
