@@ -15,6 +15,11 @@ const ENTRY_TYPE: String     = "entry.1366345654"
 const ENTRY_NAME: String     = "entry.1616798117"
 const ENTRY_CONTEXT: String  = "entry.1179478470"
 
+# PAUSED 2026-11-16: the Google Form/Sheet pipeline is switched off until
+# feedback is wired into Discord (see docs/agents/team-memory.md). Flip to
+# true to restore the button and the Form POST.
+const FEEDBACK_ENABLED: bool = false
+
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
 const BUTTON_W: float = 110.0
@@ -40,6 +45,8 @@ var _toast_label: Label = null
 
 
 func _ready() -> void:
+	if not FEEDBACK_ENABLED:
+		return
 	layer = 50  # above scene UI but below modal pickers (which use 100)
 	_build_button()
 	_request = HTTPRequest.new()
@@ -58,6 +65,8 @@ func _build_button() -> void:
 
 
 func _open_modal() -> void:
+	if not FEEDBACK_ENABLED:
+		return
 	if _modal_layer != null and is_instance_valid(_modal_layer):
 		return
 

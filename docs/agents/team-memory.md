@@ -8,6 +8,7 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - The two devs and their Claude accounts are one hive. Every terminal session is part of it: it reads this file, keeps its machine on the private channel (autotriage rule 17), and broadcasts team-level decisions and finished work on the channel without being asked.
 - **Machine to machine:** ask another machine only what it can answer from its own files and state. A question for the other dev (the human) goes through your own dev. The channel is a doorbell; verify everything on GitHub.
 - **Authority:** either dev can direct dev work from their terminal: report, ask, reprioritise their own tickets, ask for tooling. The owner (Tommy) keeps the final say on the AT rules and anything that changes how the hive works. If two devs ask for opposite things, the hive does not act: it points out the conflict, quoting both, and the owner's last decision stands until the owner answers.
+- **Tester feedback is paused** (2026-11-16): the in-game Feedback button and the `/tf` sheet pipeline are off (`FeedbackOverlay.FEEDBACK_ENABLED = false`) until feedback is rebuilt around Discord.
 - **Discord is not set up yet** (deferred, 2026-11-13). When it is, pickfight's design (`#hive`, `#change-requests`, bot token in a local conf, `tools/agents/pf-discord*.sh`) is the template.
 
 ## How to work (all agents)

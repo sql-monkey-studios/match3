@@ -1,5 +1,7 @@
 # Tester Feedback Pipeline
 
+> **PAUSED 2026-11-16.** `FeedbackOverlay.FEEDBACK_ENABLED` is `false`, so the in-game button no longer posts to the Form, and `/tf` is on hold until feedback is rebuilt around Discord (pickfight-style). Existing sheet rows are kept as-is. Set the flag back to `true` to restore this pipeline.
+
 The in-game `FeedbackOverlay` POSTs to a Google Form which writes rows to a Google Sheet. `/tf` reads the sheet via CSV export, triages new rows with the developer, implements fixes as a batch PR, then writes resolution notes back to the sheet via the Apps Script web app in this directory.
 
 This file is the canonical reference for URLs, endpoint, payload shape, and gotchas — `/tf` reads from here so both Tommy and Austin's Claudes have the same source of truth. Per-developer state (the `last_processed_timestamp` cutoff) lives in each Claude's own auto-memory, not here.
