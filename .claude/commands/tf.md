@@ -3,6 +3,8 @@ name: tf
 description: Pull the tester feedback Google Sheet, triage each unaddressed row via multiple-choice prompts, then implement the chosen fixes as a batch. Trigger whenever the user says "/tf", "tester feedback", "check feedback", "process feedback", "playtest feedback", or similar.
 ---
 
+> **PAUSED 2026-11-16.** The in-game feedback button is off (`FeedbackOverlay.FEEDBACK_ENABLED = false`), so no new rows arrive, and feedback is moving to Discord. Do not run this flow unless the user explicitly asks to process the old sheet. See `tools/feedback_sheet/README.md`.
+
 You are processing tester feedback from the Google Sheet pipeline. Work through every step in order. Use `AskUserQuestion` for each row so the developer can triage quickly — don't try to decide for them.
 
 ## Step 1 — Pull the sheet
