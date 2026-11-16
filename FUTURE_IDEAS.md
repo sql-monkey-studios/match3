@@ -155,6 +155,9 @@ Pool as of May 14 2026: Score + 10 alts (Collect Color, Cotton Candy, Jelly, Cas
 
 ## Systems to Build Later
 
+### Settings Page
+Pinned 2026-11-16. The main menu is getting crowded with options, so options belong on their own Settings screen reached from a single "Settings" button. First resident: the **idle hint** toggle (#92), removed from the main menu on 2026-11-16 and currently stuck at its default (ON), with no way to turn it off until this page exists. `scripts/Settings.gd` already persists it to `user://settings.cfg`. Candidates to move in later: the drag-to-swap input mode below, audio volume, and fullscreen.
+
 ### Drag-to-Swap Input Mode
 Replace (or optionally supplement) the current click→click swap with a hold-drag-release flow: player holds down on a candy, drags toward an adjacent cell, and releases to initiate the swap. While dragging, highlight the candidate target cell with an overlay so the player can see what they're about to swap with before committing.
 
