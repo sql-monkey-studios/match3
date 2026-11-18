@@ -12,7 +12,8 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - **Discord is not set up yet** (deferred, 2026-11-13). When it is, pickfight's design (`#hive`, `#change-requests`, bot token in a local conf, `tools/agents/pf-discord*.sh`) is the template.
 
 ## How to work (all agents)
-- **Act, don't ask what the repo answers.** Read `CLAUDE.md`, `README.md` (catalog stats), the latest 1-2 `CHANGELOG.md` entries and `FUTURE_IDEAS.md`, then grep `scripts/` before asking anything or filing a ticket. Ask only real product decisions.
+- **Act, don't ask what the repo answers.** Read `CLAUDE.md`, `README.md` (catalog stats), the latest 1-2 `CHANGELOG.md` entries and the open issues, then grep `scripts/` before asking anything or filing a ticket. Ask only real product decisions.
+- **Ideas are issues, not a file** (Austin, 2026-11-18). Every new idea, brainstorm result or "maybe later" becomes a `needs-triage` issue with a priority, dupe-checked first. Big themes get an `Epic:` issue with the pieces linked as sub-issues. `FUTURE_IDEAS.md` is retired; do not recreate it.
 - **Infer priority** yourself (p1 next, p2 normal, p3 someday) on every ticket. Ask only when a dev names one.
 - **Self-direct.** Always be doing the next useful thing.
 - **Finish known gaps.** A fix with known remaining gaps is not done: finish them, do not list them as caveats.

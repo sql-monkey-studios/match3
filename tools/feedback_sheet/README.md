@@ -36,7 +36,7 @@ Timestamp, Feedback, Type, Your name (optional), Context, Dev notes, Resolved?, 
 - **Context** — multiline plaintext snapshot from the in-game `FeedbackOverlay`: Build, Scene, Ante/Round, Gold/Swaps, Win condition + progress, Boss, Jokers, Items, Consumables, Vouchers.
 - **Dev notes** — human annotation column. Austin or Tommy types commentary on a row before triage (e.g. "Agreed", "Maybe just default functionality", "dupe of X"). `/tf` reads this during pre-triage and lets it shape the proposal — sometimes it's enough to bias toward Skip on its own.
 - **Resolved?** — `TRUE`/`FALSE`. Flipped to `TRUE` by `/tf` Step 8.5 when a fix ships. Pre-existing rows were NOT backfilled, so a `FALSE` row older than your local `last_processed_timestamp` has still been processed — the timestamp cutoff is the primary filter, not this column.
-- **Resolution notes** — short CHANGELOG-style description of what shipped, written by `/tf` Step 8.5 alongside the `Resolved?` flip. Empty for Skip / FUTURE_IDEAS rows.
+- **Resolution notes** — short CHANGELOG-style description of what shipped, written by `/tf` Step 8.5 alongside the `Resolved?` flip. Empty for Skip / idea-issue rows.
 
 ## Mark-resolved payload
 

@@ -3,7 +3,7 @@ name: ship
 description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, merges it (merge commit, pickfight rules: needs CI green and review-passed), and cleans up local + remote branches. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
 ---
 
-You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → merge → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, FUTURE_IDEAS, content stats) are what keep the docs in sync with what's actually shipping.
+You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → merge → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, idea issues, content stats) are what keep the docs in sync with what's actually shipping.
 
 ## Stage 0 — Pre-flight
 
@@ -23,7 +23,7 @@ Run the `/wrapup` command (see `.claude/commands/wrapup.md`). Don't substitute y
 
 The wrapup may surface a `⚠️ Needs Attention` section. If it does, STOP. Report what needs attention and ask the user how to proceed. Do not ship through unresolved issues (stale docs, missing CHANGELOG entry, content stats mismatch, etc.).
 
-Wrapup typically produces edits (a changelog.d fragment, README content stats refresh, FUTURE_IDEAS pruning). If those edits are uncommitted at the end of wrapup, you'll commit them in Stage 2 — wrapup does NOT commit by itself.
+Wrapup typically produces edits (a changelog.d fragment, README content stats refresh). If those edits are uncommitted at the end of wrapup, you'll commit them in Stage 2 — wrapup does NOT commit by itself.
 
 ## Stage 2 — Commit pending edits + push
 

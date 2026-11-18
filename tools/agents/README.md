@@ -12,7 +12,7 @@ same); the Discord bridge, reserve accounts and #hive failover were left out. Lo
 - `pf-triage-watch.sh`: zero-token poller; exits with one line (UNTRIAGED, MYTICKET, PEER_BEACON, IDLE_SLOTS, PEER_QUEUE_LOW, MSG, TM_CHECK_FAIL) when Claude must act.
 - `pf-tm-check.sh [--quiet]`: triagemaster self-check (rule 19): PASS / WARN / FAIL per duty, each FAIL with its fix; exit 1 on any FAIL.
 - `pf-automerge.sh`: merges green mergeable PRs labelled `review-passed` (rule 12), comments on conflicting ones; leaves conflict-risk PRs to the triagemaster.
-- `pf-ship.sh <issue> "<title>" "<body>" [--refs]`: merges main into the worktree branch (CHANGELOG.md / FUTURE_IDEAS.md conflicts keep both sides, anything else needs a human), boot-checks, opens the PR with a Resource Usage section, waits for CI, merges once `review-passed`. `--refs` writes `Refs #N.` instead of `Closes #N.`.
+- `pf-ship.sh <issue> "<title>" "<body>" [--refs]`: merges main into the worktree branch (CHANGELOG.md conflicts keep both sides, anything else needs a human), boot-checks, opens the PR with a Resource Usage section, waits for CI, merges once `review-passed`. `--refs` writes `Refs #N.` instead of `Closes #N.`.
 - `pf-atlas.sh`: Atlas bookkeeping (`accept`, `closeout`).
 - `pf-rate.sh`: source it to set `PF_RATE` / `PF_WEEK` for PR bodies.
 - `pf-watch-peers.sh`: triagemaster watcher for peer activity, stale peers and unowned tickets.
