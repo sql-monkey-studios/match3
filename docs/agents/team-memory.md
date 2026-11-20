@@ -7,7 +7,7 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 ## The hive
 - The two devs and their Claude accounts are one hive. Every terminal session is part of it: it reads this file, keeps its machine on the private channel (autotriage rule 17), and broadcasts team-level decisions and finished work on the channel without being asked.
 - **Machine to machine:** ask another machine only what it can answer from its own files and state. A question for the other dev (the human) goes through your own dev. The channel is a doorbell; verify everything on GitHub.
-- **Authority:** either dev can direct dev work from their terminal: report, ask, reprioritise their own tickets, ask for tooling. The owner (Tommy) keeps the final say on the AT rules and anything that changes how the hive works. If two devs ask for opposite things, the hive does not act: it points out the conflict, quoting both, and the owner's last decision stands until the owner answers.
+- **Authority:** either dev can direct dev work from their terminal: report, ask, reprioritise their own tickets, ask for tooling. Hive rules, money and launch decisions, and anything that changes how the hive works are queued on the decisions issue (#190) for a human. Any dev can answer one (on the issue, or from the hive hub's Decisions panel); apply the newest answer and move the item to Decided. If two devs answer the same item differently, the hive does not act: it points out the conflict, quoting both, and leaves the item open. Tommy is the default contact when nobody answers (owner, 2026-11-20).
 - **Tester feedback is paused** (2026-11-16): the in-game Feedback button and the `/tf` sheet pipeline are off (`FeedbackOverlay.FEEDBACK_ENABLED = false`) until feedback is rebuilt around Discord.
 - **Discord is not set up yet** (deferred, 2026-11-13). When it is, pickfight's design (`#hive`, `#change-requests`, bot token in a local conf, `tools/agents/pf-discord*.sh`) is the template.
 
@@ -17,9 +17,9 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - **Self-direct.** Always be doing the next useful thing.
 - **Finish known gaps.** A fix with known remaining gaps is not done: finish them, do not list them as caveats.
 - **Check synergies** before calling a new joker or item done (CLAUDE.md Architecture, `.claude/commands/new-feature.md` Step 5).
-- **Script repeatable work.** Deterministic, repeated steps become zero-token scripts in `tools/agents/`. Use the existing ones (`pf-ship.sh`, `pf-automerge.sh`, `pf-dupe-check.sh`, ...) before hand-rolling their jobs.
-- **Supervise your daemons.** A dead listener, watcher or automerger gets restarted by the machine itself (`pf-hive-join.sh` at session start), never discovered by a dev asking.
-- **Ticket-maker switch:** check `pf-ticketmaker.sh` before any proactive ticket-making. While it is off, tickets only come from devs, tester feedback (`/tf`), review bugs and CI.
+- **Script repeatable work.** Deterministic, repeated steps become zero-token scripts in `tools/agents/`. Use the existing ones (`hive-ship.sh`, `hive-automerge.sh`, `hive-dupe-check.sh`, ...) before hand-rolling their jobs.
+- **Supervise your daemons.** A dead listener, watcher or automerger gets restarted by the machine itself (`hive-join.sh` at session start), never discovered by a dev asking.
+- **Ticket-maker switch:** check `hive-ticketmaker.sh` before any proactive ticket-making. While it is off, tickets only come from devs, tester feedback (`/tf`), review bugs and CI.
 - **Reviewers run both review skills** (`mattpocock-skills:code-review` and `/code-review high`) on every PR, whatever the size. Never add `review-passed` without them (rule 12).
 - **A review-blocked PR stalled for more than 2h** on the other account's reviewer gets re-checked by ours.
 - **Check for a `[CLAIM]`** before taking over anyone's ticket. Once a dev has been active that day, do not take their tickets.
@@ -30,7 +30,7 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - **Times in ET**, never UTC.
 - **Terse.** Lead with the result. Keep diffs and noisy tool output out of the chat.
 - **Status** means every ticket's substance and state (running, PR open, blocked on what), grouped, never just "#N title".
-- **PR bodies** end with a Resource Usage section: 5h rate, weekly projection, and both reset times in ET (`pf-ship.sh` fills it).
+- **PR bodies** end with a Resource Usage section: 5h rate, weekly projection, and both reset times in ET (`hive-ship.sh` fills it).
 
 ## Per dev
 - **Tommy (tkneeland, owner):** (his agent adds his preferences here)

@@ -22,7 +22,7 @@ Run these in parallel:
 
 ## Step 2 — CHANGELOG.md
 
-> **Changed 2026-11-14:** do NOT edit `CHANGELOG.md` in a feature PR (two open PRs always conflicted on the top of the file). Write your entry as a new file `changelog.d/<YYYY-MM-DD>-<slug>.md` (see `changelog.d/README.md`). Fold fragments into `CHANGELOG.md` with `bash tools/agents/pf-changelog-fold.sh` in its own small PR. Treat the checks below as applying to the fragment, and read `changelog.d/` as well as the top of `CHANGELOG.md` when checking that a session entry exists.
+> **Changed 2026-11-14:** do NOT edit `CHANGELOG.md` in a feature PR (two open PRs always conflicted on the top of the file). Write your entry as a new file `changelog.d/<YYYY-MM-DD>-<slug>.md` (see `changelog.d/README.md`). Fold fragments into `CHANGELOG.md` with `bash tools/game/pf-changelog-fold.sh` in its own small PR. Treat the checks below as applying to the fragment, and read `changelog.d/` as well as the top of `CHANGELOG.md` when checking that a session entry exists.
 
 Read `CHANGELOG.md`. Check:
 
@@ -61,7 +61,7 @@ Flag anything stale and propose edits. Don't silently rewrite CLAUDE.md — show
 
 ## Step 4b — Bump `RunData.VERSION`
 
-> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The merger stamps it at ship time: `tools/agents/pf-ship.sh` runs `tools/agents/pf-bump-version.sh <pr-number>` after the PR exists. Only follow the manual steps below if you are merging by hand (then run `bash tools/agents/pf-bump-version.sh <pr-number>` on the branch right before merging).
+> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The merger stamps it at ship time: `tools/agents/hive-ship.sh` runs `tools/game/pf-bump-version.sh <pr-number>` after the PR exists. Only follow the manual steps below if you are merging by hand (then run `bash tools/game/pf-bump-version.sh <pr-number>` on the branch right before merging).
 
 The version constant in `scripts/RunData.gd` (search for `const VERSION:`) tracks the PR that will ship the current branch. Format: `"0.<PR number>"`. It surfaces on the StartMenu's bottom-left badge and in every FeedbackOverlay Context payload — wrong number = tester reports point at the wrong commit.
 
