@@ -1,0 +1,72 @@
+# Grill decisions
+
+The hive's grill log (`GRILL_DOC` in `hive.conf`). Every settled answer from a grilling session goes here, in order, one line per question, keeping the owner's wording where it was recorded. Read it, and the issues it links, before asking a grill question, so nothing is asked twice (`docs/agents/hive.md`, "Grill results go to the repo at once"). The triagemaster turns newly settled decisions into tickets on its next triage pass.
+
+New rounds go at the bottom with the next round number. Questions are numbered across the whole log (Q1, Q2, ...).
+
+Rounds 1 to 4 were written into this log on 2026-11-25, after the fact. They come from the decision sections of the issues each session filed and from the sessions' own summaries. Quoted text is Austin's recorded wording; the rest is the decision as the issue records it.
+
+Open questions that need a human are listed on the decisions issue #190, which the hive hub's Decisions panel reads. Per-piece tuning numbers live in each issue's "Open questions" section.
+
+## Grill round 1: 2026-11-13, game review (Austin)
+
+Source: a full game review, then a grilling session. Tickets #82 to #93 (all shipped) and #84 (still open).
+
+- **Q1 Failed round:** keep permadeath, no change. (#83)
+- **Q2 Economy and catch-up income:** deferred to its own design discussion and ticket set. Austin: "economy needs its own separate set of fixes." (#84)
+- **Q3 Work order:** refactors first, one conflict-risk change in flight at a time: save system (#88), then the win-condition table (#89), then the consumables extraction (#90), then content fixes (#82), then balance (#83), then the phase 5 features (#91 to #93).
+- **Q4 Lucky Spawn voucher:** drop it from the offer pool for now and keep the id. Old saves that own it must still load. (#82)
+- **Q5 Mult Lock:** lock to `max(current, ~1.5 + depth × 0.25)` so it can never lower the multiplier. (#82)
+- **Q6 Situational items:** remove all of Antidote, Cotton Spinner, Bomb Diffuser, Blackout Buster and Jelly Solvent; removed ids in old saves migrate cleanly (refund or drop). (#82, Austin's decision comment)
+- **Q7 Joker Wax and Apprentice:** rework Streak, Grizzled, Risk Taker and Dual Match so they work with Wax and Apprentice; stop Color Hoarder double-counting on a re-run; Apprentice must not burn its use on a no-op. (#82)
+- **Q8 Joker Polish:** give real doubled effects to the jokers where a second dispatch does nothing (row and column clearers, Area Bomb, Color Sweep, Demolisher, Color Bomb, Full Cross, Void, Freeze Frame, Gravity Flip, Buffer). (#82)
+- **Q9 Alt win-condition targets:** scale each alt target by ante with a lower exponent than Score, so the alt pick stays a real choice at every ante. (#83)
+- **Q10 Flat-chip jokers:** convert some of them to multipliers; which ones and the numbers to be settled in the plan. (#83)
+- **Q11 Redundant content:** merge Match Mulligan into Sticky Candy; make Gravity Flip clearly different from Gravity Wedge; make the Cascade Boost voucher stack differently from the Cascade Bonus item; fix the Reckless and Buffer anti-synergy. (#83)
+- **Q12 Repeat-pick penalty:** show the `1 + 0.5 × picks` factor on the RoundIntro card with a tooltip, ASCII or Latin-1 text only. (#91)
+- **Q13 Color Sense:** replace the consumable with a passive hint that highlights the best swap after about 10 seconds idle, on by default with a setting to turn it off. (#92)
+- **Q14 Boss preview and Crystal Ball:** show the ante's boss for free at the start of each ante; Crystal Ball becomes a boss reroll. (#93; shipped as once per run in #105)
+
+## Grill round 2: 2026-11-14, plan approvals for #82 and #83 (Austin)
+
+Source: Austin's answers to the open questions in the agent-drafted plans, recorded as "[APPROVED PLAN 2026-11-14, Austin]" comments on #82 and #83.
+
+- **Q15 Mult Lock floor:** floor at lock time and let the live multiplier exceed the lock later (`max(lock, live)`). (#82)
+- **Q16 Freeze Frame and Polish:** stays in `POLISH_EXCLUDED`; playtest it first, and file a separate bug if it leaves empty cells after a cascade. (#82)
+- **Q17 Polish footprints:** accepted as drafted (Demolisher 37 cells, Full Cross 28, Color Bomb adds a second colour); tune after playtest. (#82)
+- **Q18 Apprentice:** fires on "first match where an on-match joker really fires". (#82)
+- **Q19 Alt target table:** "STATS FIRST". Ship always-on round stats (#99) and calibrate the alt-target table from real play; the current linear ramps stay until then. (#83)
+- **Q20 Flat-chip conversions:** Score Nuke, Dual Match, Lone Wolf and Color Hoarder move into the capped additive multiplier bucket (raise Dual Match to 2.0 later if it feels weak). (#83)
+- **Q21 Buffer and Cascade Boost:** Buffer makes the first matchless Reckless swap per round cost 0; Cascade Boost gives a flat +0.5x per cascade wave without needing Cascade Bonus. (#83)
+- **Q22 Gravity Flip:** rotates gravity 90 degrees after every wave. (#83)
+- **Q23 Rounding:** Modest Goals and the repeat-pick factor switch from `int()` to `roundi`. (#83)
+
+## Grill round 3: 2026-11-18, build identity (Austin)
+
+Source: the brainstorming grill. 30 of the 52 jokers are "when a super activates, do X", so builds had few other axes. Epics #110, #115, #121, #126, #129, #134 and #138, each with its pieces as sub-issues.
+
+- **Q24 What the brainstorm solves:** build identity: new axes a build can be about (tiles, geography, color, slot order).
+- **Q25 Shop:** builds emerge from the shop, with no shop bias toward tags you already own.
+- **Q26 Jokers vs items:** producers are jokers, boosters are items. Anything that puts tiles on the board or scales permanently is a joker; flat boosters are permanent items.
+- **Q27 Special tiles:** round-scoped; the board resets every round and nothing carries over.
+- **Q28 Scaling jokers:** grow permanently for the run, with no reset on failure.
+- **Q29 Downsides:** the only off-build penalty is a score penalty, and it lives only on color payoff jokers.
+- **Q30 Seeds:** a cell layer like jelly, locked in its cell while candies fall through. The timer drops by 1 for each wave that clears the seed's cell or an adjacent cell (swaps and cascades alike); a blast counts as one watering. Rarer seeds have longer timers (starting point 6, 10, 15) and a hatch result rolled at hatch time from that rarity's pool; rare seeds can hatch a joker. Pieces: Seed Packets, Gardener, Orchard Keeper. (#110 to #114)
+- **Q31 Stone:** a solid block that falls with gravity but can't be swapped or matched; it breaks after 1 to 3 adjacent matches, and a blast or glass shard counts as one hit. Pieces: a stone-producing joker, Quarry, a gold-drop item, a stone that drops a special candy. (#115 to #120)
+- **Q32 Glass:** a shell on a normal candy. Matching it scores that tile x2 and shatters the shell; shards pop random adjacent cells, crack stone, water seeds and peel jelly, and a shard that hits glass shatters it too, so chains are possible. Pieces: a glass-producing joker, Glassblower, a "shards seek glass" upgrade. (#121 to #125)
+- **Q33 Shiny:** parked for the economy discussion, since shinies are mostly a gold source. (#84)
+- **Q34 Jelly build:** one joker lays jelly under matches and another pays for every layer peeled, outside the Jelly boss. (#126 to #128)
+- **Q35 Geography:** edge and corner jokers, row and column jokers, and hot cells that stay put for the whole round. No penalty on any of them; each picks one payoff (points per tile, wave mult, swap refunds or tile spawns). Includes Cartographer. (#129 to #133)
+- **Q36 Color:** the color is printed on the joker card, rolled when it shows up in the shop. Paint only repaints candies to its color, with no payoff of its own; separate color payoff jokers carry the off-color penalty. (#134 to #137)
+- **Q37 Neighbour jokers:** drop the auto-sort so players can reorder joker slots. Mirror copies the joker to its right (never one in `POLISH_EXCLUDED`); Relay fires its right neighbour whenever its left neighbour fires, once per wave. (#138 to #141)
+- **Q38 Where ideas live:** retire `FUTURE_IDEAS.md`. Live ideas become `needs-triage` issues (#142 to #173); scrapped ideas become closed `wontfix` issues (#174 to #182). (PR #183)
+
+## Grill round 4: 2026-11-18, chain lightning (Austin)
+
+Source: a follow-up in the same session. Epic #184 with sub-issues #185 to #189.
+
+- **Q39 Chain lightning build:** its own epic. A charging joker makes some refilled candies spawn charged, with a visible spark. (#184, #186)
+- **Q40 Bolts:** a charged candy that pops (from a match, a blast or another bolt) fires bolts. Each bolt random-walks to adjacent cells it hasn't hit, diagonals included, popping the candy there, and stops after its chain length or when boxed in. (#185)
+- **Q41 What bolts hit:** plain candies only; they skip stone, glass, bombs and cotton candy and leave jelly and seeds alone. Only charged candies chain; plain candies never fire. (#185)
+- **Q42 Win credit:** lightning pops score and count toward Big Pop, Collect Color and Rainbow like matched tiles. (#185)
+- **Q43 Boosters:** items for +1 chain length per copy, +1 bolt per pop per copy, and a higher charge rate per copy; the charge-rate item only shows up when you own the charging joker. (#187 to #189)
