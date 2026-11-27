@@ -179,10 +179,9 @@ static func _build_catalog() -> Array:
 	list.append(_spawn_tilt("tilt_cross",    "Cross Tilt",    "Crosses spawn slightly more often (+5% spawn weight per copy). Stacks.",   4))
 	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
 	# --- Austin's content pack: items ---
-	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI.
-	# Scaffolded in FUTURE_IDEAS for follow-up.
+	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI (#155).
 	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
-	# logic. Scaffolded in FUTURE_IDEAS for follow-up.
+	# logic (#156).
 	list.append({
 		"id": "detonator",
 		"name": "Detonator",

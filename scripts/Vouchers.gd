@@ -219,7 +219,7 @@ static func _build_catalog() -> Array:
 		"is_voucher": true,
 	})
 	# Foresight Permit deferred — needs RoundIntro reroll-alt button (Branching
-	# Path's 3-card layout makes the integration tricky). Scaffolded in FUTURE_IDEAS.
+	# Path's 3-card layout makes the integration tricky). Tracked in #142.
 	list.append({
 		"id": VOUCHER_BARGAIN_HUNTER,
 		"name": "Bargain Hunter",
@@ -248,7 +248,7 @@ static func _build_catalog() -> Array:
 		"is_voucher": true,
 	})
 	# Wider Selection deferred — Shop.tscn only has 3 Card panels. Needs a
-	# runtime Card4 duplicate + layout pass. Scaffolded in FUTURE_IDEAS.
+	# runtime Card4 duplicate + layout pass. Tracked in #143.
 	list.append({
 		"id": VOUCHER_FREE_REROLL,
 		"name": "Free Reroll",

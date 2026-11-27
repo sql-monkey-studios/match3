@@ -32,17 +32,12 @@ Read `CHANGELOG.md`. Check:
 
 3. **Accuracy?** Skim the top entry. If it refers to files, systems, or behavior that contradicts what you know about the codebase, flag it.
 
-## Step 3 — FUTURE_IDEAS.md
+## Step 3 — Idea issues
 
-Read `FUTURE_IDEAS.md` and the recent git log. Cross-reference: are any ideas now implemented?
+Ideas live as GitHub issues (`needs-triage`, grouped under `Epic:` issues). `FUTURE_IDEAS.md` was retired on 2026-11-18; do not recreate it.
 
-Things that are **already implemented** and should be removed or marked done:
-- Check each idea against what exists in the codebase (ask yourself: does a mechanic with this name/behavior exist in `RunData.gd`, `Board.gd`, `Jokers.catalog()`, `Items.catalog()`, etc.?)
-- Examples to watch for: Cascade Multiplier is implemented (BoardScorer.gd); Cotton Candy and Jelly win conditions are implemented; Blackout is implemented
-
-For each implemented idea found: propose removing it from FUTURE_IDEAS.md. Show the user before editing. When removing, don't just delete — note it as "now implemented" in your report so there's a record.
-
-Also check: did this session produce any new ideas that weren't captured? If the git log or CHANGELOG mentions design decisions, tradeoffs, or "maybe later" notes, consider whether they belong in FUTURE_IDEAS.md.
+- **Shipped ideas:** if this branch implements an open idea issue, make sure the PR body says `Closes #<n>` (or `Refs #<n>` for a partial piece) so the issue closes on merge.
+- **New ideas:** did this session produce design decisions, tradeoffs or "maybe later" notes that aren't captured anywhere? Propose each as a `needs-triage` issue with a priority, run `tools/agents/hive-dupe-check.sh "<keywords>"` first, and show the user before filing. Never re-propose a closed `wontfix` "Scrapped idea" issue.
 
 ## Step 4 — CLAUDE.md
 
