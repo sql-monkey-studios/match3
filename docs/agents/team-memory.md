@@ -18,6 +18,7 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - **Finish known gaps.** A fix with known remaining gaps is not done: finish them, do not list them as caveats.
 - **Check synergies** before calling a new joker or item done (CLAUDE.md Architecture, `.claude/commands/new-feature.md` Step 5).
 - **Script repeatable work.** Deterministic, repeated steps become zero-token scripts in `tools/agents/`. Use the existing ones (`hive-ship.sh`, `hive-automerge.sh`, `hive-dupe-check.sh`, ...) before hand-rolling their jobs.
+- **Hive changes start in claude-hive.** Never hand-edit `tools/agents/`: change claude-hive and install it with `install.sh`. `tools/agents/hive-drift.sh` checks a game against its `tools/agents/MANIFEST` (CI runs it on every PR).
 - **Supervise your daemons.** A dead listener, watcher or automerger gets restarted by the machine itself (`hive-join.sh` at session start), never discovered by a dev asking.
 - **Ticket-maker switch:** check `hive-ticketmaker.sh` before any proactive ticket-making. While it is off, tickets only come from devs, tester feedback (`/tf`), review bugs and CI.
 - **Reviewers run both review skills** (`mattpocock-skills:code-review` and `/code-review high`) on every PR, whatever the size. Never add `review-passed` without them (rule 12).
