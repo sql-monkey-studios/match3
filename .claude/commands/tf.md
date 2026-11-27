@@ -54,7 +54,7 @@ For each row, in order, call `AskUserQuestion` with:
 - **options (typically 4):**
   1. **Implement as proposed** — your suggestion goes in this batch.
   2. **Implement with changes** — the developer will describe the modification in the follow-up.
-  3. **Log to FUTURE_IDEAS.md** — not for this batch, but worth keeping.
+  3. **File as an idea issue** — not for this batch, but worth keeping (a `needs-triage` issue).
   4. **Skip** — stale, disagree, already done, or junk that slipped through the filter.
 
 If the row is ambiguous or you genuinely don't have a proposal, drop option 1 and replace it with **"Discuss before deciding"** so the developer can talk it through.
@@ -69,7 +69,7 @@ Print a summary table before any edits:
 Row  Timestamp           Topic                                    Action
 1    5/16/2026 09:12     Cascade Bonus tooltip wrong              Implement
 2    5/16/2026 10:01     Blackout boss too punishing at ante 1    Implement (modified)
-3    5/16/2026 11:44     Add Joker-Polish-style item              FUTURE_IDEAS
+3    5/16/2026 11:44     Add Joker-Polish-style item              Idea issue
 4    5/16/2026 12:30     Rainbow target unwinnable on Blackout    Skip — already fixed in #62
 ...
 ```
@@ -94,7 +94,7 @@ Work through the "Implement" rows one at a time. For each:
 - For "Implement with changes" rows, use the developer's modification from the AskUserQuestion follow-up, not your original proposal.
 - **Capture a resolution note as you go.** One short line (under ~120 chars) per actioned row, written like a CHANGELOG bullet. Examples: `"Capped Compound Sweetness multiplier at wave 5"`, `"Reworded Cascade Bonus tooltip to mention depth scaling"`, `"Ante-gated Wave Score to ante 4+"`. These get written back to the sheet's `Resolution notes` column in Step 8.5 and aggregated into the CHANGELOG entry in Step 9. Keep a running `{timestamp: resolution}` map alongside the action list.
 
-Append rows marked **FUTURE_IDEAS** to `FUTURE_IDEAS.md` under the right section — one bullet per idea, with the player's wording quoted if it's pithy. Don't paraphrase into corporate-speak.
+File each row marked **Idea issue** as a GitHub issue labelled `needs-triage` plus a priority (dupe-check with `tools/agents/hive-dupe-check.sh` first; comment on the existing issue instead when it matches). Quote the player's wording if it's pithy. Don't paraphrase into corporate-speak.
 
 ## Step 8 — Update the memory cutoff
 
@@ -110,7 +110,7 @@ The cutoff advances to the newest row regardless of whether it was actioned or s
 
 ## Step 8.5 — Mark resolved rows in the sheet
 
-Build an `updates` array for every row in this batch that was actioned — i.e. choices **Implement** or **Implement with changes**. Each entry is `{timestamp, resolution}` where `resolution` is the per-row note captured in Step 7. Rows that went to **FUTURE_IDEAS** or **Skip** are NOT included; the cutoff alone is enough for those.
+Build an `updates` array for every row in this batch that was actioned — i.e. choices **Implement** or **Implement with changes**. Each entry is `{timestamp, resolution}` where `resolution` is the per-row note captured in Step 7. Rows that went to **Idea issue** or **Skip** are NOT included; the cutoff alone is enough for those.
 
 Read the `Mark-resolved endpoint` URL from [tools/feedback_sheet/README.md](../../tools/feedback_sheet/README.md). If the endpoint URL is missing or marked `not deployed`, skip this step and tell the user the write-back didn't run — the cutoff still advances, so nothing is lost.
 

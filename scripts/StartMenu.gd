@@ -110,7 +110,7 @@ func _ready() -> void:
 
 	# The idle hint toggle used to live here (#92); it was removed from the main
 	# menu. The setting itself stays in Settings (default ON). It will move to
-	# a Settings page, see FUTURE_IDEAS.md.
+	# a Settings page, see #159.
 
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()

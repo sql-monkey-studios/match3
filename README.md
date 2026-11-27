@@ -116,7 +116,6 @@ match3/
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work
 ├── CHANGELOG_ARCHIVE.md # Older session entries (load on demand)
 ├── CLAUDE.md            # Shared Claude context file for both collaborators
-├── FUTURE_IDEAS.md      # Brainstorm backlog (boss ideas, new mechanics, etc.)
 └── README.md            # This file
 ```
 
@@ -128,4 +127,4 @@ This project uses [Claude Cowork](https://anthropic.com) as a coding assistant. 
 
 **`CHANGELOG.md`** — a running log of recent sessions, written by Claude at the end of each work session. Human-readable, written so either collaborator can scan it to catch up on what the other person has been working on. Only the most recent few entries are kept here; older entries are archived to `CHANGELOG_ARCHIVE.md` and loaded only on demand.
 
-**`FUTURE_IDEAS.md`** — brainstorm backlog. New ideas, boss concepts, and roadmap items live here so they don't bloat CLAUDE.md.
+**Ideas and roadmap** live as GitHub issues (`needs-triage`, grouped under `Epic:` issues), not in a file. `FUTURE_IDEAS.md` was retired on 2026-11-18.

@@ -63,7 +63,7 @@ for an approved exception with the attempted command and reason.
   joker or item is not done until the existing catalog has been scanned for
   interactions (Reckless, Free Lookahead, Mult Lock, Stonks, same-category
   jokers, boss modifiers) and the result is in the PR body.
-- **Docs in sync:** every PR runs `/wrapup` first (changelog fragment, FUTURE_IDEAS,
+- **Docs in sync:** every PR runs `/wrapup` first (changelog fragment, idea issues,
   CLAUDE.md, README catalog stats; `RunData.VERSION` is stamped at ship time).
 - **Web safety:** no glyph above U+00FF in user-facing text (CLAUDE.md, candy
   icons note).
