@@ -12,6 +12,7 @@ invoked skill.
 
 | Classification | Trigger | Required consideration |
 |---|---|---|
+| confirmed team policy | Ticket is an epic or labelled `needs-plan` | Run /atlas-plan first (hive.md rule 14); /atlas-red-team per the red-team policy below. |
 | Atlas recommendation | Ticket lacks a clear problem, outcome, or bounded decision | Return to /grill-with-docs, Wayfinder, /to-spec, or /to-tickets as appropriate. |
 | discovered repository fact | Change touches gold, items, jokers, round state or the shop | `RunData` is the single source of truth; Board reloads every round, so cross-round state lives only in `RunData`. Read the Architecture section of `CLAUDE.md` first. |
 | discovered repository fact | Change adds a joker, item, boss, voucher or win condition | Follow the static catalog pattern in `CLAUDE.md`, use the string discriminator constants, never mutate memoized catalogs, and run the synergy check (`.claude/commands/new-feature.md`). |
@@ -40,8 +41,7 @@ tickets from unresolved material.
 
 ## Review and publication
 
-Red-team policy: required for p1 and `conflict-risk` plans (autotriage rule 14);
-optional (`/atlas-red-team`) for anything else.
+Red-team policy: Required on epics and on any ticket that touches player saves or persistence, networking or online play, logins, tokens or secrets, or hive automation that handles git or merges. Skipped otherwise unless the owner asks (hive.md rule 14).
 
 Storage: **repository**. Drafts before approval: **true**. A repository spec
 uses the planning section of sibling `execution.md`; tracked work uses the

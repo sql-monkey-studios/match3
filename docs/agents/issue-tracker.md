@@ -91,8 +91,7 @@ Recommended lifecycle: `needs-triage` → `atlas:planning` → `atlas:plan-revie
   ticket solely for this comparison. When both map to the same state, record
   the phase in its configured phase record or comment without requesting a
   same-status transition.
-- Never move a ticket to `closed` by hand; merging its PR (`Closes #n`) does
-  that. Whoever owns the ticket merges its PR (see `collaboration.md`).
+- Never enter `closed`; a human does that after reviewing the PR.
 - When blocked, preserve work, record the exact reason and resume instructions,
   and follow the configured blocked-state behavior. On resume, reread the ticket
   and avoid duplicating claims, transitions, workers, commits, or comments.
@@ -112,11 +111,11 @@ this document.
 
 ## Readiness
 
-Ready to plan: Issue has a clear problem/outcome and is not labeled needs-triage or needs-info
+Ready to plan: Open issue labelled epic or needs-plan with a clear problem and outcome, and no needs-info (hive.md rule 14)
 
-Ready to implement: Issue labeled ready-for-agent with no assignee
+Ready to implement: Open issue labelled ready-for-agent with a priority label; epics and needs-plan tickets first get a plan (hive.md rule 14)
 
-Available to claim: Issue has no assignee
+Available to claim: ready-for-agent, unassigned, no [CLAIM] from another account, no needs-info or review-blocked label, and every 'blocked by' / Depends on: issue closed
 
 ## Sources and pull requests
 
