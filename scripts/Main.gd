@@ -1483,6 +1483,13 @@ func _player_has_joker_id(id: String) -> bool:
 # pending afterward. For boss rounds, the condition is set by
 # _apply_boss_modifiers() so we only act on non-boss rounds here.
 func _consume_pending_win_condition() -> void:
+	# Debug-picked condition is sticky across Restart Round (#173).
+	var forced: String = RunData.debug_win_override()
+	if forced != "":
+		RunData.pending_win_condition = ""
+		RunData.pending_win_condition_color = -1
+		RunData.apply_win_condition(forced)
+		return
 	if RunData.is_boss_round():
 		# Boss rounds skip RoundIntro — roll a random condition. _apply_boss_modifiers
 		# overrides for Minefield / Jelly / Spreading CC. Without this, last round's
