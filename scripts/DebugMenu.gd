@@ -594,6 +594,7 @@ func _on_force_win_condition(wc_type: String) -> void:
 	# next fresh round entry (Restart Round or Start Game from DebugMenu).
 	RunData.pending_win_condition = wc_type
 	RunData.pending_win_condition_color = -1
+	RunData.debug_win_condition = wc_type  # sticky across Restart Round (#173)
 	if wc_type == RunData.WIN_DEFUSE_BOMBS:
 		# Boss-only — not tracked as a player pick. Set both boss IDs so
 		# Main._ready's copy doesn't overwrite our direct write.
