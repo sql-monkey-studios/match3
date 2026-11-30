@@ -1190,6 +1190,7 @@ func is_gravity_wedge_armed() -> bool:
 func disable() -> void:
 	busy = true
 	set_process(false)
+	_clear_idle_hint()
 	if _hovered_super_cell != Vector2i(-1, -1):
 		_hovered_super_cell = Vector2i(-1, -1)
 		super_candy_unhovered.emit()

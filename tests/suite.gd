@@ -24,6 +24,7 @@ var _tiles: Array = []
 
 func run() -> int:
 	_test_matcher()
+	_test_idle_hint()
 	_test_scorer()
 	_test_repeat_pick()
 	_test_win_table()
@@ -1157,6 +1158,15 @@ func _test_single_match_highlight() -> void:
 	_check(board2._color_sense_cells.is_empty(), "single: 2+ swaps does not highlight immediately")
 	board.free()
 	board2.free()
+
+	# #230: disable() clears a shown highlight (the _input early return no longer would).
+	var board3: Board = Board.new()
+	board3.grid = one_grid
+	board3._tick_idle_hint(0.016)
+	_check(not board3._color_sense_cells.is_empty() and board3._single_hint_active, "disable: highlight shown before disable")
+	board3.disable()
+	_check(board3._color_sense_cells.is_empty() and not board3._single_hint_active, "disable: clears hint highlight")
+	board3.free()
 
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
