@@ -13,10 +13,13 @@ extends Control
 #       NewGameButton     always enabled
 #       ContinueButton    enabled only when a save file exists
 #       HowToPlayButton   opens a modal with quick-start instructions
+#       SettingsButton    opens the Settings screen
 #       DebugMenuButton   gated by RunData.DEBUG_MENU_ENABLED
 #       QuitButton        omitted on web (browsers ignore get_tree().quit())
 #   VersionLabel    — pinned bottom-right (prototype tag)
 #   BuildLabel      — pinned bottom-left ("version 0.<PR#>", from RunData.VERSION)
+
+const SETTINGS_SCENE: String = "res://scenes/SettingsScreen.tscn"
 
 var _new_game_button: Button
 var _continue_button: Button
@@ -108,9 +111,15 @@ func _ready() -> void:
 	glossary_btn.pressed.connect(_on_glossary_pressed)
 	vbox.add_child(glossary_btn)
 
-	# The idle hint toggle used to live here (#92); it was removed from the main
-	# menu. The setting itself stays in Settings (default ON). It will move to
-	# a Settings page, see #159.
+	# Settings button — opens the Settings screen (home of the idle-hint toggle, #159).
+	var settings_btn := Button.new()
+	settings_btn.name = "SettingsButton"
+	settings_btn.text = "Settings"
+	settings_btn.custom_minimum_size = Vector2(420, 46)
+	settings_btn.add_theme_font_size_override("font_size", 20)
+	settings_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	settings_btn.pressed.connect(func(): get_tree().change_scene_to_file(SETTINGS_SCENE))
+	vbox.add_child(settings_btn)
 
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()

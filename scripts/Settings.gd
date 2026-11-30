@@ -24,8 +24,9 @@ static func _ensure_loaded() -> void:
 		_idle_hint = bool(cfg.get_value(SECTION, KEY_IDLE_HINT, true))
 
 
+# (Not named reload(): that collides with the built-in Script.reload() and resets statics.)
 # Forget the cache so the next read re-reads `path` (used by tests).
-static func reload() -> void:
+static func clear_cache() -> void:
 	_loaded = false
 	_idle_hint = true
 
