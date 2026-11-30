@@ -33,6 +33,7 @@ func run() -> int:
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_debug_win_sticky()
+	_test_single_match_highlight()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1096,6 +1097,65 @@ func _test_idle_hint() -> void:
 	Settings.set_idle_hint_enabled(false)
 	Settings.clear_cache()
 	_check(not Settings.idle_hint_enabled(), "hint: setting persists across reload")
+	DirAccess.remove_absolute(test_path)
+	Settings.path = real_path
+	Settings.clear_cache()
+
+
+# --- Single-match highlight (#147) -------------------------------------------
+
+func _test_single_match_highlight() -> void:
+	RunData.blackout_color = -1
+	var test_path: String = "user://settings_test_tmp.cfg"
+	var real_path: String = Settings.path
+	Settings.path = test_path
+	Settings.clear_cache()
+
+	# Build a board with exactly one available swap by tweaking a no-swap pattern.
+	var one_grid: Array = []
+	for x in range(8):
+		var col: Array = []
+		for y in range(8):
+			var t: Tile = Tile.new()
+			_tiles.append(t)
+			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
+			col.append(t)
+		one_grid.append(col)
+	_check(BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single: no swaps -> empty")
+	var found: bool = false
+	for x in range(8):
+		for y in range(8):
+			if found:
+				break
+			var orig: int = one_grid[x][y].type
+			for ty in range(6):
+				one_grid[x][y].type = ty
+				if not BoardMatcher.find_only_swap(one_grid, false).is_empty():
+					found = true
+					break
+				one_grid[x][y].type = orig
+	_check(found, "single: constructed a one-swap board")
+
+	var board: Board = Board.new()
+	board.grid = one_grid
+	board._tick_idle_hint(0.016)
+	_check(not board._color_sense_cells.is_empty(), "single: one swap highlights immediately (no idle timer)")
+	board._clear_idle_hint()
+	Settings.set_idle_hint_enabled(false)
+	board._tick_idle_hint(0.016)
+	_check(board._color_sense_cells.is_empty(), "single: hint toggle off suppresses it")
+	Settings.set_idle_hint_enabled(true)
+
+	# Two available swaps: no immediate highlight.
+	var two: Array = _grid(["00.00", "..0", "", "", "11.", "..1"])
+	_check(BoardMatcher.find_only_swap(two, false).is_empty(), "single: 2+ swaps -> empty")
+	var board2: Board = Board.new()
+	board2.grid = two
+	board2._tick_idle_hint(0.016)
+	_check(board2._color_sense_cells.is_empty(), "single: 2+ swaps does not highlight immediately")
+	board.free()
+	board2.free()
+
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
