@@ -31,6 +31,7 @@ func run() -> int:
 	_test_content_fixes()
 	_test_boss_reroll()
 	_test_save_roundtrip()
+	_test_settings_page()
 	_test_debug_win_sticky()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -1090,15 +1091,46 @@ func _test_idle_hint() -> void:
 	var test_path: String = "user://settings_test_tmp.cfg"
 	var real_path: String = Settings.path
 	Settings.path = test_path
-	Settings.reload()
+	Settings.clear_cache()
 	_check(Settings.idle_hint_enabled(), "hint: setting defaults to on")
 	Settings.set_idle_hint_enabled(false)
-	Settings.reload()
+	Settings.clear_cache()
 	_check(not Settings.idle_hint_enabled(), "hint: setting persists across reload")
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
-	Settings.reload()
+	Settings.clear_cache()
 
+
+# --- Settings page (#159) -----------------------------------------------------
+
+func _test_settings_page() -> void:
+	var test_path: String = "user://settings_page_test_tmp.cfg"
+	DirAccess.remove_absolute(test_path)  # hermetic: ignore leftovers from a crashed run
+	var real_path: String = Settings.path
+	Settings.path = test_path
+	Settings.clear_cache()
+
+	var page: Control = load("res://scripts/SettingsScreen.gd").new()
+	page._ready()  # builds the UI in code; no tree needed
+	var toggle: CheckButton = page.idle_hint_toggle
+	_check(toggle != null and toggle.button_pressed, "settings page: toggle starts on (default)")
+	toggle.button_pressed = false
+	_check(not Settings.idle_hint_enabled(), "settings page: toggling off flips Settings")
+	Settings.clear_cache()
+	_check(not Settings.idle_hint_enabled(), "settings page: toggle persists to disk")
+	_check(page.find_child("BackButton", true, false) is Button, "settings page: has Back button")
+	_check(ResourceLoader.exists(page.BACK_SCENE), "settings page: back scene exists")
+	page.free()
+
+	var menu: Control = load("res://scripts/StartMenu.gd").new()
+	menu._ready()
+	_check(menu.find_child("SettingsButton", true, false) is Button, "start menu: has Settings button")
+	_check(ResourceLoader.exists(menu.SETTINGS_SCENE), "start menu: settings scene exists")
+	menu.free()
+
+	DirAccess.remove_absolute(test_path)
+	Settings.path = real_path
+	Settings.clear_cache()
 
 # --- Debug-picked win condition survives round restart (#173) ----------------
 
