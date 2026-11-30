@@ -32,6 +32,7 @@ func run() -> int:
 	_test_boss_reroll()
 	_test_save_roundtrip()
 	_test_settings_page()
+	_test_items_hint_underline()
 	_test_debug_win_sticky()
 	_test_single_match_highlight()
 	for t in _tiles:
@@ -1191,6 +1192,31 @@ func _test_settings_page() -> void:
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
+
+# --- Items text hides the [hint] dotted underline (#166) ---------------------
+
+func _hint_underlined_in_scene(scene_path: String, node_name: String) -> Variant:
+	var state: SceneState = (load(scene_path) as PackedScene).get_state()
+	for i in state.get_node_count():
+		if String(state.get_node_name(i)) != node_name:
+			continue
+		for j in state.get_node_property_count(i):
+			if String(state.get_node_property_name(i, j)) == "hint_underlined":
+				return state.get_node_property_value(i, j)
+		return true  # engine default: underlined
+	return null
+
+func _test_items_hint_underline() -> void:
+	for spec in [["res://scenes/Main.tscn", "ItemsLabel"], ["res://scenes/Main.tscn", "LeftItemsLabel"], ["res://scenes/Shop.tscn", "ItemsLabel"]]:
+		_check(_hint_underlined_in_scene(spec[0], spec[1]) == false,
+			"hint underline: %s/%s hides dotted underline" % [spec[0].get_file(), spec[1]])
+	# Hover descriptions must still be emitted as [hint=...] BBCode.
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.hint_underlined = false
+	rt.text = "[hint=desc]Item[/hint]"
+	_check(rt.get_parsed_text() == "Item" and not rt.hint_underlined, "hint underline: hint tag still parses with underline off")
+	rt.free()
 
 # --- Debug-picked win condition survives round restart (#173) ----------------
 

@@ -192,6 +192,7 @@ offset_right = 340.0
 offset_bottom = 396.0
 mouse_filter = 0
 bbcode_enabled = true
+hint_underlined = false
 theme_override_font_sizes/font_size = 18
 text = "(none yet)"
 
@@ -235,6 +236,7 @@ offset_right = 1256.0
 offset_bottom = 372.0
 mouse_filter = 0
 bbcode_enabled = true
+hint_underlined = false
 theme_override_font_sizes/font_size = 18
 text = "Items:
 (none yet)"
