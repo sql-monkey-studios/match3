@@ -8,6 +8,8 @@ class_name ColorSenseOverlay
 const TILE_SIZE: int = 72
 
 var highlighted_cells: Dictionary = {}
+# Drag-to-swap (#160): the candidate target cell under the cursor, (-1, -1) = none.
+var drag_target: Vector2i = Vector2i(-1, -1)
 
 
 func _process(_delta: float) -> void:
@@ -16,6 +18,10 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
+	if drag_target != Vector2i(-1, -1):
+		var d: Rect2 = Rect2(drag_target.x * TILE_SIZE + 2.0, drag_target.y * TILE_SIZE + 2.0, TILE_SIZE - 4.0, TILE_SIZE - 4.0)
+		draw_rect(d, Color(0.4, 0.9, 1.0, 0.25))
+		draw_rect(d, Color(0.4, 0.9, 1.0, 0.9), false, 3.0)
 	if highlighted_cells.is_empty():
 		return
 	var t: float = Time.get_ticks_msec() / 1000.0

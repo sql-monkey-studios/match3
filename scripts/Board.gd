@@ -409,27 +409,97 @@ func _in_bounds(c: Vector2i) -> bool:
 # --- Input ------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var local: Vector2 = get_local_mouse_position()
-		var cell: Vector2i = _pos_to_grid(local)
-		if busy:
-			return
-		if _armed_consumable != "":
-			if _in_bounds(cell):
-				match _armed_consumable:
-					"cherry_pick":       _handle_cherry_pick_click(cell)
-					"super_cherry_pick": _handle_super_cherry_pick_click(cell)
-					"barrel_roll":       _handle_barrel_roll_click(cell)
-					"wildcard_candy":    _handle_wildcard_candy_click(cell)
-					"detonator":         _handle_detonator_click(cell)
-					"color_convert":     _handle_color_convert_click(cell)
-					"sugar_crusher":     _handle_sugar_crusher_click(cell)
-					"joker_wax":         _handle_joker_wax_click(cell)
-					"swap_anywhere":     _handle_swap_anywhere_click(cell)
-			return
-		if not _in_bounds(cell):
-			return
-		_handle_click(cell)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var cell: Vector2i = _pos_to_grid(get_local_mouse_position())
+		if event.pressed:
+			_on_board_press(cell)
+		else:
+			_on_board_release(cell)
+	elif event is InputEventMouseMotion and _drag_origin != Vector2i(-1, -1):
+		_update_drag_target(_pos_to_grid(get_local_mouse_position()))
+
+
+# Test seams (#160): when valid, replace the real swap / armed-click dispatch.
+var _swap_hook: Callable = Callable()
+var _armed_click_hook: Callable = Callable()
+
+# Drag-to-swap (#160): cell the button went down on, (-1, -1) when not dragging.
+var _drag_origin: Vector2i = Vector2i(-1, -1)
+
+
+func _on_board_press(cell: Vector2i) -> void:
+	if busy:
+		return
+	if _armed_consumable != "":
+		# Armed consumables always resolve on click, in either input mode.
+		if _in_bounds(cell):
+			_dispatch_armed_click(cell)
+		return
+	if not _in_bounds(cell):
+		return
+	if Settings.drag_swap_enabled():
+		_cancel_drag()
+		_drag_origin = cell
+		_set_highlight(cell, true)
+		return
+	_handle_click(cell)
+
+
+func _on_board_release(cell: Vector2i) -> void:
+	if _drag_origin == Vector2i(-1, -1):
+		return
+	var from: Vector2i = _drag_origin
+	_cancel_drag()
+	if busy or _armed_consumable != "" or not _in_bounds(cell) or cell == from:
+		return
+	if not _is_legal_swap_distance(cell - from):
+		return
+	_commit_swap(from, cell)
+
+
+func _cancel_drag() -> void:
+	if _drag_origin != Vector2i(-1, -1):
+		_set_highlight(_drag_origin, false)
+	_drag_origin = Vector2i(-1, -1)
+	_update_drag_target(Vector2i(-1, -1))
+
+
+func _update_drag_target(cell: Vector2i) -> void:
+	var target: Vector2i = Vector2i(-1, -1)
+	if _drag_origin != Vector2i(-1, -1) and cell != _drag_origin and _in_bounds(cell) \
+			and _is_legal_swap_distance(cell - _drag_origin):
+		target = cell
+	if _color_sense_overlay != null and _color_sense_overlay.drag_target != target:
+		_color_sense_overlay.drag_target = target
+		_color_sense_overlay.queue_redraw()
+
+
+func _dispatch_armed_click(cell: Vector2i) -> void:
+	if _armed_click_hook.is_valid():
+		_armed_click_hook.call(cell)
+		return
+	match _armed_consumable:
+		"cherry_pick":       _handle_cherry_pick_click(cell)
+		"super_cherry_pick": _handle_super_cherry_pick_click(cell)
+		"barrel_roll":       _handle_barrel_roll_click(cell)
+		"wildcard_candy":    _handle_wildcard_candy_click(cell)
+		"detonator":         _handle_detonator_click(cell)
+		"color_convert":     _handle_color_convert_click(cell)
+		"sugar_crusher":     _handle_sugar_crusher_click(cell)
+		"joker_wax":         _handle_joker_wax_click(cell)
+		"swap_anywhere":     _handle_swap_anywhere_click(cell)
+
+
+# Shared tail of a click->click or drag swap: cotton candy never moves.
+func _commit_swap(from: Vector2i, to: Vector2i) -> void:
+	var _ta = grid[from.x][from.y]
+	var _tb = grid[to.x][to.y]
+	if (_ta != null and (_ta as Tile).is_cotton_candy) or (_tb != null and (_tb as Tile).is_cotton_candy):
+		return
+	if _swap_hook.is_valid():
+		_swap_hook.call(from, to)
+		return
+	_try_swap(from, to)
 
 
 # Per-frame hover tracking for super candy tooltips. Cheap (one mouse->cell
@@ -476,11 +546,7 @@ func _handle_click(cell: Vector2i) -> void:
 		return
 	var from: Vector2i = selected
 	selected = Vector2i(-1, -1)
-	var _ta = grid[from.x][from.y]
-	var _tb = grid[cell.x][cell.y]
-	if (_ta != null and (_ta as Tile).is_cotton_candy) or (_tb != null and (_tb as Tile).is_cotton_candy):
-		return
-	_try_swap(from, cell)
+	_commit_swap(from, cell)
 
 
 # Returns true if the player is allowed to attempt a swap covering this delta
