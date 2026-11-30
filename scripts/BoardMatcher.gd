@@ -293,6 +293,31 @@ static func find_best_swap(grid: Array, include_squares: bool) -> Dictionary:
 	return best
 
 
+# Single-match highlight (#147): when exactly one adjacent swap produces a match,
+# returns find_best_swap's dict for it; {} when there are none or 2+ swaps.
+static func find_only_swap(grid: Array, include_squares: bool) -> Dictionary:
+	var found: Dictionary = {}
+	var count: int = 0
+	var w: int = grid.size()
+	var h: int = grid[0].size() if w > 0 else 0
+	for x in range(w):
+		for y in range(h):
+			if not _is_matchable(grid[x][y]):
+				continue
+			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var b: Vector2i = Vector2i(x, y) + d
+				if b.x >= w or b.y >= h or not _is_matchable(grid[b.x][b.y]):
+					continue
+				var one: Dictionary = _better_swap({}, grid, Vector2i(x, y), b, include_squares)
+				if one.is_empty():
+					continue
+				count += 1
+				if count > 1:
+					return {}
+				found = one
+	return found
+
+
 static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i, include_squares: bool) -> Dictionary:
 	var tmp = grid[a.x][a.y]
 	grid[a.x][a.y] = grid[b.x][b.y]

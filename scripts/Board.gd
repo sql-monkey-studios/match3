@@ -232,6 +232,8 @@ var _last_swap_reverted: bool = false
 var _color_sense_cells: Dictionary = {}
 const IDLE_HINT_SECONDS: float = 10.0
 var _idle_seconds: float = 0.0
+var _single_hint_checked: bool = false  # #147: matcher already run for this settled board
+var _single_hint_active: bool = false   # #147: highlight is the only-available-match, persists through input
 # Hint overlay: a child CanvasItem that draws the highlights.
 var _color_sense_overlay: ColorSenseOverlay = null
 
@@ -1047,11 +1049,21 @@ func _handle_joker_wax_click(_cell: Vector2i) -> void:
 # IDLE_HINT_SECONDS with no player input on a settled board, the best available
 # swap is highlighted through ColorSenseOverlay. Any click or key press clears
 # it and restarts the timer. Gated by the Settings.idle_hint_enabled() toggle.
+# #147: when exactly one swap is available (BoardMatcher.find_only_swap) it is
+# highlighted immediately once the board settles, with no idle timer, governed
+# by the same toggle. That highlight survives input and clears when the board
+# changes (busy again / successful swap).
 
 func _tick_idle_hint(delta: float) -> void:
 	if busy or _armed_consumable != "" or not Settings.idle_hint_enabled():
 		_clear_idle_hint()
 		return
+	if not _single_hint_checked:
+		_single_hint_checked = true
+		var only: Dictionary = BoardMatcher.find_only_swap(grid, _effective_include_squares())
+		if not only.is_empty():
+			_single_hint_active = true
+			_apply_hint_cells(only["cells"])
 	if not _color_sense_cells.is_empty():
 		return
 	_idle_seconds += delta
@@ -1064,7 +1076,11 @@ func _show_idle_hint() -> void:
 	if best.is_empty():
 		_idle_seconds = 0.0
 		return
-	_color_sense_cells = best["cells"]
+	_apply_hint_cells(best["cells"])
+
+
+func _apply_hint_cells(cells: Dictionary) -> void:
+	_color_sense_cells = cells
 	if _color_sense_overlay != null:
 		_color_sense_overlay.highlighted_cells = _color_sense_cells
 		_color_sense_overlay.queue_redraw()
@@ -1072,6 +1088,8 @@ func _show_idle_hint() -> void:
 
 func _clear_idle_hint() -> void:
 	_idle_seconds = 0.0
+	_single_hint_active = false
+	_single_hint_checked = false
 	if _color_sense_cells.is_empty():
 		return
 	_color_sense_cells = {}
@@ -1081,6 +1099,8 @@ func _clear_idle_hint() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _single_hint_active:
+		return  # only-available-match highlight stays until the board changes (#147)
 	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
 		_clear_idle_hint()
 
