@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.105"
+const VERSION: String = "0.226"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -177,6 +177,16 @@ var pending_win_condition: String = ""
 # Color rolled for collect_color when the player clicks that card in RoundIntro.
 # -1 = not applicable.
 var pending_win_condition_color: int = -1
+
+# Dev-only sticky override set by DebugMenu's Force Win Condition. Unlike
+# pending_win_condition it is NOT consumed on round entry, so Restart Round
+# keeps the picked condition (#173). Cleared on new run / round advance.
+# Runtime-only (not saved); only honoured in debug builds.
+var debug_win_condition: String = ""
+
+# Returns the debug-forced win condition for this round, or "" when none/release.
+func debug_win_override() -> String:
+	return debug_win_condition if OS.is_debug_build() else ""
 
 # The win-condition type the player actively chose for the current round.
 # Set by RoundIntro on click (and DebugMenu's force-win-condition). Used by
@@ -467,6 +477,7 @@ func start_new_run() -> void:
 	}
 	pending_win_condition = ""
 	pending_win_condition_color = -1
+	debug_win_condition = ""
 	current_round_chosen_type = ""
 	ante_alt_offers_used = []
 	quick_hands_available = false
@@ -498,6 +509,7 @@ func advance_round() -> void:
 	blackout_color = -1
 	pending_win_condition = ""
 	pending_win_condition_color = -1
+	debug_win_condition = ""
 	# New ante? Roll fresh voucher + new boss and reset the per-ante alt-offer
 	# history. round_number == 1 is handled by start_new_run.
 	if round_number > 1 and get_round_in_ante() == 1:

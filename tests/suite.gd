@@ -13,6 +13,7 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 	"animation_speed_multiplier": "runtime-only debug setting (documented in RunData.gd)",
 	"moves_remaining": "per-round counter; mid-round value travels in round_state, not top level",
 	"_saved_round_state": "load-side holder for the round_state blob; written via the save_game argument",
+	"debug_win_condition": "dev-only sticky Force Win Condition override (#173); never persisted",
 	"_spawn_tilt_id_by_type": "lazily built lookup cache derived from the Items catalog",
 }
 
@@ -30,6 +31,7 @@ func run() -> int:
 	_test_content_fixes()
 	_test_boss_reroll()
 	_test_save_roundtrip()
+	_test_debug_win_sticky()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1096,3 +1098,17 @@ func _test_idle_hint() -> void:
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.reload()
+
+
+# --- Debug-picked win condition survives round restart (#173) ----------------
+
+func _test_debug_win_sticky() -> void:
+	var saved: String = RunData.debug_win_condition
+	RunData.debug_win_condition = RunData.WIN_RAINBOW
+	if OS.is_debug_build():
+		# Two consecutive round entries (initial + Restart Round) both see it.
+		_check(RunData.debug_win_override() == RunData.WIN_RAINBOW, "debug win: override on first entry")
+		_check(RunData.debug_win_override() == RunData.WIN_RAINBOW, "debug win: override survives restart")
+	RunData.debug_win_condition = ""
+	_check(RunData.debug_win_override() == "", "debug win: empty when unset")
+	RunData.debug_win_condition = saved
