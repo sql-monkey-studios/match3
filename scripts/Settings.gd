@@ -8,10 +8,12 @@ class_name Settings
 const DEFAULT_PATH: String = "user://settings.cfg"
 const SECTION: String = "gameplay"
 const KEY_IDLE_HINT: String = "idle_hint"
+const KEY_DRAG_SWAP: String = "drag_swap"
 
 # Overridable so tests never touch the real settings file.
 static var path: String = DEFAULT_PATH
 static var _idle_hint: bool = true
+static var _drag_swap: bool = false
 static var _loaded: bool = false
 
 
@@ -22,6 +24,7 @@ static func _ensure_loaded() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(path) == OK:
 		_idle_hint = bool(cfg.get_value(SECTION, KEY_IDLE_HINT, true))
+		_drag_swap = bool(cfg.get_value(SECTION, KEY_DRAG_SWAP, false))
 
 
 # (Not named reload(): that collides with the built-in Script.reload() and resets statics.)
@@ -29,6 +32,7 @@ static func _ensure_loaded() -> void:
 static func clear_cache() -> void:
 	_loaded = false
 	_idle_hint = true
+	_drag_swap = false
 
 
 static func idle_hint_enabled() -> bool:
@@ -42,4 +46,19 @@ static func set_idle_hint_enabled(on: bool) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(path)  # keep any other keys; a missing file is fine
 	cfg.set_value(SECTION, KEY_IDLE_HINT, on)
+	cfg.save(path)
+
+
+# Hold-drag-release swap (#160). Off by default: click -> click stays the norm.
+static func drag_swap_enabled() -> bool:
+	_ensure_loaded()
+	return _drag_swap
+
+
+static func set_drag_swap_enabled(on: bool) -> void:
+	_ensure_loaded()
+	_drag_swap = on
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(SECTION, KEY_DRAG_SWAP, on)
 	cfg.save(path)

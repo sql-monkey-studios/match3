@@ -7,6 +7,7 @@ extends Control
 const BACK_SCENE: String = "res://scenes/StartMenu.tscn"
 
 var idle_hint_toggle: CheckButton
+var drag_swap_toggle: CheckButton
 
 
 func _ready() -> void:
@@ -48,6 +49,15 @@ func _ready() -> void:
 	idle_hint_toggle.button_pressed = Settings.idle_hint_enabled()
 	idle_hint_toggle.toggled.connect(func(on: bool): Settings.set_idle_hint_enabled(on))
 	vbox.add_child(idle_hint_toggle)
+
+	drag_swap_toggle = CheckButton.new()
+	drag_swap_toggle.name = "DragSwapToggle"
+	drag_swap_toggle.text = "Drag to swap (hold, drag, release)"
+	drag_swap_toggle.custom_minimum_size = Vector2(420, 52)
+	drag_swap_toggle.add_theme_font_size_override("font_size", 20)
+	drag_swap_toggle.button_pressed = Settings.drag_swap_enabled()
+	drag_swap_toggle.toggled.connect(func(on: bool): Settings.set_drag_swap_enabled(on))
+	vbox.add_child(drag_swap_toggle)
 
 	var back := Button.new()
 	back.name = "BackButton"

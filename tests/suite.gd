@@ -34,6 +34,7 @@ func run() -> int:
 	_test_settings_page()
 	_test_debug_win_sticky()
 	_test_single_match_highlight()
+	_test_drag_swap()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1204,3 +1205,72 @@ func _test_debug_win_sticky() -> void:
 	RunData.debug_win_condition = ""
 	_check(RunData.debug_win_override() == "", "debug win: empty when unset")
 	RunData.debug_win_condition = saved
+
+
+# --- Drag-to-swap (#160) ------------------------------------------------------
+
+func _test_drag_swap() -> void:
+	var test_path: String = "user://settings_drag_test_tmp.cfg"
+	DirAccess.remove_absolute(test_path)
+	var real_path: String = Settings.path
+	Settings.path = test_path
+	Settings.clear_cache()
+
+	_check(not Settings.drag_swap_enabled(), "drag: defaults to off (click mode)")
+	Settings.set_drag_swap_enabled(true)
+	Settings.clear_cache()
+	_check(Settings.drag_swap_enabled(), "drag: setting persists across reload")
+	_check(Settings.idle_hint_enabled(), "drag: setting leaves idle hint alone")
+
+	var page: Control = load("res://scripts/SettingsScreen.gd").new()
+	page._ready()
+	_check(page.drag_swap_toggle != null and page.drag_swap_toggle.button_pressed, "drag: settings page toggle reflects setting")
+	page.drag_swap_toggle.button_pressed = false
+	Settings.clear_cache()
+	_check(not Settings.drag_swap_enabled(), "drag: settings page toggle persists")
+	page.free()
+
+	var swaps: Array = []
+	var armed: Array = []
+	var board: Board = Board.new()
+	board.grid = _grid([])
+	board._swap_hook = func(a: Vector2i, b: Vector2i): swaps.append([a, b])
+	board._armed_click_hook = func(c: Vector2i): armed.append(c)
+
+	# Drag mode: press A, release on adjacent B swaps.
+	Settings.set_drag_swap_enabled(true)
+	board._on_board_press(Vector2i(2, 2))
+	_check(swaps.is_empty() and board._drag_origin == Vector2i(2, 2), "drag: press only records origin")
+	board._on_board_release(Vector2i(3, 2))
+	_check(swaps.size() == 1 and swaps[0] == [Vector2i(2, 2), Vector2i(3, 2)], "drag: release on adjacent cell swaps")
+	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after release")
+	# Non-adjacent, same cell, out of bounds: no swap.
+	for target in [Vector2i(5, 5), Vector2i(2, 2), Vector2i(3, 3), Vector2i(-1, 2)]:
+		board._on_board_press(Vector2i(2, 2))
+		board._on_board_release(target)
+	_check(swaps.size() == 1, "drag: release on non-adjacent/same/diagonal/out-of-bounds does not swap")
+	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after failed release")
+	# Release with no press is ignored.
+	board._on_board_release(Vector2i(1, 1))
+	_check(swaps.size() == 1, "drag: stray release ignored")
+	# Armed consumable resolves on press, no drag started.
+	board._armed_consumable = "color_convert"
+	board._on_board_press(Vector2i(4, 4))
+	_check(armed == [Vector2i(4, 4)] and board._drag_origin == Vector2i(-1, -1), "drag: armed consumable resolves on click")
+	board._on_board_release(Vector2i(4, 5))
+	_check(swaps.size() == 1, "drag: armed consumable does not swap on release")
+	board._armed_consumable = ""
+
+	# Click mode unchanged: first click selects, second adjacent click swaps; no drag state.
+	Settings.set_drag_swap_enabled(false)
+	board._on_board_press(Vector2i(1, 1))
+	_check(board.selected == Vector2i(1, 1) and board._drag_origin == Vector2i(-1, -1), "click mode: first click selects")
+	board._on_board_press(Vector2i(1, 2))
+	_check(swaps.size() == 2 and swaps[1] == [Vector2i(1, 1), Vector2i(1, 2)], "click mode: second adjacent click swaps")
+	board._on_board_release(Vector2i(1, 3))
+	_check(swaps.size() == 2, "click mode: release does nothing")
+	board.free()
+
+	DirAccess.remove_absolute(test_path)
+	Settings.path = real_path
+	Settings.clear_cache()
