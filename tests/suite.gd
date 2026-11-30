@@ -1109,7 +1109,7 @@ func _test_single_match_highlight() -> void:
 	var test_path: String = "user://settings_test_tmp.cfg"
 	var real_path: String = Settings.path
 	Settings.path = test_path
-	Settings.reload()
+	Settings.clear_cache()
 
 	# Build a board with exactly one available swap by tweaking a no-swap pattern.
 	var one_grid: Array = []
@@ -1158,7 +1158,7 @@ func _test_single_match_highlight() -> void:
 
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
-	Settings.reload()
+	Settings.clear_cache()
 
 
 # --- Settings page (#159) -----------------------------------------------------
