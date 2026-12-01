@@ -31,7 +31,7 @@ esac
 exit 0
 EOS
 chmod +x "$T/bin/launchctl" "$T/bin/open" "$T/bin/screen"
-export PATH="$T/bin:$PATH" STUB_LOG="$T/stub.log" SCREEN_LIST="$T/screens" HIVE_LAUNCHAGENTS_DIR="$T/LA" HIVE_WATCHDOG_DIR="$T/hive" HIVE_INSTALL_OS=Darwin HIVE_UID=501
+export PATH="$T/bin:$PATH" STUB_LOG="$T/stub.log" SCREEN_LIST="$T/screens" HIVE_LAUNCHAGENTS_DIR="$T/LA" HIVE_WATCHDOG_DIR="$T/hive" HIVE_INSTALL_OS=Darwin HIVE_WATCHDOG_OS=Darwin HIVE_UID=501   # HIVE_WATCHDOG_OS: on Git Bash hive-install-watchdog.sh would register REAL Task Scheduler tasks (#243)
 hive_require_stub "$T/bin" launchctl open screen
 : > "$STUB_LOG"; : > "$SCREEN_LIST"
 L=local.hive-project-bob-boot; P=$T/LA/$L.plist; C=$T/hive/hive-boot-project-bob.command; S=$T/hive/hive-boot-project-bob.sh
@@ -101,5 +101,15 @@ has "uninstall quit the supervisor" "$STUB_LOG" "screen -S hive-boot-project-bob
 check "other agents untouched" "$([ -e "$T/LA/com.example.hive-project-carol.plist" ] && echo there || echo gone)" there
 out=$(bash "$AG/hive-install-macos.sh" bob --uninstall 2>&1); check "second uninstall exit" "$?" 0
 out=$(HIVE_INSTALL_OS=Linux bash "$AG/hive-install-macos.sh" bob 2>&1); check "refuses off macOS" "$?" 1
+
+# the template writes REPO="owner/name"   # comment: the name must not carry the comment (2026-12-01: every generated path
+# held the comment text, so no machine could install the watchdog)
+cp "$AG/../../hive.conf" "$AG/../../hive.conf.bak"
+sed -i.x 's|^REPO=.*|REPO="example/project"                 # GitHub slug, owner/name (optional)|' "$AG/../../hive.conf"
+out=$(bash "$AG/hive-install-watchdog.sh" bob 2>&1); check "watchdog install with commented REPO" "$?" 0
+check "watchdog wrapper named from REPO" "$([ -f "$T/hive/hive-watchdog-project-bob.sh" ] && echo there || echo gone)" there
+out=$(bash "$AG/hive-install-macos.sh" bob 2>&1); check "macos install with commented REPO" "$?" 0
+check "boot agent named from REPO" "$([ -f "$P" ] && echo there || echo gone)" there
+mv "$AG/../../hive.conf.bak" "$AG/../../hive.conf"; rm -f "$AG/../../hive.conf.x"
 
 echo "install-macos: $pass passed, $fail failed"; [ "$fail" = 0 ]
