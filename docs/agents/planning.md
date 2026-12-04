@@ -12,7 +12,7 @@ invoked skill.
 
 | Classification | Trigger | Required consideration |
 |---|---|---|
-| confirmed team policy | Ticket is an epic or labelled `needs-plan` | Run /atlas-plan first (hive.md rule 14); /atlas-red-team per the red-team policy below. |
+| confirmed team policy | Ticket is an epic or labelled `needs-plan` | Run /atlas-plan first; /atlas-red-team per the red-team policy below. |
 | Atlas recommendation | Ticket lacks a clear problem, outcome, or bounded decision | Return to /grill-with-docs, Wayfinder, /to-spec, or /to-tickets as appropriate. |
 | discovered repository fact | Change touches gold, items, jokers, round state or the shop | `RunData` is the single source of truth; Board reloads every round, so cross-round state lives only in `RunData`. Read the Architecture section of `CLAUDE.md` first. |
 | discovered repository fact | Change adds a joker, item, boss, voucher or win condition | Follow the static catalog pattern in `CLAUDE.md`, use the string discriminator constants, never mutate memoized catalogs, and run the synergy check (`.claude/commands/new-feature.md`). |

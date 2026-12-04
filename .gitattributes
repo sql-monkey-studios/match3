@@ -1,8 +1,3 @@
-# AT mode scripts and confs are sourced by bash: CRLF breaks them
-tools/agents/**/*.sh text eol=lf
-tools/agents/accounts/*.conf text eol=lf
-tools/agents/windows/*.ps1 text eol=lf
+# Scripts are run by bash: CRLF breaks them
 .claude/hooks/** text eol=lf
 tools/game/*.sh text eol=lf
-tools/agents/** text eol=lf
-hive.conf text eol=lf

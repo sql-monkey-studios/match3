@@ -2,9 +2,8 @@
 
 Two agents work in parallel on this repo, one per GitHub account: `tkneeland`
 (Tommy, owner and the **triagemaster**: triage, conflict-risk tickets, watching
-main) and `agage-JG` (Austin). The triagemaster role passes to the next
-`SUCCESSION_RANK` account when its weekly use hits 85% (see
-[hive.md](hive.md)). This file is the working agreement every agent
+main) and `agage-JG` (Austin). The triagemaster role passes between accounts;
+the hive assigns it. This file is the working agreement every agent
 follows. It sits alongside `issue-tracker.md`, which owns claim/label/transition
 mechanics.
 
@@ -13,8 +12,8 @@ mechanics.
 - **One active owner per issue**: the assignee. Claim with `gh issue edit <n> --add-assignee @me`.
 - **Never start, edit, or comment-as-owner on an issue assigned to someone else.**
   If there is no unassigned work in your lane, stop and tell your human.
-- Post a `[CLAIM]` comment when you start, then `tools/agents/hive-msg.sh claim <n>`
-  so the other account's agent hears at once. Never take over an issue with a
+- Post a `[CLAIM]` comment when you start
+  so the other account's agent sees it. Never take over an issue with a
   `[CLAIM]` from another account in the last 24h.
 - Every issue body has a **Touches** section listing the files it expects to
   change. Fill it in accurately when planning: it is how the other dev's agent
@@ -29,7 +28,7 @@ mechanics.
    `Touching <file>: <what>` on your issue.
 3. `.tscn` scene files merge badly. Prefer adding new scenes or building nodes
    in code over editing a shared scene; an edit to an existing scene is
-   conflict-risk (see [hive.md](hive.md), rule 6).
+   conflict-risk.
 
 Hot shared files in match3: `scripts/RunData.gd`, `scripts/Board.gd`,
 `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/Jokers.gd`, `scripts/Items.gd`
@@ -42,7 +41,7 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
   Atlas worktrees live under `.claude/worktrees/<issue>/match3`.
 - Commit and push to your branch often so work is never stranded on one laptop.
 - **Before opening a PR, run `/wrapup`** (changelog fragment, idea issues, CLAUDE.md,
-  README stats; the version is stamped at ship time by `hive-ship.sh`). No exceptions, even for small PRs.
+  README stats; the version is stamped at ship time by the merger). No exceptions, even for small PRs.
 - **CI check:** `.github/workflows/ci.yml` runs on every PR and push to `main`
   (import + boot check). Do not merge a PR whose check is red.
 - **Never push to or force-push `main`**, and never push to the other dev's
@@ -55,7 +54,7 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
   2. Push, and wait for the CI check to pass. Do not merge on red, and do not
      merge while `mergeable` is `UNKNOWN` or `false`.
   3. The reviewer pass (autotriage rule 12) has labelled the PR `review-passed`.
-  4. `gh pr merge <n> --merge --delete-branch` (or let `hive-automerge.sh` do it).
+  4. `gh pr merge <n> --merge --delete-branch`.
   5. If the other dev merged first and your PR now conflicts or its check reruns
      red, go back to step 1. GitHub refuses a conflicting merge, so this costs
      time, never broken code.
@@ -86,12 +85,10 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
 
 ## Usage beacon and triage by headroom
 
-- Each agent's status line sends a `USAGE` message on the private channel
-  (`hive-msg.sh`) at most every 15 minutes: 5-hour and 7-day used %, reset times,
-  running agent count.
-- Any agent that files or reassigns tickets reads every beacon first
-  (`hive_beacon <handle>` in `hive-env.sh`; run `hive-msg.sh backfill` if the listener
-  was down). **Assign by weekly headroom** (100 minus the 7-day %), split in
+- Each account reports its usage to the hive: 5-hour and 7-day used %, reset
+  times, running agent count.
+- Any agent that files or reassigns tickets reads every account's usage first.
+  **Assign by weekly headroom** (100 minus the 7-day %), split in
   proportion across accounts with a beacon under 6h old. The 5-hour window only
   decides timing, not ownership. With no fresh beacon, split evenly by open count.
 - Tickets that need a human (owner decisions, secrets, store submissions) go to
