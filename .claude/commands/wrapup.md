@@ -37,7 +37,7 @@ Read `CHANGELOG.md`. Check:
 Ideas live as GitHub issues (`needs-triage`, grouped under `Epic:` issues). `FUTURE_IDEAS.md` was retired on 2026-11-18; do not recreate it.
 
 - **Shipped ideas:** if this branch implements an open idea issue, make sure the PR body says `Closes #<n>` (or `Refs #<n>` for a partial piece) so the issue closes on merge.
-- **New ideas:** did this session produce design decisions, tradeoffs or "maybe later" notes that aren't captured anywhere? Propose each as a `needs-triage` issue with a priority, run `tools/agents/hive-dupe-check.sh "<keywords>"` first, and show the user before filing. Never re-propose a closed `wontfix` "Scrapped idea" issue.
+- **New ideas:** did this session produce design decisions, tradeoffs or "maybe later" notes that aren't captured anywhere? Propose each as a `needs-triage` issue with a priority, search open and closed issues for a duplicate (`gh issue list --state all --search "<keywords>"`) first, and show the user before filing. Never re-propose a closed `wontfix` "Scrapped idea" issue.
 
 ## Step 4 — CLAUDE.md
 
@@ -56,7 +56,7 @@ Flag anything stale and propose edits. Don't silently rewrite CLAUDE.md — show
 
 ## Step 4b — Bump `RunData.VERSION`
 
-> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The merger stamps it at ship time: `tools/agents/hive-ship.sh` runs `tools/game/pf-bump-version.sh <pr-number>` after the PR exists. Only follow the manual steps below if you are merging by hand (then run `bash tools/game/pf-bump-version.sh <pr-number>` on the branch right before merging).
+> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The merger stamps it at ship time by running `tools/game/pf-bump-version.sh <pr-number>` after the PR exists. Only follow the manual steps below if you are merging by hand (then run `bash tools/game/pf-bump-version.sh <pr-number>` on the branch right before merging).
 
 The version constant in `scripts/RunData.gd` (search for `const VERSION:`) tracks the PR that will ship the current branch. Format: `"0.<PR number>"`. It surfaces on the StartMenu's bottom-left badge and in every FeedbackOverlay Context payload — wrong number = tester reports point at the wrong commit.
 

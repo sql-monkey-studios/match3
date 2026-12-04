@@ -50,8 +50,7 @@ agent performs and reports it. `unavailable` is an explicit gap.
 - A blocked or skipped check records the attempted command and raw failure.
 - `BLOCKED`, `SKIPPED`, ambiguity, and worker self-report are never `PASS`.
 - Sensitive data: not applicable (no user data). Never commit secrets, the
-  ntfy channel topic or Discord/bot tokens (`tools/agents/hive-msg-leakcheck.sh`
-  runs before every push).
+  ntfy channel topic or Discord/bot tokens.
 
 Use `PASS` when evidence proves the criterion, `FAIL` when observable behavior is
 incorrect, `BLOCKED` when it cannot be observed or exercised, and `SKIPPED` only

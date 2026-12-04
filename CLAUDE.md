@@ -9,16 +9,18 @@ Each developer has a gitignored `.claude/me.md` on their own machine that tells 
 **Austin:** when you first pull this repo, create `.claude/me.md` with one line:
 `You are talking to Austin. His collaborator is Tommy.`
 
-## Agent skills & the hive (ported from pickfight, 2026-11-13)
+## Agent skills & the hive
 
-### Team memory (the hive)
-Every session on every account reads `docs/agents/team-memory.md` first: the hive's shared rules and the devs' preferences. Add to it by PR when your dev gives team-wide feedback. A SessionStart hook (`tools/agents/hive-join.sh`) reminds you and keeps this machine on the private channel.
+This project is worked by the SQL Monkey Studios hive (Claude Hive); its rules come from the Claude Hive plugin, not from files in this repo.
+
+### Team memory
+Every session on every account reads `docs/agents/team-memory.md` first: the team's shared rules and the devs' preferences. Add to it by PR when your dev gives team-wide feedback.
 
 ### Issue tracker & triage labels
 Issues live as GitHub Issues in `tkneeland/match3`. See `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus one of `p1`/`p2`/`p3` on every open ticket, and `conflict-risk`).
 
 ### Collaboration & AT mode
-Two devs work in parallel, each with their own agent (`tkneeland`, `agage-JG`). The **triagemaster** role is not fixed to one account: it starts with `SUCCESSION_RANK=1` and passes by weekly usage (hive.md rule 7, succession) or by failover when the dev channel goes unanswered (rule 21), so check `tools/agents/hive.sh status` for the current holder. Before claiming an issue, starting work, or editing a file another open issue lists under **Touches**, read and follow `docs/agents/collaboration.md`. AT mode, the triagemaster role, reviewer gate (`review-passed` / `review-blocked`) and per-account settings: `docs/agents/hive.md`. Helper scripts: `tools/agents/README.md`. **Whoever owns a ticket merges its PR once CI is green and the reviewer pass has labelled it `review-passed`.**
+Two devs work in parallel, each with their own agent (`tkneeland`, `agage-JG`). The **triagemaster** role is not fixed to one account; the hive assigns it. Before claiming an issue, starting work, or editing a file another open issue lists under **Touches**, read and follow `docs/agents/collaboration.md`. **Whoever owns a ticket merges its PR once CI is green and the reviewer pass has labelled it `review-passed`.**
 
 ### Planning, testing, tooling, domain
 Before planning work read `docs/agents/planning.md`; before writing acceptance criteria or verification read `docs/agents/testing.md` (boot check + CI + manual playtest; there is no scenario suite); `docs/agents/tooling.md` lists plugin capabilities; `docs/agents/domain.md` says the domain model lives in this file until a `CONTEXT.md` exists. `docs/atlas-operators-guide.md` explains Atlas for humans.
@@ -35,7 +37,7 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 ## Session Protocol
 - **Start:** Read `changelog.d/*` (unfolded entries) and the most recent 1–2 entries in `CHANGELOG.md` to catch up on what your partner did. Older entries live in `CHANGELOG_ARCHIVE.md` — only consult on demand.
 - **End:** Add a `[Name] Date` entry as a NEW FILE `changelog.d/<YYYY-MM-DD>-<slug>.md` (not an edit to `CHANGELOG.md`: fragments never conflict; fold them with `tools/game/pf-changelog-fold.sh` in a small PR now and then). See `changelog.d/README.md`.
-- **New ideas:** file each one as a GitHub issue labelled `needs-triage` (plus a priority), after `tools/agents/hive-dupe-check.sh`. `FUTURE_IDEAS.md` was retired on 2026-11-18; its entries now live as issues, and scrapped ideas are closed `wontfix` issues titled "Scrapped idea: ..." (do not re-propose them).
+- **New ideas:** file each one as a GitHub issue labelled `needs-triage` (plus a priority), after you search open and closed issues for a duplicate (`gh issue list --state all --search "<keywords>"`). `FUTURE_IDEAS.md` was retired on 2026-11-18; its entries now live as issues, and scrapped ideas are closed `wontfix` issues titled "Scrapped idea: ..." (do not re-propose them).
 - **Roadmap / what's next:** the open issues (`gh issue list`), grouped under the `Epic:` issues.
 - **Catalog sizes** (jokers / items / bosses / vouchers / win conditions) live in the `<!-- CONTENT-STATS:START -->` block in `README.md`. Auto-refreshed by `/wrapup` (Step 5b). Read it for a quick scope snapshot.
 - **Tester feedback:** run `/tf` to pull the playtester Google Sheet, filter against the memory cutoff (`reference_feedback_sheet.md`), and triage each unaddressed row with multiple-choice prompts. Implements actioned rows as a single PR (`feature/tester-feedback-YYYY-MM-DD`) and advances the cutoff. See `.claude/commands/tf.md`.
@@ -44,10 +46,10 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
 - **End of session:** push branch + open PR via `gh pr create`.
 - **Before opening a PR — always run `/wrapup` first.** Keeps the changelog fragment / idea issues / CLAUDE.md / README in sync (the version is stamped at ship time) with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
-- **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. It is stamped at SHIP time, never in the feature PR: hive.conf `POST_PR_CMD` runs `tools/game/pf-bump-version.sh "$HIVE_PR"` from `tools/agents/hive-ship.sh` once the PR exists, which sets `RunData.VERSION` to `"0.<PR>"` and is committed and pushed. Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
+- **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. It is stamped at SHIP time, never in the feature PR: the merger runs `tools/game/pf-bump-version.sh <pr-number>` once the PR exists, which sets `RunData.VERSION` to `"0.<PR>"` and is committed and pushed. Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
 - `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
-- **Merging (changed 2026-11-13, pickfight rules):** no pause for human review. The ticket's owner merges its own PR (`gh pr merge <n> --merge --delete-branch`, or `tools/agents/hive-ship.sh` / `hive-automerge.sh`) after the `ci` check is green, `mergeable` is true, and the reviewer pass (`mattpocock-skills:code-review` + `/code-review high`) has added `review-passed`. `conflict-risk` PRs are merged only by whichever account holds the triagemaster role at the time (see Collaboration above). Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
+- **Merging (changed 2026-11-13, pickfight rules):** no pause for human review. The ticket's owner merges its own PR (`gh pr merge <n> --merge --delete-branch`) after the `ci` check is green, `mergeable` is true, and the reviewer pass (`mattpocock-skills:code-review` + `/code-review high`) has added `review-passed`. `conflict-risk` PRs are merged only by whichever account holds the triagemaster role at the time (see Collaboration above). Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
 - Austin's gh CLI: `C:/Program Files/GitHub CLI/gh.exe`
 - Lock files in `.git/`: remove with `find ... -name "*.lock" | xargs rm`
 

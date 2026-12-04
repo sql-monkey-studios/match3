@@ -1,6 +1,6 @@
 # Grill decisions
 
-The hive's grill log (`GRILL_DOC` in `hive.conf`). Every settled answer from a grilling session goes here, in order, one line per question, keeping the owner's wording where it was recorded. Read it, and the issues it links, before asking a grill question, so nothing is asked twice (`docs/agents/hive.md`, "Grill results go to the repo at once"). The triagemaster turns newly settled decisions into tickets on its next triage pass.
+The hive's grill log. Every settled answer from a grilling session goes here, in order, one line per question, keeping the owner's wording where it was recorded. Read it, and the issues it links, before asking a grill question, so nothing is asked twice (`docs/agents/hive.md`, "Grill results go to the repo at once"). The triagemaster turns newly settled decisions into tickets on its next triage pass.
 
 New rounds go at the bottom with the next round number. Questions are numbered across the whole log (Q1, Q2, ...).
 

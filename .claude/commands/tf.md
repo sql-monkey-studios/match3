@@ -94,7 +94,7 @@ Work through the "Implement" rows one at a time. For each:
 - For "Implement with changes" rows, use the developer's modification from the AskUserQuestion follow-up, not your original proposal.
 - **Capture a resolution note as you go.** One short line (under ~120 chars) per actioned row, written like a CHANGELOG bullet. Examples: `"Capped Compound Sweetness multiplier at wave 5"`, `"Reworded Cascade Bonus tooltip to mention depth scaling"`, `"Ante-gated Wave Score to ante 4+"`. These get written back to the sheet's `Resolution notes` column in Step 8.5 and aggregated into the CHANGELOG entry in Step 9. Keep a running `{timestamp: resolution}` map alongside the action list.
 
-File each row marked **Idea issue** as a GitHub issue labelled `needs-triage` plus a priority (dupe-check with `tools/agents/hive-dupe-check.sh` first; comment on the existing issue instead when it matches). Quote the player's wording if it's pithy. Don't paraphrase into corporate-speak.
+File each row marked **Idea issue** as a GitHub issue labelled `needs-triage` plus a priority (dupe-check first with `gh issue list --state all --search "<keywords>"`; comment on the existing issue instead when it matches). Quote the player's wording if it's pithy. Don't paraphrase into corporate-speak.
 
 ## Step 8 — Update the memory cutoff
 

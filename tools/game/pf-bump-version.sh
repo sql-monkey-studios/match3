@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: pf-bump-version.sh <pr-number>   Sets RunData.VERSION to "0.<pr-number>" (the build maps 1:1 to the PR).
-# Run at SHIP time by the merger (hive-ship.sh runs it as hive.conf POST_PR_CMD), not when the PR is created, so open PRs never conflict on this line.
+# Run at SHIP time by the merger, not when the PR is created, so open PRs never conflict on this line.
 pr=${1:?usage: pf-bump-version.sh <pr-number>}
 case $pr in ''|*[!0-9]*) echo "bad PR number: $pr" >&2; exit 2;; esac
 f=scripts/RunData.gd
