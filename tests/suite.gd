@@ -42,6 +42,7 @@ func run() -> int:
 	_test_playtest_boot()
 	_test_relay()
 	_test_feedback_payload()
+	_test_leftover_taper()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -1566,3 +1567,18 @@ func _test_feedback_payload() -> void:
 	_check(p.version == RunData.VERSION and str(p.context).contains("Round: 2"), "feedback: payload carries version and context")
 	_check(JSON.parse_string(JSON.stringify(p)) is Dictionary, "feedback: payload is valid JSON")
 	_check(overlay_script.HIVE_FEEDBACK_URL == "" or overlay_script.HIVE_FEEDBACK_URL.begins_with("https://"), "feedback: hive URL empty or https")
+
+
+# --- Leftover-swap taper (#258) -------------------------------------------------
+
+func _test_leftover_taper() -> void:
+	var saved: Array = RunData.purchased_vouchers.duplicate()
+	RunData.purchased_vouchers = []
+	_check(RunData.leftover_swap_gold(0) == 0, "taper: 0 swaps pay 0")
+	_check(RunData.leftover_swap_gold(3) == 30, "taper: 3 swaps pay 10g each")
+	_check(RunData.leftover_swap_gold(5) == 50, "taper: 5 swaps pay 50g")
+	_check(RunData.leftover_swap_gold(10) == 55, "taper: 10 swaps pay 50g + 5x1g")
+	_check(RunData.leftover_swap_gold(20) == 65, "taper: 20 swaps pay 50g + 15x1g")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_GENEROUS_PENSION]
+	_check(RunData.leftover_swap_gold(10) == 75, "taper: Generous Pension adds +2 to every swap (5x12 + 5x3)")
+	RunData.purchased_vouchers = saved

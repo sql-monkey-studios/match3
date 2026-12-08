@@ -1229,12 +1229,24 @@ func apply_purchase(item: Dictionary) -> bool:
 # Callers should prefer these helpers over inline `purchased_vouchers.has()`
 # checks so all voucher logic for a given knob lives in one place.
 
-# End-of-round gold paid per leftover swap. Vanilla: 10.
-# Used by: Main._end_round (Main.gd:382).
-func effective_leftover_swap_gold() -> int:
-	if purchased_vouchers.has(Vouchers.VOUCHER_GENEROUS_PENSION):
-		return 12
-	return 10
+# End-of-round gold for leftover swaps, before Greed Token (#258, grill round 6
+# Q53): the first LEFTOVER_FULL_PAY_SWAPS unused swaps pay LEFTOVER_FULL_PAY
+# each, every further one LEFTOVER_TAIL_PAY. Generous Pension adds +2 to every
+# leftover swap (12g, then 3g). Was a flat 10g per swap, which let a strong
+# round pay 100g+ and filled joker slots by ante 2.
+# Used by: Main._end_round.
+const LEFTOVER_FULL_PAY_SWAPS: int = 5   # @balance
+const LEFTOVER_FULL_PAY: int = 10        # @balance
+const LEFTOVER_TAIL_PAY: int = 1         # @balance
+const GENEROUS_PENSION_BONUS: int = 2    # @balance
+
+func leftover_swap_gold(swaps: int) -> int:
+	if swaps <= 0:
+		return 0
+	var bonus: int = GENEROUS_PENSION_BONUS if purchased_vouchers.has(Vouchers.VOUCHER_GENEROUS_PENSION) else 0
+	var full: int = mini(swaps, LEFTOVER_FULL_PAY_SWAPS)
+	var tail: int = swaps - full
+	return full * (LEFTOVER_FULL_PAY + bonus) + tail * (LEFTOVER_TAIL_PAY + bonus)
 
 
 # Divisor for the interest formula: interest = (gold / divisor) * 10.

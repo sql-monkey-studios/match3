@@ -60,9 +60,12 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		await tree.process_frame
 		waited += 1
 		idle = idle + 1 if not board.busy else 0
-	# The round must never end mid-scenario: _end_round files round_stats.cur
-	# into history and resets it, so the checks would read zeros.
-	main.target_score = 1 << 30
+	# Without a `target`, the round must never end mid-scenario: _end_round files
+	# round_stats.cur into history and resets it, so the checks would read zeros.
+	# With one, the scenario plays to round end and its stats are read back from
+	# that round's history entry.
+	var ends_round: bool = sc.has("target")
+	main.target_score = int(sc.target) if ends_round else 1 << 30
 	Scenarios.apply_round_state(sc)   # after Main._ready, which clears round flags
 	var data: Dictionary = Scenarios.board_data(sc)
 	board.deserialize(data)
@@ -76,6 +79,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		fails.append("the board changed after the scenario laid it out, at %s" % str(changed.slice(0, 6)))
 	RunData.round_stats["cur"] = RunData.stats_new()   # count only what the swap does
 	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
+	var gold_before: int = RunData.gold
 	var swap: Array = sc.get("swap", [])
 	if swap.size() != 2:
 		fails.append("scenario has no swap")
@@ -90,11 +94,26 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			frames += 1
 		if board.busy:
 			fails.append("the board never settled after the swap")
-	if (RunData.round_stats.get("hist", []) as Array).size() != hist_before:
-		fails.append("the round ended during the scenario, so its stats were reset; keep the target unreachable")
+		if ends_round:
+			var waited_end: int = 0
+			while not main.round_over and waited_end < SETTLE_FRAME_LIMIT:
+				await tree.process_frame
+				waited_end += 1
+			for i in range(5):
+				await tree.process_frame   # let _end_round finish paying out
+	var hist: Array = RunData.round_stats.get("hist", [])
 	var stats: Dictionary = RunData.round_stats.get("cur", {})
-	last_detail = "score %d, big_pop %d, supers %d, swaps %d" % [board.score, int(stats.get("big_pop", 0)),
-			int(stats.get("supers", 0)), int(stats.get("swaps", 0))]
+	if ends_round:
+		if hist.size() == hist_before or not main.round_over:
+			fails.append("the round should have ended (target %d) but didn't" % int(sc.target))
+		else:
+			stats = hist.back()
+	elif hist.size() != hist_before:
+		fails.append("the round ended during the scenario, so its stats were reset; keep the target unreachable")
+	stats = stats.duplicate()
+	stats["gold_gain"] = RunData.gold - gold_before
+	last_detail = "score %d, big_pop %d, supers %d, swaps %d, gold_gain %d" % [board.score, int(stats.get("big_pop", 0)),
+			int(stats.get("supers", 0)), int(stats.get("swaps", 0)), int(stats.gold_gain)]
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
 		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})

@@ -11,7 +11,6 @@ extends Node2D
 #   - Overlays:    JokerTooltip (on hover), SuperCandyTooltip (on hover),
 #                  ResultOverlay (win/lose at round end)
 
-const GOLD_PER_LEFTOVER_MOVE: int = 10
 
 var target_score: int = 0
 var starting_moves: int = 0
@@ -498,7 +497,7 @@ func _end_round(won: bool) -> void:
 	score_label.show()
 	if won:
 		var gold_before: int = RunData.gold
-		var earned: int = int(float(RunData.moves_remaining * RunData.effective_leftover_swap_gold()) * RunData.gold_gain_multiplier())
+		var earned: int = int(float(RunData.leftover_swap_gold(RunData.moves_remaining)) * RunData.gold_gain_multiplier())
 		RunData.add_gold(earned)
 		# Cash Cascade: +1 gold per copy for each cascade depth ≥2 reached.
 		var cash_cascade_copies: int = RunData.count_permanent("cash_cascade")
@@ -1228,7 +1227,7 @@ func _on_skip_token_pressed() -> void:
 	RunData.skip_tokens_used_this_ante += 1
 	# Locked design (2026-05-13): auto-clear at minimum target with 0 leftover
 	# swap gold. Zero swaps before calling _end_round(true) so
-	# effective_leftover_swap_gold pays nothing; nudge score up to the target
+	# leftover_swap_gold pays nothing; nudge score up to the target
 	# so the result label reads cleanly.
 	RunData.moves_remaining = 0
 	if board.score < target_score:
