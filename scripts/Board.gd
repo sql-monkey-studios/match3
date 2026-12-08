@@ -248,6 +248,9 @@ var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
 # variant counts all cascade waves for a much harsher pace.
 const SPREAD_CC_THRESHOLD: int = 3
 var _spread_cc_match_count: int = 0
+# Spark upgrade (#261): match groups counted this round toward the next
+# wildcard. Round-scoped (Board reloads each round), saved mid-round.
+var _spark_match_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
@@ -1430,6 +1433,8 @@ func _resolve_cascade() -> void:
 		# Plan super candy spawns — only one per group, and only for shapes
 		# the player owns a joker for.
 		var spawn_plan: Dictionary = _plan_super_candy_spawns(groups)
+		# Spark upgrade (#261): pick the cells that get a wildcard after the pop.
+		var spark_cells: Array = _plan_spark_wildcards(groups, spawn_plan)
 		# Build the scoring set (matches ∪ extra_destroys, deduped) and the
 		# full pop set (scoring set ∪ void_destroys).
 		var score_cells: Array = []
@@ -1504,6 +1509,7 @@ func _resolve_cascade() -> void:
 			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 				_direct_cc += 1
 		await _pop_matches(pop_cells, spawn_plan)
+		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
 		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
 		# full count for this resolution, matching the Big Pop design spec.
@@ -2093,6 +2099,42 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 		_destroy_cells(EffectShapes.area(center, 1), wave)
 
 
+# Spark upgrade (#261): every match group in every wave (cascades included)
+# bumps the round's counter; each time it reaches Upgrades.spark_interval
+# the group that reached it leaves a wildcard in one of its cells. Returns
+# those cells; _place_spark_wildcards fills them after the pop. Cells kept
+# for a super spawn are skipped. Not a joker: Polish, Mirror and Relay never
+# touch it.
+func _plan_spark_wildcards(groups: Array, spawn_plan: Dictionary) -> Array:
+	var n: int = Upgrades.spark_interval(RunData.upgrade_count(Upgrades.UPGRADE_SPARK))
+	var picked: Array = []
+	if n <= 0:
+		return picked
+	for g in groups:
+		_spark_match_count += 1
+		if _spark_match_count < n:
+			continue
+		_spark_match_count -= n
+		var options: Array = []
+		for c in g.cells:
+			if not spawn_plan.has(c) and not picked.has(c):
+				options.append(c)
+		if not options.is_empty():
+			picked.append(options[randi() % options.size()])
+	return picked
+
+
+# Put a fresh wildcard candy in each (now empty) Spark cell.
+func _place_spark_wildcards(cells: Array) -> void:
+	for c in cells:
+		if grid[c.x][c.y] != null:
+			continue
+		var t: Tile = _ensure_tile_at(c)
+		t.set_type(_weighted_random_type())
+		t.set_wildcard(true)
+		RunData.stat_add("sparks")  # round stats (#99)
+
+
 # Queue every non-null cell of `cells` for destruction (scored). Shared by the
 # row / column / area collectors and the Polish extra footprints.
 func _destroy_cells(cells: Array, wave: Dictionary) -> void:
@@ -2613,6 +2655,7 @@ func serialize() -> Dictionary:
 		"color_matches":  _color_match_count.duplicate(),
 		"conn_colors":    _connoisseur_colors_seen.keys(),
 		"spread_cc":      _spread_cc_match_count,
+		"spark_count":    _spark_match_count,
 		"wc_charges":     _wildcard_charges_remaining,
 	}
 
@@ -2691,6 +2734,7 @@ func deserialize(data: Dictionary) -> void:
 	for c in Array(data.get("conn_colors", [])):
 		_connoisseur_colors_seen[int(c)] = true
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
+	_spark_match_count = int(data.get("spark_count", 0))
 	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
 	# the remaining placements are not lost across save/load.
 	_wildcard_charges_remaining = int(data.get("wc_charges", 0))

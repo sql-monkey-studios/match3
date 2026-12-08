@@ -1607,6 +1607,47 @@ func _test_upgrades() -> void:
 		"upgrades: can't buy when broke")
 	_check(Upgrades.owned_lines().size() == 1 and str(Upgrades.owned_lines()[0]).contains("×2"),
 		"upgrades: inventory line shows the count")
+	# Spark (#261): N = 12 at one copy, -1 per extra copy, minimum 4.
+	_check(Upgrades.spark_interval(0) == 0, "spark: 0 copies never fire")
+	_check(Upgrades.spark_interval(1) == 12 and Upgrades.spark_interval(2) == 11
+		and Upgrades.spark_interval(5) == 8, "spark: 12 / 11 / 8 at 1 / 2 / 5 copies")
+	_check(Upgrades.spark_interval(9) == 4 and Upgrades.spark_interval(50) == 4, "spark: floor of 4")
+	_check(Upgrades.by_id(Upgrades.UPGRADE_SPARK).get("kind", "") == "every_nth", "spark: in the catalog")
+	# Counter: every group counts; the group that reaches N gets a wildcard
+	# cell (never a super spawn cell), and the counter carries the remainder.
+	var sb: Board = Board.new()
+	var g1: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	var g2: Dictionary = {"cells": [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5)]}
+	RunData.upgrade_counts = {}
+	_check(sb._plan_spark_wildcards([g1, g2], {}).is_empty() and sb._spark_match_count == 0,
+		"spark: no copies, no count")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_SPARK: 9}   # N = 4
+	_check(sb._plan_spark_wildcards([g1, g2], {}).is_empty() and sb._spark_match_count == 2,
+		"spark: 2 of 4 matches, no wildcard yet")
+	var spawn_keep: Dictionary = {Vector2i(0, 5): {}, Vector2i(1, 5): {}}
+	var sp: Array = sb._plan_spark_wildcards([g1, g2], spawn_keep)
+	_check(sp == [Vector2i(2, 5)] and sb._spark_match_count == 0,
+		"spark: 4th match leaves one wildcard, skipping super spawn cells")
+	var empty_grid: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		col.resize(Board.GRID_HEIGHT)
+		empty_grid.append(col)
+	sb.grid = empty_grid
+	sb.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jcol: Array = []
+		jcol.resize(Board.GRID_HEIGHT)
+		jcol.fill(0)
+		sb.jelly_grid.append(jcol)
+	sb._spark_match_count = 3
+	_check(int(sb.serialize().get("spark_count", -1)) == 3, "spark: counter saved mid-round")
+	var sb2: Board = Board.new()
+	sb2.grid = empty_grid.duplicate(true)
+	sb2.deserialize({"grid": [], "jelly": [], "spark_count": 3})
+	_check(sb2._spark_match_count == 3, "spark: counter restored on load")
+	sb.free()
+	sb2.free()
 	RunData.upgrade_counts = saved_counts
 	RunData.gold = saved_gold
 

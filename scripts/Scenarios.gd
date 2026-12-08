@@ -22,6 +22,7 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
+#   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -138,6 +139,28 @@ static func all() -> Array:
 			"expect": {"big_pop_min": 9},
 		},
 		{
+			"name": "spark_upgrade",
+			"about": "Spark upgrade x9 (every 4th match) with 3 matches already counted: this match leaves a wildcard (#261).",
+			"try": "Make the highlighted swap: one of the matched cells gets a rainbow wildcard candy instead of a plain refill.",
+			"jokers": [],
+			"upgrades": {"spark": 9},
+			"board_state": {"spark_count": 3},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"sparks_min": 1},
+		},
+		{
+			"name": "spark_upgrade_not_yet",
+			"about": "Spark upgrade x9 (every 4th match) with 1 match counted: this match leaves no wildcard (#261).",
+			"try": "Make the highlighted swap: no wildcard appears (only 2 of 4 matches counted).",
+			"jokers": [],
+			"upgrades": {"spark": 9},
+			"board_state": {"spark_count": 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"sparks_max": 0},
+		},
+		{
 			"name": "relay_inactive",
 			"about": "Relay with nothing on its left does nothing (#141).",
 			"try": "Hover Relay: 'Inactive: needs a joker on both sides'. The swap clears only the super's row. Drag Row Clearer to Relay's left to wire it.",
@@ -216,4 +239,6 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			else:
 				col.append({"t": int(v)})
 		grid.append(col)
-	return {"grid": grid, "jelly": []}
+	var data: Dictionary = {"grid": grid, "jelly": []}
+	data.merge(sc.get("board_state", {}))
+	return data
