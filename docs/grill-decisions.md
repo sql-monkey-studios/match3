@@ -70,3 +70,16 @@ Source: a follow-up in the same session. Epic #184 with sub-issues #185 to #189.
 - **Q41 What bolts hit:** plain candies only; they skip stone, glass, bombs and cotton candy and leave jelly and seeds alone. Only charged candies chain; plain candies never fire. (#185)
 - **Q42 Win credit:** lightning pops score and count toward Big Pop, Collect Color and Rainbow like matched tiles. (#185)
 - **Q43 Boosters:** items for +1 chain length per copy, +1 bolt per pop per copy, and a higher charge rate per copy; the charge-rate item only shows up when you own the charging joker. (#187 to #189)
+
+## Grill round 5: 2026-12-08, tester feedback into the hive (Austin)
+
+Source: Austin asked for tester feedback to link back into the hive ("whether that be through the discord server or whatever is easiest"). Ticket #204.
+
+- **Q44 Where feedback lands:** a match3 feedback channel in the existing studio Discord, the pickfight pattern, not a revived Google Sheet or direct GitHub issues.
+- **Q45 Path from the game:** the in-game Feedback button posts to a hive-hub endpoint, which posts to the Discord channel with the game context. Nothing secret ships in the itch build, and the hub rate-limits.
+- **Q46 What the hive does with a report:** the triagemaster files every report as a `needs-triage` issue linking the Discord message; a dev's check-mark approves it.
+- **Q47 Testers for now:** friends playing the itch build; light moderation.
+- **Q48 Report contents:** the tester picks Bug / Idea / Balance (maps to the issue label) and writes text, plus the existing FeedbackOverlay Context block (version, ante/round, jokers, items, boss, win condition, round stats). No screenshot yet.
+- **Q49 Replies to testers:** none; reports are filed quietly (overrides the "reply with the issue number" part of Q46).
+- **Q50 Build split:** post the plan to the triagemaster first, then a claude-hive PR (hub endpoint, Discord post, rate limit) and a match3 PR (Feedback button back on, pointed at the hub). Tommy sets up the Discord channel and bot.
+- **Q51 Old pipeline:** the Google Sheet POST and `/tf` stay paused until the Discord path is live, then are retired; old rows stay as history.
