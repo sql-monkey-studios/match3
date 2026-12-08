@@ -56,7 +56,7 @@ Flag anything stale and propose edits. Don't silently rewrite CLAUDE.md — show
 
 ## Step 4b — Bump `RunData.VERSION`
 
-> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The merger stamps it at ship time by running `tools/game/pf-bump-version.sh <pr-number>` after the PR exists. Only follow the manual steps below if you are merging by hand (then run `bash tools/game/pf-bump-version.sh <pr-number>` on the branch right before merging).
+> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The PR's author stamps it by running `tools/game/pf-bump-version.sh <pr-number>` once the PR exists, then commits and pushes what it changed. Nobody merges by hand; the manual steps below are kept only as a description of what the script does.
 
 The version constant in `scripts/RunData.gd` (search for `const VERSION:`) tracks the PR that will ship the current branch. Format: `"0.<PR number>"`. It surfaces on the StartMenu's bottom-left badge and in every FeedbackOverlay Context payload — wrong number = tester reports point at the wrong commit.
 

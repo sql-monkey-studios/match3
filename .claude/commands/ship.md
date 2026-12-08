@@ -1,9 +1,9 @@
 ---
 name: ship
-description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, merges it (merge commit, pickfight rules: needs CI green and review-passed), and cleans up local + remote branches. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
+description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, hands it to the hive's merger (which merges it once it passes review and every check; never merge by hand), and cleans up the local branch after the merge. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
 ---
 
-You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → merge → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, idea issues, content stats) are what keep the docs in sync with what's actually shipping.
+You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → hand over to the merger → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, idea issues, content stats) are what keep the docs in sync with what's actually shipping.
 
 ## Stage 0 — Pre-flight
 
@@ -66,32 +66,22 @@ Use a HEREDOC to pass the body to `gh pr create --body` so multiline formatting 
 
 Report the PR URL to the user.
 
-## Stage 4 — Merge
+## Stage 4 — Hand over to the merger
 
-Fetch latest main and check the PR's mergeable state:
-
-```bash
-git fetch origin
-gh pr view <num> --json mergeable,mergeStateStatus,statusCheckRollup
-```
-
-Decision matrix on `mergeStateStatus`:
-
-- **`CLEAN`**: proceed once the PR carries `review-passed`. **`UNSTABLE`**: checks are still running or failed: wait for `ci` to go green, never merge on red or pending.
-- **`BLOCKED`**: required review or check is missing. Report what's missing and ask the user how to proceed.
-- **`BEHIND`**: branch is behind main. Run `git pull --rebase origin main`, push, re-check. If conflicts during rebase, stop and ask.
-- **`DIRTY`**: merge conflict with main. Stop. Show the user `gh pr view <num>` and ask whether to rebase, merge main in, or abandon. Don't silently resolve conflicts.
-- **`UNKNOWN`**: GitHub hasn't computed it yet. Wait a few seconds and re-query once before falling back to asking the user.
-
-When the state is acceptable, merge (not squash) with `--delete-branch` (deletes the remote branch as part of the merge):
+Never run `gh pr merge`. The hive's merger merges the PR once it passes review (`review-passed`, no `review-blocked`) and every check is green. Your part is to keep it mergeable:
 
 ```bash
-gh pr merge <num> --merge --delete-branch
+gh pr view <num> --json mergeable,mergeStateStatus,statusCheckRollup,labels
 ```
 
-## Stage 5 — Local cleanup
+- **Checks red:** fix the failure on the branch and push.
+- **`review-blocked`:** fix what the review found, push, and say in a PR comment what you fixed.
+- **`BEHIND` / `DIRTY`, or an `[INTEGRATOR]` comment asking for a rebase:** bring in `origin/main`, resolve conflicts, re-run the tests and boot check, and push. If a conflict is unclear, stop and ask.
+- **Otherwise:** nothing to do; the merger merges it.
 
-Switch back to main, pull the merge commit, and delete the local feature branch:
+## Stage 5 — Local cleanup (after the merger has merged it)
+
+Once `gh pr view <num> --json state` says `MERGED`, switch back to main, pull the merge commit, and delete the local feature branch (the merger deletes the remote branch):
 
 ```bash
 git checkout main
@@ -99,7 +89,7 @@ git pull
 git branch -d <branch>
 ```
 
-If `git branch -d` fails with "branch not fully merged", tell the user before running `git branch -D` — that's a destructive op and warrants a one-line confirmation even though it's standard practice after a squash merge.
+If `git branch -d` fails with "branch not fully merged", tell the user before running `git branch -D` — that's a destructive op and warrants a one-line confirmation.
 
 After cleanup, verify:
 
@@ -114,7 +104,7 @@ The top commit should be the merge commit of the PR. The feature branch should b
 
 One short message back to the user with:
 
-- ✅ **Shipped:** `<branch>` → main as commit `<sha>` ([#<PR>](url))
+- ✅ **Shipped:** `<branch>` → main as commit `<sha>` ([#<PR>](url)), merged by the hive's merger
 - ✅ **Cleanup:** feature branch deleted (local + remote), on main, up to date
 - Optional ⚠️ line if there's anything carried over (e.g. content stats noted a discrepancy that's been flagged but not fixed).
 
