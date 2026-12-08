@@ -43,7 +43,7 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
 - **Before opening a PR, run `/wrapup`** (changelog fragment, idea issues, CLAUDE.md,
   README stats; the version is stamped at ship time by the merger). No exceptions, even for small PRs.
 - **CI check:** `.github/workflows/ci.yml` runs on every PR and push to `main`
-  (import + boot check). Do not merge a PR whose check is red.
+  (import + boot check). The merger never merges a PR whose check is red.
 - **Never push to or force-push `main`**, and never push to the other dev's
   branch. Force-push only your own branch, after a rebase. Prefer merging
   `origin/main` into your branch so no force-push is needed.
@@ -53,11 +53,13 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
      comment), bring in the current `origin/main`, resolve conflicts, re-run the
      boot check and push.
   2. Fix whatever the reviewer finds when it labels the PR `review-blocked`.
-  3. The merger waits for every check to be green and the reviewer to have added
-     `review-passed`; it never merges on red or while `mergeable` is `UNKNOWN` or
-     `false`.
+
+  The merger waits for every check to be green and the reviewer to have added
+  `review-passed`; it never merges on red or while `mergeable` is `UNKNOWN` or
+  `false`.
 - **Conflict-risk PRs** (a ticket labelled `conflict-risk`) are ordered by the
-  triagemaster and merged by the merger one at a time per project.
+  triagemaster, one in flight per project at a time; their `review-passed` must
+  come from an account other than the author.
 - **Main went red after a merge:** the author of the last merged PR fixes it or
   reverts (`git revert -m 1 <sha>` on a branch, then a PR) before starting
   anything else.

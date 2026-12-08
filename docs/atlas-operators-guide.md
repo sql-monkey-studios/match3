@@ -135,7 +135,7 @@ Atlas also writes the pull-request link on the ticket.
 
 ### What Atlas never does
 
-- Atlas never merges a pull request. A person merges it.
+- Atlas never merges a pull request. The hive's merger merges it once it passes review and every check.
 - Atlas never marks work as done. A person does that, after they review the pull request.
 - Atlas never removes or rewrites what a ticket asks for.
 <!-- atlas-v3:operators-guide:end -->
