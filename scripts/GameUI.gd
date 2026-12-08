@@ -90,13 +90,13 @@ static func rarity_hex(rarity: String) -> String:
 # inherited stylebox isn't a StyleBoxFlat, fall back to a freshly-built one
 # matching the shop card defaults — prevents silent no-ops if a future scene
 # tweak ships a different base stylebox.
-# Give a tooltip panel a solid background. The default theme's panel is
-# semi-transparent, so hover text over the board or the joker row was hard to
-# read (Austin's playtest, 2026-12-08).
+# Give a panel (tooltips, the round-result overlay) a solid background. The
+# default theme's panel is semi-transparent, so text over the board or the
+# joker row was hard to read (Austin's playtests, 2026-12-08).
 const TOOLTIP_BG: Color = Color(0.11, 0.12, 0.16, 1.0)
 const TOOLTIP_BORDER: Color = Color(0.36, 0.39, 0.5, 1.0)
 
-static func make_tooltip_opaque(panel: Panel) -> void:
+static func make_panel_opaque(panel: Panel) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = TOOLTIP_BG
 	style.border_color = TOOLTIP_BORDER
