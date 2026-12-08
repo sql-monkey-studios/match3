@@ -56,6 +56,9 @@ var _tooltip_index: int = -1
 var _drag_from: int = -1
 var _ghost: Panel = null              # the picked-up copy that follows the mouse
 var _grab_offset: Vector2 = Vector2.ZERO
+# Instance ids of slots whose gui_input is wired. Kept here, not in node
+# metadata, because duplicate() copies metadata onto the bonus-slot copies.
+var _wired_slots: Dictionary = {}
 
 const FRAME_HOVER:  Color = Color(1.0, 1.0, 1.0, 0.85)   # "you can grab this"
 const FRAME_TARGET: Color = Color(1.0, 0.82, 0.25, 1.0)  # "it lands here"
@@ -116,6 +119,9 @@ func set_enabled(value: bool) -> void:
 	_enabled = value
 	if not value:
 		hide_tooltip()
+		if _drag_from >= 0:
+			_end_drag()
+			refresh_slots()
 
 
 # Render every slot panel from RunData. Call after any change to joker_slots.
@@ -167,8 +173,8 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.name = slot_name
 		_slots_root.add_child(slot)
 	slot.set_meta("slot_index", index)
-	if not slot.has_meta("reorder_wired"):
-		slot.set_meta("reorder_wired", true)
+	if not _wired_slots.has(slot.get_instance_id()):
+		_wired_slots[slot.get_instance_id()] = true
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	if slot.get_node_or_null("HoverFrame") == null:
 		slot.add_child(_make_frame())
@@ -206,6 +212,11 @@ func _on_slot_gui_input(event: InputEvent, slot: Panel) -> void:
 		return
 	var index: int = int(slot.get_meta("slot_index", -1))
 	if mb.pressed:
+		# A release can be lost (e.g. alt-tab mid-press); never let a stale
+		# drag carry over into this press.
+		if _drag_from >= 0:
+			_end_drag()
+			refresh_slots()
 		if index >= 0 and index < RunData.joker_slots.size() and _can_reorder():
 			_begin_drag(index, slot)
 		return
@@ -232,7 +243,6 @@ func _begin_drag(index: int, slot: Panel) -> void:
 	# The copy carries the slot's metadata; drop it so slot_index_at and the
 	# frame pass never mistake the ghost (always under the mouse) for a slot.
 	_ghost.remove_meta("slot_index")
-	_ghost.remove_meta("reorder_wired")
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ghost.top_level = true               # positioned in viewport space, drawn over the row
 	_ghost.z_index = 100
