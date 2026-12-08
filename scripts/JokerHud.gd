@@ -51,8 +51,14 @@ var _on_sold: Callable = Callable()
 var _enabled: bool = true
 var _tooltip_index: int = -1
 
-# Drag-to-reorder (#139): press on a filled slot, release over another slot.
+# Drag-to-reorder (#139): press on a filled slot, a ghost copy follows the
+# mouse, release over another slot to drop it there.
 var _drag_from: int = -1
+var _ghost: Panel = null              # the picked-up copy that follows the mouse
+var _grab_offset: Vector2 = Vector2.ZERO
+
+const FRAME_HOVER:  Color = Color(1.0, 1.0, 1.0, 0.85)   # "you can grab this"
+const FRAME_TARGET: Color = Color(1.0, 0.82, 0.25, 1.0)  # "it lands here"
 var _reorder_allowed: Callable = Callable()   # optional () -> bool; Main blocks it mid-cascade
 var _on_reordered: Callable = Callable()      # optional () -> void; owners save here
 
@@ -136,11 +142,15 @@ func refresh_slots() -> void:
 			GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
 			if negative:
 				GameUI.paint_negative_border(slot)
+			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			if i == _drag_from:
+				slot.modulate = slot.modulate.darkened(0.45)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
 			GameUI.apply_rarity_border(slot, "sold")
+			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
 
 # Returns slot panel at index, creating it from the "Slot1" template if missing.
@@ -160,6 +170,8 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 	if not slot.has_meta("reorder_wired"):
 		slot.set_meta("reorder_wired", true)
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
+	if slot.get_node_or_null("HoverFrame") == null:
+		slot.add_child(_make_frame())
 	if _layout == LAYOUT_GRID:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
@@ -195,23 +207,122 @@ func _on_slot_gui_input(event: InputEvent, slot: Panel) -> void:
 	var index: int = int(slot.get_meta("slot_index", -1))
 	if mb.pressed:
 		if index >= 0 and index < RunData.joker_slots.size() and _can_reorder():
-			_drag_from = index
-			slot.modulate = slot.modulate.darkened(0.35)
+			_begin_drag(index, slot)
 		return
 	if _drag_from < 0:
 		return
 	var from: int = _drag_from
-	_drag_from = -1
-	var to: int = slot_index_at(_viewport.get_mouse_position())
-	if to >= RunData.joker_slots.size():
-		to = RunData.joker_slots.size() - 1   # dropped on an empty slot: move to the end
+	var to: int = _drop_index_at(_viewport.get_mouse_position())
+	_end_drag()
 	if to >= 0 and to != from and _can_reorder() and RunData.move_joker(from, to):
-		hide_tooltip()
 		refresh_slots()
 		if _on_reordered.is_valid():
 			_on_reordered.call()
 	else:
 		refresh_slots()   # restore the dimmed source slot
+
+
+# Pick the joker up: dim its slot and float a copy of it under the mouse.
+func _begin_drag(index: int, slot: Panel) -> void:
+	_drag_from = index
+	hide_tooltip()
+	_grab_offset = _viewport.get_mouse_position() - slot.global_position
+	_ghost = slot.duplicate(0) as Panel   # children copied; no signals, groups or scripts
+	_ghost.name = "DragGhost"
+	# The copy carries the slot's metadata; drop it so slot_index_at and the
+	# frame pass never mistake the ghost (always under the mouse) for a slot.
+	_ghost.remove_meta("slot_index")
+	_ghost.remove_meta("reorder_wired")
+	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ghost.top_level = true               # positioned in viewport space, drawn over the row
+	_ghost.z_index = 100
+	_ghost.size = slot.size
+	_ghost.pivot_offset = slot.size / 2.0
+	_ghost.scale = Vector2(1.08, 1.08)
+	_ghost.modulate = Color(slot.modulate, 0.92)
+	var frame := _ghost.get_node_or_null("HoverFrame") as Panel
+	if frame != null:
+		frame.hide()
+	_slots_root.add_child(_ghost)
+	_ghost.global_position = _viewport.get_mouse_position() - _grab_offset
+	slot.modulate = slot.modulate.darkened(0.45)
+	slot.mouse_default_cursor_shape = Control.CURSOR_MOVE
+
+
+func _end_drag() -> void:
+	_drag_from = -1
+	if _ghost != null and is_instance_valid(_ghost):
+		_ghost.queue_free()
+	_ghost = null
+	_show_frames(-1, FRAME_HOVER)
+
+
+# Where a drop at `pos` would land: the slot under it, the end of the row for
+# an empty slot, or -1 when it isn't over the row at all.
+func _drop_index_at(pos: Vector2) -> int:
+	var to: int = slot_index_at(pos)
+	if to >= RunData.joker_slots.size():
+		to = RunData.joker_slots.size() - 1
+	return to
+
+
+# A rounded outline drawn just outside the slot, hidden until hover or drag.
+func _make_frame() -> Panel:
+	var frame := Panel.new()
+	frame.name = "HoverFrame"
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = -3.0
+	frame.offset_top = -3.0
+	frame.offset_right = 3.0
+	frame.offset_bottom = 3.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.draw_center = false
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.border_color = FRAME_HOVER
+	frame.add_theme_stylebox_override("panel", style)
+	frame.hide()
+	return frame
+
+
+# Show the outline on slot `index` only (-1 hides them all), in `color`.
+func _show_frames(index: int, color: Color) -> void:
+	for child in _slots_root.get_children():
+		var p := child as Panel
+		if p == null or not p.has_meta("slot_index"):
+			continue
+		var frame := p.get_node_or_null("HoverFrame") as Panel
+		if frame == null:
+			continue
+		var on: bool = int(p.get_meta("slot_index")) == index
+		frame.visible = on
+		if on:
+			var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
+			if style != null:
+				style.border_color = color
+
+
+# Per frame: move the ghost and mark the drop slot while dragging; otherwise
+# outline the hovered joker so it reads as grabbable. Returns true while a
+# drag is in progress (the tooltip stays hidden then).
+func _update_drag_and_hover(mouse_pos: Vector2) -> bool:
+	if _drag_from >= 0:
+		if not _can_reorder():   # round ended or a cascade started mid-drag
+			_end_drag()
+			refresh_slots()
+			return false
+		if _ghost != null and is_instance_valid(_ghost):
+			_ghost.global_position = mouse_pos - _grab_offset
+		var target: int = _drop_index_at(mouse_pos)
+		_show_frames(target if target != _drag_from else -1, FRAME_TARGET)
+		return true
+	var hovered: int = slot_index_at(mouse_pos)
+	if hovered >= RunData.joker_slots.size() or not _can_reorder():
+		hovered = -1
+	_show_frames(hovered, FRAME_HOVER)
+	return false
 
 
 # The slot index whose panel contains `pos` (viewport coordinates), or -1.
@@ -225,9 +336,11 @@ func slot_index_at(pos: Vector2) -> int:
 
 # Drive tooltip hover/sticky state. Call every frame from owner's _process.
 func update_tooltip() -> void:
+	var mouse_pos: Vector2 = _viewport.get_mouse_position()
+	if _update_drag_and_hover(mouse_pos):
+		return
 	if not _enabled:
 		return
-	var mouse_pos: Vector2 = _viewport.get_mouse_position()
 	var hovered_slot: int = -1
 	for i in range(RunData.joker_slots.size()):
 		var slot: Control = _slots_root.get_node_or_null("Slot%d" % (i + 1)) as Control
