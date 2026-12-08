@@ -83,3 +83,19 @@ Source: Austin asked for tester feedback to link back into the hive ("whether th
 - **Q49 Replies to testers:** none; reports are filed quietly (overrides the "reply with the issue number" part of Q46).
 - **Q50 Build split:** post the plan to the triagemaster first, then a claude-hive PR (hub endpoint, Discord post, rate limit) and a match3 PR (Feedback button back on, pointed at the hub). Tommy sets up the Discord channel and bot.
 - **Q51 Old pipeline:** the Google Sheet POST and `/tf` stay paused until the Discord path is live, then are retired; old rows stay as history.
+
+## Grill round 6: 2026-12-08, economy and infinite upgrades (Austin)
+
+Source: the economy grill for #84. Today's numbers: start 0g, every unused swap pays 10g (20 swaps a round), interest 10g per 50g held (cap 50), jokers 20-140g.
+
+- **Q52 First lever:** cut leftover-swap pay; it is the biggest gold source.
+- **Q53 Leftover pay:** taper: the first 5 unused swaps pay 10g each, every further one pays 1g.
+- **Q54 Joker slots:** keep 5; fix gold first and revisit slots after a playtest with round stats.
+- **Q55 Catch-up income:** none.
+- **Q56 Endless and replayability:** add a shop category of non-joker upgrades that stack without limit, each copy raising the chance (or frequency) of an effect on matches. Austin: "we need to add more to the shop to buy instead of jokers ... upgrades ... that scale infinitely depending how much you buy."
+- **Q57 Where upgrades live:** their own "Upgrades" row in the shop, beside jokers and items.
+- **Q58 Scaling:** most are a chance per match with a soft cap; some trigger every Nth match instead, depending on the effect.
+- **Q59 Chance curve and price:** each copy is its own 5% roll, so the chance is 1 - 0.95^copies (5 copies about 23%, 10 about 40%, 20 about 64%; never 100%). Price starts around 30g and rises 50% per copy owned.
+- **Q60 Row size:** 3 upgrades per visit, rerolled with the rest of the shop (while fewer than 3 exist, the row shows them all).
+- **Q61 First set:** Blast (chance a match also explodes a 3x3 around one of its tiles) and Spark (every Nth match leaves a wildcard: N = 12 at one copy, minus 1 per extra copy, minimum 4). Blast's extra pops score and count toward win conditions like matched tiles (as Q42).
+- **Q62 Lightning upgrade:** waits for the chain-lightning epic (#184); added after it lands.
