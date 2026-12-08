@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.253"
+const VERSION: String = "0.254"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -136,6 +136,7 @@ const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
 	"magpie", "sniper", "free_lookahead", "freeze_frame",
 	"mirror",   # Mirror copies a neighbour; Polish on it is undefined, and Mirror never copies these (#140)
+	"relay",    # Relay fires a neighbour; doubling or copying it is undefined, and Relay never fires these (#141)
 ]
 
 
@@ -196,6 +197,35 @@ func active_jokers() -> Array:
 		else:
 			out.append(jid)
 	return out
+
+
+# --- Relay (#141) ---------------------------------------------------------------
+# Once per wave, when the joker on a Relay's left fires, the joker on its right
+# fires too (Board._dispatch_relays). A Mirror neighbour counts as what it
+# copies. Inert when either side is missing, passive, or another Relay (so
+# Relays can't loop), or the right side is in POLISH_EXCLUDED (the jokers that
+# break when fired an extra time). Relay itself is in POLISH_EXCLUDED, so
+# Polish can't double it and Mirror can't copy it.
+
+# The joker in slot `i` as far as effects go: a Mirror's copy, or the joker.
+func effective_joker_at(i: int) -> String:
+	if i < 0 or i >= joker_slots.size():
+		return ""
+	var jid: String = joker_slots[i]
+	return mirror_target(i) if jid == "mirror" else jid
+
+
+# [left_id, right_id] for the Relay in slot `index`, or [] when it is inert.
+func relay_pair(index: int) -> Array:
+	var left: String = effective_joker_at(index - 1)
+	var right: String = effective_joker_at(index + 1)
+	if not _relayable(left) or not _relayable(right) or POLISH_EXCLUDED.has(right):
+		return []
+	return [left, right]
+
+
+func _relayable(jid: String) -> bool:
+	return jid != "" and jid != "relay" and Jokers.by_id(jid).get("category", "passive") != "passive"
 
 
 # True if the joker's effect is live, owned directly or copied by a Mirror.

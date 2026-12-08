@@ -223,6 +223,7 @@ func _ready() -> void:
 	sc_tooltip.hide()
 	boss_banner.hide()
 	boss_banner_close.pressed.connect(boss_banner.hide)
+	GameUI.make_tooltip_opaque(sc_tooltip)   # super-candy tooltip lists joker text too
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,

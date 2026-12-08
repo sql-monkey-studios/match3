@@ -40,6 +40,8 @@ func run() -> int:
 	_test_joker_reorder()
 	_test_mirror()
 	_test_playtest_boot()
+	_test_relay()
+	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -1509,3 +1511,46 @@ func _test_playtest_boot() -> void:
 	Scenarios.set_round(25)   # ante 9: endless, endless-only bosses allowed
 	_check(RunData.get_ante() == 9 and RunData.boss_pool_for_ante(9).has(RunData.ante_boss_id), "playtest: round=N rolls a boss from that ante's pool")
 	RunData.start_new_run()
+
+
+# --- Relay (#141) ----------------------------------------------------------------
+
+func _test_relay() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var on_match: String = _first_joker_of("on_match")
+	_check(not Jokers.by_id("relay").is_empty() and RunData.POLISH_EXCLUDED.has("relay"), "relay: in the catalog, Polish/Mirror can't copy it")
+	RunData.joker_slots = ["row_clearer", "relay", "area_bomb"]
+	_check(RunData.relay_pair(1) == ["row_clearer", "area_bomb"], "relay: wires left to right")
+	RunData.joker_slots = ["relay", "row_clearer"]
+	_check(RunData.relay_pair(0).is_empty(), "relay: needs a joker on its left")
+	RunData.joker_slots = ["row_clearer", "relay"]
+	_check(RunData.relay_pair(1).is_empty(), "relay: needs a joker on its right")
+	RunData.joker_slots = ["reckless", "relay", "row_clearer"]
+	_check(RunData.relay_pair(1).is_empty(), "relay: passive left can't trigger it")
+	RunData.joker_slots = ["row_clearer", "relay", "magpie"]
+	_check(RunData.relay_pair(1).is_empty(), "relay: won't fire a Polish-excluded joker")
+	RunData.joker_slots = ["row_clearer", "relay", "relay", on_match]
+	_check(RunData.relay_pair(1).is_empty() and RunData.relay_pair(2).is_empty(), "relay: next to another Relay is inert (no loops)")
+	RunData.joker_slots = ["row_clearer", "relay", "mirror", on_match]
+	_check(RunData.relay_pair(1) == ["row_clearer", on_match], "relay: a Mirror neighbour counts as what it copies")
+	_check(Jokers.copy_note("relay").begins_with("Can't fire passive jokers"), "relay: tooltip says what it can't fire")
+	RunData.joker_slots = saved_slots
+
+
+# Why the scenario runner (tools/scenario_suite.gd) keeps the round from
+# ending: Main._end_round -> stat_finish_round files round_stats.cur into
+# history and resets it, so a scenario whose cascade won the round read 0 for
+# every stat (flaky mirror_row_clearer, match3#254). The runner now fails
+# loudly if history grows; this pins the reset it guards against.
+func _test_scenario_stats_survive_round_end() -> void:
+	var saved: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
+	RunData.stat_add("supers")
+	RunData.stat_add("big_pop", 16)
+	RunData.stat_finish_round(true)
+	_check(RunData.round_stats.get("cur", {}).is_empty(), "scenario stats: finishing the round resets cur")
+	var hist: Array = RunData.round_stats.get("hist", [])
+	_check(hist.size() == hist_before + 1 and int(hist[-1].get("supers", 0)) == 1 and int(hist[-1].get("big_pop", 0)) == 16,
+			"scenario stats: the finished round's counts move to history")
+	RunData.round_stats = saved

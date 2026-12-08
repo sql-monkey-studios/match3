@@ -47,6 +47,11 @@ static func all() -> Array:
 		Vector2i(5, 5): 0,
 	}
 	var swap_row4: Array = [Vector2i(5, 4), Vector2i(5, 5)]
+	# Same swap with no super: a plain "0 0 0" match on row 4, x 3..5.
+	var plain_match_board: Dictionary = {
+		Vector2i(3, 4): 0,
+		Vector2i(5, 5): 0,
+	}
 	return [
 		{
 			"name": "row_clearer_baseline",
@@ -84,6 +89,33 @@ static func all() -> Array:
 			"cells": row_clearer_board,
 			"swap": swap_row4,
 			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 15},
+		},
+		{
+			"name": "relay_super_to_super",
+			"about": "Relay: Row Clearer fires, so the Area Bomb on Relay's right fires too (#141).",
+			"try": "Hover Relay: 'Relaying: Row Clearer -> Area Bomb'. Swap the highlighted candies: the super clears its row, then a 3x3 blast around it (about 14 tiles).",
+			"jokers": ["row_clearer", "relay", "area_bomb"],
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 13},
+		},
+		{
+			"name": "relay_on_match_to_super",
+			"about": "Relay: Penny fires on a plain match, so the Area Bomb on Relay's right fires there (#141).",
+			"try": "Swap the highlighted candies to make a plain 3-match: Penny pays, and Relay sets off an Area Bomb blast on the match (about 9 tiles).",
+			"jokers": ["penny", "relay", "area_bomb"],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 9},
+		},
+		{
+			"name": "relay_inactive",
+			"about": "Relay with nothing on its left does nothing (#141).",
+			"try": "Hover Relay: 'Inactive: needs a joker on both sides'. The swap clears only the super's row. Drag Row Clearer to Relay's left to wire it.",
+			"jokers": ["relay", "row_clearer", "area_bomb"],
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 12},
 		},
 	]
 

@@ -1389,6 +1389,10 @@ func _resolve_cascade() -> void:
 				if RunData.count_permanent("echo") > 0 and not RunData.echo_used:
 					RunData.echo_used = true
 					_activate_super_candy(tile, c, wave)
+		# Relay (#141): after the wave's on-match jokers and super activations,
+		# fire each Relay's right neighbour if its left one fired. Before the
+		# chain below, so supers a relayed effect destroys still activate.
+		_dispatch_relays(groups, wave)
 		# Chain: effects like Row/Column Clearer can destroy other super candies
 		# via extra_destroys. Keep scanning until no new super candies are found.
 		# dict.keys() captures the current key set, so new destroys added during
@@ -1654,6 +1658,45 @@ func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 #
 # Effects not yet implemented (Phase 3 shape categories — intersection / 5+,
 # plus Jackpot / Transmute / etc.) print a log and no-op.
+# Relay (#141): once per wave, each Relay whose left neighbour fired this wave
+# fires its right neighbour. "Fired" for an on-match joker is the same test
+# Apprentice uses (_on_match_would_fire); for a super joker, that a super
+# carrying it activated this wave (wave.super_fired). A relayed on-match joker
+# replays like Joker Wax; a relayed super joker fires at the cell of the super
+# that fired (or the first match's anchor when the trigger was on-match).
+# RunData.relay_pair already rules out passive, Relay and POLISH_EXCLUDED
+# neighbours, so a relayed effect can never set off another Relay.
+func _dispatch_relays(groups: Array, wave: Dictionary) -> void:
+	if not RunData.joker_slots.has("relay"):
+		return
+	var fired_supers: Dictionary = wave.get("super_fired", {})
+	for i in range(RunData.joker_slots.size()):
+		if RunData.joker_slots[i] != "relay":
+			continue
+		var pair: Array = RunData.relay_pair(i)
+		if pair.is_empty():
+			continue
+		var left: String = pair[0]
+		var right: String = pair[1]
+		var anchor: Vector2i = Vector2i(-1, -1)
+		if Jokers.by_id(left).get("category", "") == "on_match":
+			if not _on_match_would_fire(left, groups, wave):
+				continue
+			if not groups.is_empty():
+				anchor = groups[0].get("anchor", Vector2i(-1, -1))
+		else:
+			if not fired_supers.has(left):
+				continue
+			anchor = fired_supers[left]
+		wave["relays_fired"] = int(wave.get("relays_fired", 0)) + 1
+		if Jokers.by_id(right).get("category", "") == "on_match":
+			_dispatch_on_match_effects_for_joker(right, groups, wave)
+		elif anchor.x >= 0 and anchor.x < GRID_WIDTH and anchor.y >= 0 and anchor.y < GRID_HEIGHT:
+			var t = grid[anchor.x][anchor.y]
+			if t != null:
+				_dispatch_super_effect(right, t as Tile, anchor, wave)
+
+
 func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
 	# Win conditions pack — May 14 2026: Super Activation — single chokepoint.
 	# Increments once per activation regardless of Joker Polish doubling or how
@@ -1674,6 +1717,10 @@ func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void
 		# ones, and quantitative effects just fire again.
 		_dispatch_super_effect(eid, tile, cell, wave, seen_effects.has(eid))
 		seen_effects[eid] = true
+		# Relay (#141) reads which super jokers fired this wave, and where.
+		var fired: Dictionary = wave.get_or_add("super_fired", {})
+		if not fired.has(eid):
+			fired[eid] = cell
 		# Joker Polish: fire the polished super-effect a second time with
 		# polish_pass = true. Quantitative branches (Score Spike, Gold Vein, ...)
 		# just double; footprint branches (Row/Col Clearer, Area Bomb, ...) add
