@@ -129,13 +129,13 @@ func _ready() -> void:
 			current_offers.append(offer)
 		while current_offers.size() < RunData.effective_shop_offer_count():
 			current_offers.append({})
-		if saved_shop.has("upgrade_ids"):
+		if saved_shop.get("upgrade_ids") is Array:
 			current_upgrade_ids = []
-			for uid in Array(saved_shop.upgrade_ids):
+			for uid in saved_shop.upgrade_ids:
 				if not Upgrades.by_id(str(uid)).is_empty():
 					current_upgrade_ids.append(str(uid))
 		else:
-			# A shop saved before the Upgrades row existed: roll it once now.
+			# A shop saved before the Upgrades row existed (or a bad value): roll it once now.
 			current_upgrade_ids = Upgrades.roll_row()
 			_save_shop_state()
 	else:
@@ -196,7 +196,7 @@ func _save_shop_state() -> void:
 # Shifts the 3 item cards left to make room for the VoucherCard on the right.
 # Now applied to every shop (voucher card is permanent, refreshes per-ante).
 # Cards at x=50, 340, 630 (280px wide) + VoucherCard at 920. All four are
-# shortened to 272..594 (from 280..720) to make room for the Upgrades row.
+# shortened to 278..594 (from 280..720; 278 clears a 3-line boss banner) to make room for the Upgrades row.
 func _apply_voucher_layout() -> void:
 	var new_lefts: Array = [50.0, 340.0, 630.0]
 	for i in range(cards.size()):
@@ -211,23 +211,23 @@ func _apply_voucher_layout() -> void:
 		_compact_card(card)
 
 
-# Card height 322 (was 440): the name block and type line move up a little,
+# Card height 316 (was 440): the name block and type line move up a little,
 # the description keeps ~6 lines, and the price and Buy button sit at the bottom.
 func _compact_card(card: Dictionary) -> void:
-	(card.root as Panel).offset_top = 272.0
+	(card.root as Panel).offset_top = 278.0
 	(card.root as Panel).offset_bottom = 594.0
 	_set_rect(card.name_label, 8.0, 66.0)
 	_set_rect(card.type_label, 64.0, 86.0)
-	_set_rect(card.desc_label, 90.0, 236.0)
-	_set_rect(card.cost_label, 236.0, 266.0)
-	_set_rect(card.buy_button, 270.0, 312.0)
+	_set_rect(card.desc_label, 88.0, 230.0)
+	_set_rect(card.cost_label, 230.0, 260.0)
+	_set_rect(card.buy_button, 264.0, 306.0)
 	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
 
 
 # Shrink a card description's font (16, then 14, then 12) until it fits the
 # shorter card without a scrollbar.
-static func _fit_desc(label: RichTextLabel) -> void:
-	for fs in [16, 14, 12]:
+static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12]) -> void:
+	for fs in sizes:
 		label.add_theme_font_size_override("normal_font_size", fs)
 		label.add_theme_font_size_override("bold_font_size", fs)
 		if label.get_content_height() <= label.size.y:
@@ -768,7 +768,7 @@ func _on_glossary_pressed() -> void:
 # the right. Panels with no upgrade to show are hidden.
 func _build_upgrade_row() -> void:
 	_upgrade_header = Label.new()
-	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs 50% more"
+	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs %s more" % Upgrades.growth_pct_text()
 	_upgrade_header.position = Vector2(50.0, UPGRADE_HEADER_TOP)
 	_upgrade_header.size = Vector2(1150.0, 20.0)
 	_upgrade_header.add_theme_font_size_override("font_size", 14)
@@ -790,9 +790,9 @@ func _build_upgrade_row() -> void:
 		panel.add_theme_stylebox_override("panel", style)
 		add_child(panel)
 		var text_w: float = w - 130.0
-		var name_label := _upgrade_label(panel, Vector2(12, 6), Vector2(text_w, 24), 18)
-		var desc_label := _upgrade_label(panel, Vector2(12, 30), Vector2(text_w, 50), 13)
-		var status := _upgrade_label(panel, Vector2(12, 80), Vector2(text_w, 20), 12)
+		var name_label := _upgrade_label(panel, Vector2(12, 4), Vector2(text_w, 24), 18)
+		var desc_label := _upgrade_label(panel, Vector2(12, 28), Vector2(text_w, 56), 13)
+		var status := _upgrade_label(panel, Vector2(12, 84), Vector2(text_w, 18), 12)
 		var cost := Label.new()
 		cost.position = Vector2(w - 112, 10)
 		cost.size = Vector2(100, 30)
@@ -811,6 +811,8 @@ func _build_upgrade_row() -> void:
 			"root": panel, "name_label": name_label, "desc_label": desc_label,
 			"status_label": status, "cost_label": cost, "buy_button": buy,
 		})
+	# Added after the scene's nodes, so lift the joker tooltip back on top.
+	joker_tooltip.move_to_front()
 
 
 func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int) -> RichTextLabel:
@@ -840,6 +842,7 @@ func _refresh_upgrade_row() -> void:
 		var cost: int = RunData.upgrade_cost(id)
 		card.name_label.text = "[b]%s[/b]" % u.get("name", id)
 		card.desc_label.text = str(u.get("description", ""))
+		_fit_desc(card.desc_label, [13, 12, 11])
 		card.status_label.text = "[color=#3cc8b4]%s[/color]" % Upgrades.status_line(id, owned)
 		card.cost_label.text = "%dg" % cost
 		card.buy_button.disabled = RunData.gold < cost

@@ -22,6 +22,7 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
+#   spark_count  optional Spark match counter to start the board with (#261)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -132,10 +133,21 @@ static func all() -> Array:
 			"about": "Blast upgrade x90 (99% a match): the match also explodes a 3x3 (#260).",
 			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
 			"jokers": [],
-			"upgrades": {"blast": 90},
+			"upgrades": {Upgrades.UPGRADE_BLAST: 90},
 			"cells": plain_match_board,
 			"swap": swap_row4,
-			"expect": {"big_pop_min": 9},
+			"expect": {"big_pop_min": 9, "blasts_min": 1},
+		},
+		{
+			"name": "spark_upgrade",
+			"about": "Spark x1 with 11 matches already counted: the 12th match leaves a wildcard (#261).",
+			"try": "Make the highlighted swap: one candy of the 3-match stays behind as a rainbow wildcard.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SPARK: 1},
+			"spark_count": 11,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "sparks_min": 1, "sparks_max": 1},
 		},
 		{
 			"name": "relay_inactive",
@@ -178,7 +190,11 @@ static func apply_setup(sc: Dictionary) -> void:
 			push_warning("[Scenarios] item '%s' did not apply" % id)
 	var ups: Dictionary = sc.get("upgrades", {})
 	for id in ups.keys():
-		RunData.upgrade_counts[id] = int(ups[id])
+		if Upgrades.by_id(id).is_empty():
+			push_warning("[Scenarios] unknown upgrade '%s' skipped" % id)
+			continue
+		for _i in range(int(ups[id])):
+			RunData.add_upgrade(id)
 
 
 # Jump a fresh run to round `n`. start_new_run() rolled ante 1's boss and
@@ -216,4 +232,4 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			else:
 				col.append({"t": int(v)})
 		grid.append(col)
-	return {"grid": grid, "jelly": []}
+	return {"grid": grid, "jelly": [], "spark_count": int(sc.get("spark_count", 0))}

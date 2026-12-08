@@ -1607,6 +1607,13 @@ func _test_upgrades() -> void:
 		"upgrades: can't buy when broke")
 	_check(Upgrades.owned_lines().size() == 1 and str(Upgrades.owned_lines()[0]).contains("×2"),
 		"upgrades: inventory line shows the count")
+	# Spark (#261): every Nth match, N = 12 at one copy, minus 1 per extra copy, min 4.
+	var spark: String = Upgrades.UPGRADE_SPARK
+	_check(Upgrades.interval(spark, 0) == 0, "spark: none owned, never fires")
+	_check(Upgrades.interval(spark, 1) == 12 and Upgrades.interval(spark, 2) == 11, "spark: N = 12, then 11")
+	_check(Upgrades.interval(spark, 9) == 4 and Upgrades.interval(spark, 30) == 4, "spark: N bottoms out at 4")
+	_check(Upgrades.status_line(spark, 1).contains("every 12 matches (next: 11)"), "spark: status line")
+	_check(Upgrades.interval(Upgrades.UPGRADE_BLAST, 5) == 0, "spark: interval is 0 for chance upgrades")
 	RunData.upgrade_counts = saved_counts
 	RunData.gold = saved_gold
 

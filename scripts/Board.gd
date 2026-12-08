@@ -269,6 +269,9 @@ const WAVE_BASE_THRESHOLD: int = 6
 const WAVE_THRESHOLD_INCREMENT: int = 2
 var _wave_threshold: int = WAVE_BASE_THRESHOLD
 var _wave_cleared: int = 0
+# Spark upgrade (#261): match groups counted toward the next wildcard.
+# Round-scoped (Board reloads per round), saved mid-round as "spark_count".
+var _spark_match_count: int = 0
 
 
 func _ready() -> void:
@@ -1430,6 +1433,7 @@ func _resolve_cascade() -> void:
 		# Plan super candy spawns — only one per group, and only for shapes
 		# the player owns a joker for.
 		var spawn_plan: Dictionary = _plan_super_candy_spawns(groups)
+		var spark_plan: Dictionary = _plan_spark_wildcards(groups, spawn_plan)
 		# Build the scoring set (matches ∪ extra_destroys, deduped) and the
 		# full pop set (scoring set ∪ void_destroys).
 		var score_cells: Array = []
@@ -1503,7 +1507,11 @@ func _resolve_cascade() -> void:
 			var cc_tile = grid[cc_cell.x][cc_cell.y]
 			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 				_direct_cc += 1
-		await _pop_matches(pop_cells, spawn_plan)
+		var keep_plan: Dictionary = spawn_plan
+		if not spark_plan.is_empty():
+			keep_plan = spawn_plan.duplicate()
+			keep_plan.merge(spark_plan)
+		await _pop_matches(pop_cells, keep_plan)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
 		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
 		# full count for this resolution, matching the Big Pop design spec.
@@ -1543,6 +1551,11 @@ func _resolve_cascade() -> void:
 				# is_wildcard back to true so the super is wild in detection.
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
+		for cell in spark_plan.keys():
+			var spark_tile = grid[cell.x][cell.y]
+			if spark_tile != null:
+				(spark_tile as Tile).set_wildcard(true)
+				RunData.stat_add("sparks")
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -2091,6 +2104,37 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 			continue
 		var center: Vector2i = cells[randi() % cells.size()]
 		_destroy_cells(EffectShapes.area(center, 1), wave)
+		RunData.stat_add("blasts")
+
+
+# Spark upgrade (#261): counts match groups while Spark is owned; every
+# Upgrades.interval(spark, copies)th one keeps one of its cells as a wildcard
+# candy instead of popping it (scored like the rest of the match, the way a
+# super's anchor is). Returns the cells to keep and turn wild after the pop.
+# Cells already claimed by a super spawn, and supers / wildcards / bombs /
+# cotton candy, are never picked; a group with no other cell wastes its turn.
+func _plan_spark_wildcards(groups: Array, spawn_plan: Dictionary) -> Dictionary:
+	var plan: Dictionary = {}
+	var n: int = Upgrades.interval(Upgrades.UPGRADE_SPARK, RunData.upgrade_count(Upgrades.UPGRADE_SPARK))
+	if n <= 0:
+		return plan
+	for g in groups:
+		_spark_match_count += 1
+		if _spark_match_count < n:
+			continue
+		_spark_match_count = 0
+		var pool: Array = []
+		for c in g.cells:
+			var t = grid[c.x][c.y]
+			if t == null or spawn_plan.has(c) or plan.has(c):
+				continue
+			var tile := t as Tile
+			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy:
+				continue
+			pool.append(c)
+		if not pool.is_empty():
+			plan[pool[randi() % pool.size()]] = true
+	return plan
 
 
 # Queue every non-null cell of `cells` for destruction (scored). Shared by the
@@ -2608,6 +2652,7 @@ func serialize() -> Dictionary:
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
 		"wave_cleared":   _wave_cleared,
+		"spark_count":    _spark_match_count,
 		"buffer_used":    _buffer_uses,
 		"gflip_carry":    _gravity_flip_carry,
 		"color_matches":  _color_match_count.duplicate(),
@@ -2678,6 +2723,7 @@ func deserialize(data: Dictionary) -> void:
 	# saves predating these fields fall back to defaults (no progress to keep).
 	_wave_threshold = int(data.get("wave_threshold", WAVE_BASE_THRESHOLD))
 	_wave_cleared   = int(data.get("wave_cleared", 0))
+	_spark_match_count = int(data.get("spark_count", 0))
 	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
 	# JSON turns int dict keys into strings, so re-int them on load.
 	# "buffer_used" was a bool before #82; int() reads true as 1 and false as 0.
