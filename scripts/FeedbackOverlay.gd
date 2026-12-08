@@ -20,6 +20,15 @@ const ENTRY_CONTEXT: String  = "entry.1179478470"
 # true to restore the button and the Form POST.
 const FEEDBACK_ENABLED: bool = false
 
+# Hive route (#204, grill round 5): when set, Send posts a JSON report to this
+# hive-hub endpoint, which rate-limits it and posts it to the match3 feedback
+# channel in the studio Discord; the triagemaster files it as a needs-triage
+# issue. Empty until the claude-hive endpoint ships; then set it and flip
+# FEEDBACK_ENABLED. The hub must answer CORS for the web build (HTTPRequest on
+# web is a CORS fetch). The Google Form route below stays as the fallback until
+# this is live, then is retired with /tf.
+const HIVE_FEEDBACK_URL: String = ""
+
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
 const BUTTON_W: float = 110.0
@@ -184,6 +193,16 @@ func _on_send_pressed() -> void:
 	var name_str: String = _name_input.text.strip_edges()
 	var context: String = _build_context()
 
+	if HIVE_FEEDBACK_URL != "":
+		var json_body: String = JSON.stringify(hive_payload(type_str, text, name_str, context))
+		var json_headers := PackedStringArray(["Content-Type: application/json"])
+		var hive_err: int = _request.request(HIVE_FEEDBACK_URL, json_headers, HTTPClient.METHOD_POST, json_body)
+		if hive_err != OK:
+			_status_label.text = "Couldn't send (network error %d). Try again?" % hive_err
+			_send_button.disabled = false
+			_cancel_button.disabled = false
+		return
+
 	var body_parts: PackedStringArray = PackedStringArray()
 	body_parts.append("%s=%s" % [ENTRY_FEEDBACK, text.uri_encode()])
 	body_parts.append("%s=%s" % [ENTRY_TYPE, type_str.uri_encode()])
@@ -201,6 +220,20 @@ func _on_send_pressed() -> void:
 		_status_label.text = "Couldn't send (network error %d). Try again?" % err
 		_send_button.disabled = false
 		_cancel_button.disabled = false
+
+
+# The JSON report sent to the hive hub (#204). One flat object so the hub can
+# validate it simply; `type` is one of TYPES, `context` is the block from
+# _build_context(), `version` maps the report to a merged PR.
+static func hive_payload(type_str: String, text: String, name_str: String, context: String) -> Dictionary:
+	return {
+		"game": "match3",
+		"type": type_str,
+		"text": text,
+		"name": name_str,
+		"version": RunData.VERSION,
+		"context": context,
+	}
 
 
 # Web path: Godot's HTTPRequest issues fetches in CORS mode, and Google Forms'

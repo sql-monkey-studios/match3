@@ -41,6 +41,7 @@ func run() -> int:
 	_test_mirror()
 	_test_playtest_boot()
 	_test_relay()
+	_test_feedback_payload()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -1554,3 +1555,14 @@ func _test_scenario_stats_survive_round_end() -> void:
 	_check(hist.size() == hist_before + 1 and int(hist[-1].get("supers", 0)) == 1 and int(hist[-1].get("big_pop", 0)) == 16,
 			"scenario stats: the finished round's counts move to history")
 	RunData.round_stats = saved
+
+
+# --- Tester feedback to the hive (#204) --------------------------------------------
+
+func _test_feedback_payload() -> void:
+	var overlay_script = load("res://scripts/FeedbackOverlay.gd")
+	var p: Dictionary = overlay_script.hive_payload("Bug", "the board froze", "Sam", "Version: 0.1\nRound: 2")
+	_check(p.game == "match3" and p.type == "Bug" and p.text == "the board froze" and p.name == "Sam", "feedback: payload carries game, type, text, name")
+	_check(p.version == RunData.VERSION and str(p.context).contains("Round: 2"), "feedback: payload carries version and context")
+	_check(JSON.parse_string(JSON.stringify(p)) is Dictionary, "feedback: payload is valid JSON")
+	_check(overlay_script.HIVE_FEEDBACK_URL == "" or overlay_script.HIVE_FEEDBACK_URL.begins_with("https://"), "feedback: hive URL empty or https")
