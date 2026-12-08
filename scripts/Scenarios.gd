@@ -106,14 +106,25 @@ static func names() -> PackedStringArray:
 static func apply_setup(sc: Dictionary) -> void:
 	RunData.start_new_run()
 	RunData.gold = int(sc.get("gold", DEFAULT_GOLD))
-	RunData.round_number = int(sc.get("round", 1))
+	set_round(int(sc.get("round", 1)))
 	RunData.clear_saved_round_state()
 	for id in sc.get("jokers", []):
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1
 		RunData.add_joker(id)
 	for id in sc.get("items", []):
-		RunData.apply_purchase(Items.by_id(id))
+		if not RunData.apply_purchase(Items.by_id(id)):
+			push_warning("[Scenarios] item '%s' did not apply" % id)
+
+
+# Jump a fresh run to round `n`. start_new_run() rolled ante 1's boss and
+# voucher, so re-roll both for the new ante (this also lets endless-only bosses
+# appear past ante 8).
+static func set_round(n: int) -> void:
+	RunData.round_number = maxi(1, n)
+	if RunData.get_ante() > 1:
+		RunData._roll_boss()
+		RunData._roll_ante_voucher()
 
 
 # Round-scoped state, applied AFTER Main._ready (which clears round flags such

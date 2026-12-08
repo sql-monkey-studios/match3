@@ -28,6 +28,11 @@ static var no_save: bool = false
 # The scenario whose board Main should lay out on entry ({} for none).
 static var pending_scenario: Dictionary = {}
 
+# True once this process has booted a playtest (see claim_boot). no_save stays
+# on for the rest of the process on purpose: everything after a playtest boot is
+# still a playtest, so the real save is never written or deleted.
+static var _booted: bool = false
+
 
 # The parsed playtest config, or {} when the game wasn't started with --playtest.
 static func parse(args: PackedStringArray) -> Dictionary:
@@ -75,7 +80,7 @@ static func apply(cfg: Dictionary) -> String:
 	if pending_scenario.is_empty():
 		RunData.start_new_run()
 		RunData.gold = int(cfg.gold)
-		RunData.round_number = int(cfg.round)
+		Scenarios.set_round(int(cfg.round))   # also re-rolls the ante's boss and voucher
 		RunData.clear_saved_round_state()
 	for id in cfg.jokers:
 		if Jokers.by_id(id).is_empty():
@@ -89,7 +94,8 @@ static func apply(cfg: Dictionary) -> String:
 		if item.is_empty():
 			push_warning("[Playtest] unknown item id '%s' skipped" % id)
 			continue
-		RunData.apply_purchase(item)
+		if not RunData.apply_purchase(item):
+			push_warning("[Playtest] item '%s' did not apply" % id)
 	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · saving %s" % [
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
 		cfg.items, "on" if cfg.save else "off"])
@@ -127,9 +133,24 @@ static func place_board(board: Node) -> void:
 
 # Called first thing by StartMenu._ready. True when it took over the launch.
 static func try_boot(tree: SceneTree) -> bool:
-	var cfg: Dictionary = parse(OS.get_cmdline_user_args())
+	var cfg: Dictionary = claim_boot(OS.get_cmdline_user_args())
 	if cfg.is_empty():
 		return false
 	var scene: String = apply(cfg)
 	tree.change_scene_to_file.call_deferred(scene)
 	return true
+
+
+# The playtest config to boot with, or {} when not to boot: only in debug
+# builds (editor runs and debug exports; never a release build), and only once
+# per process. --playtest stays in the args for the whole process, so without
+# the once-only guard every return to the main menu (Return to Menu, Quit,
+# the Settings and Debug back buttons) would wipe the run back to the playtest
+# setup and the menu would never show.
+static func claim_boot(args: PackedStringArray, debug_build: bool = OS.is_debug_build()) -> Dictionary:
+	if _booted or not debug_build:
+		return {}
+	var cfg: Dictionary = parse(args)
+	if not cfg.is_empty():
+		_booted = true
+	return cfg

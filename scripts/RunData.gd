@@ -1855,6 +1855,8 @@ func clear_saved_round_state() -> void:
 
 # Remove the save file. Called on run loss and on "New Game" from the start menu.
 func delete_save() -> void:
+	if PlaytestBoot.no_save:
+		return   # a playtest never deletes the real saved run (losing a round calls this)
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var dir: DirAccess = DirAccess.open("user://")

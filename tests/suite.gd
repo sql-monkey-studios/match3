@@ -1478,3 +1478,34 @@ func _test_playtest_boot() -> void:
 	var d: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest"]))
 	_check(d.scene == "main" and d.gold == 500 and d.round == 1, "playtest: defaults")
 	_check(not PlaytestBoot.no_save, "playtest: saving stays on when the game wasn't booted for a playtest")
+
+	# Boots once per process, and never in a release build (#250 review).
+	var args := PackedStringArray(["--playtest", "scenario=mirror_row_clearer"])
+	PlaytestBoot._booted = false
+	_check(PlaytestBoot.claim_boot(args, false).is_empty(), "playtest: never boots in a release build")
+	_check(not PlaytestBoot.claim_boot(args, true).is_empty(), "playtest: first claim boots")
+	_check(PlaytestBoot.claim_boot(args, true).is_empty(), "playtest: later menu loads don't re-boot")
+	PlaytestBoot._booted = false
+
+	# A playtest never deletes the real save (losing a round calls delete_save).
+	var had_save: bool = FileAccess.file_exists(RunData.SAVE_PATH)
+	var original: PackedByteArray = FileAccess.get_file_as_bytes(RunData.SAVE_PATH) if had_save else PackedByteArray()
+	var f := FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	f.store_string("{}")
+	f.close()
+	PlaytestBoot.no_save = true
+	RunData.delete_save()
+	_check(FileAccess.file_exists(RunData.SAVE_PATH), "playtest: delete_save leaves the real save alone")
+	PlaytestBoot.no_save = false
+	if had_save:
+		var w := FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+		w.store_buffer(original)
+		w.close()
+	else:
+		DirAccess.remove_absolute(RunData.SAVE_PATH)
+
+	# round=N re-rolls the boss for that ante (ante 1's roll would be wrong).
+	RunData.start_new_run()
+	Scenarios.set_round(25)   # ante 9: endless, endless-only bosses allowed
+	_check(RunData.get_ante() == 9 and RunData.boss_pool_for_ante(9).has(RunData.ante_boss_id), "playtest: round=N rolls a boss from that ante's pool")
+	RunData.start_new_run()
