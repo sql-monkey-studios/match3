@@ -231,6 +231,10 @@ func _ready() -> void:
 	)
 	_joker_hud.set_description_suffix_provider(_joker_desc_suffix)
 	_joker_hud.set_on_sold(_on_joker_sold)
+	# Drag-to-reorder (#139): never while a swap or cascade is resolving, since
+	# effects iterate joker_slots; save so Continue keeps the new order.
+	_joker_hud.set_reorder_allowed_provider(func() -> bool: return not board.busy and not round_over)
+	_joker_hud.set_on_reordered(_save_mid_round)
 
 	if not saved_round.is_empty():
 		# Restore the board grid and score; board already has a fresh grid from

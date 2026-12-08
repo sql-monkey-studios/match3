@@ -1351,8 +1351,9 @@ func _resolve_cascade() -> void:
 			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 		}
 		# Apprentice: on the first match of the round, fire the FIRST on_match
-		# joker's effect again, once per Apprentice copy. Must scan for on_match
-		# (not joker_slots[0]) because _sort_joker_slots puts passives first.
+		# joker's effect again, once per Apprentice copy. Scans slots left to
+		# right for the first on_match joker that would fire; the player sets
+		# that order by dragging slots (#139).
 		var apprentice_copies: int = RunData.count_permanent("apprentice")
 		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used
 		# On-match effects first — fires per group, BEFORE super candy

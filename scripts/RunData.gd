@@ -1306,26 +1306,23 @@ func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
 	if not modifier.is_empty():
 		joker_modifiers[joker_id] = modifier.duplicate()
 	joker_slots.append(joker_id)
-	_sort_joker_slots()
 	return true
 
 
-# Sort joker_slots by category display order (left → right in HUD):
-# passive → on_match → shape_square → shape_4 → shape_intersection → shape_5
-func _sort_joker_slots() -> void:
-	var order: Dictionary = {
-		"passive": 0,
-		"on_match": 1,
-		"shape_square": 2,
-		"shape_4": 3,
-		"shape_intersection": 4,
-		"shape_5": 5,
-	}
-	joker_slots.sort_custom(func(a: String, b: String) -> bool:
-		var ca: int = order.get(Jokers.by_id(a).get("category", ""), 99)
-		var cb: int = order.get(Jokers.by_id(b).get("category", ""), 99)
-		return ca < cb
-	)
+# Move the joker at slot `from` to slot `to`, shifting the ones between (#139).
+# The player sets the order by dragging in JokerHud; there is no auto-sort, and
+# joker_slots is a saved field, so the order survives save/load. Order matters
+# for slot-aware jokers: Apprentice replays the first on_match joker (left to
+# right) that would fire, and the neighbour jokers (#138) read their neighbours.
+func move_joker(from: int, to: int) -> bool:
+	if from < 0 or from >= joker_slots.size() or to < 0 or to >= joker_slots.size():
+		return false
+	if from == to:
+		return false
+	var jid: String = joker_slots[from]
+	joker_slots.remove_at(from)
+	joker_slots.insert(to, jid)
+	return true
 
 
 # Remove the joker at the given slot index without refunding gold. Used

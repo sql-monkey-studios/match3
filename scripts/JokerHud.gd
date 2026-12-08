@@ -51,6 +51,11 @@ var _on_sold: Callable = Callable()
 var _enabled: bool = true
 var _tooltip_index: int = -1
 
+# Drag-to-reorder (#139): press on a filled slot, release over another slot.
+var _drag_from: int = -1
+var _reorder_allowed: Callable = Callable()   # optional () -> bool; Main blocks it mid-cascade
+var _on_reordered: Callable = Callable()      # optional () -> void; owners save here
+
 
 func _init(
 		slots_root: Control,
@@ -84,6 +89,17 @@ func set_description_suffix_provider(c: Callable) -> void:
 
 func set_on_sold(c: Callable) -> void:
 	_on_sold = c
+
+
+# Optional gate for drag-to-reorder: a Callable returning false blocks it
+# (Main passes "board not busy", so the slot order never changes mid-cascade).
+func set_reorder_allowed_provider(c: Callable) -> void:
+	_reorder_allowed = c
+
+
+# Optional Callable() run after a successful reorder, e.g. to save.
+func set_on_reordered(c: Callable) -> void:
+	_on_reordered = c
 
 
 # Disable to make update_tooltip() a no-op and force-hide if currently shown.
@@ -135,9 +151,15 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 	var slot: Panel = _slots_root.get_node_or_null(slot_name) as Panel
 	if slot == null:
 		var template: Panel = _slots_root.get_node("Slot1") as Panel
-		slot = template.duplicate() as Panel
+		# No DUPLICATE_SIGNALS: the template's gui_input connection is bound to
+		# the template itself, so each copy wires its own below.
+		slot = template.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS | Node.DUPLICATE_USE_INSTANTIATION) as Panel
 		slot.name = slot_name
 		_slots_root.add_child(slot)
+	slot.set_meta("slot_index", index)
+	if not slot.has_meta("reorder_wired"):
+		slot.set_meta("reorder_wired", true)
+		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	if _layout == LAYOUT_GRID:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
@@ -156,6 +178,49 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 	(slot.get_node("NameLabel") as Label).offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
+
+
+func _can_reorder() -> bool:
+	if not _enabled:
+		return false
+	return not _reorder_allowed.is_valid() or bool(_reorder_allowed.call())
+
+
+# Press on a filled slot starts a drag; the release (Godot delivers it to the
+# pressed control) drops the joker on whichever slot is under the mouse.
+func _on_slot_gui_input(event: InputEvent, slot: Panel) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var index: int = int(slot.get_meta("slot_index", -1))
+	if mb.pressed:
+		if index >= 0 and index < RunData.joker_slots.size() and _can_reorder():
+			_drag_from = index
+			slot.modulate = slot.modulate.darkened(0.35)
+		return
+	if _drag_from < 0:
+		return
+	var from: int = _drag_from
+	_drag_from = -1
+	var to: int = slot_index_at(_viewport.get_mouse_position())
+	if to >= RunData.joker_slots.size():
+		to = RunData.joker_slots.size() - 1   # dropped on an empty slot: move to the end
+	if to >= 0 and to != from and _can_reorder() and RunData.move_joker(from, to):
+		hide_tooltip()
+		refresh_slots()
+		if _on_reordered.is_valid():
+			_on_reordered.call()
+	else:
+		refresh_slots()   # restore the dimmed source slot
+
+
+# The slot index whose panel contains `pos` (viewport coordinates), or -1.
+func slot_index_at(pos: Vector2) -> int:
+	for child in _slots_root.get_children():
+		var p := child as Panel
+		if p != null and p.has_meta("slot_index") and p.visible and p.get_global_rect().has_point(pos):
+			return int(p.get_meta("slot_index"))
+	return -1
 
 
 # Drive tooltip hover/sticky state. Call every frame from owner's _process.

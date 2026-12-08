@@ -98,6 +98,7 @@ func _ready() -> void:
 		JokerHud.LAYOUT_ROW_CENTERED, JokerHud.PREFER_BELOW,
 	)
 	_joker_hud.set_on_sold(_on_joker_sold)
+	_joker_hud.set_on_reordered(_save_shop_state)   # drag-to-reorder (#139)
 	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	if not saved_shop.is_empty():

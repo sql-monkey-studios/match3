@@ -27,7 +27,7 @@ const WEIGHT_RARE:     int = 10
 
 # Memoization. The catalog is immutable static data; we build it once and
 # return the same array (and dicts) on every call. Hot-path joker dispatch
-# (Board cascade scoring, RunData._sort_joker_slots, get_jokers_for_category)
+# (Board cascade scoring, get_jokers_for_category)
 # used to rebuild this 30-dict array on every by_id() call.
 #
 # CONTRACT: callers MUST NOT mutate the returned array or its dicts. If you
