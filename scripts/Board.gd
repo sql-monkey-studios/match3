@@ -2114,25 +2114,41 @@ func _plan_spark_wildcards(groups: Array, spawn_plan: Dictionary) -> Array:
 		_spark_match_count += 1
 		if _spark_match_count < n:
 			continue
-		_spark_match_count -= n
 		var options: Array = []
 		for c in g.cells:
 			if not spawn_plan.has(c) and not picked.has(c):
 				options.append(c)
-		if not options.is_empty():
-			picked.append(options[randi() % options.size()])
+		# No free cell (all kept for supers or already picked): the spark
+		# stays banked and fires on the next group instead of being lost.
+		if options.is_empty():
+			continue
+		_spark_match_count -= n
+		picked.append(options[randi() % options.size()])
 	return picked
 
 
-# Put a fresh wildcard candy in each (now empty) Spark cell.
+# Put a fresh wildcard candy in each (now empty) Spark cell. Its underlying
+# type is never the Blackout color, so the defuse-zone sweep can't take it.
+# Under Drought it stays like a super spawn does: it is the match leaving a
+# tile behind, not a refill from above.
 func _place_spark_wildcards(cells: Array) -> void:
+	var tween: Tween = null
 	for c in cells:
 		if grid[c.x][c.y] != null:
 			continue
 		var t: Tile = _ensure_tile_at(c)
-		t.set_type(_weighted_random_type())
+		var ty: int = _weighted_random_type()
+		while RunData.blackout_color >= 0 and ty == RunData.blackout_color:
+			ty = _weighted_random_type()
+		t.set_type(ty)
 		t.set_wildcard(true)
 		RunData.stat_add("sparks")  # round stats (#99)
+		if not is_inside_tree():
+			continue
+		t.scale = Vector2.ZERO
+		if tween == null:
+			tween = create_tween().set_parallel(true)
+		tween.tween_property(t, "scale", Vector2.ONE, _anim(POP_TIME))
 
 
 # Queue every non-null cell of `cells` for destruction (scored). Shared by the
