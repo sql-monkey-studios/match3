@@ -4,9 +4,13 @@ class_name PlaytestBoot
 # Dev playtest boot: skip the main menu and drop straight into a ready test
 # setup. Only active when the game is started with user args after "--":
 #
+#   godot --path . -- --playtest scenario=mirror_row_clearer
 #   godot --path . -- --playtest scene=shop jokers=mirror,lone_wolf items=joker_polish gold=500
 #
-# Keys (all optional):
+# scenario=<name> (see scripts/Scenarios.gd) sets up that scenario's run, opens
+# the round with its exact board and highlights the swap to make; the other
+# keys then add to it. Keys (all optional):
+#   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
 #   scene=main|shop   where to open (default main: a fresh round)
 #   jokers=a,b,c      joker ids, added left to right in this slot order
 #   items=x,y         item ids, each applied as if bought (repeat an id for copies)
@@ -21,12 +25,15 @@ class_name PlaytestBoot
 # here (not on RunData) so the save round-trip test's field sweep never sets it.
 static var no_save: bool = false
 
+# The scenario whose board Main should lay out on entry ({} for none).
+static var pending_scenario: Dictionary = {}
+
 
 # The parsed playtest config, or {} when the game wasn't started with --playtest.
 static func parse(args: PackedStringArray) -> Dictionary:
 	if not args.has("--playtest"):
 		return {}
-	var cfg: Dictionary = {"scene": "main", "jokers": [], "items": [], "gold": 500, "round": 1, "save": false}
+	var cfg: Dictionary = {"scene": "main", "jokers": [], "items": [], "gold": 500, "round": 1, "save": false, "scenario": ""}
 	for a in args:
 		var eq: int = a.find("=")
 		if eq <= 0:
@@ -47,16 +54,29 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				cfg.round = maxi(1, int(val))
 			"save":
 				cfg.save = val == "1" or val == "true"
+			"scenario":
+				cfg.scenario = val.strip_edges()
 	return cfg
 
 
 # Set up RunData from `cfg` and return the scene to open. Prints what it did.
 static func apply(cfg: Dictionary) -> String:
-	RunData.start_new_run()
 	no_save = not bool(cfg.save)
-	RunData.gold = int(cfg.gold)
-	RunData.round_number = int(cfg.round)
-	RunData.clear_saved_round_state()
+	pending_scenario = {}
+	if str(cfg.get("scenario", "")) != "":
+		var sc: Dictionary = Scenarios.by_name(cfg.scenario)
+		if sc.is_empty():
+			push_warning("[Playtest] unknown scenario '%s'. Known: %s" % [cfg.scenario, ", ".join(Scenarios.names())])
+		else:
+			Scenarios.apply_setup(sc)
+			pending_scenario = sc
+			print("[Playtest] scenario %s: %s\n[Playtest] Try: %s" % [sc.name, sc.about, sc.try])
+			cfg.scene = "main"
+	if pending_scenario.is_empty():
+		RunData.start_new_run()
+		RunData.gold = int(cfg.gold)
+		RunData.round_number = int(cfg.round)
+		RunData.clear_saved_round_state()
 	for id in cfg.jokers:
 		if Jokers.by_id(id).is_empty():
 			push_warning("[Playtest] unknown joker id '%s' skipped" % id)
@@ -74,6 +94,35 @@ static func apply(cfg: Dictionary) -> String:
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
 		cfg.items, "on" if cfg.save else "off"])
 	return "res://scenes/Shop.tscn" if cfg.scene == "shop" else "res://scenes/Main.tscn"
+
+
+# Called by Main._ready once the round is set up: lay out the pending
+# scenario's board and highlight the swap to make. No-op without a scenario.
+static func place_board(board: Node) -> void:
+	if pending_scenario.is_empty():
+		return
+	var sc: Dictionary = pending_scenario
+	pending_scenario = {}
+	Scenarios.apply_round_state(sc)
+	board.deserialize(Scenarios.board_data(sc))
+	var cells: Dictionary = {}
+	for c in sc.get("swap", []):
+		cells[c] = true
+	board._apply_hint_cells(cells)
+	# What to try, on screen under the board (the board is 576x576 at 352,112).
+	var note := Label.new()
+	note.name = "PlaytestNote"
+	note.text = "PLAYTEST · %s\nTry: %s" % [sc.about, sc.try]
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.position = Vector2(352, 696)
+	note.size = Vector2(576, 96)
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	layer.add_child(note)
+	board.get_parent().add_child(layer)
 
 
 # Called first thing by StartMenu._ready. True when it took over the launch.

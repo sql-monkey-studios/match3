@@ -1,0 +1,144 @@
+extends RefCounted
+class_name Scenarios
+
+# Named test situations, shared by two tools:
+#   - the playtest boot:  godot --path . -- --playtest scenario=<name>
+#     opens the round with this exact board and highlights the swap to make;
+#   - the headless runner: godot --headless --path . -s tools/scenario_runner.gd -- --all
+#     makes that swap in the real Main scene, waits for the cascade, and checks
+#     the result.
+#
+# A scenario is a Dictionary:
+#   name         unique id (snake_case)
+#   about        one line: what it shows
+#   try          one line for a human: what to do and what to see
+#   jokers       joker ids, left to right
+#   items        item ids applied as purchases (optional)
+#   polish       joker id to polish for the round (optional)
+#   gold, round  optional (defaults 500 and 1)
+#   cells        {Vector2i(x, y): color 0-5, or "*" for a super candy}; every
+#                other cell comes from BASE, a pattern with no matches
+#   super_shape  matcher shape for "*" cells (default BoardMatcher.SHAPE_4);
+#                their effects are the owned jokers for that shape, Mirror
+#                copies included, exactly as a real spawn would pick them
+#   swap         [Vector2i, Vector2i]: the move under test
+#   expect       checks on RunData.round_stats.cur after the swap settles:
+#                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key
+#
+# To add one: append a dict to all(), keep the board free of matches before
+# the swap (the runner checks), and run the runner on it.
+
+const DEFAULT_GOLD: int = 500
+
+
+# Base color for a cell with no override: (x + 2y) % 6. Horizontal neighbours
+# differ by 1 and vertical ones by 2, so the base board has no 3-runs, and no
+# super placed on it lines up with two same-colour neighbours by accident.
+static func base_color(x: int, y: int) -> int:
+	return (x + 2 * y) % 6
+
+
+static func all() -> Array:
+	# Row 4 is the test row. A super sits at (3,4) with colour 0 at (4,4); the
+	# swap brings another 0 up from (5,5) into (5,4), so "* 0 0" matches and
+	# the super activates.
+	var row_clearer_board: Dictionary = {
+		Vector2i(3, 4): "*",
+		Vector2i(5, 5): 0,
+	}
+	var swap_row4: Array = [Vector2i(5, 4), Vector2i(5, 5)]
+	return [
+		{
+			"name": "row_clearer_baseline",
+			"about": "Row Clearer alone: activating its super clears one row.",
+			"try": "Swap the two highlighted candies; the super clears its row (8 tiles).",
+			"jokers": ["row_clearer"],
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 15},
+		},
+		{
+			"name": "mirror_row_clearer",
+			"about": "Mirror copying Row Clearer adds Polish's extra row (#140).",
+			"try": "Swap the two highlighted candies; the super clears its row AND the next one (16 tiles). Hover Mirror: 'Copying: Row Clearer'.",
+			"jokers": ["mirror", "row_clearer"],
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 16},
+		},
+		{
+			"name": "polish_row_clearer",
+			"about": "Joker Polish on Row Clearer clears an extra row (#82).",
+			"try": "Swap the two highlighted candies; the polished super clears two rows (16 tiles).",
+			"jokers": ["row_clearer"],
+			"polish": "row_clearer",
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 16},
+		},
+		{
+			"name": "mirror_incompatible",
+			"about": "Mirror next to a joker Polish can't double copies nothing (#140).",
+			"try": "Hover Mirror: 'Incompatible: Reckless can't be copied'. Drag Row Clearer to Mirror's right and it switches to 'Copying: Row Clearer'. The swap clears only one row.",
+			"jokers": ["mirror", "reckless", "row_clearer"],
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 15},
+		},
+	]
+
+
+static func by_name(name: String) -> Dictionary:
+	for sc in all():
+		if sc.name == name:
+			return sc
+	return {}
+
+
+static func names() -> PackedStringArray:
+	var out: PackedStringArray = []
+	for sc in all():
+		out.append(sc.name)
+	return out
+
+
+# Set RunData up for the scenario: a fresh run with its jokers, items and Polish.
+static func apply_setup(sc: Dictionary) -> void:
+	RunData.start_new_run()
+	RunData.gold = int(sc.get("gold", DEFAULT_GOLD))
+	RunData.round_number = int(sc.get("round", 1))
+	RunData.clear_saved_round_state()
+	for id in sc.get("jokers", []):
+		if not RunData.has_joker_slot_available():
+			RunData.bonus_joker_slots += 1
+		RunData.add_joker(id)
+	for id in sc.get("items", []):
+		RunData.apply_purchase(Items.by_id(id))
+
+
+# Round-scoped state, applied AFTER Main._ready (which clears round flags such
+# as Joker Polish at a fresh round's start): Polish, for now.
+static func apply_round_state(sc: Dictionary) -> void:
+	RunData.polished_joker_id = str(sc.get("polish", ""))
+
+
+# The board in Board.deserialize() format. Call after apply_setup, so supers
+# pick up the scenario's jokers.
+static func board_data(sc: Dictionary) -> Dictionary:
+	var shape: String = str(sc.get("super_shape", BoardMatcher.SHAPE_4))
+	var category: String = BoardMatcher.shape_to_joker_category(shape)
+	var effect_ids: Array = []
+	for j in RunData.get_jokers_for_shape(category):
+		effect_ids.append(j.id)
+	var cells: Dictionary = sc.get("cells", {})
+	var grid: Array = []
+	for x in range(8):
+		var col: Array = []
+		for y in range(8):
+			var v = cells.get(Vector2i(x, y), base_color(x, y))
+			if typeof(v) == TYPE_STRING and v == "*":
+				col.append({"t": base_color(x, y), "su": true, "st": shape, "ef": effect_ids.duplicate()})
+			else:
+				col.append({"t": int(v)})
+		grid.append(col)
+	return {"grid": grid, "jelly": []}

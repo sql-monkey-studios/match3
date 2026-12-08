@@ -7,9 +7,11 @@ semantics.
 
 Run surface: **local Godot, plus GitHub Actions CI** (`.github/workflows/ci.yml`).
 match3 has a headless unit harness (`tests/run.gd`: BoardMatcher, BoardScorer,
-RunData save/load round-trip, catalog invariants) but no automated gameplay
-suite. Proof is the boot check, the headless tests, and a described manual
-playtest.
+RunData save/load round-trip, catalog invariants) and a gameplay scenario
+suite (`tools/scenario_runner.gd` over `scripts/Scenarios.gd`): each scenario
+sets up a run and a board, makes one swap in the real Main scene, and checks
+the round stats. Proof is the boot check, the headless tests, the scenarios,
+and a described manual playtest started from a scenario.
 
 Read this guide while planning acceptance criteria, Definition of Done,
 fixtures, and verification. Resolve the applicable commands and evidence rules
@@ -23,8 +25,9 @@ rereading this guide.
 | boot-check | `godot --headless --path . --quit 2>&1 \| grep -E "SCRIPT ERROR\|Failed to load script"` (must print nothing) | GDScript parse errors and broken scene/resource references at project boot | Before opening a PR | verified |
 | fresh-clone boot | n/a | match3 uses `class_name` globals, so a fresh clone needs an import first; CI covers this | | n/a |
 | headless-tests | `godot --headless --path . -s tests/run.gd` (prints `N passed, M failed`; non-zero exit on failure; also treat any `SCRIPT ERROR` in the output as failure) | Matcher, scorer, RunData save/load of every field, catalog id/key invariants | Before opening a PR | verified |
-| playtest | Run the game (`godot --path .`), exercise the changed mechanic for at least one full round, and describe what you did and saw in the PR | Gameplay behaviour, HUD, shop flow | Any gameplay or UI change | manual |
-| CI | `.github/workflows/ci.yml` on every PR and push to main: import, the same boot check, then the headless tests on Linux | Parse and load errors, unit-level regressions | Automatic; must be green before merging | verified |
+| scenarios | `godot --headless --path . -s tools/scenario_runner.gd -- --all` (or `--scenario=<name>`, `--scenarios=a,b`, `--list`); ends `N passed, M failed, T total`, exit 1 on failure | Gameplay: a set board, one swap through `Board._try_swap` in the real Main scene, then `expect` checks on `RunData.round_stats.cur` (supers, big_pop, cascades, ...) | Before opening a PR; add a scenario for every new joker, item or mechanic | verified |
+| playtest | Run the game straight into the situation: `godot --path . -- --playtest scenario=<name>` (add a scenario for the feature if none fits; `scene=`, `jokers=`, `items=`, `gold=` work without one), exercise the changed mechanic for at least one full round, and describe what you did and saw in the PR | Gameplay behaviour, HUD, shop flow | Any gameplay or UI change | manual |
+| CI | `.github/workflows/ci.yml` on every PR and push to main: import, the same boot check, then the headless tests and the scenarios on Linux | Parse and load errors, unit-level regressions | Automatic; must be green before merging | verified |
 
 The exit code of `godot --headless --quit` is 0 even when scripts fail to
 parse, so always grep the output; any match means the check failed.

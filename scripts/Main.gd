@@ -256,6 +256,9 @@ func _ready() -> void:
 		# reloads into the SAME round (same bombs, banks, cotton-candy/jelly
 		# layout) instead of re-running every spawn from scratch.
 		_save_mid_round()
+	# Playtest scenario (`-- --playtest scenario=<name>`): its exact board,
+	# with the swap under test highlighted. No-op in normal play.
+	PlaytestBoot.place_board(board)
 
 
 func _process(_delta: float) -> void:
