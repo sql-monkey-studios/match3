@@ -38,6 +38,7 @@ func run() -> int:
 	_test_single_match_highlight()
 	_test_drag_swap()
 	_test_joker_reorder()
+	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1345,3 +1346,46 @@ func _test_joker_reorder() -> void:
 	_check(RunData.SAVED_FIELDS.has("joker_slots"), "reorder: slot order is a saved field")
 	RunData.joker_slots = saved_slots
 	RunData.bonus_joker_slots = saved_bonus
+
+
+# Bonus slots (6th and later) are duplicated from Slot1 after Slot1 is wired.
+# duplicate() copies node metadata, so wiring must not be tracked in metadata
+# or the copies never get a gui_input connection and cannot be dragged (#245).
+func _test_joker_hud_bonus_slots_wired() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_bonus: int = RunData.bonus_joker_slots
+	RunData.joker_slots = []
+	RunData.bonus_joker_slots = 2
+	var root := Control.new()
+	var template := Panel.new()
+	template.name = "Slot1"
+	var name_label := Label.new()
+	name_label.name = "NameLabel"
+	template.add_child(name_label)
+	var cat_label := Label.new()
+	cat_label.name = "CategoryLabel"
+	template.add_child(cat_label)
+	root.add_child(template)
+	var tooltip := Panel.new()
+	var header := Label.new()
+	var tip_name := Label.new()
+	var tip_cat := Label.new()
+	var tip_desc := RichTextLabel.new()
+	var sell := Button.new()
+	var hud := JokerHud.new(root, header, tooltip, tip_name, tip_cat, tip_desc, sell, null)
+	hud.refresh_slots()
+	hud.refresh_slots()   # a second pass must not wire anything twice
+	var limit: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
+	var all_wired: bool = true
+	for i in range(limit):
+		var slot := root.get_node_or_null("Slot%d" % (i + 1)) as Panel
+		if slot == null or slot.gui_input.get_connections().size() != 1:
+			all_wired = false
+	_check(all_wired, "joker hud: every slot, bonus slots included, has exactly one gui_input connection")
+	hud._drag_from = 1
+	hud.set_enabled(false)
+	_check(hud._drag_from == -1, "joker hud: disabling the HUD drops a pending drag")
+	RunData.joker_slots = saved_slots
+	RunData.bonus_joker_slots = saved_bonus
+	for n in [root, tooltip, header, tip_name, tip_cat, tip_desc, sell]:
+		n.free()
