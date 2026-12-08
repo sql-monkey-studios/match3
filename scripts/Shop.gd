@@ -47,6 +47,18 @@ var _glossary_layer: CanvasLayer = null
 var _boss_banner: RichTextLabel = null
 var _boss_reroll_button: Button = null
 
+# Upgrades row (#259): up to Upgrades.ROW_SIZE upgrade ids for this visit,
+# rolled and rerolled with the offers and saved in the shop state. Upgrades
+# stack, so buying one keeps its panel and raises its price. Built in code
+# under the item cards (_build_upgrade_row).
+var current_upgrade_ids: Array = []
+var _upgrade_header: Label = null
+var _upgrade_cards: Array = []   # [{root, name_label, desc_label, status_label, cost_label, buy_button}]
+const UPGRADE_HEADER_TOP: float = 598.0
+const UPGRADE_ROW_TOP: float = 620.0
+const UPGRADE_ROW_BOTTOM: float = 726.0
+const UPGRADE_BORDER: Color = Color(0.24, 0.78, 0.71)   # teal: not a rarity colour
+
 @onready var gold_label: Label = $GoldLabel
 @onready var items_label: RichTextLabel = $ItemsLabel
 @onready var subtitle: Label = $Subtitle
@@ -91,6 +103,7 @@ func _ready() -> void:
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	_build_glossary_button()
 	_build_boss_preview()
+	_build_upgrade_row()
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
@@ -116,9 +129,19 @@ func _ready() -> void:
 			current_offers.append(offer)
 		while current_offers.size() < RunData.effective_shop_offer_count():
 			current_offers.append({})
+		if saved_shop.has("upgrade_ids"):
+			current_upgrade_ids = []
+			for uid in Array(saved_shop.upgrade_ids):
+				if not Upgrades.by_id(str(uid)).is_empty():
+					current_upgrade_ids.append(str(uid))
+		else:
+			# A shop saved before the Upgrades row existed: roll it once now.
+			current_upgrade_ids = Upgrades.roll_row()
+			_save_shop_state()
 	else:
 		current_offers = _roll_offers(RunData.effective_shop_offer_count())
 		_roll_negative_offers(current_offers)
+		current_upgrade_ids = Upgrades.roll_row()
 		# Persist the fresh roll so quit + Continue can't reroll it for free.
 		_save_shop_state()
 	# Voucher offer is sourced from RunData (per-ante) every shop, not from
@@ -130,6 +153,7 @@ func _ready() -> void:
 		current_voucher_offer = {}
 	_apply_voucher_layout()
 	_refresh_all()
+	PlaytestBoot.shop_ready(self)   # playtest shot=: screenshot and quit
 
 
 # Runs every frame so the joker tooltip hover + sticky logic stays responsive.
@@ -165,13 +189,14 @@ func _save_shop_state() -> void:
 		if offer.get("is_negative", false):
 			mod["is_negative"] = true
 		offer_mods.append(mod)
-	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods)
+	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods, current_upgrade_ids)
 	RunData.save_game("shop")
 
 
 # Shifts the 3 item cards left to make room for the VoucherCard on the right.
 # Now applied to every shop (voucher card is permanent, refreshes per-ante).
-# Cards at x=50, 340, 630 (280px wide) + VoucherCard at 920.
+# Cards at x=50, 340, 630 (280px wide) + VoucherCard at 920. All four are
+# shortened to 272..594 (from 280..720) to make room for the Upgrades row.
 func _apply_voucher_layout() -> void:
 	var new_lefts: Array = [50.0, 340.0, 630.0]
 	for i in range(cards.size()):
@@ -182,6 +207,36 @@ func _apply_voucher_layout() -> void:
 	voucher_card_panel.offset_left = 920.0
 	voucher_card_panel.offset_right = 1200.0
 	voucher_card_panel.show()
+	for card in cards + [_voucher_card]:
+		_compact_card(card)
+
+
+# Card height 322 (was 440): the name block and type line move up a little,
+# the description keeps ~6 lines, and the price and Buy button sit at the bottom.
+func _compact_card(card: Dictionary) -> void:
+	(card.root as Panel).offset_top = 272.0
+	(card.root as Panel).offset_bottom = 594.0
+	_set_rect(card.name_label, 8.0, 66.0)
+	_set_rect(card.type_label, 64.0, 86.0)
+	_set_rect(card.desc_label, 90.0, 236.0)
+	_set_rect(card.cost_label, 236.0, 266.0)
+	_set_rect(card.buy_button, 270.0, 312.0)
+	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
+
+
+# Shrink a card description's font (16, then 14, then 12) until it fits the
+# shorter card without a scrollbar.
+static func _fit_desc(label: RichTextLabel) -> void:
+	for fs in [16, 14, 12]:
+		label.add_theme_font_size_override("normal_font_size", fs)
+		label.add_theme_font_size_override("bold_font_size", fs)
+		if label.get_content_height() <= label.size.y:
+			return
+
+
+static func _set_rect(c: Control, top: float, bottom: float) -> void:
+	c.offset_top = top
+	c.offset_bottom = bottom
 
 
 # Looks up a full item/joker dict by id. Returns {} for sold slots (empty id)
@@ -336,6 +391,7 @@ func _refresh_all() -> void:
 	for i in range(cards.size()):
 		_refresh_card(i)
 	_refresh_voucher_card()
+	_refresh_upgrade_row()
 
 
 func _refresh_items_label() -> void:
@@ -416,6 +472,7 @@ func _refresh_items_label() -> void:
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=#aaddff]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
+	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
 	# Jokers intentionally omitted here — the JokerSlots HUD below replaces the
 	# old inline jokers line. Keeping both would be redundant.
 
@@ -477,6 +534,7 @@ func _refresh_card(i: int) -> void:
 		if is_negative:
 			desc_text += "\n\n[color=%s][b]Negative:[/b] does not count against your joker slot limit.[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
+	_fit_desc(card.desc_label)
 
 	card.type_label.text = _category_label(offer)
 	card.cost_label.text = "%dg" % offer.cost
@@ -514,6 +572,7 @@ func _refresh_voucher_card() -> void:
 	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
 	_voucher_card.type_label.text = "Voucher"
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
+	_fit_desc(_voucher_card.desc_label)
 	var cost: int = int(current_voucher_offer.get("cost", 0))
 	_voucher_card.cost_label.text = "%dg" % cost
 	_voucher_card.buy_button.text = "Buy"
@@ -589,6 +648,7 @@ func _on_reroll_pressed() -> void:
 	_reroll_count += 1
 	current_offers = _roll_offers(RunData.effective_shop_offer_count())
 	_roll_negative_offers(current_offers)
+	current_upgrade_ids = Upgrades.roll_row()
 	status_label.text = "Rerolled."
 	_save_shop_state()
 	_refresh_all()
@@ -699,3 +759,99 @@ func _on_glossary_pressed() -> void:
 		return
 	_glossary_layer = GameUI.open_text_modal(self, "Glossary", GameUI.glossary_text(),
 			func(): _glossary_layer = null)
+
+
+# --- Upgrades row (#259) ----------------------------------------------------
+
+# Header plus Upgrades.ROW_SIZE panels across the width of the card row. Each
+# panel: name, description and "Owned / chance" on the left, price and Buy on
+# the right. Panels with no upgrade to show are hidden.
+func _build_upgrade_row() -> void:
+	_upgrade_header = Label.new()
+	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs 50% more"
+	_upgrade_header.position = Vector2(50.0, UPGRADE_HEADER_TOP)
+	_upgrade_header.size = Vector2(1150.0, 20.0)
+	_upgrade_header.add_theme_font_size_override("font_size", 14)
+	_upgrade_header.add_theme_color_override("font_color", UPGRADE_BORDER)
+	add_child(_upgrade_header)
+	var gap: float = 14.0
+	var w: float = (1150.0 - gap * (Upgrades.ROW_SIZE - 1)) / Upgrades.ROW_SIZE
+	var h: float = UPGRADE_ROW_BOTTOM - UPGRADE_ROW_TOP
+	for i in range(Upgrades.ROW_SIZE):
+		var panel := Panel.new()
+		panel.name = "UpgradeCard%d" % (i + 1)
+		panel.position = Vector2(50.0 + i * (w + gap), UPGRADE_ROW_TOP)
+		panel.size = Vector2(w, h)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.11, 0.12, 0.15, 1)
+		style.set_border_width_all(2)
+		style.border_color = UPGRADE_BORDER
+		style.set_corner_radius_all(4)
+		panel.add_theme_stylebox_override("panel", style)
+		add_child(panel)
+		var text_w: float = w - 130.0
+		var name_label := _upgrade_label(panel, Vector2(12, 6), Vector2(text_w, 24), 18)
+		var desc_label := _upgrade_label(panel, Vector2(12, 30), Vector2(text_w, 50), 13)
+		var status := _upgrade_label(panel, Vector2(12, 80), Vector2(text_w, 20), 12)
+		var cost := Label.new()
+		cost.position = Vector2(w - 112, 10)
+		cost.size = Vector2(100, 30)
+		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cost.add_theme_font_size_override("font_size", 22)
+		cost.add_theme_color_override("font_color", Color(0.95, 0.80, 0.20, 1))
+		panel.add_child(cost)
+		var buy := Button.new()
+		buy.position = Vector2(w - 112, 50)
+		buy.size = Vector2(100, 40)
+		buy.text = "Buy"
+		buy.add_theme_font_size_override("font_size", 18)
+		buy.pressed.connect(_on_upgrade_buy_pressed.bind(i))
+		panel.add_child(buy)
+		_upgrade_cards.append({
+			"root": panel, "name_label": name_label, "desc_label": desc_label,
+			"status_label": status, "cost_label": cost, "buy_button": buy,
+		})
+
+
+func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int) -> RichTextLabel:
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.scroll_active = false
+	l.position = pos
+	l.size = size
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_size_override("normal_font_size", font_size)
+	l.add_theme_font_size_override("bold_font_size", font_size)
+	parent.add_child(l)
+	return l
+
+
+func _refresh_upgrade_row() -> void:
+	_upgrade_header.visible = not current_upgrade_ids.is_empty()
+	for i in range(_upgrade_cards.size()):
+		var card: Dictionary = _upgrade_cards[i]
+		if i >= current_upgrade_ids.size():
+			card.root.hide()
+			continue
+		card.root.show()
+		var id: String = current_upgrade_ids[i]
+		var u: Dictionary = Upgrades.by_id(id)
+		var owned: int = RunData.upgrade_count(id)
+		var cost: int = RunData.upgrade_cost(id)
+		card.name_label.text = "[b]%s[/b]" % u.get("name", id)
+		card.desc_label.text = str(u.get("description", ""))
+		card.status_label.text = "[color=#3cc8b4]%s[/color]" % Upgrades.status_line(id, owned)
+		card.cost_label.text = "%dg" % cost
+		card.buy_button.disabled = RunData.gold < cost
+
+
+func _on_upgrade_buy_pressed(i: int) -> void:
+	if i >= current_upgrade_ids.size():
+		return
+	var id: String = current_upgrade_ids[i]
+	if not RunData.buy_upgrade(id):
+		status_label.text = "Not enough gold."
+		return
+	status_label.text = "Purchased: %s (%d owned)" % [Upgrades.by_id(id).get("name", id), RunData.upgrade_count(id)]
+	_save_shop_state()
+	_refresh_all()

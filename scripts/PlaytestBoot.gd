@@ -18,8 +18,10 @@ class_name PlaytestBoot
 #   round=N           absolute round number (default 1)
 #   save=1            allow saving (default: saving is off, so the real run is safe)
 #   autoplay=1        with a scenario: make its swap automatically (self-playtest)
+#   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more)
 #   shot=<png path>   with autoplay: once things settle (round end if the scenario
-#                     has a target), save a screenshot there and quit
+#                     has a target), save a screenshot there and quit. With
+#                     scene=shop: screenshot the shop once it has drawn, then quit
 #
 # Unknown ids are skipped with a warning so a typo never blocks the launch.
 
@@ -57,7 +59,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		match key:
 			"scene":
 				cfg.scene = "shop" if val == "shop" else "main"
-			"jokers", "items":
+			"jokers", "items", "upgrades":
 				var ids: Array = []
 				for s in val.split(",", false):
 					ids.append(s.strip_edges())
@@ -111,9 +113,14 @@ static func apply(cfg: Dictionary) -> String:
 			continue
 		if not RunData.apply_purchase(item):
 			push_warning("[Playtest] item '%s' did not apply" % id)
-	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · saving %s" % [
+	for id in cfg.get("upgrades", []):
+		if Upgrades.by_id(id).is_empty():
+			push_warning("[Playtest] unknown upgrade id '%s' skipped" % id)
+			continue
+		RunData.add_upgrade(id)
+	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · upgrades %s · saving %s" % [
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
-		cfg.items, "on" if cfg.save else "off"])
+		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
 	return "res://scenes/Shop.tscn" if cfg.scene == "shop" else "res://scenes/Main.tscn"
 
 
@@ -172,16 +179,31 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
 	await tree.create_timer(1.2).timeout   # result overlay and toasts settle
 	if shot_path != "":
-		var img: Image = null
-		if DisplayServer.get_name() != "headless":
-			img = board.get_viewport().get_texture().get_image()
-		if img == null:
-			printerr("[Playtest] screenshot %s failed: no viewport image (shot= needs a windowed run, not --headless)" % shot_path)
-			tree.quit(1)
-			return
-		var err: int = img.save_png(shot_path)
-		print("[Playtest] screenshot %s (%s)" % [shot_path, "ok" if err == OK else "error %d" % err])
-		tree.quit(0 if err == OK else 1)
+		_shoot(board)
+
+
+# Called at the end of Shop._ready: with shot= set, screenshot the shop once it
+# has drawn and quit (the shop's self-playtest; no autoplay needed).
+static func shop_ready(shop: Node) -> void:
+	if shot_path == "" or not _booted:
+		return
+	await shop.get_tree().create_timer(0.8).timeout
+	_shoot(shop)
+
+
+# Save the viewport to shot_path and quit: exit 0 when the PNG was written.
+static func _shoot(node: Node) -> void:
+	var tree: SceneTree = node.get_tree()
+	var img: Image = null
+	if DisplayServer.get_name() != "headless":
+		img = node.get_viewport().get_texture().get_image()
+	if img == null:
+		printerr("[Playtest] screenshot %s failed: no viewport image (shot= needs a windowed run, not --headless)" % shot_path)
+		tree.quit(1)
+		return
+	var err: int = img.save_png(shot_path)
+	print("[Playtest] screenshot %s (%s)" % [shot_path, "ok" if err == OK else "error %d" % err])
+	tree.quit(0 if err == OK else 1)
 
 
 # Polls done() every 0.1s until it is true or timeout seconds pass. True when

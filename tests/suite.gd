@@ -43,6 +43,7 @@ func run() -> int:
 	_test_relay()
 	_test_feedback_payload()
 	_test_leftover_taper()
+	_test_upgrades()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -797,6 +798,8 @@ func _sentinel(field: String, current):
 			return Bosses.catalog()[0].id
 		"_shop_state":
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
+		"upgrade_counts":
+			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
 	match typeof(current):
 		TYPE_INT:
 			return 7 if current != 7 else 8
@@ -1570,6 +1573,43 @@ func _test_feedback_payload() -> void:
 
 
 # --- Leftover-swap taper (#258) -------------------------------------------------
+
+# --- Shop upgrades row (#259) and Blast (#260) -------------------------------
+
+func _test_upgrades() -> void:
+	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
+	var saved_gold: int = RunData.gold
+	var blast: String = Upgrades.UPGRADE_BLAST
+	# Chance curve: each copy is its own 5% roll (grill Q59).
+	_check(Upgrades.chance(0) == 0.0, "upgrades: 0 copies never fire")
+	_check(is_equal_approx(Upgrades.chance(1), 0.05), "upgrades: 1 copy = 5%")
+	_check(absf(Upgrades.chance(5) - 0.2262) < 0.001, "upgrades: 5 copies ~22.6%")
+	_check(absf(Upgrades.chance(10) - 0.4013) < 0.001, "upgrades: 10 copies ~40.1%")
+	_check(Upgrades.chance(500) < 1.0, "upgrades: never 100%")
+	# Price: 30g, +50% per copy owned.
+	_check(Upgrades.cost(0) == 30 and Upgrades.cost(1) == 45 and Upgrades.cost(2) == 68,
+		"upgrades: cost 30 / 45 / 68")
+	# Row: all of them while there are at most ROW_SIZE, never a repeat.
+	var row: Array = Upgrades.roll_row()
+	_check(row.size() == mini(Upgrades.ROW_SIZE, Upgrades.catalog().size()), "upgrades: row size")
+	var uniq: Dictionary = {}
+	for id in row:
+		uniq[id] = true
+	_check(uniq.size() == row.size(), "upgrades: row has no repeats")
+	# Buying: spends the current price, stacks, refuses when broke.
+	RunData.upgrade_counts = {}
+	RunData.gold = 80
+	_check(RunData.buy_upgrade(blast) and RunData.gold == 50 and RunData.upgrade_count(blast) == 1,
+		"upgrades: first Blast costs 30g")
+	_check(RunData.buy_upgrade(blast) and RunData.gold == 5 and RunData.upgrade_count(blast) == 2,
+		"upgrades: second Blast costs 45g and stacks")
+	_check(not RunData.buy_upgrade(blast) and RunData.gold == 5 and RunData.upgrade_count(blast) == 2,
+		"upgrades: can't buy when broke")
+	_check(Upgrades.owned_lines().size() == 1 and str(Upgrades.owned_lines()[0]).contains("×2"),
+		"upgrades: inventory line shows the count")
+	RunData.upgrade_counts = saved_counts
+	RunData.gold = saved_gold
+
 
 func _test_leftover_taper() -> void:
 	var saved: Array = RunData.purchased_vouchers.duplicate()

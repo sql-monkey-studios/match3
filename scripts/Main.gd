@@ -777,6 +777,7 @@ func _refresh_items_label() -> void:
 			lines.append("[hint=%s]%s[/hint]" % [desc, line])
 		else:
 			lines.append(line)
+	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
 
 	if lines.is_empty():
 		items_label.text = "[color=#6677aa](none yet)[/color]"
