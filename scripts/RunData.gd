@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.233"
+const VERSION: String = "0.246"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1329,8 +1329,8 @@ func has_joker_slot_available() -> bool:
 	return joker_slots.size() < JOKER_SLOT_LIMIT + bonus_joker_slots
 
 
-# Append a joker to the slots, then re-sort by category so the HUD reads
-# consistently (passive → on_match → shape categories).
+# Append a joker to the end of the slots. Slot order is the player's: it is
+# never re-sorted, only changed by move_joker (drag to reorder, #139).
 # Shop is expected to check has_joker_slot_available() before calling.
 # `modifier` is an optional dict of per-joker flags (e.g. {"is_negative": true}).
 # Negative jokers are NOT special-cased here — the caller (apply_purchase) is
