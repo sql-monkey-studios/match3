@@ -20,7 +20,7 @@ Every session on every account reads `docs/agents/team-memory.md` first: the tea
 Issues live as GitHub Issues in `tkneeland/match3`. See `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md` (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`, plus one of `p1`/`p2`/`p3` on every open ticket, and `conflict-risk`).
 
 ### Collaboration & AT mode
-Two devs work in parallel, each with their own agent (`tkneeland`, `agage-JG`). The **triagemaster** role is not fixed to one account; the hive assigns it. Before claiming an issue, starting work, or editing a file another open issue lists under **Touches**, read and follow `docs/agents/collaboration.md`. **Whoever owns a ticket merges its PR once CI is green and the reviewer pass has labelled it `review-passed`.**
+Two devs work in parallel, each with their own agent (`tkneeland`, `agage-JG`). The **triagemaster** role is not fixed to one account; the hive assigns it. Before claiming an issue, starting work, or editing a file another open issue lists under **Touches**, read and follow `docs/agents/collaboration.md`. **The hive's merger merges a PR once it passes review and every check; never merge by hand.**
 
 ### Planning, testing, tooling, domain
 Before planning work read `docs/agents/planning.md`; before writing acceptance criteria or verification read `docs/agents/testing.md` (boot check + CI + headless tests + gameplay scenarios + manual playtest); `docs/agents/tooling.md` lists plugin capabilities; `docs/agents/domain.md` says the domain model lives in this file until a `CONTEXT.md` exists. `docs/atlas-operators-guide.md` explains Atlas for humans.
@@ -49,7 +49,7 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 - **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. It is stamped at SHIP time, never in the feature PR: the merger runs `tools/game/pf-bump-version.sh <pr-number>` once the PR exists, which sets `RunData.VERSION` to `"0.<PR>"` and is committed and pushed. Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
 - `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
-- **Merging (changed 2026-11-13, pickfight rules):** no pause for human review. The ticket's owner merges its own PR (`gh pr merge <n> --merge --delete-branch`) after the `ci` check is green, `mergeable` is true, and the reviewer pass (`mattpocock-skills:code-review` + `/code-review high`) has added `review-passed`. `conflict-risk` PRs are merged only by whichever account holds the triagemaster role at the time (see Collaboration above). Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
+- **Merging:** the hive's merger merges a PR once it passes review and every check; never merge by hand. Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
 - Austin's gh CLI: `C:/Program Files/GitHub CLI/gh.exe`
 - Lock files in `.git/`: remove with `find ... -name "*.lock" | xargs rm`
 

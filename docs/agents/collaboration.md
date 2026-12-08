@@ -47,23 +47,20 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
 - **Never push to or force-push `main`**, and never push to the other dev's
   branch. Force-push only your own branch, after a rebase. Prefer merging
   `origin/main` into your branch so no force-push is needed.
-- **Whoever owns the ticket merges its PR** (no pause for human review). Merge one
-  PR at a time, by these steps:
-  1. Merge the current `origin/main` into your branch, resolve conflicts, and
-     re-run the boot check.
-  2. Push, and wait for the CI check to pass. Do not merge on red, and do not
-     merge while `mergeable` is `UNKNOWN` or `false`.
-  3. The reviewer pass (autotriage rule 12) has labelled the PR `review-passed`.
-  4. `gh pr merge <n> --merge --delete-branch`.
-  5. If the other dev merged first and your PR now conflicts or its check reruns
-     red, go back to step 1. GitHub refuses a conflicting merge, so this costs
-     time, never broken code.
-- **Conflict-risk PRs** (a ticket labelled `conflict-risk`) are merged only by the
-  triagemaster. Comment on the PR and let the triagemaster merge it.
-- **Main went red after a merge:** whoever merged last fixes it or reverts
-  (`git revert -m 1 <sha>` on a branch, PR, merge) before starting anything else.
-- The triagemaster's zero-token auto-merger may also merge any green,
-  `review-passed` PR. That is harmless: it uses the same checks.
+- **The hive's merger merges a PR once it passes review and every check; never
+  merge by hand** (never `gh pr merge`). Your part as the ticket's owner:
+  1. Keep the PR mergeable: when the merger asks for a rebase (an `[INTEGRATOR]`
+     comment), bring in the current `origin/main`, resolve conflicts, re-run the
+     boot check and push.
+  2. Fix whatever the reviewer finds when it labels the PR `review-blocked`.
+  3. The merger waits for every check to be green and the reviewer to have added
+     `review-passed`; it never merges on red or while `mergeable` is `UNKNOWN` or
+     `false`.
+- **Conflict-risk PRs** (a ticket labelled `conflict-risk`) are ordered by the
+  triagemaster and merged by the merger one at a time per project.
+- **Main went red after a merge:** the author of the last merged PR fixes it or
+  reverts (`git revert -m 1 <sha>` on a branch, then a PR) before starting
+  anything else.
 
 ## Shared decisions
 
