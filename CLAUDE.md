@@ -45,8 +45,8 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
 - **End of session:** push branch + open PR via `gh pr create`.
-- **Before opening a PR — always run `/wrapup` first.** Keeps the changelog fragment / idea issues / CLAUDE.md / README in sync (the version is stamped at ship time) with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
-- **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. It is stamped at SHIP time, never in the feature PR: the merger runs `tools/game/pf-bump-version.sh <pr-number>` once the PR exists, which sets `RunData.VERSION` to `"0.<PR>"` and is committed and pushed. Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
+- **Before opening a PR — always run `/wrapup` first.** Keeps the changelog fragment / idea issues / CLAUDE.md / README in sync (the version is stamped by the PR's author once the PR exists) with the work being merged. No exceptions, even for small PRs (it's fast when there's nothing to clean up).
+- **Build version (`RunData.VERSION`):** format `"0.<PR number>"`. It is stamped once the PR exists, never before: the PR's author runs `tools/game/pf-bump-version.sh <pr-number>`, which sets `RunData.VERSION` to `"0.<PR>"` and is committed and pushed. Displayed on the StartMenu bottom-left and embedded in the FeedbackOverlay Context field so tester reports map 1:1 to a merged PR.
 - `/simplify` is opt-in — run it manually when the PR introduces a new module, refactors existing code, or touches more than ~50 lines of GDScript. Skip for trivial fixes (single-line bug, doc-only).
 - Main is protected — direct pushes blocked on GitHub.
 - **Merging:** the hive's merger merges a PR once it passes review and every check; never merge by hand. Branches follow `<type>/issue-<n>-<slug>` for ticketed work; `feature/short-description` stays fine for untracked work.
