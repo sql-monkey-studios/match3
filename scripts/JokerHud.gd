@@ -89,6 +89,7 @@ func _init(
 	_layout = layout
 	_tooltip_prefer = tooltip_prefer
 	_sell_button.pressed.connect(_on_sell_pressed)
+	GameUI.make_tooltip_opaque(_tooltip)
 	_tooltip.hide()
 
 

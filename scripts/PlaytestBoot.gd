@@ -115,20 +115,22 @@ static func place_board(board: Node) -> void:
 	for c in sc.get("swap", []):
 		cells[c] = true
 	board._apply_hint_cells(cells)
-	# What to try, on screen under the board (the board is 576x576 at 352,112).
+	# What to try, in the right column's empty band between the joker row
+	# (ends y ~532) and Save & Quit (starts y ~710). Under the board it covered
+	# Main's "Click a tile..." hint; the lower-left column holds the consumable
+	# buttons whenever any are owned.
 	var note := Label.new()
 	note.name = "PlaytestNote"
-	note.text = "PLAYTEST · %s\nTry: %s" % [sc.about, sc.try]
+	note.text = "PLAYTEST: %s\nTry: %s" % [sc.about, sc.try]
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.position = Vector2(352, 696)
-	note.size = Vector2(576, 96)
-	note.add_theme_font_size_override("font_size", 14)
+	note.position = Vector2(921, 544)
+	note.size = Vector2(316, 160)
+	note.clip_text = true
+	note.add_theme_font_size_override("font_size", 12)
 	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var layer := CanvasLayer.new()
-	layer.layer = 50
-	layer.add_child(note)
-	board.get_parent().add_child(layer)
+	# On Main itself, below the UI CanvasLayer, so tooltips draw over the note.
+	board.get_parent().add_child(note)
 
 
 # Called first thing by StartMenu._ready. True when it took over the launch.

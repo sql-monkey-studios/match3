@@ -10,6 +10,7 @@ const SETTLE_FRAME_LIMIT: int = 2000
 var tree: SceneTree
 var _passed: int = 0
 var _failed: int = 0
+var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
 func _init(t: SceneTree) -> void:
@@ -50,18 +51,38 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	RunData.animation_speed_multiplier = 0.01   # tweens finish almost at once
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
-	for i in range(3):
-		await tree.process_frame
 	var board: Board = main.board
+	# Let Main and Board finish starting up: the board must be idle for a few
+	# frames in a row before the scenario lays its own board over it.
+	var idle: int = 0
+	var waited: int = 0
+	while idle < 5 and waited < SETTLE_FRAME_LIMIT:
+		await tree.process_frame
+		waited += 1
+		idle = idle + 1 if not board.busy else 0
+	# The round must never end mid-scenario: _end_round files round_stats.cur
+	# into history and resets it, so the checks would read zeros.
+	main.target_score = 1 << 30
 	Scenarios.apply_round_state(sc)   # after Main._ready, which clears round flags
-	board.deserialize(Scenarios.board_data(sc))
+	var data: Dictionary = Scenarios.board_data(sc)
+	board.deserialize(data)
+	await tree.process_frame
 	if not BoardMatcher.find_all_matches(board.grid, false).is_empty():
 		fails.append("the board already has a match before the swap; fix the scenario's cells")
+	# The layout must still be ours right before the swap (#254: a CI run once
+	# saw the swap do nothing at all; this tells us if something re-dealt it).
+	var changed: Array = _changed_cells(board, data)
+	if not changed.is_empty():
+		fails.append("the board changed after the scenario laid it out, at %s" % str(changed.slice(0, 6)))
 	RunData.round_stats["cur"] = RunData.stats_new()   # count only what the swap does
+	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
 	var swap: Array = sc.get("swap", [])
 	if swap.size() != 2:
 		fails.append("scenario has no swap")
 	else:
+		# Re-seed at the swap: something draws random numbers every frame, so
+		# refills drifted with how many frames startup took.
+		seed(SEED)
 		await board._try_swap(swap[0], swap[1])
 		var frames: int = 0
 		while board.busy and frames < SETTLE_FRAME_LIMIT:
@@ -69,7 +90,13 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			frames += 1
 		if board.busy:
 			fails.append("the board never settled after the swap")
+	if (RunData.round_stats.get("hist", []) as Array).size() != hist_before:
+		fails.append("the round ended during the scenario, so its stats were reset; keep the target unreachable")
 	var stats: Dictionary = RunData.round_stats.get("cur", {})
+	last_detail = "score %d, big_pop %d, supers %d, swaps %d" % [board.score, int(stats.get("big_pop", 0)),
+			int(stats.get("supers", 0)), int(stats.get("swaps", 0))]
+	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
+		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})
 	for key in expect.keys():
 		var limit: int = int(expect[key])
@@ -95,11 +122,24 @@ func run() -> int:
 		var fails: Array[String] = await _run_one(sc)
 		if fails.is_empty():
 			_passed += 1
-			print("PASS  %s" % name)
+			print("PASS  %s  (%s)" % [name, last_detail])
 		else:
 			_failed += 1
-			print("FAIL  %s" % name)
+			print("FAIL  %s  (%s)" % [name, last_detail])
 			for f in fails:
 				print("      - %s" % f)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
 	return 1 if _failed > 0 else 0
+
+
+# Cells whose tile no longer matches the laid-out data (type, or super flag).
+func _changed_cells(board: Board, data: Dictionary) -> Array:
+	var out: Array = []
+	var grid_data: Array = data.get("grid", [])
+	for x in range(grid_data.size()):
+		for y in range((grid_data[x] as Array).size()):
+			var want: Dictionary = grid_data[x][y]
+			var t = board.grid[x][y]
+			if t == null or (t as Tile).type != int(want.get("t", -1)) or (t as Tile).is_super != bool(want.get("su", false)):
+				out.append(Vector2i(x, y))
+	return out
