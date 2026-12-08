@@ -1,0 +1,156 @@
+extends RefCounted
+class_name PlaytestBoot
+
+# Dev playtest boot: skip the main menu and drop straight into a ready test
+# setup. Only active when the game is started with user args after "--":
+#
+#   godot --path . -- --playtest scenario=mirror_row_clearer
+#   godot --path . -- --playtest scene=shop jokers=mirror,lone_wolf items=joker_polish gold=500
+#
+# scenario=<name> (see scripts/Scenarios.gd) sets up that scenario's run, opens
+# the round with its exact board and highlights the swap to make; the other
+# keys then add to it. Keys (all optional):
+#   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
+#   scene=main|shop   where to open (default main: a fresh round)
+#   jokers=a,b,c      joker ids, added left to right in this slot order
+#   items=x,y         item ids, each applied as if bought (repeat an id for copies)
+#   gold=N            starting gold (default 500)
+#   round=N           absolute round number (default 1)
+#   save=1            allow saving (default: saving is off, so the real run is safe)
+#
+# Unknown ids are skipped with a warning so a typo never blocks the launch.
+
+# True while a playtest boot without save=1 is running: RunData.save_game does
+# nothing, so a dev playtest never overwrites the player's real saved run. Lives
+# here (not on RunData) so the save round-trip test's field sweep never sets it.
+static var no_save: bool = false
+
+# The scenario whose board Main should lay out on entry ({} for none).
+static var pending_scenario: Dictionary = {}
+
+# True once this process has booted a playtest (see claim_boot). no_save stays
+# on for the rest of the process on purpose: everything after a playtest boot is
+# still a playtest, so the real save is never written or deleted.
+static var _booted: bool = false
+
+
+# The parsed playtest config, or {} when the game wasn't started with --playtest.
+static func parse(args: PackedStringArray) -> Dictionary:
+	if not args.has("--playtest"):
+		return {}
+	var cfg: Dictionary = {"scene": "main", "jokers": [], "items": [], "gold": 500, "round": 1, "save": false, "scenario": ""}
+	for a in args:
+		var eq: int = a.find("=")
+		if eq <= 0:
+			continue
+		var key: String = a.substr(0, eq).trim_prefix("--")
+		var val: String = a.substr(eq + 1)
+		match key:
+			"scene":
+				cfg.scene = "shop" if val == "shop" else "main"
+			"jokers", "items":
+				var ids: Array = []
+				for s in val.split(",", false):
+					ids.append(s.strip_edges())
+				cfg[key] = ids
+			"gold":
+				cfg.gold = int(val)
+			"round":
+				cfg.round = maxi(1, int(val))
+			"save":
+				cfg.save = val == "1" or val == "true"
+			"scenario":
+				cfg.scenario = val.strip_edges()
+	return cfg
+
+
+# Set up RunData from `cfg` and return the scene to open. Prints what it did.
+static func apply(cfg: Dictionary) -> String:
+	no_save = not bool(cfg.save)
+	pending_scenario = {}
+	if str(cfg.get("scenario", "")) != "":
+		var sc: Dictionary = Scenarios.by_name(cfg.scenario)
+		if sc.is_empty():
+			push_warning("[Playtest] unknown scenario '%s'. Known: %s" % [cfg.scenario, ", ".join(Scenarios.names())])
+		else:
+			Scenarios.apply_setup(sc)
+			pending_scenario = sc
+			print("[Playtest] scenario %s: %s\n[Playtest] Try: %s" % [sc.name, sc.about, sc.try])
+			cfg.scene = "main"
+	if pending_scenario.is_empty():
+		RunData.start_new_run()
+		RunData.gold = int(cfg.gold)
+		Scenarios.set_round(int(cfg.round))   # also re-rolls the ante's boss and voucher
+		RunData.clear_saved_round_state()
+	for id in cfg.jokers:
+		if Jokers.by_id(id).is_empty():
+			push_warning("[Playtest] unknown joker id '%s' skipped" % id)
+			continue
+		if not RunData.has_joker_slot_available():
+			RunData.bonus_joker_slots += 1   # a playtest may ask for more than 5
+		RunData.add_joker(id)
+	for id in cfg.items:
+		var item: Dictionary = Items.by_id(id)
+		if item.is_empty():
+			push_warning("[Playtest] unknown item id '%s' skipped" % id)
+			continue
+		if not RunData.apply_purchase(item):
+			push_warning("[Playtest] item '%s' did not apply" % id)
+	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · saving %s" % [
+		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
+		cfg.items, "on" if cfg.save else "off"])
+	return "res://scenes/Shop.tscn" if cfg.scene == "shop" else "res://scenes/Main.tscn"
+
+
+# Called by Main._ready once the round is set up: lay out the pending
+# scenario's board and highlight the swap to make. No-op without a scenario.
+static func place_board(board: Node) -> void:
+	if pending_scenario.is_empty():
+		return
+	var sc: Dictionary = pending_scenario
+	pending_scenario = {}
+	Scenarios.apply_round_state(sc)
+	board.deserialize(Scenarios.board_data(sc))
+	var cells: Dictionary = {}
+	for c in sc.get("swap", []):
+		cells[c] = true
+	board._apply_hint_cells(cells)
+	# What to try, on screen under the board (the board is 576x576 at 352,112).
+	var note := Label.new()
+	note.name = "PlaytestNote"
+	note.text = "PLAYTEST · %s\nTry: %s" % [sc.about, sc.try]
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.position = Vector2(352, 696)
+	note.size = Vector2(576, 96)
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	layer.add_child(note)
+	board.get_parent().add_child(layer)
+
+
+# Called first thing by StartMenu._ready. True when it took over the launch.
+static func try_boot(tree: SceneTree) -> bool:
+	var cfg: Dictionary = claim_boot(OS.get_cmdline_user_args())
+	if cfg.is_empty():
+		return false
+	var scene: String = apply(cfg)
+	tree.change_scene_to_file.call_deferred(scene)
+	return true
+
+
+# The playtest config to boot with, or {} when not to boot: only in debug
+# builds (editor runs and debug exports; never a release build), and only once
+# per process. --playtest stays in the args for the whole process, so without
+# the once-only guard every return to the main menu (Return to Menu, Quit,
+# the Settings and Debug back buttons) would wipe the run back to the playtest
+# setup and the menu would never show.
+static func claim_boot(args: PackedStringArray, debug_build: bool = OS.is_debug_build()) -> Dictionary:
+	if _booted or not debug_build:
+		return {}
+	var cfg: Dictionary = parse(args)
+	if not cfg.is_empty():
+		_booted = true
+	return cfg

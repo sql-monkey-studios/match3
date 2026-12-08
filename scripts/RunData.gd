@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.247"
+const VERSION: String = "0.250"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1595,6 +1595,8 @@ func _save_key(field: String) -> String:
 
 
 func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> void:
+	if PlaytestBoot.no_save:
+		return   # a playtest boot (PlaytestBoot) never overwrites the real run
 	var data: Dictionary = {
 		"save_version": SAVE_VERSION,
 		"scene": scene_hint,
@@ -1853,6 +1855,8 @@ func clear_saved_round_state() -> void:
 
 # Remove the save file. Called on run loss and on "New Game" from the start menu.
 func delete_save() -> void:
+	if PlaytestBoot.no_save:
+		return   # a playtest never deletes the real saved run (losing a round calls this)
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
 	var dir: DirAccess = DirAccess.open("user://")

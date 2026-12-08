@@ -32,6 +32,9 @@ var _glossary_layer: CanvasLayer = null
 
 
 func _ready() -> void:
+	# Dev playtest boot (`-- --playtest ...`): jump straight into a test setup.
+	if PlaytestBoot.try_boot(get_tree()):
+		return
 	anchor_right  = 1.0
 	anchor_bottom = 1.0
 

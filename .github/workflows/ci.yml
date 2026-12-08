@@ -1,6 +1,7 @@
 # Import + boot check on every PR and on pushes to main.
-# match3 has no automated gameplay suite; this catches script parse errors and
-# broken scene/resource references. `godot --headless --quit` exits 0 even when
+# Catches script parse errors and broken scene/resource references, runs the
+# headless unit tests (tests/run.gd) and the gameplay scenarios
+# (tools/scenario_runner.gd). `godot --headless --quit` exits 0 even when
 # scripts fail to load, so the output is grepped (docs/agents/testing.md).
 # match3 relies on class_name globals (Items, Jokers, RunData...), so unlike pickfight the
 # import-built class cache must stay: deleting it makes a healthy build fail.
@@ -49,5 +50,20 @@ jobs:
           fi
           if ! grep -qE "^[0-9]+ passed, 0 failed" /tmp/tests.log; then
             echo "tests failed"
+            exit 1
+          fi
+
+      # Gameplay scenarios (scripts/Scenarios.gd): each plays one swap on a set
+      # board in the real Main scene and checks the result.
+      - name: Scenarios
+        run: |
+          godot --headless --path . -s tools/scenario_runner.gd -- --all > /tmp/scenarios.log 2>&1 || true
+          cat /tmp/scenarios.log
+          if grep -E "SCRIPT ERROR|Failed to load script|Parse Error" /tmp/scenarios.log; then
+            echo "scenario run hit script errors"
+            exit 1
+          fi
+          if ! grep -qE "^[0-9]+ passed, 0 failed, [0-9]+ total" /tmp/scenarios.log; then
+            echo "scenarios failed"
             exit 1
           fi
