@@ -21,6 +21,7 @@ class_name Scenarios
 #   super_shape  matcher shape for "*" cells (default BoardMatcher.SHAPE_4);
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
+#   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -127,6 +128,16 @@ static func all() -> Array:
 			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
 		},
 		{
+			"name": "blast_upgrade",
+			"about": "Blast upgrade x90 (99% a match): the match also explodes a 3x3 (#260).",
+			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
+			"jokers": [],
+			"upgrades": {"blast": 90},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 9},
+		},
+		{
 			"name": "relay_inactive",
 			"about": "Relay with nothing on its left does nothing (#141).",
 			"try": "Hover Relay: 'Inactive: needs a joker on both sides'. The swap clears only the super's row. Drag Row Clearer to Relay's left to wire it.",
@@ -165,6 +176,9 @@ static func apply_setup(sc: Dictionary) -> void:
 	for id in sc.get("items", []):
 		if not RunData.apply_purchase(Items.by_id(id)):
 			push_warning("[Scenarios] item '%s' did not apply" % id)
+	var ups: Dictionary = sc.get("upgrades", {})
+	for id in ups.keys():
+		RunData.upgrade_counts[id] = int(ups[id])
 
 
 # Jump a fresh run to round `n`. start_new_run() rolled ante 1's boss and

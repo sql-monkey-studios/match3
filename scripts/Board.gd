@@ -1393,6 +1393,8 @@ func _resolve_cascade() -> void:
 		# fire each Relay's right neighbour if its left one fired. Before the
 		# chain below, so supers a relayed effect destroys still activate.
 		_dispatch_relays(groups, wave)
+		# Blast upgrade (#260): before the chain too, so supers a blast hits activate.
+		_apply_blast_upgrade(groups, wave)
 		# Chain: effects like Row/Column Clearer can destroy other super candies
 		# via extra_destroys. Keep scanning until no new super candies are found.
 		# dict.keys() captures the current key set, so new destroys added during
@@ -2071,6 +2073,24 @@ func _collect_scatter_destroys(wave: Dictionary) -> void:
 # Row Clearer: mark every non-null cell in the row for destruction (scored).
 func _collect_row_destroys(row: int, wave: Dictionary) -> void:
 	_destroy_cells(EffectShapes.row(row), wave)
+
+
+# Blast upgrade (#260): each match group rolls Upgrades.chance(copies) and on a
+# hit also explodes a 3x3 around one of its tiles. The blast goes into
+# extra_destroys, so it scores and counts toward Big Pop, Collect Color and
+# Rainbow like matched tiles (grill Q61/Q42). Not a joker: Polish, Mirror and
+# Relay never double it.
+func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
+	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_BLAST)
+	if copies <= 0:
+		return
+	var p: float = Upgrades.chance(copies)
+	for g in groups:
+		var cells: Array = g.cells
+		if cells.is_empty() or randf() >= p:
+			continue
+		var center: Vector2i = cells[randi() % cells.size()]
+		_destroy_cells(EffectShapes.area(center, 1), wave)
 
 
 # Queue every non-null cell of `cells` for destruction (scored). Shared by the

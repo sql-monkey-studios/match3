@@ -471,6 +471,9 @@ var stonks_value: int = 0
 # Persisted shop state: offer IDs + reroll count. Written by Shop before every
 # save; cleared by advance_round() so a fresh shop is rolled each new round.
 var _shop_state: Dictionary = {}
+# Shop upgrades owned (#259): upgrade id (Upgrades.gd) -> copies. Run-long,
+# stacks without limit. Read through upgrade_count(); never index directly.
+var upgrade_counts: Dictionary = {}
 
 # --- Austin voucher pack state ---
 # quick_hands_available — round-scoped. Set true at round start by Main when
@@ -530,6 +533,7 @@ func start_new_run() -> void:
 	joker_slots.clear()
 	joker_modifiers.clear()
 	_shop_state = {}
+	upgrade_counts = {}
 	current_boss_id = ""
 	ante_boss_id = ""
 	boss_rerolled_this_run = false
@@ -1111,6 +1115,33 @@ func spend_gold(amount: int) -> bool:
 	return true
 
 
+# --- Upgrades (#259) --------------------------------------------------------
+
+func upgrade_count(id: String) -> int:
+	return int(upgrade_counts.get(id, 0))
+
+
+func add_upgrade(id: String) -> void:
+	upgrade_counts[id] = upgrade_count(id) + 1
+
+
+# Price of the next copy of upgrade `id`.
+func upgrade_cost(id: String) -> int:
+	return Upgrades.cost(upgrade_count(id))
+
+
+# Buy one more copy of upgrade `id`. False (and nothing spent) when the id is
+# unknown or the player can't afford it.
+func buy_upgrade(id: String) -> bool:
+	if Upgrades.by_id(id).is_empty():
+		push_error("[RunData] buy_upgrade: unknown upgrade '%s'" % id)
+		return false
+	if not spend_gold(upgrade_cost(id)):
+		return false
+	add_upgrade(id)
+	return true
+
+
 # --- Items ------------------------------------------------------------------
 
 func count_permanent(item_id: String) -> int:
@@ -1571,11 +1602,12 @@ func peek_save_round() -> int:
 # scene_hint  — "main" or "shop": tells the start menu which scene to load.
 # round_state — optional dict from Board.serialize() + score + moves_remaining.
 #               Empty dict (default) means no mid-round state (shop / round start).
-func set_shop_state(offer_ids: Array, reroll_count: int, offer_modifiers: Array = []) -> void:
+func set_shop_state(offer_ids: Array, reroll_count: int, offer_modifiers: Array = [], upgrade_ids: Array = []) -> void:
 	_shop_state = {
 		"offer_ids": offer_ids.duplicate(),
 		"offer_modifiers": offer_modifiers.duplicate(true),
 		"reroll_count": reroll_count,
+		"upgrade_ids": upgrade_ids.duplicate(),   # the Upgrades row (#259)
 	}
 
 
@@ -1606,7 +1638,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter",
-	"round_stats",
+	"round_stats", "upgrade_counts",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).
@@ -1628,7 +1660,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
 	"joker_slots", "joker_modifiers", "win_condition_picks", "win_state",
-	"_shop_state",
+	"_shop_state", "upgrade_counts",
 ]
 
 
@@ -1868,6 +1900,15 @@ func load_game() -> String:
 
 	var ss = data.get("shop_state", {})
 	_shop_state = ss if ss is Dictionary else {}
+
+	# JSON reads numbers back as floats; keep known ids with whole counts >= 1.
+	upgrade_counts = {}
+	var uc = data.get("upgrade_counts", {})
+	if uc is Dictionary:
+		for k in uc.keys():
+			var n: int = int(uc[k])
+			if n > 0 and not Upgrades.by_id(str(k)).is_empty():
+				upgrade_counts[str(k)] = n
 
 	# Backfills only when the key is genuinely absent (saves predating per-ante
 	# vouchers / boss preview). A present-but-empty value is respected, so a
