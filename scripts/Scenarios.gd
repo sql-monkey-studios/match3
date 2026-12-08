@@ -22,8 +22,15 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   swap         [Vector2i, Vector2i]: the move under test
+#   target       optional round score target (e.g. so one swap wins the round);
+#                with it, the runner and autoplay play to round end and read that
+#                round's stats from history. Only a Score round (WIN_SCORE) ends
+#                on it; without a target the round must not end mid-scenario
 #   expect       checks on RunData.round_stats.cur after the swap settles:
-#                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key
+#                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key,
+#                plus gold_gain: the total change in RunData.gold over the
+#                scenario (swap effects, Cash Cascade and, with `target`, the
+#                whole round-end payout including interest)
 #
 # To add one: append a dict to all(), keep the board free of matches before
 # the swap (the runner checks), and run the runner on it.
@@ -107,6 +114,17 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"big_pop_min": 9},
+		},
+		{
+			"name": "leftover_taper",
+			"about": "Leftover-swap pay tapers: the first 5 unused swaps pay 10g, the rest 1g (#258).",
+			"try": "Make the highlighted swap: it wins the round (target 20) with 19 swaps left. Starting from 0g, the result should show 64g from leftover swaps (5x10 + 14x1) and no interest; it used to be 190g.",
+			"jokers": [],
+			"gold": 0,   # so interest pays 0 and gold_gain is the taper alone
+			"target": 20,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
 		},
 		{
 			"name": "relay_inactive",

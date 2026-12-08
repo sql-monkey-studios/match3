@@ -17,6 +17,9 @@ class_name PlaytestBoot
 #   gold=N            starting gold (default 500)
 #   round=N           absolute round number (default 1)
 #   save=1            allow saving (default: saving is off, so the real run is safe)
+#   autoplay=1        with a scenario: make its swap automatically (self-playtest)
+#   shot=<png path>   with autoplay: once things settle (round end if the scenario
+#                     has a target), save a screenshot there and quit
 #
 # Unknown ids are skipped with a warning so a typo never blocks the launch.
 
@@ -27,6 +30,12 @@ static var no_save: bool = false
 
 # The scenario whose board Main should lay out on entry ({} for none).
 static var pending_scenario: Dictionary = {}
+
+# Self-playtest: make the scenario's swap automatically, then optionally save a
+# screenshot to shot_path and quit (so a change can be checked by eye from the
+# PNG without a human at the keyboard).
+static var autoplay: bool = false
+static var shot_path: String = ""
 
 # True once this process has booted a playtest (see claim_boot). no_save stays
 # on for the rest of the process on purpose: everything after a playtest boot is
@@ -61,6 +70,10 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				cfg.save = val == "1" or val == "true"
 			"scenario":
 				cfg.scenario = val.strip_edges()
+			"autoplay":
+				cfg.autoplay = val == "1" or val == "true"
+			"shot":
+				cfg.shot = val.strip_edges()
 	return cfg
 
 
@@ -68,6 +81,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 static func apply(cfg: Dictionary) -> String:
 	no_save = not bool(cfg.save)
 	pending_scenario = {}
+	autoplay = bool(cfg.get("autoplay", false))
+	shot_path = str(cfg.get("shot", ""))
 	if str(cfg.get("scenario", "")) != "":
 		var sc: Dictionary = Scenarios.by_name(cfg.scenario)
 		if sc.is_empty():
@@ -110,6 +125,9 @@ static func place_board(board: Node) -> void:
 	var sc: Dictionary = pending_scenario
 	pending_scenario = {}
 	Scenarios.apply_round_state(sc)
+	if sc.has("target"):
+		board.get_parent().target_score = int(sc.target)   # e.g. one swap wins the round
+		board.get_parent()._refresh_ui(board.score)        # show the new target in the HUD
 	board.deserialize(Scenarios.board_data(sc))
 	var cells: Dictionary = {}
 	for c in sc.get("swap", []):
@@ -131,6 +149,51 @@ static func place_board(board: Node) -> void:
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# On Main itself, below the UI CanvasLayer, so tooltips draw over the note.
 	board.get_parent().add_child(note)
+	if autoplay:
+		_autoplay.call_deferred(board, sc)
+
+
+# Make the scenario's swap, wait for it (and the round end, if the scenario has
+# a target), then save a screenshot to shot_path and quit when one was asked for.
+# shot= needs a windowed run: under --headless the dummy renderer has no
+# viewport image, so the screenshot fails with an error and the run still quits.
+static func _autoplay(board: Node, sc: Dictionary) -> void:
+	var tree: SceneTree = board.get_tree()
+	await tree.create_timer(0.6).timeout   # let the first frames draw
+	if not await _wait_until(tree, func() -> bool: return not board.busy, 8.0):
+		push_warning("[Playtest] board still busy after 8s; swapping anyway")
+	var swap: Array = sc.get("swap", [])
+	if swap.size() == 2:
+		await board._try_swap(swap[0], swap[1])
+	var main: Node = board.get_parent()
+	var settled := func() -> bool:
+		return not board.busy and not (sc.has("target") and not main.round_over)
+	if not await _wait_until(tree, settled, 8.0):
+		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
+	await tree.create_timer(1.2).timeout   # result overlay and toasts settle
+	if shot_path != "":
+		var img: Image = null
+		if DisplayServer.get_name() != "headless":
+			img = board.get_viewport().get_texture().get_image()
+		if img == null:
+			printerr("[Playtest] screenshot %s failed: no viewport image (shot= needs a windowed run, not --headless)" % shot_path)
+			tree.quit(1)
+			return
+		var err: int = img.save_png(shot_path)
+		print("[Playtest] screenshot %s (%s)" % [shot_path, "ok" if err == OK else "error %d" % err])
+		tree.quit(0 if err == OK else 1)
+
+
+# Polls done() every 0.1s until it is true or timeout seconds pass. True when
+# done() came true in time.
+static func _wait_until(tree: SceneTree, done: Callable, timeout: float) -> bool:
+	var waited: float = 0.0
+	while not done.call():
+		if waited >= timeout:
+			return false
+		await tree.create_timer(0.1).timeout
+		waited += 0.1
+	return true
 
 
 # Called first thing by StartMenu._ready. True when it took over the launch.

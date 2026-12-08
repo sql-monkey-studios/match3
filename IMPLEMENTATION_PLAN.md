@@ -93,7 +93,7 @@ const VOUCHER_SKIP_INSURANCE:    String = "skip_insurance"
 | Stable Rerolls | 150g | `Shop.gd` — wherever reroll cost is computed. Make `REROLL_COST_INCREMENT` effectively 0 when owned. | Easy. |
 | Rare Magnet | 175g | `Shop.gd._roll_offers` — when picking from item/joker weights, double the `weight` field for entries with `rarity == "rare"` before rolling. | Don't mutate the cached catalog — duplicate first. |
 | Negative Mirror | 125g | `Shop.gd._roll_negative_offers` — use a doubled chance (`NEGATIVE_OFFER_CHANCE * 2`) when owned. | One-line change. |
-| Generous Pension | 150g | `Main.gd` line 382 area — use `GOLD_PER_LEFTOVER_MOVE + 2` when owned. | One-line change. |
+| Generous Pension | 150g | `Main.gd` line 382 area — `RunData.leftover_swap_gold` adds +2 per swap when owned. | One-line change. |
 | Pawn Shop | 150g | `RunData.sell_joker_at` and `Items.gd` sell handling — return `int(cost * 0.75)` instead of `cost / 2` when owned. | Touches a couple of spots. |
 | Branching Path | 125g | `RoundIntro.gd` — show 3 cards (Score + 2 alts) instead of 2 (Score + 1 alt). Update card layout. Pool draw needs to pick 2 distinct non-Score conditions instead of 1. | UI work. |
 | Steady Hand | 175g | `RunData.compute_target_for` — when owned, skip the `1 + 0.5 × picks` multiplier (or set picks effective to 0 for scaling purposes). | Thin guard. |
@@ -318,7 +318,7 @@ Paste these into the agent prompt so it doesn't burn time exploring.
 | Reroll cost computation | [Shop.gd:319](scripts/Shop.gd:319) `_current_reroll_cost()` | Already reads `VOUCHER_HALF_PRICE_REROLLS`. Both new reroll vouchers wire here. |
 | Reroll button handler | [Shop.gd:478](scripts/Shop.gd:478) `_on_reroll_pressed()` | Increments `_reroll_count`. |
 | Interest calc | [Main.gd:384-386](scripts/Main.gd:384) | `(gold_before / 50) * 10`, capped. Compound Interest changes the divisor. |
-| End-of-round gold | [Main.gd:382](scripts/Main.gd:382) | `moves_remaining * GOLD_PER_LEFTOVER_MOVE`. Generous Pension touches `GOLD_PER_LEFTOVER_MOVE` (or use helper). |
+| End-of-round gold | [Main.gd:382](scripts/Main.gd:382) | `RunData.leftover_swap_gold(moves_remaining)` (10g each for the first 5, 1g after). Generous Pension adds +2 per swap inside the helper. |
 | Round-end flow | [Main.gd:357](scripts/Main.gd:357) `_end_round(won)` | Saving Grace's auto-restore intercepts here BEFORE `_end_round(false)` fires. |
 | Win-condition target | [RunData.gd:275](scripts/RunData.gd:275) `compute_target_for(type)` | Steady Hand + Modest Goals both modify here. |
 | Cascade multiplier | [BoardScorer.gd:35](scripts/BoardScorer.gd:35) `cascade_multiplier(depth, mult_lock)` | Cascade Boost adds +1 implicit stack. |
@@ -370,7 +370,7 @@ Both agents should USE these helpers rather than reimplementing the voucher chec
 
 | Helper | Owner to wire it up | Used by |
 |--------|---------------------|---------|
-| `effective_leftover_swap_gold()` | Tommy (Generous Pension) | `Main._end_round` line 382 |
+| `leftover_swap_gold()` | Tommy (Generous Pension) | `Main._end_round` line 382 |
 | `effective_interest_divisor()` | Austin (Compound Interest) | `Main._end_round` line 385 |
 | `effective_sell_refund_pct()` | Tommy (Pawn Shop) | `RunData.get_joker_sell_price` line 567 |
 | `effective_shop_offer_count()` | Austin (Wider Selection) | `Shop._ready` line 108 + 484 |
