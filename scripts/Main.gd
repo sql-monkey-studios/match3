@@ -766,6 +766,9 @@ func _refresh_items_label() -> void:
 				else:
 					line = nm
 		var desc: String = String(item.get("description", ""))
+		var note: String = Jokers.copy_note(id)
+		if note != "":
+			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
 			lines.append("[hint=%s]%s[/hint]" % [desc, line])
 		else:
@@ -1393,7 +1396,7 @@ func _on_joker_wax_pressed() -> void:
 		return
 	# Build a list of owned on_match jokers to pick from.
 	var on_match_jokers: Array = []
-	for jid in RunData.joker_slots:
+	for jid in RunData.active_jokers():
 		if Jokers.by_id(jid).get("category", "") == "on_match" and not on_match_jokers.has(jid):
 			on_match_jokers.append(jid)
 	if on_match_jokers.is_empty():

@@ -38,6 +38,7 @@ func run() -> int:
 	_test_single_match_highlight()
 	_test_drag_swap()
 	_test_joker_reorder()
+	_test_mirror()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -1347,6 +1348,79 @@ func _test_joker_reorder() -> void:
 	RunData.joker_slots = saved_slots
 	RunData.bonus_joker_slots = saved_bonus
 
+
+# --- Mirror (#140) -------------------------------------------------------------
+
+func _test_mirror() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_polish: String = RunData.polished_joker_id
+	RunData.polished_joker_id = ""
+	var x: String = _first_joker_of("on_match")
+	_check(not Jokers.by_id("mirror").is_empty(), "mirror: in the catalog")
+	_check(RunData.POLISH_EXCLUDED.has("mirror") and not RunData.can_polish("mirror"), "mirror: Polish can't target it")
+
+	RunData.joker_slots = ["mirror", x]
+	_check(RunData.active_jokers() == [x, x], "mirror: copies the joker to its right")
+	_check(RunData.count_joker_copies(x) == 2, "mirror: counts as one more copy")
+	_check(RunData.get_jokers_for_category("on_match").size() == 2, "mirror: copy shows up in category lookups")
+	_check(RunData.mirror_target(0) == x, "mirror: target is the right neighbour")
+
+	RunData.joker_slots = [x, "mirror"]
+	_check(RunData.active_jokers() == [x] and RunData.count_joker_copies(x) == 1, "mirror: rightmost copies nothing")
+	_check(RunData.mirror_target(1) == "", "mirror: rightmost has no target")
+
+	RunData.joker_slots = ["mirror", "mirror", x]
+	_check(RunData.active_jokers() == [x, x, x], "mirror: a chain of mirrors copies the same joker")
+
+	RunData.joker_slots = ["mirror", "reckless"]
+	_check(RunData.mirror_target(0) == "" and RunData.active_jokers() == ["reckless"], "mirror: Polish-excluded neighbour is incompatible")
+	_check(RunData.count_joker_copies("reckless") == 1, "mirror: incompatible copy adds nothing")
+
+	RunData.joker_slots = [x]
+	_check(RunData.active_jokers() == [x], "mirror: no mirror leaves the list unchanged")
+
+	# Copy notes: Mirror and Joker Polish name what they can't copy, each
+	# excluded joker says so, others get nothing, and notes are hint-safe.
+	var mnote: String = Jokers.copy_note("mirror")
+	_check(mnote.contains(str(Jokers.by_id("reckless").name)) and mnote.contains(str(Jokers.by_id("stonks").name)), "copy note: Mirror lists excluded jokers")
+	_check(not mnote.contains("Mirror"), "copy note: Mirror doesn't list itself")
+	_check(Jokers.copy_note("joker_polish").contains("Mirror"), "copy note: Joker Polish lists Mirror too")
+	_check(Jokers.copy_note("reckless") != "", "copy note: excluded joker says it can't be copied")
+	_check(Jokers.copy_note(x) == "", "copy note: normal joker has none")
+	var all_safe: bool = true
+	for id in ["mirror", "joker_polish", "reckless"]:
+		var n: String = Jokers.copy_note(id)
+		if n.contains("\n") or n.contains("["):
+			all_safe = false
+	_check(all_safe, "copy note: single line, no BBCode (safe in [hint=])")
+
+	# A Mirror copying a footprint super joker adds the extra footprint, like
+	# Polish's second pass (review on #247): Row Clearer clears a second row.
+	RunData.joker_slots = ["mirror", "row_clearer"]
+	var rc_cat: String = Jokers.by_id("row_clearer").get("category", "")
+	var rc_ids: Array = []
+	for j in RunData.get_jokers_for_shape(rc_cat):
+		rc_ids.append(j.id)
+	_check(rc_ids == ["row_clearer", "row_clearer"], "mirror: super spawn carries the copied effect twice")
+	var mboard: Board = Board.new()
+	mboard.grid = _grid([])
+	var mtile: Tile = mboard.grid[2][3]
+	mtile.effects = rc_ids
+	var mwave: Dictionary = {"extra_destroys": {}}
+	mboard._activate_super_candy(mtile, Vector2i(2, 3), mwave)
+	var rows_hit: Dictionary = {}
+	for c in mwave.extra_destroys:
+		rows_hit[c.y] = true
+	_check(mwave.extra_destroys.size() == 16 and rows_hit.has(3) and rows_hit.has(4), "mirror: copied Row Clearer clears an extra row")
+	# Without the Mirror, one Row Clearer clears one row.
+	RunData.joker_slots = ["row_clearer"]
+	mtile.effects = ["row_clearer"]
+	mwave = {"extra_destroys": {}}
+	mboard._activate_super_candy(mtile, Vector2i(2, 3), mwave)
+	_check(mwave.extra_destroys.size() == 8, "mirror: a single Row Clearer still clears one row")
+	mboard.free()
+	RunData.joker_slots = saved_slots
+	RunData.polished_joker_id = saved_polish
 
 # Bonus slots (6th and later) are duplicated from Slot1 after Slot1 is wired.
 # duplicate() copies node metadata, so wiring must not be tracked in metadata

@@ -17,14 +17,14 @@ A match-3 puzzle game with roguelike meta-progression, built in Godot 4. Inspire
   - Permanent (passive, persist for run): 24
   - Instant (apply on purchase, never enter inventory): 2
 - **Vouchers:** 23
-- **Jokers — 52 total**
+- **Jokers — 53 total**
   - On every match: 14
   - 4-in-a-row super: 8
   - Intersection super: 8
   - 5-in-a-row super: 8
   - Square (2×2) super: 6
-  - Passive: 8
-  - Rarity split: 11 common / 24 uncommon / 17 rare
+  - Passive: 9
+  - Rarity split: 11 common / 24 uncommon / 18 rare
 - **Bosses — 10 total**
   - Normal (antes 1–8): 8
   - Endless-only: 2

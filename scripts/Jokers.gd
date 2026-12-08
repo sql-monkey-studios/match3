@@ -47,6 +47,38 @@ const POLISH_TEXT: Dictionary = {
 	"buffer": "Polished: two free matchless swaps per round.",
 }
 static var _cached_catalog: Array = []
+
+
+# Names of the jokers Joker Polish can't double and Mirror can't copy, from
+# RunData.POLISH_EXCLUDED (Mirror itself left out), in catalog order.
+static func uncopyable_names() -> String:
+	var names: Array = []
+	for j in catalog():
+		if j.id != "mirror" and RunData.POLISH_EXCLUDED.has(j.id):
+			names.append(str(j.name))
+	return ", ".join(names)
+
+
+# Plain one-line note for a joker or item id, or "" if none applies. No
+# newlines or BBCode, so it is safe inside a [hint=] attribute too; callers
+# add their own separator. Mirror and Joker Polish list what they can't copy;
+# each excluded joker says it can't be polished or mirrored.
+static func copy_note(id: String) -> String:
+	match id:
+		"mirror":
+			return "Can't copy: %s." % uncopyable_names()
+		"joker_polish":
+			return "Can't polish: %s, Mirror." % uncopyable_names()
+	if RunData.POLISH_EXCLUDED.has(id):
+		return "Joker Polish can't double this joker, and Mirror can't copy it."
+	return ""
+
+
+# A description with its copy note appended on a new paragraph (for tooltips
+# and shop cards that allow newlines).
+static func with_copy_note(id: String, description: String) -> String:
+	var note: String = copy_note(id)
+	return description if note.is_empty() else "%s\n\n%s" % [description, note]
 static var _cached_by_id: Dictionary = {}
 
 
@@ -205,6 +237,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
 			90,  "passive", "uncommon"))
+	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
+	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
+	list.append(_make("mirror",          "Mirror",
+			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies. Can't copy jokers that Joker Polish can't double.",
+			120, "passive", "rare"))
 
 	return list
 

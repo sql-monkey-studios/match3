@@ -414,9 +414,11 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_name.text = str(joker.get("name", "?"))
 	_tip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
 			else Jokers.category_tag(joker.get("category", ""))
-	var desc: String = str(joker.get("description", ""))
+	var desc: String = Jokers.with_copy_note(jid, str(joker.get("description", "")))
 	if _desc_suffix_provider.is_valid():
 		desc += str(_desc_suffix_provider.call(jid, joker))
+	if jid == "mirror":
+		desc += _mirror_status(slot_index)
 	if negative:
 		desc += "\n\nNegative — does not count against your joker slot limit."
 	_tip_desc.text = desc
@@ -425,6 +427,20 @@ func show_for_slot(slot_index: int) -> void:
 	_resize_tooltip()
 	_position_tooltip(slot_index)
 	_tooltip.show()
+
+
+# Tooltip line for a Mirror (#140): what it copies right now, or why not.
+func _mirror_status(slot_index: int) -> String:
+	var target: String = RunData.mirror_target(slot_index)
+	if target != "":
+		return "\n\n[color=#7fe08a]Copying: %s[/color]" % str(Jokers.by_id(target).get("name", target))
+	var i: int = slot_index + 1
+	while i < RunData.joker_slots.size() and RunData.joker_slots[i] == "mirror":
+		i += 1
+	if i >= RunData.joker_slots.size():
+		return "\n\n[color=#e0a060]Copying nothing: no joker to its right.[/color]"
+	var name: String = str(Jokers.by_id(RunData.joker_slots[i]).get("name", "?"))
+	return "\n\n[color=#e07070]Incompatible: %s can't be copied.[/color]" % name
 
 
 # Re-layout so the panel fits the current description text. Children are
