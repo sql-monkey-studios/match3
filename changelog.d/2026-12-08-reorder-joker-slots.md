@@ -1,0 +1,3 @@
+## [Austin] Dec 8, 2026 — Reorderable joker slots (#139)
+
+Joker slots no longer auto-sort by category. New jokers go to the end of the row, and you can drag a joker onto another slot to move it there, in the round HUD and in the shop; the others shift to make room, and dropping on an empty slot moves it to the end. The order is saved. In a round you can't reorder while a swap or cascade is resolving. This is the first piece of the neighbour-jokers epic (#138): Mirror and Relay will read their neighbours. It also means Apprentice now replays the leftmost on-match joker that would fire. `RunData.move_joker` is new and `_sort_joker_slots` is gone; tests cover the order rules.

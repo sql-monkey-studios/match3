@@ -37,6 +37,7 @@ func run() -> int:
 	_test_debug_win_sticky()
 	_test_single_match_highlight()
 	_test_drag_swap()
+	_test_joker_reorder()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1310,3 +1311,37 @@ func _test_drag_swap() -> void:
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
+
+
+# --- Reorderable joker slots (#139) ------------------------------------------
+
+func _first_joker_of(category: String) -> String:
+	for j in Jokers.catalog():
+		if j.get("category", "") == category:
+			return str(j.id)
+	return ""
+
+
+func _test_joker_reorder() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_bonus: int = RunData.bonus_joker_slots
+	RunData.joker_slots = []
+	RunData.bonus_joker_slots = 5
+	var shape: String = _first_joker_of("shape_4")
+	var on_match: String = _first_joker_of("on_match")
+	var passive: String = _first_joker_of("passive")
+	_check(shape != "" and on_match != "" and passive != "", "reorder: catalog has shape_4, on_match and passive jokers")
+	RunData.add_joker(shape)
+	RunData.add_joker(on_match)
+	RunData.add_joker(passive)
+	_check(RunData.joker_slots == [shape, on_match, passive], "reorder: add_joker keeps buy order (no auto-sort)")
+	_check(RunData.move_joker(2, 0), "reorder: move last to first")
+	_check(RunData.joker_slots == [passive, shape, on_match], "reorder: others shift right")
+	_check(RunData.move_joker(0, 2), "reorder: move first to last")
+	_check(RunData.joker_slots == [shape, on_match, passive], "reorder: others shift left")
+	_check(not RunData.move_joker(1, 1), "reorder: same slot is a no-op")
+	_check(not RunData.move_joker(-1, 0) and not RunData.move_joker(0, 3), "reorder: out of range refused")
+	_check(RunData.joker_slots == [shape, on_match, passive], "reorder: refused moves leave the order alone")
+	_check(RunData.SAVED_FIELDS.has("joker_slots"), "reorder: slot order is a saved field")
+	RunData.joker_slots = saved_slots
+	RunData.bonus_joker_slots = saved_bonus
