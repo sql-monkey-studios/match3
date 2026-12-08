@@ -144,10 +144,16 @@ static func can_polish(joker_id: String) -> bool:
 	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
 
 
-# Returns slot count for the joker, plus 1 if it's the currently polished
-# joker. Hot path — used wherever Board needs "how many copies do I own."
+# Returns the joker's live copy count: slots holding it, plus Mirrors copying
+# it (#140), plus 1 if it's the currently polished joker. Hot path — used
+# wherever Board needs "how many copies do I own", so it counts in place
+# instead of building active_jokers().
 func count_joker_copies(joker_id: String) -> int:
-	var n: int = active_jokers().count(joker_id)
+	var n: int = 0
+	for i in range(joker_slots.size()):
+		var jid: String = joker_slots[i]
+		if jid == joker_id or (jid == "mirror" and mirror_target(i) == joker_id):
+			n += 1
 	if polished_joker_id == joker_id:
 		n += 1
 	return n
@@ -173,7 +179,10 @@ func mirror_target(index: int) -> String:
 # The jokers whose effects are live, in slot order: joker_slots with each
 # Mirror replaced by the joker it copies (and dropped if it copies nothing).
 # Use this for effects; use joker_slots for what is physically owned (shop
-# offers, sell prices, slot limits).
+# offers, sell prices, slot limits). The result is READ-ONLY: with no Mirror
+# owned it is the live joker_slots array itself, so never mutate it.
+# A super candy keeps the effects it spawned with, so a super spawned while a
+# Mirror copied a joker keeps that copy even if the Mirror is later moved.
 func active_jokers() -> Array:
 	if not joker_slots.has("mirror"):
 		return joker_slots

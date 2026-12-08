@@ -1666,8 +1666,14 @@ func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void
 	# Joker Polish doubles the bank rate when Free Lookahead is the polished joker.
 	if _player_has_joker("free_lookahead"):
 		_free_move_armed_this_swap += 2 * RunData.count_joker_copies("free_lookahead")
+	var seen_effects: Dictionary = {}
 	for eid in tile.effects:
-		_dispatch_super_effect(eid, tile, cell, wave)
+		# A repeated id is another copy of the joker: a second owned copy or a
+		# Mirror's copy (#140). It dispatches like Polish's second pass, so
+		# footprint effects add their extra cells instead of re-adding the same
+		# ones, and quantitative effects just fire again.
+		_dispatch_super_effect(eid, tile, cell, wave, seen_effects.has(eid))
+		seen_effects[eid] = true
 		# Joker Polish: fire the polished super-effect a second time with
 		# polish_pass = true. Quantitative branches (Score Spike, Gold Vein, ...)
 		# just double; footprint branches (Row/Col Clearer, Area Bomb, ...) add

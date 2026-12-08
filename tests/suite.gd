@@ -1393,6 +1393,32 @@ func _test_mirror() -> void:
 		if n.contains("\n") or n.contains("["):
 			all_safe = false
 	_check(all_safe, "copy note: single line, no BBCode (safe in [hint=])")
+
+	# A Mirror copying a footprint super joker adds the extra footprint, like
+	# Polish's second pass (review on #247): Row Clearer clears a second row.
+	RunData.joker_slots = ["mirror", "row_clearer"]
+	var rc_cat: String = Jokers.by_id("row_clearer").get("category", "")
+	var rc_ids: Array = []
+	for j in RunData.get_jokers_for_shape(rc_cat):
+		rc_ids.append(j.id)
+	_check(rc_ids == ["row_clearer", "row_clearer"], "mirror: super spawn carries the copied effect twice")
+	var mboard: Board = Board.new()
+	mboard.grid = _grid([])
+	var mtile: Tile = mboard.grid[2][3]
+	mtile.effects = rc_ids
+	var mwave: Dictionary = {"extra_destroys": {}}
+	mboard._activate_super_candy(mtile, Vector2i(2, 3), mwave)
+	var rows_hit: Dictionary = {}
+	for c in mwave.extra_destroys:
+		rows_hit[c.y] = true
+	_check(mwave.extra_destroys.size() == 16 and rows_hit.has(3) and rows_hit.has(4), "mirror: copied Row Clearer clears an extra row")
+	# Without the Mirror, one Row Clearer clears one row.
+	RunData.joker_slots = ["row_clearer"]
+	mtile.effects = ["row_clearer"]
+	mwave = {"extra_destroys": {}}
+	mboard._activate_super_candy(mtile, Vector2i(2, 3), mwave)
+	_check(mwave.extra_destroys.size() == 8, "mirror: a single Row Clearer still clears one row")
+	mboard.free()
 	RunData.joker_slots = saved_slots
 	RunData.polished_joker_id = saved_polish
 
