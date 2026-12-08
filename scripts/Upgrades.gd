@@ -93,7 +93,7 @@ static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == "chance":
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
-	if id == UPGRADE_SPARK:
+	if u.get("kind", "") == "every_nth":
 		if owned <= 0:
 			return "Owned: 0 · next: every %d matches" % spark_interval(1)
 		return "Owned: %d · every %d matches (next: %d)" % [owned, spark_interval(owned), spark_interval(owned + 1)]
