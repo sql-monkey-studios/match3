@@ -419,6 +419,8 @@ func show_for_slot(slot_index: int) -> void:
 		desc += str(_desc_suffix_provider.call(jid, joker))
 	if jid == "mirror":
 		desc += _mirror_status(slot_index)
+	elif jid == "relay":
+		desc += _relay_status(slot_index)
 	if negative:
 		desc += "\n\nNegative — does not count against your joker slot limit."
 	_tip_desc.text = desc
@@ -441,6 +443,26 @@ func _mirror_status(slot_index: int) -> String:
 		return "\n\n[color=#e0a060]Copying nothing: no joker to its right.[/color]"
 	var name: String = str(Jokers.by_id(RunData.joker_slots[i]).get("name", "?"))
 	return "\n\n[color=#e07070]Incompatible: %s can't be copied.[/color]" % name
+
+
+# Tooltip line for a Relay (#141): what it wires together, or why it's idle.
+func _relay_status(slot_index: int) -> String:
+	var pair: Array = RunData.relay_pair(slot_index)
+	if not pair.is_empty():
+		return "\n\n[color=#7fe08a]Relaying: %s -> %s[/color]" % [
+			str(Jokers.by_id(pair[0]).get("name", pair[0])), str(Jokers.by_id(pair[1]).get("name", pair[1]))]
+	var left: String = RunData.effective_joker_at(slot_index - 1)
+	var right: String = RunData.effective_joker_at(slot_index + 1)
+	var why: String
+	if left == "" or right == "":
+		why = "needs a joker on both sides"
+	elif not RunData._relayable(left):
+		why = "%s on its left can't be relayed" % str(Jokers.by_id(left).get("name", left))
+	elif not RunData._relayable(right):
+		why = "%s on its right can't be relayed" % str(Jokers.by_id(right).get("name", right))
+	else:
+		why = "%s on its right can't be fired an extra time" % str(Jokers.by_id(right).get("name", right))
+	return "\n\n[color=#e07070]Inactive: %s.[/color]" % why
 
 
 # Re-layout so the panel fits the current description text. Children are
