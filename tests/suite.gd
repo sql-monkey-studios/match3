@@ -39,6 +39,7 @@ func run() -> int:
 	_test_drag_swap()
 	_test_joker_reorder()
 	_test_mirror()
+	_test_playtest_boot()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -1463,3 +1464,17 @@ func _test_joker_hud_bonus_slots_wired() -> void:
 	RunData.bonus_joker_slots = saved_bonus
 	for n in [root, tooltip, header, tip_name, tip_cat, tip_desc, sell]:
 		n.free()
+
+
+# --- Playtest boot args ---------------------------------------------------------
+
+func _test_playtest_boot() -> void:
+	_check(PlaytestBoot.parse(PackedStringArray(["scene=shop"])).is_empty(), "playtest: off without --playtest")
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "jokers=mirror, lone_wolf", "items=joker_polish,joker_polish", "gold=750", "round=4"]))
+	_check(cfg.scene == "shop" and cfg.gold == 750 and cfg.round == 4, "playtest: scene, gold, round parsed")
+	_check(cfg.jokers == ["mirror", "lone_wolf"], "playtest: jokers parsed in order, trimmed")
+	_check(cfg.items == ["joker_polish", "joker_polish"], "playtest: repeated items kept")
+	_check(cfg.save == false, "playtest: saving off by default")
+	var d: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest"]))
+	_check(d.scene == "main" and d.gold == 500 and d.round == 1, "playtest: defaults")
+	_check(not PlaytestBoot.no_save, "playtest: saving stays on when the game wasn't booted for a playtest")

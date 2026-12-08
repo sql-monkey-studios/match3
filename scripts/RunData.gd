@@ -1595,6 +1595,8 @@ func _save_key(field: String) -> String:
 
 
 func save_game(scene_hint: String = "main", round_state: Dictionary = {}) -> void:
+	if PlaytestBoot.no_save:
+		return   # a playtest boot (PlaytestBoot) never overwrites the real run
 	var data: Dictionary = {
 		"save_version": SAVE_VERSION,
 		"scene": scene_hint,
