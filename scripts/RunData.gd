@@ -135,6 +135,7 @@ var polished_joker_id: String = ""
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
 	"magpie", "sniper", "free_lookahead", "freeze_frame",
+	"mirror",   # Mirror copies a neighbour; Polish on it is undefined, and Mirror never copies these (#140)
 ]
 
 
@@ -146,10 +147,51 @@ static func can_polish(joker_id: String) -> bool:
 # Returns slot count for the joker, plus 1 if it's the currently polished
 # joker. Hot path — used wherever Board needs "how many copies do I own."
 func count_joker_copies(joker_id: String) -> int:
-	var n: int = joker_slots.count(joker_id)
+	var n: int = active_jokers().count(joker_id)
 	if polished_joker_id == joker_id:
 		n += 1
 	return n
+
+
+# --- Mirror (#140) ------------------------------------------------------------
+# A Mirror counts as one more copy of the joker in the slot to its right. A
+# Mirror next to another Mirror copies whatever that one copies (the chain
+# resolves rightwards). A Mirror at the right end, or next to a joker in
+# POLISH_EXCLUDED, copies nothing. Mirror itself is in POLISH_EXCLUDED.
+
+# The joker a Mirror in slot `index` copies, or "" if it copies nothing.
+func mirror_target(index: int) -> String:
+	var i: int = index + 1
+	while i < joker_slots.size():
+		var jid: String = joker_slots[i]
+		if jid != "mirror":
+			return jid if can_polish(jid) else ""
+		i += 1
+	return ""
+
+
+# The jokers whose effects are live, in slot order: joker_slots with each
+# Mirror replaced by the joker it copies (and dropped if it copies nothing).
+# Use this for effects; use joker_slots for what is physically owned (shop
+# offers, sell prices, slot limits).
+func active_jokers() -> Array:
+	if not joker_slots.has("mirror"):
+		return joker_slots
+	var out: Array = []
+	for i in range(joker_slots.size()):
+		var jid: String = joker_slots[i]
+		if jid == "mirror":
+			var target: String = mirror_target(i)
+			if target != "":
+				out.append(target)
+		else:
+			out.append(jid)
+	return out
+
+
+# True if the joker's effect is live, owned directly or copied by a Mirror.
+func has_active_joker(joker_id: String) -> bool:
+	return active_jokers().has(joker_id)
 
 # --- Win condition choice system --------------------------------------------
 
@@ -1386,7 +1428,7 @@ func sell_joker_at(index: int) -> int:
 # Board uses this to gate super candy spawning (and the square-match
 # existence rule specifically: no square joker → square matches don't exist).
 func has_joker_for_shape(shape_category: String) -> bool:
-	for jid in joker_slots:
+	for jid in active_jokers():
 		var j: Dictionary = Jokers.by_id(jid)
 		if j.get("category", "") == shape_category:
 			return true
@@ -1413,7 +1455,7 @@ func get_jokers_for_shape(shape_category: String) -> Array:
 # Generic: all jokers in any category (including "on_match" / "passive").
 func get_jokers_for_category(category: String) -> Array:
 	var out: Array = []
-	for jid in joker_slots:
+	for jid in active_jokers():   # a Mirror's copy counts like an owned copy (#140)
 		var j: Dictionary = Jokers.by_id(jid)
 		if j.get("category", "") == category:
 			out.append(j)

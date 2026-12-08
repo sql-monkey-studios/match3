@@ -38,6 +38,7 @@ func run() -> int:
 	_test_single_match_highlight()
 	_test_drag_swap()
 	_test_joker_reorder()
+	_test_mirror()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -1345,3 +1346,36 @@ func _test_joker_reorder() -> void:
 	_check(RunData.SAVED_FIELDS.has("joker_slots"), "reorder: slot order is a saved field")
 	RunData.joker_slots = saved_slots
 	RunData.bonus_joker_slots = saved_bonus
+
+
+# --- Mirror (#140) -------------------------------------------------------------
+
+func _test_mirror() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_polish: String = RunData.polished_joker_id
+	RunData.polished_joker_id = ""
+	var x: String = _first_joker_of("on_match")
+	_check(not Jokers.by_id("mirror").is_empty(), "mirror: in the catalog")
+	_check(RunData.POLISH_EXCLUDED.has("mirror") and not RunData.can_polish("mirror"), "mirror: Polish can't target it")
+
+	RunData.joker_slots = ["mirror", x]
+	_check(RunData.active_jokers() == [x, x], "mirror: copies the joker to its right")
+	_check(RunData.count_joker_copies(x) == 2, "mirror: counts as one more copy")
+	_check(RunData.get_jokers_for_category("on_match").size() == 2, "mirror: copy shows up in category lookups")
+	_check(RunData.mirror_target(0) == x, "mirror: target is the right neighbour")
+
+	RunData.joker_slots = [x, "mirror"]
+	_check(RunData.active_jokers() == [x] and RunData.count_joker_copies(x) == 1, "mirror: rightmost copies nothing")
+	_check(RunData.mirror_target(1) == "", "mirror: rightmost has no target")
+
+	RunData.joker_slots = ["mirror", "mirror", x]
+	_check(RunData.active_jokers() == [x, x, x], "mirror: a chain of mirrors copies the same joker")
+
+	RunData.joker_slots = ["mirror", "reckless"]
+	_check(RunData.mirror_target(0) == "" and RunData.active_jokers() == ["reckless"], "mirror: Polish-excluded neighbour is incompatible")
+	_check(RunData.count_joker_copies("reckless") == 1, "mirror: incompatible copy adds nothing")
+
+	RunData.joker_slots = [x]
+	_check(RunData.active_jokers() == [x], "mirror: no mirror leaves the list unchanged")
+	RunData.joker_slots = saved_slots
+	RunData.polished_joker_id = saved_polish

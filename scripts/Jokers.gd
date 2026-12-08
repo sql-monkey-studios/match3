@@ -205,6 +205,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
 			90,  "passive", "uncommon"))
+	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
+	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
+	list.append(_make("mirror",          "Mirror",
+			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies. Can't copy jokers that Joker Polish can't double.",
+			120, "passive", "rare"))
 
 	return list
 

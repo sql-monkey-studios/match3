@@ -1393,7 +1393,7 @@ func _on_joker_wax_pressed() -> void:
 		return
 	# Build a list of owned on_match jokers to pick from.
 	var on_match_jokers: Array = []
-	for jid in RunData.joker_slots:
+	for jid in RunData.active_jokers():
 		if Jokers.by_id(jid).get("category", "") == "on_match" and not on_match_jokers.has(jid):
 			on_match_jokers.append(jid)
 	if on_match_jokers.is_empty():

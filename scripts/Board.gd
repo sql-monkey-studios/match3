@@ -638,7 +638,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			# copy, Polish adds one) is committed for 0 swaps instead of 2. The
 			# round-scoped charge is spent BEFORE the banked-swap check so a banked
 			# swap is kept. Same refund-before-move_made invariant as Sticky Candy.
-			if RunData.joker_slots.has("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
+			if RunData.has_active_joker("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
 				_buffer_uses += 1
 				_streak_bonus = 0
 				move_refunded.emit(1)   # +1 pre-cancel
@@ -709,7 +709,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 
 # True if the player currently owns a joker with the given id (any slot).
 func _player_has_joker(joker_id: String) -> bool:
-	return RunData.joker_slots.has(joker_id)
+	return RunData.has_active_joker(joker_id)   # Mirror copies count (#140)
 
 
 # Current streak bonus in chips. Main polls this each frame to keep the HUD
@@ -1366,7 +1366,7 @@ func _resolve_cascade() -> void:
 			# First on_match joker (in slot order) whose replay would really do
 			# something. The use is only spent when one fires (#82).
 			var first_on_match_id: String = ""
-			for jid in RunData.joker_slots:
+			for jid in RunData.active_jokers():
 				if Jokers.by_id(jid).get("category", "") == "on_match" and _on_match_would_fire(jid, groups, wave):
 					first_on_match_id = jid
 					break
@@ -1825,7 +1825,7 @@ func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
 	var wax_id: String = RunData.wax_joker_id
 	RunData.wax_joker_id = ""
 	# Only fire if the joker is still owned.
-	if not RunData.joker_slots.has(wax_id):
+	if not RunData.has_active_joker(wax_id):
 		return
 	# Fire the joker's on_match effect twice (it already fired once in normal dispatch).
 	_dispatch_on_match_effects_for_joker(wax_id, groups, wave)
