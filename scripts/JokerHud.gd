@@ -404,7 +404,7 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_name.text = str(joker.get("name", "?"))
 	_tip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
 			else Jokers.category_tag(joker.get("category", ""))
-	var desc: String = str(joker.get("description", ""))
+	var desc: String = Jokers.with_copy_note(jid, str(joker.get("description", "")))
 	if _desc_suffix_provider.is_valid():
 		desc += str(_desc_suffix_provider.call(jid, joker))
 	if jid == "mirror":

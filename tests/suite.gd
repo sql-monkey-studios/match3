@@ -1377,5 +1377,20 @@ func _test_mirror() -> void:
 
 	RunData.joker_slots = [x]
 	_check(RunData.active_jokers() == [x], "mirror: no mirror leaves the list unchanged")
+
+	# Copy notes: Mirror and Joker Polish name what they can't copy, each
+	# excluded joker says so, others get nothing, and notes are hint-safe.
+	var mnote: String = Jokers.copy_note("mirror")
+	_check(mnote.contains(str(Jokers.by_id("reckless").name)) and mnote.contains(str(Jokers.by_id("stonks").name)), "copy note: Mirror lists excluded jokers")
+	_check(not mnote.contains("Mirror"), "copy note: Mirror doesn't list itself")
+	_check(Jokers.copy_note("joker_polish").contains("Mirror"), "copy note: Joker Polish lists Mirror too")
+	_check(Jokers.copy_note("reckless") != "", "copy note: excluded joker says it can't be copied")
+	_check(Jokers.copy_note(x) == "", "copy note: normal joker has none")
+	var all_safe: bool = true
+	for id in ["mirror", "joker_polish", "reckless"]:
+		var n: String = Jokers.copy_note(id)
+		if n.contains("\n") or n.contains("["):
+			all_safe = false
+	_check(all_safe, "copy note: single line, no BBCode (safe in [hint=])")
 	RunData.joker_slots = saved_slots
 	RunData.polished_joker_id = saved_polish

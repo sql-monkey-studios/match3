@@ -766,6 +766,9 @@ func _refresh_items_label() -> void:
 				else:
 					line = nm
 		var desc: String = String(item.get("description", ""))
+		var note: String = Jokers.copy_note(id)
+		if note != "":
+			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
 			lines.append("[hint=%s]%s[/hint]" % [desc, line])
 		else:

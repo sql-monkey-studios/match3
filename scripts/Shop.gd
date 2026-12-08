@@ -396,6 +396,9 @@ func _refresh_items_label() -> void:
 				else:
 					line = nm
 		var desc: String = String(item.get("description", ""))
+		var note: String = Jokers.copy_note(id)
+		if note != "":
+			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
 			lines.append("[hint=%s]%s[/hint]" % [desc, line])
 		else:
@@ -470,7 +473,7 @@ func _refresh_card(i: int) -> void:
 		card.desc_label.text = "[center]%s tiles spawn slightly more often.\n[b]+5%%[/b] spawn weight per copy. Stacks.[/center]" % [icon_small]
 	else:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
-		var desc_text: String = offer.description
+		var desc_text: String = Jokers.with_copy_note(str(offer.get("id", "")), offer.description)
 		if is_negative:
 			desc_text += "\n\n[color=%s][b]Negative:[/b] does not count against your joker slot limit.[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
