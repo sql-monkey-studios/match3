@@ -155,23 +155,45 @@ static func place_board(board: Node) -> void:
 
 # Make the scenario's swap, wait for it (and the round end, if the scenario has
 # a target), then save a screenshot to shot_path and quit when one was asked for.
+# shot= needs a windowed run: under --headless the dummy renderer has no
+# viewport image, so the screenshot fails with an error and the run still quits.
 static func _autoplay(board: Node, sc: Dictionary) -> void:
 	var tree: SceneTree = board.get_tree()
 	await tree.create_timer(0.6).timeout   # let the first frames draw
+	if not await _wait_until(tree, func() -> bool: return not board.busy, 8.0):
+		push_warning("[Playtest] board still busy after 8s; swapping anyway")
 	var swap: Array = sc.get("swap", [])
 	if swap.size() == 2:
 		await board._try_swap(swap[0], swap[1])
 	var main: Node = board.get_parent()
-	var waited: float = 0.0
-	while waited < 8.0 and (board.busy or (sc.has("target") and not main.round_over)):
-		await tree.create_timer(0.1).timeout
-		waited += 0.1
+	var settled := func() -> bool:
+		return not board.busy and not (sc.has("target") and not main.round_over)
+	if not await _wait_until(tree, settled, 8.0):
+		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
 	await tree.create_timer(1.2).timeout   # result overlay and toasts settle
 	if shot_path != "":
-		var img: Image = board.get_viewport().get_texture().get_image()
+		var img: Image = null
+		if DisplayServer.get_name() != "headless":
+			img = board.get_viewport().get_texture().get_image()
+		if img == null:
+			printerr("[Playtest] screenshot %s failed: no viewport image (shot= needs a windowed run, not --headless)" % shot_path)
+			tree.quit(1)
+			return
 		var err: int = img.save_png(shot_path)
 		print("[Playtest] screenshot %s (%s)" % [shot_path, "ok" if err == OK else "error %d" % err])
-		tree.quit()
+		tree.quit(0 if err == OK else 1)
+
+
+# Polls done() every 0.1s until it is true or timeout seconds pass. True when
+# done() came true in time.
+static func _wait_until(tree: SceneTree, done: Callable, timeout: float) -> bool:
+	var waited: float = 0.0
+	while not done.call():
+		if waited >= timeout:
+			return false
+		await tree.create_timer(0.1).timeout
+		waited += 0.1
+	return true
 
 
 # Called first thing by StartMenu._ready. True when it took over the launch.

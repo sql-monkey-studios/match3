@@ -22,12 +22,15 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   swap         [Vector2i, Vector2i]: the move under test
-#   target       optional round score target for the playtest (e.g. so one swap
-#                wins the round); the headless runner always keeps it unreachable
+#   target       optional round score target (e.g. so one swap wins the round);
+#                with it, the runner and autoplay play to round end and read that
+#                round's stats from history. Only a Score round (WIN_SCORE) ends
+#                on it; without a target the round must not end mid-scenario
 #   expect       checks on RunData.round_stats.cur after the swap settles:
 #                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key,
-#                plus gold_gain (gold earned by the swap and, with `target`, the
-#                round-end payout)
+#                plus gold_gain: the total change in RunData.gold over the
+#                scenario (swap effects, Cash Cascade and, with `target`, the
+#                whole round-end payout including interest)
 #
 # To add one: append a dict to all(), keep the board free of matches before
 # the swap (the runner checks), and run the runner on it.

@@ -111,6 +111,8 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	elif hist.size() != hist_before:
 		fails.append("the round ended during the scenario, so its stats were reset; keep the target unreachable")
 	stats = stats.duplicate()
+	# Total gold change over the scenario (swap effects, Cash Cascade, and with a
+	# target the whole round-end payout, interest included), not just one source.
 	stats["gold_gain"] = RunData.gold - gold_before
 	last_detail = "score %d, big_pop %d, supers %d, swaps %d, gold_gain %d" % [board.score, int(stats.get("big_pop", 0)),
 			int(stats.get("supers", 0)), int(stats.get("swaps", 0)), int(stats.gold_gain)]

@@ -67,3 +67,23 @@ jobs:
             echo "scenarios failed"
             exit 1
           fi
+
+      # Playtest autoplay (scripts/PlaytestBoot.gd) must quit on its own, even
+      # under --headless where shot= has no viewport image (it used to hang).
+      - name: Playtest autoplay quits
+        run: |
+          code=0
+          timeout 120 godot --headless --path . -- --playtest scenario=leftover_taper autoplay=1 shot=/tmp/pt.png > /tmp/playtest.log 2>&1 || code=$?
+          cat /tmp/playtest.log
+          if [ "$code" -eq 124 ]; then
+            echo "playtest autoplay did not quit within 120s"
+            exit 1
+          fi
+          if grep -E "SCRIPT ERROR|Failed to load script|Parse Error" /tmp/playtest.log; then
+            echo "playtest autoplay hit script errors"
+            exit 1
+          fi
+          if ! grep -q "\[Playtest\] screenshot" /tmp/playtest.log; then
+            echo "playtest autoplay never reached the screenshot step"
+            exit 1
+          fi
