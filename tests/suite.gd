@@ -1616,6 +1616,24 @@ func _test_upgrades() -> void:
 		and Upgrades.spark_interval(5) == 8, "spark: 12 / 11 / 8 at 1 / 2 / 5 copies")
 	_check(Upgrades.spark_interval(9) == 4 and Upgrades.spark_interval(50) == 4, "spark: floor of 4")
 	_check(Upgrades.by_id(Upgrades.UPGRADE_SPARK).get("kind", "") == "every_nth", "spark: in the catalog")
+	# Lightning (#262): a chance upgrade in the catalog; matched groups that roll
+	# it become bolt origins (never a super spawn cell).
+	_check(Upgrades.by_id(Upgrades.UPGRADE_LIGHTNING).get("kind", "") == "chance", "lightning upgrade: in the catalog")
+	var lb: Board = Board.new()
+	var lg1: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	var lg2: Dictionary = {"cells": [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5)]}
+	RunData.upgrade_counts = {}
+	_check(lb._lightning_upgrade_origins([lg1, lg2], {}).is_empty(), "lightning upgrade: no copies, no origins")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 500}   # ~100%
+	var lo: Array = lb._lightning_upgrade_origins([lg1, lg2], {})
+	_check(lo.size() == 2 and lo[0] in lg1.cells and lo[1] in lg2.cells,
+		"lightning upgrade: each rolling group gives one origin in its own cells")
+	var lkeep: Dictionary = {Vector2i(0, 0): {}, Vector2i(1, 0): {}, Vector2i(0, 5): {}, Vector2i(1, 5): {}}
+	var lo2: Array = lb._lightning_upgrade_origins([lg1, lg2], lkeep)
+	_check(lo2 == [Vector2i(2, 0), Vector2i(2, 5)], "lightning upgrade: skips super spawn cells")
+	var lall: Dictionary = {Vector2i(0, 0): {}, Vector2i(1, 0): {}, Vector2i(2, 0): {}}
+	_check(lb._lightning_upgrade_origins([lg1], lall).is_empty(), "lightning upgrade: no free cell, no origin")
+	lb.free()
 	# Counter: every group counts; the group that reaches N gets a wildcard
 	# cell (never a super spawn cell), and the counter carries the remainder.
 	var sb: Board = Board.new()

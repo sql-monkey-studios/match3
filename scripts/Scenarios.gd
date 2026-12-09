@@ -171,6 +171,16 @@ static func all() -> Array:
 			"expect": {"sparks_max": 0},
 		},
 		{
+			"name": "lightning_upgrade",
+			"about": "Lightning upgrade x90 (99% a match): a plain match fires a 3-hop bolt from one of its candies (#262).",
+			"try": "Make the highlighted swap: a bolt leaves one of the matched candies and pops up to 3 neighbouring candies with the match.",
+			"jokers": [],
+			"upgrades": {"lightning": 90},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 1, "lightning_max": 24, "lightning_credited_min": 1},
+		},
+		{
 			"name": "lightning_basic",
 			"about": "A charged candy in a match fires one 3-hop bolt that pops 3 more candies (#185).",
 			"try": "Make the highlighted swap: the charged candy (zig-zag spark, top-left) sends a bolt through 3 neighbouring candies; they pop with the match (6 tiles).",

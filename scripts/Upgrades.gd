@@ -13,6 +13,7 @@ class_name Upgrades
 
 const UPGRADE_BLAST: String = "blast"
 const UPGRADE_SPARK: String = "spark"
+const UPGRADE_LIGHTNING: String = "lightning"
 
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
@@ -49,6 +50,12 @@ static func _build_catalog() -> Array:
 			"name": "Spark",
 			"kind": "every_nth",
 			"description": "Every Nth match this round leaves a wildcard candy in one of its cells.",
+		},
+		{
+			"id": UPGRADE_LIGHTNING,
+			"name": "Lightning",
+			"kind": "chance",
+			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits.",
 		},
 	]
 
