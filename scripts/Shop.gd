@@ -511,7 +511,8 @@ func _refresh_card(i: int) -> void:
 	var is_negative: bool = offer.get("is_negative", false)
 	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
 	if is_negative:
-		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color][/font_size][/center]%s" % [GameUI.NEGATIVE_HEX, rarity_line]
+		# One line, so the name label has room for the rarity (#288).
+		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [GameUI.NEGATIVE_HEX, rarity_hex, rarity_name]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
 		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 38)
