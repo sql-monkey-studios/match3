@@ -528,9 +528,10 @@ func _refresh_card(i: int) -> void:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = Jokers.with_copy_note(str(offer.get("id", "")), offer.description)
 		if is_negative:
-			desc_text += "\n\n[color=%s][b]Negative:[/b] does not count against your joker slot limit.[/color]" % GameUI.NEGATIVE_HEX
+			desc_text += "\n[color=%s][b]Negative:[/b] +1 joker slot[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
-	_fit_desc(card.desc_label)
+	# Jokers carry the longest text (copy note + Negative line): allow one more step.
+	_fit_desc(card.desc_label, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12])
 
 	card.type_label.text = _category_label(offer)
 	card.cost_label.text = "%dg" % offer.cost
