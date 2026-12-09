@@ -30,6 +30,7 @@ const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/feedback/match3"
 # What the hub accepts (claude-hive hub/src/server/feedback.ts parseReport).
 const HIVE_TEXT_MAX: int = 1000
 const HIVE_CONTEXT_MAX: int = 700
+const HIVE_NAME_MAX: int = 40
 # A stalled hub must not leave the modal on "Sending..." forever.
 const REQUEST_TIMEOUT_SECONDS: float = 15.0
 
@@ -150,6 +151,7 @@ func _open_modal() -> void:
 	_name_input.position = Vector2(16, 402)
 	_name_input.size = Vector2(MODAL_W - 32, 28)
 	_name_input.placeholder_text = "(anonymous if blank)"
+	_name_input.max_length = HIVE_NAME_MAX   # the hub refuses longer names with a 400
 	panel.add_child(_name_input)
 
 	_status_label = Label.new()
