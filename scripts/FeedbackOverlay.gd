@@ -21,13 +21,17 @@ const ENTRY_CONTEXT: String  = "entry.1179478470"
 const FEEDBACK_ENABLED: bool = false
 
 # Hive route (#204, grill round 5): when set, Send posts a JSON report to this
-# hive-hub endpoint, which rate-limits it and posts it to the match3 feedback
-# channel in the studio Discord; the triagemaster files it as a needs-triage
-# issue. Empty until the claude-hive endpoint ships; then set it and flip
-# FEEDBACK_ENABLED. The hub must answer CORS for the web build (HTTPRequest on
-# web is a CORS fetch). The Google Form route below stays as the fallback until
-# this is live, then is retired with /tf.
-const HIVE_FEEDBACK_URL: String = ""
+# hive-hub endpoint (claude-hive hub, POST /report/<project>), which rate-limits
+# it, posts it to #match3-bugs in the studio Discord and files a needs-triage
+# issue. The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch
+# gets the real status too. The Google Form route below is only used while this
+# is empty, and is retired with /tf.
+const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/report/match3"
+# What the hub accepts (claude-hive hub/src/server/discord.ts parseGameReport).
+const HIVE_TEXT_MAX: int = 1500
+const HIVE_CONTEXT_MAX: int = 4000
+# A stalled hub must not leave the modal on "Sending..." forever.
+const REQUEST_TIMEOUT_SECONDS: float = 15.0
 
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
@@ -59,6 +63,7 @@ func _ready() -> void:
 	layer = 50  # above scene UI but below modal pickers (which use 100)
 	_build_button()
 	_request = HTTPRequest.new()
+	_request.timeout = REQUEST_TIMEOUT_SECONDS
 	add_child(_request)
 	_request.request_completed.connect(_on_request_completed)
 
@@ -182,6 +187,9 @@ func _on_send_pressed() -> void:
 	if text.is_empty():
 		_status_label.text = "Please describe the feedback first."
 		return
+	if HIVE_FEEDBACK_URL != "" and text.length() > HIVE_TEXT_MAX:
+		_status_label.text = "Please keep it under %d characters (now %d)." % [HIVE_TEXT_MAX, text.length()]
+		return
 	_send_button.disabled = true
 	_cancel_button.disabled = true
 	_status_label.text = "Sending..."
@@ -232,8 +240,23 @@ static func hive_payload(type_str: String, text: String, name_str: String, conte
 		"text": text,
 		"name": name_str,
 		"version": RunData.VERSION,
-		"context": context,
+		"context": context.left(HIVE_CONTEXT_MAX),
 	}
+
+
+# The status line for a finished hive send, or "" when the hub took the report.
+# Only a 2xx counts (the hub answers 201); a network, TLS or timeout failure
+# arrives as `result` with code 0, and 429 is the hub's rate limit.
+static func hive_result_text(result: int, code: int) -> String:
+	if result == HTTPRequest.RESULT_TIMEOUT:
+		return "The server didn't answer. Try again?"
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return "Couldn't reach the server (error %d). Try again?" % result
+	if code >= 200 and code < 300:
+		return ""
+	if code == 429:
+		return "Too many reports right now. Try again in a few minutes."
+	return "Send failed (HTTP %d). Try again?" % code
 
 
 # Web path: Godot's HTTPRequest issues fetches in CORS mode, and Google Forms'
@@ -261,17 +284,23 @@ func _submit_via_js(body: String) -> void:
 	_show_toast("Thanks — feedback sent!")
 
 
-func _on_request_completed(_result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
-	# Native only. Google Forms returns 200 (or a 302 to "thanks"). Anything
-	# in [200, 400) counts as accepted. Web doesn't reach this path — see
-	# _submit_via_js() above for why.
-	var accepted: bool = (code >= 200 and code < 400)
-	if accepted:
+func _on_request_completed(result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
+	# Hive route (native and web): see hive_result_text. Form route (native
+	# only; web goes through _submit_via_js): Google Forms returns 200 or a 302
+	# to "thanks", so anything in [200, 400) counts as accepted.
+	var failed: String
+	if HIVE_FEEDBACK_URL != "":
+		failed = hive_result_text(result, code)
+	elif result != HTTPRequest.RESULT_SUCCESS:
+		failed = "Couldn't reach the server (error %d). Try again?" % result
+	else:
+		failed = "" if (code >= 200 and code < 400) else "Send failed (HTTP %d). Try again?" % code
+	if failed == "":
 		_close_modal()
 		_show_toast("Thanks — feedback sent!")
 		return
 	if _status_label != null and is_instance_valid(_status_label):
-		_status_label.text = "Send failed (HTTP %d). Try again?" % code
+		_status_label.text = failed
 	if _send_button != null and is_instance_valid(_send_button):
 		_send_button.disabled = false
 	if _cancel_button != null and is_instance_valid(_cancel_button):
