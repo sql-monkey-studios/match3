@@ -1620,6 +1620,23 @@ func _test_feedback_payload() -> void:
 	_check(p.version == RunData.VERSION and str(p.context).contains("Round: 2"), "feedback: payload carries version and context")
 	_check(JSON.parse_string(JSON.stringify(p)) is Dictionary, "feedback: payload is valid JSON")
 	_check(overlay_script.HIVE_FEEDBACK_URL == "" or overlay_script.HIVE_FEEDBACK_URL.begins_with("https://"), "feedback: hive URL empty or https")
+	# The keys and values the hub's parseGameReport accepts (claude-hive hub, #204).
+	var keys: Array = p.keys()
+	keys.sort()
+	_check(keys == ["context", "game", "name", "text", "type", "version"], "feedback: payload has exactly the hub's keys")
+	_check(overlay_script.TYPES == ["Bug", "Balance", "Confusing UI", "Idea", "Other"], "feedback: types match the hub's list")
+	var ver := RegEx.new()
+	ver.compile("^0[.][0-9]+$")
+	_check(ver.search(str(p.version)) != null, "feedback: version is 0.<PR number>")
+	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/feedback/match3"), "feedback: hive URL is the match3 feedback route")
+	var long_ctx: String = "x".repeat(overlay_script.HIVE_CONTEXT_MAX + 50)
+	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the hub's limit")
+	# Send results: only 2xx is sent; network/timeout errors and 429 get their own text.
+	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 201) == "", "feedback: 201 is sent")
+	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 302) != "", "feedback: a redirect is not sent")
+	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 429).contains("Too many"), "feedback: 429 says rate limited")
+	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_TIMEOUT, 0).contains("didn't answer"), "feedback: timeout has its own text")
+	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_CANT_CONNECT, 0).contains("Couldn't reach"), "feedback: network error uses the result")
 
 
 # --- Leftover-swap taper (#258) -------------------------------------------------
