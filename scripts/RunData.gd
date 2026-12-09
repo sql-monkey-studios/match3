@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.275"
+const VERSION: String = "0.276"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -42,6 +42,10 @@ const TARGET_COLOR_TILES_PER_ANTE: int = 3
 const BASE_COTTON_CANDY_COUNT: int = 8
 const COTTON_CANDY_PER_ANTE: int = 1
 const BASE_JELLY_COUNT: int = 12
+# Seed tiles (#111): how many seeds a fresh round scatters. 0 until the owner
+# decides where seeds come from (ante gate, win condition, shop); the layer,
+# watering and hatching are all live and reachable via Board.place_seed.
+const SEEDS_PER_ROUND: int = 0
 const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
 # Layers per jelly cell during the Layered Jelly boss. Each layer requires one
@@ -1103,7 +1107,24 @@ func consume_pending_banked_swaps() -> void:
 	pending_banked_swaps = 0
 
 
+# --- Seeds (#111) -----------------------------------------------------------
+
+func seed_count_for_round() -> int:
+	return SEEDS_PER_ROUND
+
+
+# Rarity of a freshly spawned seed: mostly common.
+func seed_rarity_roll() -> String:
+	var r: int = randi() % 100
+	if r < 70:
+		return SeedData.COMMON
+	if r < 93:
+		return SeedData.UNCOMMON
+	return SeedData.RARE
+
+
 # --- Gold -------------------------------------------------------------------
+
 
 func add_gold(amount: int) -> void:
 	gold += amount
