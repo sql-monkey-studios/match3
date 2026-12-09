@@ -14,10 +14,15 @@ class_name Upgrades
 const UPGRADE_BLAST: String = "blast"
 const UPGRADE_SPARK: String = "spark"
 const UPGRADE_LIGHTNING: String = "lightning"
+# Hot Cells upgrades (#132): only offered while the Hot Cells joker is owned.
+const UPGRADE_HOTTER: String = "hotter"
+const UPGRADE_QUICKER: String = "quicker"
+const UPGRADE_SEARING: String = "searing"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # each copy is a 5% roll, see chance()
 const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_interval()
+const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by id (#132)
 
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
@@ -26,6 +31,13 @@ const ROW_SIZE: int = 3             # upgrades offered per shop visit
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
+# Hot Cells (#132): base spawn interval (swaps), cells per spawn, payout per candy.
+const HOT_BASE_INTERVAL: int = 3
+const HOT_MIN_INTERVAL: int = 1
+const HOT_BASE_PER_SPAWN: int = 2
+const HOT_BASE_POINTS: int = 75
+const HOT_SEARING_POINTS: int = 25   # +25 per Searing copy
+const HOT_JOKER: String = "hot_cells"
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -61,6 +73,27 @@ static func _build_catalog() -> Array:
 			"kind": KIND_CHANCE,
 			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits.",
 		},
+		{
+			"id": UPGRADE_HOTTER,
+			"name": "Hotter",
+			"kind": KIND_HOT_CELLS,
+			"requires_joker": HOT_JOKER,
+			"description": "Hot Cells: each spawn lights 1 more cell, and 2 more can glow at once.",
+		},
+		{
+			"id": UPGRADE_QUICKER,
+			"name": "Quicker",
+			"kind": KIND_HOT_CELLS,
+			"requires_joker": HOT_JOKER,
+			"description": "Hot Cells: cells start to glow 1 swap sooner (at most every swap).",
+		},
+		{
+			"id": UPGRADE_SEARING,
+			"name": "Searing",
+			"kind": KIND_HOT_CELLS,
+			"requires_joker": HOT_JOKER,
+			"description": "Hot Cells: each candy matched on a glowing cell pays 25 more base points.",
+		},
 	]
 
 
@@ -88,12 +121,57 @@ static func spark_interval(copies: int) -> int:
 	return maxi(SPARK_MIN_INTERVAL, SPARK_BASE_INTERVAL - (copies - 1))
 
 
+# Hot Cells numbers (#132). Negative copy counts clamp to 0.
+static func hot_interval(quicker: int) -> int:
+	return maxi(HOT_MIN_INTERVAL, HOT_BASE_INTERVAL - maxi(quicker, 0))
+
+
+static func hot_per_spawn(hotter: int) -> int:
+	return HOT_BASE_PER_SPAWN + maxi(hotter, 0)
+
+
+static func hot_cap(hotter: int) -> int:
+	return 2 * hot_per_spawn(hotter)
+
+
+# Cells one spawn may add when `current` are already hot: fills up to the cap.
+static func hot_spawn_room(current: int, hotter: int) -> int:
+	return clampi(hot_cap(hotter) - current, 0, hot_per_spawn(hotter))
+
+
+# Base points per matched candy on a hot cell, per joker copy (before copies).
+static func hot_payout(searing: int) -> int:
+	return HOT_BASE_POINTS + HOT_SEARING_POINTS * maxi(searing, 0)
+
+
+# Is this upgrade worth offering right now? False while its joker is not owned
+# (ownership reads joker_slots), and for Quicker once the interval is at its floor.
+static func offerable(id: String) -> bool:
+	var u: Dictionary = by_id(id)
+	var req: String = String(u.get("requires_joker", ""))
+	if req != "" and not RunData.joker_slots.has(req):
+		return false
+	if id == UPGRADE_QUICKER and hot_interval(RunData.upgrade_count(UPGRADE_QUICKER)) <= HOT_MIN_INTERVAL:
+		return false
+	return true
+
+
+# The ids of `ids` that may show in the shop row now, order kept.
+static func shown_ids(ids: Array) -> Array:
+	var out: Array = []
+	for id in ids:
+		if offerable(String(id)):
+			out.append(id)
+	return out
+
+
 # Ids for one shop visit's Upgrades row: all of them while there are at most
-# `n`, otherwise `n` distinct ids at random.
+# `n`, otherwise `n` distinct ids at random. Only offerable ones are drawn.
 static func roll_row(n: int = ROW_SIZE) -> Array:
 	var ids: Array = []
 	for u in catalog():
-		ids.append(u.id)
+		if offerable(u.id):
+			ids.append(u.id)
 	ids.shuffle()
 	return ids.slice(0, mini(n, ids.size()))
 
@@ -108,6 +186,8 @@ static func status_line(id: String, owned: int) -> String:
 		if owned <= 0:
 			return "Owned: 0 · next: every %d matches" % spark_interval(1)
 		return "Owned: %d · every %d matches (next: %d)" % [owned, spark_interval(owned), spark_interval(owned + 1)]
+	if u.get("kind", "") == KIND_HOT_CELLS:
+		return _hot_status(id, owned)
 	return "Owned: %d" % owned
 
 
@@ -118,9 +198,37 @@ static func owned_lines() -> Array:
 	for u in catalog():
 		var n: int = RunData.upgrade_count(u.id)
 		if n > 0:
-			lines.append("[hint=%s · %s][color=#3cc8b4]%s[/color] ×%d[/hint]" % [
-				u.description, status_line(u.id, n), u.name, n])
+			var note: String = ""
+			if String(u.get("requires_joker", "")) != "" and not RunData.joker_slots.has(String(u.requires_joker)):
+				note = " · needs the Hot Cells joker"
+			lines.append("[hint=%s · %s%s][color=#3cc8b4]%s[/color] ×%d[/hint]" % [
+				u.description, status_line(u.id, n), note, u.name, n])
 	return lines
+
+
+static func _hot_status(id: String, owned: int) -> String:
+	match id:
+		UPGRADE_HOTTER:
+			var nxt: String = "%d per spawn, up to %d" % [hot_per_spawn(owned + 1), hot_cap(owned + 1)]
+			if owned <= 0:
+				return "Owned: 0 · next: " + nxt
+			return "Owned: %d · %d per spawn, up to %d (next: %d, up to %d)" % [
+				owned, hot_per_spawn(owned), hot_cap(owned), hot_per_spawn(owned + 1), hot_cap(owned + 1)]
+		UPGRADE_QUICKER:
+			if owned <= 0:
+				return "Owned: 0 · next: every %s" % _every(hot_interval(1))
+			if hot_interval(owned) <= HOT_MIN_INTERVAL:
+				return "Owned: %d · every swap (max)" % owned
+			return "Owned: %d · every %s (next: every %s)" % [owned, _every(hot_interval(owned)), _every(hot_interval(owned + 1))]
+		UPGRADE_SEARING:
+			if owned <= 0:
+				return "Owned: 0 · next: +%d per hot candy" % hot_payout(1)
+			return "Owned: %d · +%d per hot candy (next: +%d)" % [owned, hot_payout(owned), hot_payout(owned + 1)]
+	return "Owned: %d" % owned
+
+
+static func _every(n: int) -> String:
+	return "swap" if n <= 1 else "%d swaps" % n
 
 
 static func _pct(p: float) -> String:

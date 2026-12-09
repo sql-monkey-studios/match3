@@ -43,6 +43,8 @@ func run() -> int:
 	_test_relay()
 	_test_edge_corner_jokers()
 	_test_row_column_jokers()
+	_test_hot_upgrades()
+	_test_hot_cells()
 	_test_jelly_farmer()
 	_test_feedback_payload()
 	_test_leftover_taper()
@@ -1780,6 +1782,228 @@ func _test_row_column_jokers() -> void:
 	_check(fresh.has("floor_points") and fresh.has("lane_refunds"), "stats_new has floor_points and lane_refunds")
 	board.free()
 	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Hot Cells (#132): upgrade numbers, gating and status lines.
+func _test_hot_upgrades() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
+	RunData.upgrade_counts = {}
+	_check(Upgrades.hot_interval(0) == 3 and Upgrades.hot_interval(1) == 2 and Upgrades.hot_interval(2) == 1 and Upgrades.hot_interval(3) == 1 and Upgrades.hot_interval(-4) == 3, "hot upgrades: interval 3,2,1,1")
+	_check(Upgrades.hot_per_spawn(0) == 2 and Upgrades.hot_per_spawn(1) == 3 and Upgrades.hot_per_spawn(2) == 4, "hot upgrades: per spawn 2,3,4")
+	_check(Upgrades.hot_cap(0) == 4 and Upgrades.hot_cap(1) == 6 and Upgrades.hot_cap(2) == 8, "hot upgrades: cap 4,6,8")
+	_check(Upgrades.hot_spawn_room(3, 0) == 1 and Upgrades.hot_spawn_room(4, 0) == 0 and Upgrades.hot_spawn_room(0, 1) == 3 and Upgrades.hot_spawn_room(9, 0) == 0 and Upgrades.hot_spawn_room(0, 0) == 2, "hot upgrades: spawn room fills to the cap")
+	_check(Upgrades.hot_payout(0) == 75 and Upgrades.hot_payout(1) == 100 and Upgrades.hot_payout(2) == 125, "hot upgrades: payout 75 + 25 per Searing")
+	_check(Upgrades.cost(0) == 30 and RunData.upgrade_cost(Upgrades.UPGRADE_HOTTER) == 30, "hot upgrades: price formula unchanged")
+	for id in [Upgrades.UPGRADE_HOTTER, Upgrades.UPGRADE_QUICKER, Upgrades.UPGRADE_SEARING]:
+		var u: Dictionary = Upgrades.by_id(id)
+		var latin1: bool = true
+		for s in [String(u.get("name", "")), String(u.get("description", "")), Upgrades.status_line(id, 0), Upgrades.status_line(id, 1), Upgrades.status_line(id, 2)]:
+			for ch in s:
+				if ch.unicode_at(0) > 0xFF:
+					latin1 = false
+		_check(not u.is_empty() and latin1, "hot upgrades: %s is in the catalog with Latin-1 text" % id)
+	# Gating: only while Hot Cells is owned.
+	RunData.joker_slots = ["penny"]
+	_check(not Upgrades.offerable(Upgrades.UPGRADE_HOTTER) and not Upgrades.offerable(Upgrades.UPGRADE_QUICKER) and not Upgrades.offerable(Upgrades.UPGRADE_SEARING), "hot gating: none offered without the joker")
+	_check(Upgrades.offerable(Upgrades.UPGRADE_BLAST), "hot gating: Blast is always offered")
+	var seen_hot: bool = false
+	for _i in range(100):
+		for id in Upgrades.roll_row():
+			if Upgrades.by_id(id).get("requires_joker", "") == "hot_cells":
+				seen_hot = true
+	_check(not seen_hot, "hot gating: 100 rolls without the joker never show a Hot Cells upgrade")
+	RunData.joker_slots = ["hot_cells"]
+	var seen: Dictionary = {}
+	for _i in range(100):
+		for id in Upgrades.roll_row():
+			seen[id] = true
+	_check(seen.has(Upgrades.UPGRADE_HOTTER) and seen.has(Upgrades.UPGRADE_QUICKER) and seen.has(Upgrades.UPGRADE_SEARING), "hot gating: with the joker all three can roll")
+	_check(Upgrades.shown_ids(["blast", "hotter", "quicker"]) == ["blast", "hotter", "quicker"], "hot gating: shown_ids keeps all with the joker, order kept")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_QUICKER: 2}
+	_check(not Upgrades.offerable(Upgrades.UPGRADE_QUICKER) and Upgrades.offerable(Upgrades.UPGRADE_HOTTER), "hot gating: Quicker leaves the row at its floor")
+	var seen_quicker: bool = false
+	for _i in range(100):
+		for id in Upgrades.roll_row():
+			if id == Upgrades.UPGRADE_QUICKER:
+				seen_quicker = true
+	_check(not seen_quicker, "hot gating: a maxed Quicker never rolls")
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {Upgrades.UPGRADE_HOTTER: 1}
+	_check(Upgrades.shown_ids(["blast", "hotter", "quicker"]) == ["blast"], "hot gating: shown_ids drops them after the joker is sold, order kept")
+	_check(RunData.upgrade_count(Upgrades.UPGRADE_HOTTER) == 1, "hot gating: owned upgrades survive a sale")
+	_check("".join(Upgrades.owned_lines()).contains("needs the Hot Cells joker"), "hot gating: owned line says it needs the joker")
+	RunData.joker_slots = ["hot_cells"]
+	_check(not "".join(Upgrades.owned_lines()).contains("needs the Hot Cells joker"), "hot gating: no note with the joker")
+	# Status lines.
+	_check(Upgrades.status_line("hotter", 0) == "Owned: 0 · next: 3 per spawn, up to 6", "hot status: Hotter 0")
+	_check(Upgrades.status_line("hotter", 1) == "Owned: 1 · 3 per spawn, up to 6 (next: 4, up to 8)", "hot status: Hotter 1")
+	_check(Upgrades.status_line("quicker", 0) == "Owned: 0 · next: every 2 swaps", "hot status: Quicker 0")
+	_check(Upgrades.status_line("quicker", 1) == "Owned: 1 · every 2 swaps (next: every swap)", "hot status: Quicker 1")
+	_check(Upgrades.status_line("quicker", 2) == "Owned: 2 · every swap (max)", "hot status: Quicker floor")
+	_check(Upgrades.status_line("searing", 0) == "Owned: 0 · next: +100 per hot candy", "hot status: Searing 0")
+	_check(Upgrades.status_line("searing", 1) == "Owned: 1 · +100 per hot candy (next: +125)", "hot status: Searing 1")
+	RunData.joker_slots = saved_slots
+	RunData.upgrade_counts = saved_counts
+
+
+# Hot Cells (#132): the joker on the Board.
+func _test_hot_cells() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	RunData.upgrade_counts = {}
+	# Scorer + catalog.
+	_check(BoardScorer.hot_points(2, 1) == 150 and BoardScorer.hot_points(0, 3) == 0 and BoardScorer.hot_points(1, 2) == 150 and BoardScorer.hot_points(1, 1, 100) == 100, "hot_points: 75 per hit per copy")
+	var hj: Dictionary = Jokers.by_id("hot_cells")
+	var ascii_ok: bool = true
+	for ch in String(hj.get("name", "")) + String(hj.get("description", "")):
+		if ch.unicode_at(0) > 0xFF:
+			ascii_ok = false
+	_check(not hj.is_empty() and hj.category == "on_match" and hj.rarity == "common" and int(hj.cost) == 40 and ascii_ok, "catalog: hot_cells is on_match, common, 40g, Latin-1")
+	_check(RunData.stats_new().has("hot_points") and RunData.stats_new().has("hot_spawned") and RunData.stats_new().has("hot_consumed"), "stats_new has the hot cell keys")
+	# Spawning.
+	var b: Board = Board.new()
+	_check(b.hot_cells.is_empty() and b._hot_swap_count == 0, "hot: a fresh Board starts empty")
+	RunData.joker_slots = ["penny"]
+	for _i in range(5):
+		b.on_swap_committed()
+	_check(b.hot_cells.is_empty() and b._hot_swap_count == 0, "hot: without the joker nothing ticks or spawns")
+	b.start_hot_cells()
+	_check(b.hot_cells.is_empty(), "hot: no round-start batch without the joker")
+	RunData.joker_slots = ["hot_cells"]
+	b.start_hot_cells()
+	_check(b.hot_cells.size() == 2, "hot: the round starts with a batch of 2")
+	b.on_swap_committed()
+	b.on_swap_committed()
+	_check(b.hot_cells.size() == 2, "hot: no spawn before the Nth swap")
+	b.on_swap_committed()
+	_check(b.hot_cells.size() == 4 and b._hot_swap_count == 0, "hot: the 3rd swap adds 2 more")
+	var all_ok: bool = true
+	for _i in range(30):
+		b.on_swap_committed()
+		var uniq: Dictionary = {}
+		for c in b.hot_cells:
+			uniq[c] = true
+			if c.x < 0 or c.x > 7 or c.y < 0 or c.y > 7:
+				all_ok = false
+		if uniq.size() != b.hot_cells.size() or b.hot_cells.size() > 4:
+			all_ok = false
+	_check(all_ok and b.hot_cells.size() == 4, "hot: 30 more ticks never pass the cap, stay distinct and in bounds")
+	# Fill to the cap.
+	b.hot_cells = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]
+	b._hot_swap_count = 2
+	b.on_swap_committed()
+	_check(b.hot_cells.size() == 4, "hot: at 3 of 4 a spawn of 2 adds only 1")
+	# Upgrades change K, N and the cap, not copies.
+	RunData.upgrade_counts = {Upgrades.UPGRADE_QUICKER: 2, Upgrades.UPGRADE_HOTTER: 1}
+	b.hot_cells = []
+	b._hot_swap_count = 0
+	b.on_swap_committed()
+	_check(b.hot_cells.size() == 3, "hot: Quicker 2 + Hotter 1 spawns 3 on every swap")
+	for _i in range(5):
+		b.on_swap_committed()
+	_check(b.hot_cells.size() == 6, "hot: Hotter 1 caps at 6")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["mirror", "hot_cells"]
+	b.hot_cells = []
+	b._hot_swap_count = 2
+	b.on_swap_committed()
+	_check(b.hot_cells.size() == 2, "hot: a Mirror copy does not change the spawn count")
+	# Payoff.
+	RunData.joker_slots = ["hot_cells"]
+	var own: Dictionary = {"hot_cells": true}
+	var g1: Dictionary = {"cells": [Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2)]}
+	var g2: Dictionary = {"cells": [Vector2i(3, 2), Vector2i(3, 3), Vector2i(3, 4)]}
+	b.hot_cells = [Vector2i(3, 2), Vector2i(0, 7), Vector2i(7, 7)]
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}], w)
+	_check(w.bonus_chips == 0 and not w.has("hot_hits"), "hot payoff: a miss pays 0")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w)
+	_check(w.bonus_chips == 75 and w.hot_hits.has(Vector2i(3, 2)), "hot payoff: +75 for a matched hot candy")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1, g2], w)
+	_check(w.bonus_chips == 75, "hot payoff: a candy in two groups pays once")
+	b._consume_hot_cells(w)
+	_check(b.hot_cells.size() == 2 and not b.hot_cells.has(Vector2i(3, 2)), "hot payoff: paid cells are used up, unpaid stay")
+	b.hot_cells = [Vector2i(3, 2), Vector2i(2, 2)]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w)
+	_check(w.bonus_chips == 150, "hot payoff: two hot candies pay 150")
+	# Replays pay again before the cell is used up (Wax / Apprentice / Relay).
+	b._dispatch_on_match_effects_for_joker("hot_cells", [g1], w)
+	_check(w.bonus_chips == 300, "hot replay: a replay in the same wave pays again")
+	b._consume_hot_cells(w)
+	_check(b.hot_cells.is_empty(), "hot replay: the cells are used up once, after the replay")
+	b._consume_hot_cells(w)
+	_check(b.hot_cells.is_empty(), "hot replay: consuming twice is harmless")
+	# A cascade: a later wave pays a different hot cell; a paid cell never pays twice.
+	b.hot_cells = [Vector2i(3, 2), Vector2i(3, 4)]
+	var w1: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w1)
+	b._consume_hot_cells(w1)
+	var w2: Dictionary = {"bonus_chips": 0, "cascade_depth": 1, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w2)
+	_check(w1.bonus_chips == 75 and w2.bonus_chips == 0, "hot cascade: the used-up cell does not pay again")
+	var w3: Dictionary = {"bonus_chips": 0, "cascade_depth": 1, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g2], w3)
+	_check(w3.bonus_chips == 75, "hot cascade: a later wave pays a different hot cell")
+	# Only matched candies count: a blast over a hot cell is not a group cell.
+	b.hot_cells = [Vector2i(6, 6)]
+	var w4: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0, "extra_destroys": {Vector2i(6, 6): true}}
+	b._apply_on_match_per_wave(own, [g1], w4)
+	b._consume_hot_cells(w4)
+	_check(w4.bonus_chips == 0 and b.hot_cells.size() == 1, "hot payoff: extra destroys pay nothing and leave the glow")
+	# Copies and Searing.
+	b.hot_cells = [Vector2i(3, 2)]
+	RunData.joker_slots = ["mirror", "hot_cells"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w)
+	_check(w.bonus_chips == 150, "hot copies: Mirror doubles the points")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_SEARING: 2}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	b._apply_on_match_per_wave(own, [g1], w)
+	_check(w.bonus_chips == 250, "hot copies: Searing 2 and a copy pay (75 + 50) x 2")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["hot_cells"]
+	_check(int(RunData.round_stats["cur"].get("hot_points", 0)) > 0, "hot: hot_points stat counts")
+	# Would-fire.
+	b.hot_cells = [Vector2i(3, 2)]
+	_check(b._on_match_would_fire("hot_cells", [g1], {"cascade_depth": 0}) and not b._on_match_would_fire("hot_cells", [{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}], {"cascade_depth": 0}), "would_fire: hot_cells needs a hot group cell")
+	# Save and load, including the JSON round trip (numbers come back as floats).
+	b.grid = _grid([])
+	b.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		jc.resize(Board.GRID_HEIGHT)
+		jc.fill(0)
+		b.jelly_grid.append(jc)
+	b.hot_cells = [Vector2i(1, 2), Vector2i(7, 0)]
+	b._hot_swap_count = 2
+	var data: Dictionary = b.serialize()
+	_check(data.has("hot") and data.has("hot_swaps") and data.hot_swaps == 2, "hot save: serialize has the cells and the counter")
+	var b2: Board = Board.new()
+	b2.grid = _grid([])
+	b2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check(b2.hot_cells == [Vector2i(1, 2), Vector2i(7, 0)] and b2._hot_swap_count == 2, "hot save: survives the JSON round trip")
+	b2.deserialize({"grid": [], "jelly": []})
+	_check(b2.hot_cells.is_empty() and b2._hot_swap_count == 0, "hot save: missing keys give an empty set and counter 0")
+	b2.deserialize({"grid": [], "jelly": [], "hot": [[1, 1], [1, 1], [9, 0], [-1, 2], [3], "x", [1.0, 2.0, 3.0], ["a", 1], [4, 4]], "hot_swaps": -3})
+	_check(b2.hot_cells == [Vector2i(1, 1), Vector2i(4, 4)] and b2._hot_swap_count == 0, "hot save: duplicates, out-of-bounds and wrong shapes are dropped, negative counter -> 0")
+	b2.deserialize({"grid": [], "jelly": [], "hot": "nope"})
+	_check(b2.hot_cells.is_empty(), "hot save: a non-array 'hot' loads clean")
+	var many: Array = []
+	for i in range(8):
+		many.append([i, 0])
+	b2.deserialize({"grid": [], "jelly": [], "hot": many})
+	_check(b2.hot_cells.size() == 4, "hot save: truncated to the cap")
+	b.free()
+	b2.free()
+	RunData.joker_slots = saved_slots
+	RunData.upgrade_counts = saved_counts
 	RunData.round_stats = saved_stats
 
 

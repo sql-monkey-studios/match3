@@ -114,3 +114,10 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 - **Q66 Gravity:** the lines follow gravity. "Bottom" is the edge candies fall toward in the wave being scored (down row 7, up row 0, left column 0, right column 7); Plumb Line's lane rotates with it (columns 3-4 for up/down, rows 3-4 for left/right).
 - **Q67 Jokers:** Ground Floor (common, 40g, +15 base points per matched bottom-line candy, per copy) and Plumb Line (uncommon, 65g, restores 1 swap when the swap's own match has a 3+ run in the middle lane, once per wave). Only match-group cells count. No top/bottom-half joker until the #190 wave-mult cap is settled.
 - **Q68 Marking:** the owned lines get a faint tint and outline under the candies, redrawn when gravity changes.
+
+## 2026-12-09, Hot Cells joker (Austin, #132)
+
+- **Q69 Design change:** cells are no longer fixed for the round. Each round starts with 2 hot cells; every 3 swaps 2 more appear; they pile up to a cap of 2x the batch size (4 at base). A spawn that would pass the cap adds only up to it. Spawning ticks only while Hot Cells is owned; swaps counted are committed swaps (`move_made`), matchless Reckless commits included.
+- **Q70 Payoff:** +75 base points per matched candy on a hot cell, cascades included; the cell is used up at the end of the wave, so Joker Wax, Apprentice and Relay replays pay again in the same wave. Copies (Mirror, Polish, a second copy) double the points only.
+- **Q71 Upgrades unlocked by a joker:** Hotter (+1 cell per spawn), Quicker (spawns 1 swap sooner, min every swap, hidden from the row at the floor) and Searing (+25 per hot candy) are offered in the Upgrades row only while Hot Cells is owned. Owned copies stay if the joker is sold and do nothing. Names are placeholders. The general "joker-gated upgrades" pattern goes to a separate grill session.
+- **Saves:** hot cells and the swap counter are saved mid-round (`hot`, `hot_swaps`), no save version bump.
