@@ -158,6 +158,18 @@ func refresh_slots() -> void:
 			slot.modulate = Color(0.55, 0.58, 0.68, 1)
 			GameUI.apply_rarity_border(slot, "sold")
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	# Panels past the limit (it dropped: a Negative joker was sold or removed)
+	# are hidden and lose their index, so they neither show the joker they last
+	# rendered nor take a hover or a drop (#249). _ensure_slot shows them again
+	# when the limit grows.
+	var extra_n: int = effective_limit + 1
+	var extra: Panel = _slots_root.get_node_or_null("Slot%d" % extra_n) as Panel
+	while extra != null:
+		extra.hide()
+		if extra.has_meta("slot_index"):
+			extra.remove_meta("slot_index")
+		extra_n += 1
+		extra = _slots_root.get_node_or_null("Slot%d" % extra_n) as Panel
 
 
 # Returns slot panel at index, creating it from the "Slot1" template if missing.
@@ -174,6 +186,7 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.name = slot_name
 		_slots_root.add_child(slot)
 	slot.set_meta("slot_index", index)
+	slot.show()   # may have been hidden while the limit was lower (#249)
 	if not _wired_slots.has(slot.get_instance_id()):
 		_wired_slots[slot.get_instance_id()] = true
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))

@@ -1505,6 +1505,17 @@ func _test_joker_hud_bonus_slots_wired() -> void:
 	hud._drag_from = 1
 	hud.set_enabled(false)
 	_check(hud._drag_from == -1, "joker hud: disabling the HUD drops a pending drag")
+	# The bonus slot count drops (a Negative joker sold): the panels past the new
+	# limit hide and lose their index; they come back when the limit grows (#249).
+	var last: Panel = root.get_node("Slot%d" % limit) as Panel
+	RunData.bonus_joker_slots = 1
+	hud.refresh_slots()
+	_check(not last.visible and not last.has_meta("slot_index"), "joker hud: a slot past a lowered limit hides and loses its index")
+	var kept: Panel = root.get_node("Slot%d" % (limit - 1)) as Panel
+	_check(kept.visible and int(kept.get_meta("slot_index", -1)) == limit - 2, "joker hud: slots within the limit stay live")
+	RunData.bonus_joker_slots = 2
+	hud.refresh_slots()
+	_check(last.visible and int(last.get_meta("slot_index", -1)) == limit - 1, "joker hud: a hidden slot comes back when the limit grows")
 	RunData.joker_slots = saved_slots
 	RunData.bonus_joker_slots = saved_bonus
 	for n in [root, tooltip, header, tip_name, tip_cat, tip_desc, sell]:

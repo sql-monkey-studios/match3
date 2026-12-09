@@ -1,5 +1,0 @@
-## [Austin] Dec 8, 2026 — Mirror joker (#140)
-
-New rare passive joker, Mirror (120g): it counts as one more copy of the joker in the slot to its right, so you aim it by dragging your jokers (#139). Two Mirrors in a row both copy the same joker. It can't copy the jokers Joker Polish can't double (Stonks, Mult Lock, Reckless, Magpie, Sniper and the rest), and its tooltip says what it is copying, or "Incompatible" when it can't. Under the hood, `RunData.active_jokers()` is the live joker list with each Mirror swapped for its copy; effect checks read it, while shop offers, sell prices and slot limits still read the real slots. Jokers: 53 (passive 9, rare 18).
-
-Playtest follow-up: Mirror and Joker Polish now list exactly which jokers they can't copy (in the joker tooltip, the shop card and the inventory hint), and every one of those jokers says "Joker Polish can't double this joker, and Mirror can't copy it." The list comes from `RunData.POLISH_EXCLUDED`, so it can't drift. (The shop already holds Buffer back until you own Reckless; see #248.)
