@@ -1,6 +1,6 @@
 # Plan: #185 Charged candies and random-walk chain lightning (core mechanic)
 
-Status: **DRAFT, awaiting human approval** (Atlas `/atlas-plan`, 2026-12-09). Red-team: round 1 REVISE (unprovable A4/A6 checks; trigger-set reading), revised; round 2 REVISE (A9 had only self-report evidence; A6 regression guard could not fail; walk-blocking and cap-extension readings not flagged), revised again below. Per `/atlas-plan` the two-cycle limit is reached: **a person must accept this revision (or ask for a third review) before `/atlas-implement`.**
+Status: **ACCEPTED 2026-12-09** (hive pass, tommykneeland; cap decided by the owner on #190; D1-D4 recommended options taken) (Atlas `/atlas-plan`, 2026-12-09). Red-team: round 1 REVISE (unprovable A4/A6 checks; trigger-set reading), revised; round 2 REVISE (A9 had only self-report evidence; A6 regression guard could not fail; walk-blocking and cap-extension readings not flagged), revised again below. Per `/atlas-plan` the two-cycle limit is reached: **a person must accept this revision (or ask for a third review) before `/atlas-implement`.**
 Contract: GitHub issue #185 (Decided section + owner decision of 2026-12-09: cap = 24 lightning pops per swap). Parent epic #184. This plan does not restate or amend the contract; it says how to build it.
 Base: `main` @ `0347c1e`. Branch: `feat/issue-185-charged-chain-lightning`.
 

@@ -74,7 +74,7 @@ func set_cotton_candy(on: bool) -> void:
 		return
 	is_cotton_candy = on
 	if on:
-		is_charged = false   # obstacles are never charged
+		is_charged = false   # a tile that becomes an obstacle drops its charge
 	_refresh_process()
 	queue_redraw()
 
@@ -91,7 +91,7 @@ func set_bomb(on: bool, timer: int = 5) -> void:
 	is_bomb = on
 	bomb_timer = timer
 	if on:
-		is_charged = false   # obstacles are never charged
+		is_charged = false   # a tile that becomes an obstacle drops its charge
 	_refresh_process()
 	queue_redraw()
 
