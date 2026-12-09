@@ -35,6 +35,31 @@ var effects: Array = []         # joker ids attached to this super candy
 # match detection or shape classification.
 var is_shiny: bool = false
 
+# --- Charged state ----------------------------------------------------------
+# A charged candy fires chain lightning when it pops (#185, see Lightning.gd and
+# Board._lightning_origins). It matches and scores like any candy. Visual: a
+# small flickering zig-zag spark in the top-left corner (shiny's sparkle is
+# top-right). Kept by mark_super, cleared by set_bomb(true) / set_cotton_candy(true).
+var is_charged: bool = false
+
+
+func set_charged(on: bool) -> void:
+	if is_charged == on:
+		return
+	is_charged = on
+	_refresh_process()
+	queue_redraw()
+
+
+# True when some state needs _process to keep redrawing (pulses, sparkles).
+func _wants_process() -> bool:
+	return is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected or is_charged
+
+
+func _refresh_process() -> void:
+	set_process(_wants_process())
+
+
 # --- Cotton candy state -----------------------------------------------------
 # Cotton candy tiles are obstacles that cannot be matched directly. They are
 # destroyed when an adjacent match clears a neighboring cell. Used by the
@@ -48,7 +73,9 @@ func set_cotton_candy(on: bool) -> void:
 	if is_cotton_candy == on:
 		return
 	is_cotton_candy = on
-	set_process(is_super or is_shiny or is_cotton_candy or is_selected)
+	if on:
+		is_charged = false   # a tile that becomes an obstacle drops its charge
+	_refresh_process()
 	queue_redraw()
 
 
@@ -63,7 +90,9 @@ var bomb_timer: int = 0
 func set_bomb(on: bool, timer: int = 5) -> void:
 	is_bomb = on
 	bomb_timer = timer
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
+	if on:
+		is_charged = false   # a tile that becomes an obstacle drops its charge
+	_refresh_process()
 	queue_redraw()
 
 
@@ -81,7 +110,7 @@ func set_wildcard(on: bool) -> void:
 	if is_wildcard == on:
 		return
 	is_wildcard = on
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
+	_refresh_process()
 	queue_redraw()
 
 
@@ -98,7 +127,7 @@ func set_selected(on: bool) -> void:
 	if is_selected == on:
 		return
 	is_selected = on
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
+	_refresh_process()
 	queue_redraw()
 
 
@@ -136,7 +165,7 @@ func clear_super() -> void:
 	is_wildcard = false
 	shape_type = ""
 	effects.clear()
-	set_process(is_shiny or is_selected)
+	_refresh_process()
 	queue_redraw()
 
 
@@ -146,16 +175,16 @@ func set_shiny(s: bool) -> void:
 	if is_shiny == s:
 		return
 	is_shiny = s
-	set_process(is_super or is_shiny or is_selected)
+	_refresh_process()
 	queue_redraw()
 
 
 func _ready() -> void:
-	set_process(is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected)
+	_refresh_process()
 
 
 func _process(_delta: float) -> void:
-	if is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected:
+	if _wants_process():
 		queue_redraw()
 
 
@@ -188,6 +217,8 @@ func _draw() -> void:
 			_draw_shiny_sparkle()
 		if RunData.blackout_color >= 0 and type == RunData.blackout_color:
 			_draw_blackout_overlay()
+	if is_charged:
+		_draw_charged_spark()
 	if is_selected:
 		_draw_selection_ring()
 
@@ -222,6 +253,24 @@ func _draw_shiny_sparkle() -> void:
 	draw_line(center + Vector2(-arm, 0), center + Vector2(arm, 0), col, 1.8, true)
 	draw_line(center + Vector2(0, -arm), center + Vector2(0, arm), col, 1.8, true)
 	draw_circle(center, 2.0, col)
+
+
+# Small flickering zig-zag in the top-left corner: a dark outline under a bright
+# electric-blue bolt, jumping between two shapes about 10 times a second. Lines
+# only (no glyphs), so it renders on web.
+func _draw_charged_spark() -> void:
+	var step: int = int(Time.get_ticks_msec() / 90.0) % 2
+	var alpha: float = 0.75 + 0.25 * float(step)
+	var o: Vector2 = Vector2(-HALF * 0.86, -HALF * 0.86)
+	var pts: PackedVector2Array
+	if step == 0:
+		pts = PackedVector2Array([Vector2(0.30, 0.0), Vector2(0.05, 0.50), Vector2(0.32, 0.46), Vector2(0.08, 1.0)])
+	else:
+		pts = PackedVector2Array([Vector2(0.34, 0.0), Vector2(0.10, 0.44), Vector2(0.28, 0.54), Vector2(0.04, 1.0)])
+	for i in range(pts.size()):
+		pts[i] = o + pts[i] * HALF * 0.78
+	draw_polyline(pts, Color(0.05, 0.08, 0.25, 0.85), 4.5, true)
+	draw_polyline(pts, Color(0.55, 0.95, 1.0, alpha), 2.2, true)
 
 
 # --- Shape drawing helpers --------------------------------------------------
