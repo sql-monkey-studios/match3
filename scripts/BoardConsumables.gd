@@ -173,11 +173,28 @@ func _handle_barrel_roll_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null:
 		return
+	# A roll that would push a stone off the board edge (it would be freed with no hit)
+	# is refused and stays armed, like any other invalid target (#116).
+	if _barrel_roll_loses_stone(cell):
+		return
 	board._armed_consumable = ""
 	RunData.consume("barrel_roll")
 	board.busy = true
 	await _execute_barrel_roll(cell)
 	board.busy = false
+
+
+# True when rotating the 3x3 around `center` would drop a stone off the board.
+func _barrel_roll_loses_stone(center: Vector2i) -> bool:
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var src := Vector2i(center.x + dx, center.y + dy)
+			if not board._in_bounds(src) or board._stone_at(src) == null:
+				continue
+			var dst := Vector2i(center.x - dy, center.y + dx)
+			if not board._in_bounds(dst):
+				return true
+	return false
 
 
 # Rotate the 3×3 grid centered on `center` by 90° clockwise in-place.

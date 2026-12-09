@@ -868,7 +868,7 @@ func spawn_cotton_candy_tiles() -> void:
 			(t as Tile).set_type(randi() % NUM_TYPES)
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
-		_seed_guaranteed_match()
+		_seed_or_crumble()
 
 
 # Spreading Cotton Candy boss helper: pick a random eligible tile and convert
@@ -1659,6 +1659,7 @@ func _resolve_cascade() -> void:
 			_refresh_jelly_overlay()
 		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
 		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
 			await _pop_matches(_seed_blast, {})
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
@@ -2190,8 +2191,8 @@ func _collect_scatter_destroys(wave: Dictionary) -> void:
 			if grid[x][y] == null:
 				continue
 			var c := Vector2i(x, y)
-			if wave.extra_destroys.has(c):
-				continue
+			if wave.extra_destroys.has(c) or (grid[x][y] as Tile).is_stone:
+				continue   # a stone would only take a hit, wasting one of the picks (#116)
 			pool.append(c)
 	pool.shuffle()
 	var added: int = 0
@@ -2281,7 +2282,7 @@ func _place_spark_wildcards(cells: Array) -> void:
 
 # A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb, cotton
 # candy or stone, and not in `blocked` (cells already popping this wave, super
-# spawn cells). Future obstacles (stone, glass, seeds) extend this one predicate.
+# spawn cells). Stones are excluded; future obstacles (glass, seeds) extend this one predicate.
 func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if not _in_bounds(cell) or blocked.has(cell):
 		return false
@@ -2703,12 +2704,13 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 	if count > 0:
 		jelly_layer_destroyed.emit(count)
 		_refresh_jelly_overlay()
-	# Stones (#116): one hit each for the use. The grid is updated before the first
-	# await inside, so the callers' gravity pass right after sees the final grid.
-	_hit_stones(cleared_cells, direct_stone_cells)
 	# Seeds (#111): one watering per consumable use. The hatch explosion's cells
 	# are nulled synchronously; the pop tween finishes on its own.
 	var seed_blast: Array = _water_seeds(cleared_cells)
+	# Stones (#116): one hit each for the use (cleared neighbours, a blast on the
+	# cell, a hatch blast). The grid is updated before the first await inside, so
+	# the callers' gravity pass right after sees the final grid.
+	_hit_stones(cleared_cells, direct_stone_cells + _extract_stones(seed_blast))
 	if not seed_blast.is_empty():
 		_pop_matches(seed_blast, {})
 
@@ -3381,11 +3383,7 @@ func _resolve_deadlock() -> void:
 		attempt += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
-		if not _seed_guaranteed_match():
-			# Stones (and other blockers) leave no room for a 4-cell seed anywhere: crumble
-			# the stones so the board can never soft-lock (#116), then seed again.
-			_crumble_all_stones()
-			_seed_guaranteed_match()
+		_seed_or_crumble()
 	board_shuffled.emit()
 
 
@@ -3417,6 +3415,14 @@ func _seed_guaranteed_match() -> bool:
 				_ensure_tile_at(cells[3]).set_type(t)
 				return true
 	return false
+
+
+# Seed a guaranteed match; when stones leave no room for a 4-cell seed anywhere, crumble
+# them first so the board can never soft-lock (#116).
+func _seed_or_crumble() -> void:
+	if not _seed_guaranteed_match():
+		_crumble_all_stones()
+		_seed_guaranteed_match()
 
 
 # The four cells of a seed window anchored at (x, y), or [] when it does not fit or a

@@ -119,6 +119,8 @@ func set_stone(on: bool, hp: int = 1) -> void:
 		is_shiny = false
 		is_super = false
 		is_wildcard = false
+		is_cotton_candy = false
+		is_bomb = false
 		shape_type = ""
 		effects.clear()
 	else:

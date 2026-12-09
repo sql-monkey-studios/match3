@@ -2055,7 +2055,36 @@ func _test_stone() -> void:
 	_check(vb._count_tiles_of_type(0) == 0, "stone: a stone is not counted as a color")
 	_check(vb._roll_transmute_pair().is_empty(), "stone: Transmute does not treat a stone as a second color")
 	_check(not vb._is_bolt_target(Vector2i(3, 3), {}), "stone: chain lightning does not target a stone")
+	# Scatter skips stones (pool only holds candies).
+	vb.grid[0][0].free()
+	vb.grid[0][0] = null
+	wave = _lightning_wave()
+	for _i in range(5):
+		vb._collect_scatter_destroys(wave)
+	_check(not wave.extra_destroys.has(Vector2i(3, 3)), "stone: Scatter never picks a stone")
 	vb.free()
+
+	# Barrel Roll refuses a 3x3 whose rotation would push a stone off the edge.
+	var rb3: Board = _stone_board()
+	rb3.spawn_stone(Vector2i(0, 4), 3)
+	var bc: BoardConsumables = BoardConsumables.new(rb3)
+	_check(bc._barrel_roll_loses_stone(Vector2i(0, 3)), "stone: Barrel Roll at the edge would lose a stone")
+	_check(not bc._barrel_roll_loses_stone(Vector2i(1, 4)), "stone: Barrel Roll fully on the board keeps its stones")
+	_check(not bc._barrel_roll_loses_stone(Vector2i(5, 5)), "stone: Barrel Roll away from stones is fine")
+	rb3.free()
+
+	# A hatch blast / blast cell is one hit even next to cleared cells (consumable path).
+	var hb: Board = _stone_board()
+	hb.spawn_stone(Vector2i(4, 4), 3)
+	hb.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			jc.append(0)
+		hb.jelly_grid.append(jc)
+	hb._damage_jelly_for_consumable([Vector2i(4, 3), Vector2i(3, 4)], [])
+	_check((hb.grid[4][4] as Tile).stone_hp == 2, "stone: a consumable clear next to a stone is one hit")
+	hb.free()
 
 	# Deadlock: no 4-cell seed window anywhere -> stones crumble and the board is playable.
 	var db: Board = Board.new()
