@@ -1,6 +1,20 @@
 # Plan: #132 Hot cells joker
 
-Status: **DRAFT, revised to Austin's 2026-12-09 design, awaiting Austin's approval** (Atlas `/atlas-plan`). Red-team: required (adds keys to the mid-round save, `Board.serialize`); pass 1 on the first draft (REVISE, folded in), pass 2 on this revision (section 9).
+Status: **APPROVED by Austin, 2026-12-09, with changes.** The "Approved decisions" block below overrides any line of this plan that disagrees with it. Red-team: done (fresh review, no blocking findings).
+
+## Approved decisions (Austin, 2026-12-09) - override the rest of the plan
+
+- **Q-A: start with a batch.** Each round starts with K hot cells (base 2) placed at fresh round start (not on a mid-round reload, which restores the saved cells), then K more every N swaps (base 3).
+- **Q-B: Quicker leaves the shop row at its floor.** Once the interval is already 1 swap, Quicker is no longer offered (no dead buys). Same gating function as the joker check.
+- **Q-C: fill to the cap.** At 3 of 4 with a spawn of 2, add 1; the rest are skipped.
+- **Q-D: replays pay.** Joker Wax, Apprentice and Relay replays pay again on a hot cell in the same wave; the cell is used up at the end of the wave.
+- **Joker-gated upgrades, three of them** (Austin: "you get the hot cell joker, then you start getting upgrades to increase payout, amount of cells, and how often they come around"). All three are offered in the Upgrades row only while Hot Cells is owned:
+  - **Hotter:** +1 hot cell per spawn per copy (cap = 2 x cells per spawn, so +2 cap per copy).
+  - **Quicker:** spawn interval -1 per copy, floor 1 swap (then no longer offered).
+  - **Searing (new):** +25 hot-cell payout per copy (base +75; the joker-copy doubling applies on top: `(75 + 25 x searing) x copies`). Add `UPGRADE_SEARING`, its catalog entry (`KIND_STAT`, or reuse an existing kind if one fits; add a kind constant if needed), its status line ("Owned: n · +X per hot candy (next: +Y)") and a test + scenario expectation.
+- Names (Hotter, Quicker, Searing) are placeholders Austin can rename at review.
+- The general pattern (upgrades unlocked by owning a joker) is filed for a grill session separately; this ticket only builds it for Hot Cells.
+
 Contract: GitHub issue #132, parent epic #129. **Contract change:** the ticket's "Decided" line (cells set at round start, stay put all round) is replaced by Austin's TM design of 2026-12-09 (section 2). The ticket text itself is not edited by this plan; the implementer posts the new design as a `[SCOPE CHANGE]` comment on #132 at step 1 and logs it in `docs/grill-decisions.md`.
 Siblings: #130 (`docs/plans/130-edge-corner-jokers.md`) and #131 (`docs/plans/131-row-column-jokers.md`). Reuses their conventions: a pure points helper in `BoardScorer`, an on-match branch, an `_on_match_would_fire` case, round-stats keys, scenarios per joker, a marking overlay under the candies (#131 D3). Reuses the #259 upgrade conventions (`Upgrades.gd` catalog, `RunData.upgrade_count`, Spark's every-Nth interval helper).
 Base: `main` @ `1b1fe6e`. Branch: `feat/issue-132-hot-cells`.
