@@ -226,10 +226,10 @@ func _compact_card(card: Dictionary) -> void:
 	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
 
 
-# Shrink a card description's font (16, then 14, then 12) until it fits the
-# shorter card without a scrollbar.
-static func _fit_desc(label: RichTextLabel) -> void:
-	for fs in [16, 14, 12]:
+# Shrink a card description's font (16, then 14, then 12 by default) until it
+# fits the shorter card without a scrollbar.
+static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12]) -> void:
+	for fs in sizes:
 		label.add_theme_font_size_override("normal_font_size", fs)
 		label.add_theme_font_size_override("bold_font_size", fs)
 		if label.get_content_height() <= label.size.y:
@@ -842,6 +842,7 @@ func _refresh_upgrade_row() -> void:
 		var cost: int = RunData.upgrade_cost(id)
 		card.name_label.text = "[b]%s[/b]" % u.get("name", id)
 		card.desc_label.text = str(u.get("description", ""))
+		_fit_desc(card.desc_label, [13, 12, 11])   # 3-4 lines at 13pt overran the status line
 		card.status_label.text = "[color=#3cc8b4]%s[/color]" % Upgrades.status_line(id, owned)
 		card.cost_label.text = "%dg" % cost
 		card.buy_button.disabled = RunData.gold < cost
