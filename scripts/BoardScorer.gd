@@ -124,6 +124,16 @@ static func edge_points(cells: Array, copies: int) -> int:
 	return total * copies
 
 
+# Ground Floor (#131): base points per matched candy on the bottom line, per copy.
+const GROUND_FLOOR_POINTS: int = 15
+static func floor_points(cells: Array, copies: int, direction: String = "down") -> int:
+	var n: int = 0
+	for c in cells:
+		if EffectShapes.is_bottom_line(c, direction):
+			n += 1
+	return n * GROUND_FLOOR_POINTS * copies
+
+
 # Jelly Farmer (#127): base points a wave earns for the jelly layers it peels.
 # `normal` layers pay JELLY_FARMER_PEEL_PAY, `boss` layers (put down by the Jelly
 # boss) pay JELLY_FARMER_BOSS_PAY, both times the copies owned.

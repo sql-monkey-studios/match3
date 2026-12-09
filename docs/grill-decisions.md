@@ -107,3 +107,10 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 ## 2026-12-09, Jelly Farmer joker (Austin, #127 / #128)
 
 - **Q64 Jelly Farmer (#127, #128 folded in):** one uncommon joker, 65g. Each match group has a 25% chance to lay 1 jelly layer under every cell of that match; each extra copy adds a roll; laying happens after that match's own peel; a cell holds at most 3 layers. Every jelly layer a match peels pays +25 base points, scored with that wave; copies scale it. Layers the Jelly boss put down tint differently, peel last and pay +10 (proposed number, one constant). The joker still lays on the Jelly boss round and its laid layers count toward the boss target (Austin accepted the easier boss). Laid jelly only adds progress, it never raises the Jelly target. Boss layers are saved per cell as an optional `jelly_boss` array (missing = zeros, no save version bump).
+
+## 2026-12-09, Row and column jokers (Austin, #131)
+
+- **Q65 Fixed or rolled line:** fixed, printed on the card, no new saved data.
+- **Q66 Gravity:** the lines follow gravity. "Bottom" is the edge candies fall toward in the wave being scored (down row 7, up row 0, left column 0, right column 7); Plumb Line's lane rotates with it (columns 3-4 for up/down, rows 3-4 for left/right).
+- **Q67 Jokers:** Ground Floor (common, 40g, +15 base points per matched bottom-line candy, per copy) and Plumb Line (uncommon, 65g, restores 1 swap when the swap's own match has a 3+ run in the middle lane, once per wave). Only match-group cells count. No top/bottom-half joker until the #190 wave-mult cap is settled.
+- **Q68 Marking:** the owned lines get a faint tint and outline under the candies, redrawn when gravity changes.
