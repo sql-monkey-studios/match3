@@ -124,6 +124,13 @@ static func edge_points(cells: Array, copies: int) -> int:
 	return total * copies
 
 
+# Jelly Farmer (#127): base points a wave earns for the jelly layers it peels.
+# `normal` layers pay JELLY_FARMER_PEEL_PAY, `boss` layers (put down by the Jelly
+# boss) pay JELLY_FARMER_BOSS_PAY, both times the copies owned.
+static func jelly_farmer_pay(normal: int, boss: int, copies: int) -> int:
+	return (normal * RunData.JELLY_FARMER_PEEL_PAY + boss * RunData.JELLY_FARMER_BOSS_PAY) * copies
+
+
 # Dual Match fires only on the wave a swap directly caused, with 2+ groups.
 static func dual_match_active(cascade_depth: int, group_count: int) -> bool:
 	return cascade_depth == 0 and group_count >= 2

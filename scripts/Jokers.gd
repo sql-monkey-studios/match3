@@ -254,6 +254,11 @@ static func _build_catalog() -> Array:
 			"Once per wave, when the joker to its left fires, the joker to its right fires too. A super joker can set off an on-match joker, or the other way round. Drag your jokers to wire it up.",
 			110, "passive", "rare"))
 
+	# Jelly Farmer (#127): lays jelly under matches, pays for every layer peeled.
+	list.append(_make("jelly_farmer",    "Jelly Farmer",
+			"Each match has a 25% chance to lay 1 jelly layer under every candy in it (max 3 per cell), after that match peels. Every jelly layer a match peels adds +25 base points; layers the Jelly boss put down add +10. Each extra copy rolls again and pays more.",
+			65,  "on_match", "uncommon"))
+
 	return list
 
 
