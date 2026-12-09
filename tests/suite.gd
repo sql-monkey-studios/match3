@@ -1629,6 +1629,11 @@ func _test_feedback_payload() -> void:
 	var ver := RegEx.new()
 	ver.compile("^0[.][0-9]+$")
 	_check(ver.search(str(p.version)) != null, "feedback: version is 0.<PR number>")
+	# The button never sits on Main's Debug Menu (940..1256 x 740..782) or Save & Quit (top 694).
+	var mp: Vector2 = overlay_script.button_pos_for("Main")
+	_check(mp.y + overlay_script.BUTTON_H <= 694.0 and mp.x >= 940.0, "feedback: button clears Main's bottom-right buttons")
+	_check(overlay_script.button_pos_for("Shop") == overlay_script.BUTTON_POS_DEFAULT and overlay_script.BUTTON_POS_DEFAULT.x >= 1162.0, "feedback: shop button clears Start Round")
+	_check(overlay_script.HIVE_NAME_MAX == 40 and overlay_script.HIVE_TEXT_MAX == 1000 and overlay_script.HIVE_CONTEXT_MAX == 700, "feedback: limits match the hub (claude-hive feedback.ts)")
 	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/feedback/match3"), "feedback: hive URL is the match3 feedback route")
 	var long_ctx: String = "x".repeat(overlay_script.HIVE_CONTEXT_MAX + 50)
 	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the hub's limit")
