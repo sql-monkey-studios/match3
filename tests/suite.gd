@@ -42,6 +42,7 @@ func run() -> int:
 	_test_playtest_boot()
 	_test_relay()
 	_test_edge_corner_jokers()
+	_test_row_column_jokers()
 	_test_jelly_farmer()
 	_test_feedback_payload()
 	_test_leftover_taper()
@@ -1677,6 +1678,106 @@ func _test_edge_corner_jokers() -> void:
 	_check(board._on_match_would_fire("corner_pocket", [g_corner], d0) and not board._on_match_would_fire("corner_pocket", [g_corner], d1) and not board._on_match_would_fire("corner_pocket", [{"cells": top_run}], d0), "would_fire: corner_pocket needs depth 0 and a corner")
 	var fresh: Dictionary = RunData.stats_new()
 	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
+	board.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Row and column jokers (#131): Ground Floor and Plumb Line, lines follow gravity.
+func _test_row_column_jokers() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Geometry for all four fall directions.
+	for dir in ["down", "up", "left", "right"]:
+		var n: int = 0
+		for x in range(8):
+			for y in range(8):
+				if EffectShapes.is_bottom_line(Vector2i(x, y), dir):
+					n += 1
+		_check(n == 8 and EffectShapes.bottom_line_cells(dir).size() == 8, "bottom line: 8 cells for %s" % dir)
+		_check(EffectShapes.lane_cells(dir).size() == 16, "lane cells: 16 for %s" % dir)
+	_check(EffectShapes.is_bottom_line(Vector2i(3, 7), "down") and EffectShapes.is_bottom_line(Vector2i(3, 0), "up") and EffectShapes.is_bottom_line(Vector2i(0, 3), "left") and EffectShapes.is_bottom_line(Vector2i(7, 3), "right"), "bottom line: row 7 / row 0 / column 0 / column 7")
+	_check(not EffectShapes.is_bottom_line(Vector2i(3, 6), "down") and not EffectShapes.is_bottom_line(Vector2i(3, 7), "up"), "bottom line: neighbours are not it")
+	var vert3: Array = [Vector2i(3, 2), Vector2i(3, 3), Vector2i(3, 4)]
+	var vert_off: Array = [Vector2i(2, 2), Vector2i(2, 3), Vector2i(2, 4)]
+	var horiz3: Array = [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4)]
+	var horiz_row: Array = [Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)]
+	_check(EffectShapes.is_lane_run(vert3, "down") and EffectShapes.is_lane_run(vert3, "up"), "lane run: vertical run in column 3 for up/down")
+	_check(not EffectShapes.is_lane_run(vert3, "left") and not EffectShapes.is_lane_run(vert3, "right"), "lane run: vertical run is no lane run when falling sideways")
+	_check(not EffectShapes.is_lane_run(vert_off, "down"), "lane run: column 2 is not a middle lane")
+	_check(not EffectShapes.is_lane_run(horiz3, "down"), "lane run: horizontal run crossing the lane does not count falling down")
+	_check(EffectShapes.is_lane_run(horiz_row, "left") and EffectShapes.is_lane_run(horiz_row, "right") and not EffectShapes.is_lane_run(horiz_row, "down"), "lane run: row 3 run counts for left/right only")
+	# Scorer.
+	var bottom3: Array = [Vector2i(2, 7), Vector2i(3, 7), Vector2i(4, 7)]
+	var end_on_bottom: Array = [Vector2i(3, 5), Vector2i(3, 6), Vector2i(3, 7)]
+	var row6: Array = [Vector2i(2, 6), Vector2i(3, 6), Vector2i(4, 6)]
+	_check(BoardScorer.floor_points(bottom3, 1) == 45, "floor_points: bottom 3-run = 45")
+	_check(BoardScorer.floor_points(end_on_bottom, 1) == 15, "floor_points: run ending on the bottom = 15")
+	_check(BoardScorer.floor_points(row6, 1) == 0, "floor_points: row 6 = 0")
+	_check(BoardScorer.floor_points(bottom3, 2) == 90, "floor_points: 2 copies doubles")
+	_check(BoardScorer.floor_points(bottom3, 1, "up") == 0 and BoardScorer.floor_points([Vector2i(0, 2), Vector2i(0, 3), Vector2i(0, 4)], 1, "left") == 45, "floor_points: follows the direction")
+	for jid in ["ground_floor", "plumb_line"]:
+		var j: Dictionary = Jokers.by_id(jid)
+		var ascii_ok: bool = true
+		for ch in String(j.name) + String(j.description):
+			if ch.unicode_at(0) > 0xFF:
+				ascii_ok = false
+		_check(not j.is_empty() and j.category == "on_match" and ascii_ok, "catalog: %s is on_match with Latin-1 text" % jid)
+	var board: Board = Board.new()
+	RunData.joker_slots = ["ground_floor"]
+	var own_f: Dictionary = {"ground_floor": true}
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own_f, {"cells": bottom3}, w)
+	_check(w.bonus_chips == 45, "ground floor: +45 for a bottom-row group")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own_f, {"cells": row6}, w)
+	_check(w.bonus_chips == 0, "ground floor: nothing for a row-6 group")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0, "gravity_direction": "up"}
+	board._apply_on_match_per_group(own_f, {"cells": bottom3}, w)
+	_check(w.bonus_chips == 0, "ground floor: row 7 is not the bottom when gravity is up")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0, "gravity_direction": "right"}
+	board._apply_on_match_per_group(own_f, {"cells": [Vector2i(7, 1), Vector2i(7, 2), Vector2i(7, 3)]}, w)
+	_check(w.bonus_chips == 45, "ground floor: column 7 is the bottom when gravity is right")
+	RunData.joker_slots = ["mirror", "ground_floor"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own_f, {"cells": bottom3}, w)
+	_check(w.bonus_chips == 90, "ground floor: Mirror doubles it")
+	_check(int(RunData.round_stats["cur"].get("floor_points", 0)) == 45 + 45 + 90, "ground floor: floor_points stat counts")
+	RunData.joker_slots = ["plumb_line"]
+	var own_p: Dictionary = {"plumb_line": true}
+	var g_v: Dictionary = {"cells": vert3}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [g_v], w)
+	_check(w.moves_refunded == 1, "plumb line: depth 0 vertical run in a middle column refunds 1")
+	w = {"bonus_chips": 0, "cascade_depth": 1, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [g_v], w)
+	_check(w.moves_refunded == 0, "plumb line: cascade wave refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [{"cells": horiz3}], w)
+	_check(w.moves_refunded == 0, "plumb line: horizontal run refunds nothing when falling down")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [{"cells": vert_off}], w)
+	_check(w.moves_refunded == 0, "plumb line: column 2 refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [g_v, {"cells": [Vector2i(4, 1), Vector2i(4, 2), Vector2i(4, 3)]}], w)
+	_check(w.moves_refunded == 1, "plumb line: two lane groups still refund once")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0, "gravity_direction": "left"}
+	board._apply_on_match_per_wave(own_p, [g_v], w)
+	_check(w.moves_refunded == 0, "plumb line: a vertical run does not count when gravity is left")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0, "gravity_direction": "left"}
+	board._apply_on_match_per_wave(own_p, [{"cells": horiz_row}], w)
+	_check(w.moves_refunded == 1, "plumb line: a row-3 run counts when gravity is left")
+	RunData.joker_slots = ["mirror", "plumb_line"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own_p, [g_v], w)
+	_check(w.moves_refunded == 2, "plumb line: Mirror doubles it")
+	var d0: Dictionary = {"cascade_depth": 0}
+	var d1: Dictionary = {"cascade_depth": 1}
+	_check(board._on_match_would_fire("ground_floor", [{"cells": bottom3}], d0) and not board._on_match_would_fire("ground_floor", [{"cells": row6}], d0), "would_fire: ground_floor needs a bottom-line cell")
+	_check(board._on_match_would_fire("plumb_line", [g_v], d0) and not board._on_match_would_fire("plumb_line", [g_v], d1) and not board._on_match_would_fire("plumb_line", [{"cells": vert_off}], d0), "would_fire: plumb_line needs depth 0 and a lane run")
+	var fresh: Dictionary = RunData.stats_new()
+	_check(fresh.has("floor_points") and fresh.has("lane_refunds"), "stats_new has floor_points and lane_refunds")
 	board.free()
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats

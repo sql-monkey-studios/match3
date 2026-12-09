@@ -120,6 +120,7 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
+const PLUMB_LINE_REFUND: int = 1            # plumb_line: swaps restored per copy (#131)
 const CORNER_POCKET_REFUND: int = 1           # corner_pocket: swaps restored per copy (#130)
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
@@ -326,6 +327,11 @@ func _ready() -> void:
 	defuse_zone.name = "BombDefuseZone"
 	defuse_zone.z_index = 1
 	add_child(defuse_zone)
+	var line_marks := LineMarkOverlay.new()
+	line_marks.name = "LineMarkOverlay"
+	line_marks.board = self
+	line_marks.z_index = -1
+	add_child(line_marks)
 	_color_sense_overlay = ColorSenseOverlay.new()
 	_color_sense_overlay.name = "ColorSenseOverlay"
 	_color_sense_overlay.z_index = 3
@@ -1462,8 +1468,9 @@ func _resolve_cascade() -> void:
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
 			"cascade_depth": cascade_depth,
+			"gravity_direction": gravity_direction,   # the fall direction this wave scores under (#131)
 			"virtual_depth": cascade_depth + combo_seed_bonus + mult_surge_bonus,
-			"bonus_chips": 0,                  # flat chips added to wave base
+			"bonus_chips": 0,                 # flat chips added to wave base
 			"extra_destroys": {},              # Vector2i -> true (scored like matches)
 			"void_destroys": {},               # Vector2i -> true (popped, NOT scored)
 			"moves_refunded": 0,               # forwarded to move_refunded signal
@@ -2113,6 +2120,10 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return _groups_touch_edge(groups)
 		"corner_pocket":
 			return int(wave.cascade_depth) == 0 and _groups_touch_corner(groups)
+		"ground_floor":
+			return _groups_touch_bottom(groups, _wave_direction(wave))
+		"plumb_line":
+			return int(wave.cascade_depth) == 0 and _groups_have_lane_run(groups, _wave_direction(wave))
 		"jelly_farmer":
 			for g in groups:
 				for c in g.cells:
@@ -2150,6 +2161,26 @@ func _groups_touch_corner(groups: Array) -> bool:
 		for c in g.cells:
 			if EffectShapes.is_corner_cell(c):
 				return true
+	return false
+
+
+# Row and column geometry for #131: the wave's fall direction ("down" when unset).
+func _wave_direction(wave: Dictionary) -> String:
+	return String(wave.get("gravity_direction", "down"))
+
+
+func _groups_touch_bottom(groups: Array, direction: String) -> bool:
+	for g in groups:
+		for c in g.cells:
+			if EffectShapes.is_bottom_line(c, direction):
+				return true
+	return false
+
+
+func _groups_have_lane_run(groups: Array, direction: String) -> bool:
+	for g in groups:
+		if EffectShapes.is_lane_run(g.cells, direction):
+			return true
 	return false
 
 
@@ -2192,6 +2223,11 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var cp: int = CORNER_POCKET_REFUND * RunData.count_joker_copies("corner_pocket")
 		wave.moves_refunded += cp
 		RunData.stat_add("corner_refunds", cp)
+	# Plumb Line (#131): swap's own wave only, once per wave, per copy.
+	if owned.has("plumb_line") and int(wave.cascade_depth) == 0 and _groups_have_lane_run(groups, _wave_direction(wave)):
+		var pl: int = PLUMB_LINE_REFUND * RunData.count_joker_copies("plumb_line")
+		wave.moves_refunded += pl
+		RunData.stat_add("lane_refunds", pl)
 
 
 # Effects that fire once per matched group within the wave.
@@ -2211,6 +2247,12 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		if edge_pts > 0:
 			wave.bonus_chips += edge_pts
 			RunData.stat_add("edge_points", edge_pts)
+	# Ground Floor (#131) — +15 base points per matched candy on the bottom line.
+	if owned.has("ground_floor"):
+		var floor_pts: int = BoardScorer.floor_points(group.cells, RunData.count_joker_copies("ground_floor"), _wave_direction(wave))
+		if floor_pts > 0:
+			wave.bonus_chips += floor_pts
+			RunData.stat_add("floor_points", floor_pts)
 	# Jelly Farmer (#127): one roll per copy; a hit lays 1 layer under every cell of
 	# the group. Queued on the wave and applied after its peel (_jelly_farmer_lay).
 	# The peel payoff is NOT here (per-wave, _apply_jelly_farmer_pay), so a replay
