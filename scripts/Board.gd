@@ -705,8 +705,10 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 				while RunData.consume("sugar_rush"):
 					pass
 		# Free Lookahead: if the player manually armed a free swap, refund the move.
+		var swap_refunded: bool = false
 		if _free_swap_queued:
 			_free_swap_queued = false
+			swap_refunded = true
 			move_refunded.emit(1)
 		# Promote: activations from this cascade bank free swaps for FUTURE swaps.
 		# Done after the consume-check so fresh banks don't self-consume.
@@ -719,18 +721,24 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# briefly dip (same invariant as Reckless's banked-swap branch).
 		if RunData.quick_hands_available:
 			RunData.quick_hands_available = false
+			swap_refunded = true
 			move_refunded.emit(1)
 		# Buffer items (#248): each copy gives a chance that this swap costs
-		# nothing. Refund BEFORE move_made so moves_remaining never dips.
-		if _buffer_saves_swap():
+		# nothing. Skipped when Free Lookahead / Quick Hands already refunded
+		# this swap (it is net 0 already; Buffer never pays a swap).
+		# Refund BEFORE move_made so moves_remaining never dips.
+		if _buffer_saves_swap(swap_refunded):
 			move_refunded.emit(1)
 		move_made.emit()
 	busy = false
 
 
 # Buffer (permanent item, #248): one roll per swap that would cost a move.
-# True means the swap should be refunded (net cost 0).
-func _buffer_saves_swap() -> bool:
+# True means the swap should be refunded (net cost 0). `already_refunded` is
+# true when another refund fired on this swap: Buffer then never rolls.
+func _buffer_saves_swap(already_refunded: bool = false) -> bool:
+	if already_refunded:
+		return false
 	var chance: float = RunData.buffer_chance()
 	return chance > 0.0 and randf() < chance
 

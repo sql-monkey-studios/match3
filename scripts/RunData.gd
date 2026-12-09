@@ -1780,6 +1780,8 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		if bjm is Dictionary:
 			bjm.erase("buffer")
 		out.erase("buffer_used")
+		if out.get("polished_joker_id", "") == "buffer":
+			out["polished_joker_id"] = ""
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:

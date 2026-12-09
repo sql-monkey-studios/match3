@@ -738,6 +738,7 @@ func _test_content_fixes() -> void:
 	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
 	_check(m4["save_version"] == 5 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v5, idempotent, input not mutated")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
+	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer"], "polished_joker_id": "buffer"})["polished_joker_id"] == "", "248 migrate: stale polished Buffer id cleared")
 	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
 	var saved_perm: Array = RunData.permanent_items.duplicate()
 	RunData.permanent_items = []
@@ -748,6 +749,18 @@ func _test_content_fixes() -> void:
 	_check(is_equal_approx(RunData.buffer_chance(), 3.0 * RunData.BUFFER_CHANCE_PER_COPY), "248: Buffer copies stack")
 	RunData.permanent_items = ["buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer"]
 	_check(is_equal_approx(RunData.buffer_chance(), RunData.BUFFER_CHANCE_CAP), "248: Buffer chance is capped")
+	# Buffer must not stack with Free Lookahead / Quick Hands refunds (net +1 swap).
+	var buf_board: Board = Board.new()
+	var stacked: int = 0
+	var rolled: int = 0
+	for _i in range(200):
+		if buf_board._buffer_saves_swap(true):
+			stacked += 1
+		if buf_board._buffer_saves_swap(false):
+			rolled += 1
+	_check(stacked == 0, "248: Buffer never rolls when Free Lookahead/Quick Hands already refunded the swap")
+	_check(rolled > 0, "248: Buffer still rolls when no other refund fired")
+	buf_board.free()
 	RunData.permanent_items = saved_perm
 	var kept: Dictionary = RunData._migrate_save({"save_version": 2, "ante_voucher_id": "lucky_spawn", "purchased_vouchers": ["lucky_spawn"]})
 	_check(kept["ante_voucher_id"] == "lucky_spawn" and kept["purchased_vouchers"] == ["lucky_spawn"], "82 migrate: purchased lucky_spawn stays")
