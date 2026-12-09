@@ -1,5 +1,4 @@
-## [Austin] 2026-12-09 — Negative joker shop cards fit again (#288)
+## [Austin] 2026-12-09 — Negative tag and rarity share one line on shop cards (#288 follow-up)
 
-- A Negative joker's shop card (for example Stonks) overflowed: a scrollbar sat over the price and the last line was cut off. The Negative line is now "Negative: uses no joker slot." on one line after the description, and `Shop._fit_desc` gained two smaller font steps (11, 10) for the longest texts.
-- The NEGATIVE tag and the rarity now share one line ("NEGATIVE · Common"), so the card title no longer clips the rarity behind a scrollbar.
-- Before/after screenshots in `test-results/288/`.
+- #294 fixed the Negative joker's description overflow. The card title still stacked NEGATIVE and the rarity on two lines and clipped "Common" behind a scrollbar; they now share one line ("NEGATIVE · Common").
+- Before/after screenshots in `test-results/288/` (before = the original #288 card, after = with #294 plus this change).

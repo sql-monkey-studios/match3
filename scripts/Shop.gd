@@ -226,10 +226,9 @@ func _compact_card(card: Dictionary) -> void:
 	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
 
 
-# Shrink a card description's font (16, 14, 12, then 11 and 10 for the longest
-# texts, such as a Negative joker with a copy note, #288) until it fits the
-# shorter card without a scrollbar.
-static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12, 11, 10]) -> void:
+# Shrink a card description's font (16, then 14, then 12 by default) until it
+# fits the shorter card without a scrollbar.
+static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12]) -> void:
 	for fs in sizes:
 		label.add_theme_font_size_override("normal_font_size", fs)
 		label.add_theme_font_size_override("bold_font_size", fs)
@@ -512,7 +511,7 @@ func _refresh_card(i: int) -> void:
 	var is_negative: bool = offer.get("is_negative", false)
 	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
 	if is_negative:
-		# One line, so the name label keeps room for it (#288).
+		# One line, so the name label has room for the rarity (#288).
 		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [GameUI.NEGATIVE_HEX, rarity_hex, rarity_name]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
@@ -530,9 +529,10 @@ func _refresh_card(i: int) -> void:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = Jokers.with_copy_note(str(offer.get("id", "")), offer.description)
 		if is_negative:
-			desc_text += "\n[color=%s][b]Negative:[/b] uses no joker slot.[/color]" % GameUI.NEGATIVE_HEX
+			desc_text += "\n[color=%s][b]Negative:[/b] +1 joker slot[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
-	_fit_desc(card.desc_label)
+	# Jokers carry the longest text (copy note + Negative line): allow one more step.
+	_fit_desc(card.desc_label, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12])
 
 	card.type_label.text = _category_label(offer)
 	card.cost_label.text = "%dg" % offer.cost
