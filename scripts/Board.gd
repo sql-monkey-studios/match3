@@ -76,6 +76,7 @@ signal swap_anywhere_used
 signal sugar_crusher_used
 signal joker_wax_used
 signal gravity_wedge_used
+signal seed_packet_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -514,6 +515,7 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"sugar_crusher":     _handle_sugar_crusher_click(cell)
 		"joker_wax":         _handle_joker_wax_click(cell)
 		"swap_anywhere":     _handle_swap_anywhere_click(cell)
+		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
 
 
 # Shared tail of a click->click or drag swap: cotton candy never moves.
@@ -962,6 +964,19 @@ func spawn_seed_tiles() -> void:
 	all_cells.shuffle()
 	for i in range(mini(n, all_cells.size())):
 		place_seed(all_cells[i], RunData.seed_rarity_roll())
+
+
+# Seed Packets (#112): delegates to BoardConsumables.
+func is_seed_packet_armed(rarity: String) -> bool:
+	return _armed_consumable == "seed_packet_" + rarity
+
+
+func arm_seed_packet(rarity: String) -> bool:
+	return _consumables.arm_seed_packet(rarity)
+
+
+func _handle_seed_packet_click(cell: Vector2i) -> void:
+	_consumables._handle_seed_packet_click(cell)
 
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.

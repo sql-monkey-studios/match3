@@ -48,6 +48,7 @@ func run() -> int:
 	_test_charged_tile()
 	_test_lightning_board()
 	_test_seeds()
+	_test_seed_packets()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -2190,4 +2191,59 @@ func _test_seeds() -> void:
 	RunData.gold = saved_gold
 	RunData.joker_slots = saved_jokers
 	RunData.bonus_joker_slots = saved_bonus
+	RunData.consumables = saved_cons
+
+
+# Seed Packet consumables (#112): arm, click an empty cell, plant a seed of the packet's rarity.
+func _test_seed_packets() -> void:
+	var saved_cons: Array = RunData.consumables.duplicate()
+	# Catalog: three single-use consumables, rarer = pricier, rarity shown (not the hatch).
+	var last_cost: int = 0
+	for r in ["common", "uncommon", "rare"]:
+		var it: Dictionary = Items.by_id("seed_packet_" + r)
+		_check(not it.is_empty() and it.category == "consumable" and it.rarity == r,
+			"seed packet %s: consumable catalog entry with its rarity" % r)
+		_check(it.cost > last_cost, "seed packet %s: pricier than the rarity below" % r)
+		_check(str(it.name).containsn(r) and str(it.description).containsn(r),
+			"seed packet %s: shows its rarity in name and description" % r)
+		last_cost = int(it.cost)
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		jc.resize(Board.GRID_HEIGHT)
+		jc.fill(0)
+		b.jelly_grid.append(jc)
+	# Plants the packet's rarity on an empty cell, consumes it, signals use.
+	var used: Array = []
+	b.seed_packet_used.connect(func(): used.append(true))
+	RunData.consumables = ["seed_packet_rare", "seed_packet_rare"]
+	_check(b.arm_seed_packet("rare") and b.is_seed_packet_armed("rare") and not b.is_seed_packet_armed("common"),
+		"seed packet: arming picks the clicked rarity")
+	b._dispatch_armed_click(Vector2i(3, 3))
+	_check(b.seeds.has(Vector2i(3, 3)) and b.seeds[Vector2i(3, 3)].rarity == "rare" and b.seeds[Vector2i(3, 3)].timer == 15,
+		"seed packet: plants a rare seed on an empty cell")
+	_check(RunData.count_consumable("seed_packet_rare") == 1 and not b.is_seed_packet_armed("rare") and used.size() == 1,
+		"seed packet: one packet consumed, disarmed, signal emitted")
+	# A cell with a seed refuses: stays armed, packet kept, seed untouched.
+	RunData.consumables = ["seed_packet_common"]
+	b.arm_seed_packet("common")
+	b._dispatch_armed_click(Vector2i(3, 3))
+	_check(b.seeds[Vector2i(3, 3)].rarity == "rare" and RunData.count_consumable("seed_packet_common") == 1
+		and b.is_seed_packet_armed("common") and used.size() == 1,
+		"seed packet: refuses a cell that already has a seed, packet kept and still armed")
+	# A cell with jelly refuses.
+	b.jelly_grid[5][5] = 2
+	b._dispatch_armed_click(Vector2i(5, 5))
+	_check(not b.seeds.has(Vector2i(5, 5)) and RunData.count_consumable("seed_packet_common") == 1 and b.is_seed_packet_armed("common"),
+		"seed packet: refuses a cell with jelly, packet kept and still armed")
+	# Re-aiming at an empty cell then works with the same armed packet.
+	b._dispatch_armed_click(Vector2i(6, 6))
+	_check(b.seeds.has(Vector2i(6, 6)) and b.seeds[Vector2i(6, 6)].rarity == "common" and b.seeds[Vector2i(6, 6)].timer == 6
+		and RunData.count_consumable("seed_packet_common") == 0 and not b.is_seed_packet_armed("common"),
+		"seed packet: re-aim to an empty cell plants a common seed and consumes the packet")
+	# Cannot arm without owning one.
+	_check(not b.arm_seed_packet("uncommon"), "seed packet: cannot arm without owning one")
+	b.free()
 	RunData.consumables = saved_cons
