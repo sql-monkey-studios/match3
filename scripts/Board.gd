@@ -147,6 +147,8 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
+const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
+const GARDENER_SEED_CAP: int = 3               # gardener: max seeds on the board at once
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -964,6 +966,16 @@ func place_seed(cell: Vector2i, rarity: String) -> bool:
 	seeds[cell] = SeedData.make_seed(rarity)
 	_refresh_seed_overlay()
 	return true
+
+
+# Gardener (passive): a refilled cell may plant a common seed, while fewer than
+# GARDENER_SEED_CAP seeds are on the board. Returns true when a seed was planted.
+func _gardener_roll(cell: Vector2i) -> bool:
+	if not _player_has_joker("gardener"):
+		return false
+	if seeds.size() >= GARDENER_SEED_CAP or randf() >= GARDENER_SEED_CHANCE:
+		return false
+	return place_seed(cell, SeedData.COMMON)
 
 
 # Round start (fresh-grid path, next to spawn_jelly_tiles): scatter the round's
@@ -2990,6 +3002,7 @@ func _refill(direction: String = "down") -> void:
 			# Tile._draw based on the flag.
 			if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 				(tile as Tile).set_shiny(true)
+			_gardener_roll(Vector2i(x, y))
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:
 				"down":
