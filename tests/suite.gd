@@ -50,6 +50,7 @@ func run() -> int:
 	_test_stone()
 	_test_seeds()
 	_test_seed_packets()
+	_test_gardener()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -2434,3 +2435,38 @@ func _test_seed_packets() -> void:
 	_check(not b.arm_seed_packet("uncommon"), "seed packet: cannot arm without owning one")
 	b.free()
 	RunData.consumables = saved_cons
+
+
+# Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
+# at most GARDENER_SEED_CAP seeds on the board.
+func _test_gardener() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var b: Board = Board.new()
+	RunData.joker_slots = []
+	seed(11)
+	var planted_without: int = 0
+	for i in range(100):
+		if b._gardener_roll(Vector2i(i % Board.GRID_WIDTH, (i / Board.GRID_WIDTH) % Board.GRID_HEIGHT)):
+			planted_without += 1
+	_check(planted_without == 0 and b.seeds.is_empty(), "gardener: no seeds without the joker")
+	RunData.joker_slots = ["gardener"]
+	seed(12)
+	var planted: int = 0
+	for i in range(1000):
+		b.seeds.clear()
+		if b._gardener_roll(Vector2i(i % Board.GRID_WIDTH, (i / Board.GRID_WIDTH) % Board.GRID_HEIGHT)):
+			planted += 1
+	_check(planted >= 60 and planted <= 140, "gardener: plants about 1 in 10 refills (got %d/1000)" % planted)
+	b.seeds.clear()
+	seed(13)
+	for i in range(200):
+		b._gardener_roll(Vector2i(i % Board.GRID_WIDTH, (i / Board.GRID_WIDTH) % Board.GRID_HEIGHT))
+	_check(b.seeds.size() == Board.GARDENER_SEED_CAP, "gardener: stops at the seed cap")
+	_check(not b._gardener_roll(Vector2i(7, 7)), "gardener: no seed past the cap")
+	var all_common: bool = true
+	for c in b.seeds:
+		if b.seeds[c].rarity != SeedData.COMMON:
+			all_common = false
+	_check(all_common, "gardener: planted seeds are common")
+	RunData.joker_slots = saved_slots
+	b.free()
