@@ -579,7 +579,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 4, "win migrate: v1 stamped current (4)")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 5, "win migrate: v1 stamped current (5)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -728,9 +728,27 @@ func _test_content_fixes() -> void:
 		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
 	var m: Dictionary = RunData._migrate_save(v2)
 	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
-	_check(m["save_version"] == 4 and not m.has("ante_voucher_id"), "82 migrate: stamped v4, unpurchased lucky_spawn offer erased")
+	_check(m["save_version"] == 5 and not m.has("ante_voucher_id"), "82 migrate: stamped v5, unpurchased lucky_spawn offer erased")
 	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
+	# Buffer joker -> Buffer item (#248).
+	var v4: Dictionary = {"save_version": 4, "joker_slots": ["buffer", "reckless", "buffer"],
+		"joker_modifiers": {"buffer": {"is_negative": false}}, "permanent_items": ["easy_money"], "buffer_used": 1}
+	var m4: Dictionary = RunData._migrate_save(v4)
+	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
+	_check(m4["save_version"] == 5 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v5, idempotent, input not mutated")
+	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
+	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
+	var saved_perm: Array = RunData.permanent_items.duplicate()
+	RunData.permanent_items = []
+	_check(is_equal_approx(RunData.buffer_chance(), 0.0), "248: no Buffer = 0% free swap chance")
+	RunData.permanent_items = ["buffer"]
+	_check(is_equal_approx(RunData.buffer_chance(), RunData.BUFFER_CHANCE_PER_COPY), "248: one Buffer = per-copy chance")
+	RunData.permanent_items = ["buffer", "buffer", "buffer"]
+	_check(is_equal_approx(RunData.buffer_chance(), 3.0 * RunData.BUFFER_CHANCE_PER_COPY), "248: Buffer copies stack")
+	RunData.permanent_items = ["buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer", "buffer"]
+	_check(is_equal_approx(RunData.buffer_chance(), RunData.BUFFER_CHANCE_CAP), "248: Buffer chance is capped")
+	RunData.permanent_items = saved_perm
 	var kept: Dictionary = RunData._migrate_save({"save_version": 2, "ante_voucher_id": "lucky_spawn", "purchased_vouchers": ["lucky_spawn"]})
 	_check(kept["ante_voucher_id"] == "lucky_spawn" and kept["purchased_vouchers"] == ["lucky_spawn"], "82 migrate: purchased lucky_spawn stays")
 	var bare: Dictionary = RunData._migrate_save({"save_version": 2, "scene": "shop"})
@@ -741,7 +759,7 @@ func _test_content_fixes() -> void:
 	var m3: Dictionary = RunData._migrate_save(v3)
 	_check(m3["consumables"] == ["sticky_candy", "sticky_candy"], "83 migrate: match_mulligan becomes sticky_candy", str(m3))
 	_check(m3.get("sticky_candy_armed", false) == true and not m3.has("mulligan_armed"), "83 migrate: mulligan_armed folds into sticky_candy_armed")
-	_check(m3["save_version"] == 4 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v4 and idempotent")
+	_check(m3["save_version"] == 5 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v5 and idempotent")
 	_check(v3["consumables"][0] == "match_mulligan", "83 migrate: input not mutated")
 	var m3b: Dictionary = RunData._migrate_save({"save_version": 3, "consumables": ["sticky_candy"], "mulligan_armed": false, "sticky_candy_armed": true})
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
@@ -762,7 +780,7 @@ func _test_content_fixes() -> void:
 	for jid in RunData.POLISH_EXCLUDED:
 		_check(not Jokers.by_id(jid).is_empty(), "82 polish: excluded id '%s' exists in joker catalog" % jid)
 	_check(not RunData.can_polish("freeze_frame"), "82 polish: freeze_frame excluded")
-	for jid in ["row_clearer", "column_clearer", "full_cross", "area_bomb", "demolisher", "color_sweep", "color_bomb", "void", "gravity_flip", "buffer"]:
+	for jid in ["row_clearer", "column_clearer", "full_cross", "area_bomb", "demolisher", "color_sweep", "color_bomb", "void", "gravity_flip"]:
 		_check(RunData.can_polish(jid) and str(Jokers.by_id(jid).get("polish_text", "")) != "", "82 polish: '%s' polishable with polish_text" % jid)
 	_check(EffectShapes.adjacent_index(7, 8) == 6 and EffectShapes.adjacent_index(0, 8) == 1 and EffectShapes.adjacent_index(3, 8) == 4, "82 shapes: adjacent_index")
 	_check(EffectShapes.row(3).size() == 8 and EffectShapes.column(0).size() == 8 and EffectShapes.row(8).is_empty(), "82 shapes: row/column lengths")

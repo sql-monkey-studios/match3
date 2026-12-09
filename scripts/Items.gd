@@ -232,6 +232,16 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	list.append({
+		"id": "buffer",
+		"name": "Buffer",
+		"description": "Each swap has a 10% chance to cost nothing. Stacks (max 75%).",
+		"cost": 70,
+		"category": "permanent",
+		"effect": "buffer",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+	})
 	# --- Tommy's items pack — May 14 2026 ---
 	# Score / multiplier
 	list.append({

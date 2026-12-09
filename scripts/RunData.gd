@@ -1174,6 +1174,15 @@ func count_permanent(item_id: String) -> int:
 	return n
 
 
+# Buffer (#248): each owned copy adds BUFFER_CHANCE_PER_COPY to the chance that a
+# swap costs nothing, capped at BUFFER_CHANCE_CAP. Tune the percentages here.
+const BUFFER_CHANCE_PER_COPY: float = 0.10
+const BUFFER_CHANCE_CAP: float = 0.75
+
+func buffer_chance() -> float:
+	return minf(BUFFER_CHANCE_CAP, BUFFER_CHANCE_PER_COPY * float(count_permanent("buffer")))
+
+
 # Cached map: tile_type (0..5) → spawn_tilt item id. Built lazily once because
 # Board calls spawn_tilt_copies() on every tile refill — scanning the catalog
 # each call is wasted work.
@@ -1639,7 +1648,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 4
+const SAVE_VERSION: int = 5
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1749,6 +1758,28 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		if bool(out.get("mulligan_armed", false)):
 			out["sticky_candy_armed"] = true
 		out.erase("mulligan_armed")
+	if version < 5:
+		# v4 -> v5 (#248): the Buffer joker became a stackable permanent item.
+		# Each owned Buffer joker becomes one Buffer item (modifier entry dropped).
+		var slots = out.get("joker_slots", null)
+		if slots is Array:
+			var n: int = 0
+			var kept: Array = []
+			for jid in slots:
+				if jid == "buffer":
+					n += 1
+				else:
+					kept.append(jid)
+			if n > 0:
+				out["joker_slots"] = kept
+				var perm: Array = Array(out.get("permanent_items", []))
+				for _i in range(n):
+					perm.append("buffer")
+				out["permanent_items"] = perm
+		var bjm = out.get("joker_modifiers", null)
+		if bjm is Dictionary:
+			bjm.erase("buffer")
+		out.erase("buffer_used")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:

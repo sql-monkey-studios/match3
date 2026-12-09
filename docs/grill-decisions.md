@@ -99,3 +99,7 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 - **Q60 Row size:** 3 upgrades per visit, rerolled with the rest of the shop (while fewer than 3 exist, the row shows them all).
 - **Q61 First set:** Blast (chance a match also explodes a 3x3 around one of its tiles) and Spark (every Nth match leaves a wildcard: N = 12 at one copy, minus 1 per extra copy, minimum 4). Blast's extra pops score and count toward win conditions like matched tiles (as Q42).
 - **Q62 Lightning upgrade:** waits for the chain-lightning epic (#184); added after it lands.
+
+## 2026-12-09, Buffer rework (Austin, via the site)
+
+- **Q63 Buffer (#248):** Buffer stops being a Reckless-only joker and becomes a stackable permanent item: each copy raises the chance that a swap costs nothing. Percentages are tuned later (starting point: 10% per copy, capped at 75%, in `RunData`). Old saves convert each Buffer joker into one Buffer item.

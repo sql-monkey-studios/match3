@@ -219,9 +219,6 @@ var _color_match_count: Dictionary = {}
 # Connoisseur: distinct colors matched this round. Each unique color adds
 # +0.05× to cascade multiplier (cap +0.30× at all 6 colors).
 var _connoisseur_colors_seen: Dictionary = {}
-# Buffer: round-scoped charges. With Reckless, the first matchless swap per
-# charge is committed for 0 swaps instead of 2.
-var _buffer_uses: int = 0   # Buffer charges spent this round (limit = copies, Polish adds one)
 var _gravity_flip_carry: int = 0   # Polished Gravity Flip: flips the NEXT cascade too
 
 # --- Tommy's items pack state (per-round, resets on Board reload) ---
@@ -663,30 +660,21 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# cost (0 net swaps): emit move_refunded(+1) BEFORE move_made so
 		# moves_remaining never briefly dips below the true value.
 		elif RunData.joker_slots.has("reckless"):
-			# Buffer (requires Reckless): the first matchless swap per round (per
-			# copy, Polish adds one) is committed for 0 swaps instead of 2. The
-			# round-scoped charge is spent BEFORE the banked-swap check so a banked
-			# swap is kept. Same refund-before-move_made invariant as Sticky Candy.
-			if RunData.has_active_joker("buffer") and _buffer_uses < RunData.count_joker_copies("buffer"):
-				_buffer_uses += 1
-				_streak_bonus = 0
-				move_refunded.emit(1)   # +1 pre-cancel
-				move_made.emit()        # -1 base -> net 0
-				await _resolve_deadlock()
+			_streak_bonus = 0
+			if _free_swap_queued:
+				_free_swap_queued = false
+				move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
+				move_made.emit()
 			else:
-				_streak_bonus = 0
-				if _free_swap_queued:
-					_free_swap_queued = false
-					move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
-					move_made.emit()
-				else:
-					move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
-					move_made.emit()        # -1 base → net -2
-				# No cascade to resolve, but run deadlock check in case the board is
-				# now stuck. (The swap only changed positions, not types, so normally
-				# this is fine — but a shuffled board adjacent to an edge case might
-				# benefit.)
-				await _resolve_deadlock()
+				if _buffer_saves_swap():
+					move_refunded.emit(1)   # Buffer: +1 pre-cancel, net -1 after move_made
+				move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
+				move_made.emit()        # -1 base → net -2 (net -1 with Buffer)
+			# No cascade to resolve, but run deadlock check in case the board is
+			# now stuck. (The swap only changed positions, not types, so normally
+			# this is fine — but a shuffled board adjacent to an edge case might
+			# benefit.)
+			await _resolve_deadlock()
 		else:
 			# Invalid swap — revert, no move consumed.
 			_last_swap_reverted = true
@@ -732,8 +720,19 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if RunData.quick_hands_available:
 			RunData.quick_hands_available = false
 			move_refunded.emit(1)
+		# Buffer items (#248): each copy gives a chance that this swap costs
+		# nothing. Refund BEFORE move_made so moves_remaining never dips.
+		if _buffer_saves_swap():
+			move_refunded.emit(1)
 		move_made.emit()
 	busy = false
+
+
+# Buffer (permanent item, #248): one roll per swap that would cost a move.
+# True means the swap should be refunded (net cost 0).
+func _buffer_saves_swap() -> bool:
+	var chance: float = RunData.buffer_chance()
+	return chance > 0.0 and randf() < chance
 
 
 # True if the player currently owns a joker with the given id (any slot).
@@ -2916,7 +2915,6 @@ func serialize() -> Dictionary:
 		"free_move": _free_move_armed,
 		"wave_threshold": _wave_threshold,
 		"wave_cleared":   _wave_cleared,
-		"buffer_used":    _buffer_uses,
 		"gflip_carry":    _gravity_flip_carry,
 		"color_matches":  _color_match_count.duplicate(),
 		"conn_colors":    _connoisseur_colors_seen.keys(),
@@ -3000,8 +2998,7 @@ func deserialize(data: Dictionary) -> void:
 	_wave_cleared   = int(data.get("wave_cleared", 0))
 	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
 	# JSON turns int dict keys into strings, so re-int them on load.
-	# "buffer_used" was a bool before #82; int() reads true as 1 and false as 0.
-	_buffer_uses = int(data.get("buffer_used", 0))
+	# Old saves may carry "buffer_used" (the pre-#248 Buffer joker charge); it is ignored.
 	_gravity_flip_carry = int(data.get("gflip_carry", 0))
 	_color_match_count.clear()
 	var cm: Dictionary = data.get("color_matches", {})
