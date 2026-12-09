@@ -1,6 +1,20 @@
 # Plan: #131 Row and column jokers
 
-Status: **DRAFT, awaiting Austin's approval** (Atlas `/atlas-plan`, 2026-12-09). Q1-Q3 and D1-D4 below need a yes or a different pick. Red-team: skipped (no saves or persistence change, no networking, logins, secrets or hive automation; see section 9). If Q2 goes to the rolled-column alternative, red-team becomes required.
+Status: **APPROVED by Austin, 2026-12-09, with changes** (Atlas `/atlas-plan`). The "Approved decisions" block below overrides any line of this plan that disagrees with it (Q1 payout, Q3 gravity, D4, A2, A6, the out-of-scope line, the Gravity synergy note). Red-team: skipped (no saves or persistence change, no networking, logins, secrets or hive automation).
+
+## Approved decisions (Austin, 2026-12-09) - these override the rest of the plan
+
+- **Ground Floor payout lowered: +15 base points** per matched candy on the bottom line, per copy (not +25). `GROUND_FLOOR_POINTS = 15`. A bottom 3-run = +45, a run ending on the bottom line = +15.
+- **Q2 fixed lines: yes.** Fixed and printed on the card; no new saved data.
+- **Q3 reversed: the lines FOLLOW GRAVITY.** "Bottom" is the edge candies fall toward in the wave being scored: down -> row 7, up -> row 0, left -> column 0, right -> column 7. **Plumb Line rotates with it:** a 3+ run *along the fall direction* through the board's middle, i.e. a vertical run in column 3 or 4 when gravity is up/down, a horizontal run in row 3 or 4 when gravity is left/right.
+  - Direction source: the gravity the cascade is using for that wave (`_resolve_cascade`'s current direction, which already folds in Gravity Shift's pending roll, Gravity Wedge and the per-wave Gravity Flip spin). Pass it into the helpers: `EffectShapes.is_bottom_line(cell, direction)` and `EffectShapes.is_lane_run(cells, direction)` (or the equivalent names in section 3), with `"down"` the default so non-gravity callers and tests read as before.
+  - Consumable cascades use their cascade's direction; a consumable's own first wave uses the board's current/pending direction.
+  - **A6 becomes:** headless tests cover all four directions for both helpers (bottom 3-run on row 7 / row 0 / column 0 / column 7; lane runs vertical for up/down and horizontal for left/right), and a Board unit check that the same group pays or not depending on the wave's direction.
+  - **Overlay (D3):** `LineMarkOverlay` redraws on `gravity_direction_changed` and marks the bottom line and the two middle lanes for the pending direction.
+  - Synergy note: under Gravity Flip the bottom moves every wave, so Ground Floor pays on whichever edge the wave falls toward. Intended.
+- **D3 marking: yes.** Faint tint + thin outline under the candies, as in D3.
+- **D1, D2, D4 otherwise as written:** Plumb Line refunds on the swap's own wave only (depth 0); only match-group cells count; Plumb Line uncommon 65g; Ground Floor common 40g.
+
 Contract: GitHub issue #131 (Decided: jokers keyed to specific lines, the bottom row, a marked column, or the top or bottom half, no penalty; hive-decision comment recommends a fixed line for the whole run; triage comment of 2026-12-09: points or other payoff, no shared wave mult until the #190 cap question is answered). Parent epic #129. This plan does not restate or amend the contract; it says how to build it.
 Sibling: #130 (Edge Case, Corner Pocket), planned in `docs/plans/130-edge-corner-jokers.md` on `feat/issue-130-edge-corner-jokers`. This plan reuses its conventions (geometry in `EffectShapes`, a pure points helper in `BoardScorer`, on-match branches, `_on_match_would_fire` cases, round-stats keys, one scenario per joker) and answers the Gravity Shift "bottom" question #130 handed over.
 Base: `main` @ `a7f3e4a`. Branch: `feat/issue-131-row-column-jokers`.
@@ -55,7 +69,7 @@ Numbers, for scale: a 3-match lying along the bottom row = +75 base points (the 
 | `changelog.d/<date>-row-column-jokers.md` | fragment | new |
 | `test-results/131/` | playtest screenshots | new |
 
-**Out of scope:** a top/bottom-half joker (waits on the #190 wave-mult question), a rolled or per-copy column (Q2 alternative, after #135), lines that follow gravity, hot cells (#132), Cartographer (#133), any wave-mult payoff, a tile-spawn line joker, DebugMenu, balance tuning beyond the numbers above, changes to #130's jokers or overlay for the edge ring.
+**Out of scope:** a top/bottom-half joker (waits on the #190 wave-mult question), a rolled or per-copy column (Q2 alternative, after #135), hot cells (#132), Cartographer (#133), any wave-mult payoff, a tile-spawn line joker, DebugMenu, balance tuning beyond the numbers above, changes to #130's jokers or overlay for the edge ring.
 
 ## 5. Ordered steps
 
