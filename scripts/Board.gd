@@ -1453,7 +1453,12 @@ func _resolve_cascade() -> void:
 			bolt_blocked[bm] = true
 		for bs in spawn_plan.keys():
 			bolt_blocked[bs] = true
-		var lightning_paths: Array = _fire_lightning(_lightning_origins(matches, wave, spawn_plan), wave, bolt_blocked)
+		# Lightning upgrade (#262): matched groups that roll the chance add one origin each.
+		var bolt_origins: Array = _lightning_origins(matches, wave, spawn_plan)
+		for uo in _lightning_upgrade_origins(groups, spawn_plan):
+			if not bolt_origins.has(uo):
+				bolt_origins.append(uo)
+		var lightning_paths: Array = _fire_lightning(bolt_origins, wave, bolt_blocked)
 		# Build the scoring set (matches ∪ extra_destroys, deduped) and the
 		# full pop set (scoring set ∪ void_destroys).
 		var score_cells: Array = []
@@ -2208,8 +2213,31 @@ func _lightning_origins(matches: Array, wave: Dictionary, spawn_plan: Dictionary
 	return out
 
 
-# Fire bolts from `origins` (any cells: #262 can pass a non-charged matched
-# candy). `blocked`: cells a bolt may not step on (this wave's matches and super
+# Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
+# a hit one of its cells (never a super-spawn cell, which survives) becomes a
+# bolt origin even though the candy is not charged. Same random-walk rules and
+# per-swap budget as a charged candy. Not a joker: Polish, Mirror and Relay
+# never touch it.
+func _lightning_upgrade_origins(groups: Array, spawn_plan: Dictionary) -> Array:
+	var out: Array = []
+	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_LIGHTNING)
+	if copies <= 0:
+		return out
+	var p: float = Upgrades.chance(copies)
+	for g in groups:
+		if randf() >= p:
+			continue
+		var options: Array = []
+		for c in g.cells:
+			if not spawn_plan.has(c) and not out.has(c):
+				options.append(c)
+		if not options.is_empty():
+			out.append(options[randi() % options.size()])
+	return out
+
+
+# Fire bolts from `origins` (any cells, charged or not: the Lightning upgrade
+# passes a plain matched candy). `blocked`: cells a bolt may not step on (this wave's matches and super
 # spawn cells); cells already in the wave's extra/void destroys block too. Hits go
 # into wave.extra_destroys (scored like matched tiles) and wave.lightning_cells,
 # spend _lightning_budget and bump the "lightning" stat. Returns one path per bolt
