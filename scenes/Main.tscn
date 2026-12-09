@@ -559,6 +559,24 @@ custom_minimum_size = Vector2(0, 40)
 theme_override_font_sizes/font_size = 16
 text = "Gravity Wedge"
 
+[node name="SeedPacketCommonButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Seed Packet (common)"
+
+[node name="SeedPacketUncommonButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Seed Packet (uncommon)"
+
+[node name="SeedPacketRareButton" type="Button" parent="UI/ConsumableButtons"]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+text = "Seed Packet (rare)"
+
 [node name="QuitButton" type="Button" parent="UI"]
 offset_left = 940.0
 offset_top = 694.0
