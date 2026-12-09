@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.284"
+const VERSION: String = "0.291"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -56,6 +56,16 @@ const JELLY_LAYERS_BOSS: int = 3
 
 static func jelly_boss_layers_for_ante(ante: int) -> int:
 	return clampi(ante, 2, JELLY_LAYERS_BOSS)
+
+
+# Jelly Farmer (#127): a cell holds at most JELLY_MAX_LAYERS layers; each match
+# group rolls JELLY_FARMER_LAY_CHANCE per copy to lay one under its cells; every
+# layer a wave peels pays JELLY_FARMER_PEEL_PAY base points per copy, or
+# JELLY_FARMER_BOSS_PAY for a layer the Jelly boss put down.
+const JELLY_MAX_LAYERS: int = 3
+const JELLY_FARMER_LAY_CHANCE: float = 0.25
+const JELLY_FARMER_PEEL_PAY: int = 25
+const JELLY_FARMER_BOSS_PAY: int = 10
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 7
 const CASCADE_EVENTS_PER_ANTE: int = 3
@@ -937,7 +947,8 @@ func stats_new() -> Dictionary:
 		"cascades": 0, "long": 0, "supers": 0, "big_pop": 0,
 		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
-		"swaps": 0, "sparks": 0,
+		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0,
+		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 	}
 

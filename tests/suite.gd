@@ -41,6 +41,8 @@ func run() -> int:
 	_test_mirror()
 	_test_playtest_boot()
 	_test_relay()
+	_test_edge_corner_jokers()
+	_test_jelly_farmer()
 	_test_feedback_payload()
 	_test_leftover_taper()
 	_test_upgrades()
@@ -1505,6 +1507,17 @@ func _test_joker_hud_bonus_slots_wired() -> void:
 	hud._drag_from = 1
 	hud.set_enabled(false)
 	_check(hud._drag_from == -1, "joker hud: disabling the HUD drops a pending drag")
+	# The bonus slot count drops (a Negative joker sold): the panels past the new
+	# limit hide and lose their index; they come back when the limit grows (#249).
+	var last: Panel = root.get_node("Slot%d" % limit) as Panel
+	RunData.bonus_joker_slots = 1
+	hud.refresh_slots()
+	_check(not last.visible and not last.has_meta("slot_index"), "joker hud: a slot past a lowered limit hides and loses its index")
+	var kept: Panel = root.get_node("Slot%d" % (limit - 1)) as Panel
+	_check(kept.visible and int(kept.get_meta("slot_index", -1)) == limit - 2, "joker hud: slots within the limit stay live")
+	RunData.bonus_joker_slots = 2
+	hud.refresh_slots()
+	_check(last.visible and int(last.get_meta("slot_index", -1)) == limit - 1, "joker hud: a hidden slot comes back when the limit grows")
 	RunData.joker_slots = saved_slots
 	RunData.bonus_joker_slots = saved_bonus
 	for n in [root, tooltip, header, tip_name, tip_cat, tip_desc, sell]:
@@ -1593,6 +1606,223 @@ func _test_relay() -> void:
 	_check(RunData.relay_pair(1) == ["row_clearer", on_match], "relay: a Mirror neighbour counts as what it copies")
 	_check(Jokers.copy_note("relay").begins_with("Can't fire passive jokers"), "relay: tooltip says what it can't fire")
 	RunData.joker_slots = saved_slots
+
+
+# Edge Case and Corner Pocket (#130).
+func _test_edge_corner_jokers() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Geometry: 28 edge cells, 4 corners (known literals).
+	var edges: int = 0
+	var corners: int = 0
+	for x in range(8):
+		for y in range(8):
+			if EffectShapes.is_edge_cell(Vector2i(x, y)):
+				edges += 1
+			if EffectShapes.is_corner_cell(Vector2i(x, y)):
+				corners += 1
+	_check(edges == 28 and corners == 4, "edge/corner: 28 edge cells, 4 corners")
+	_check(EffectShapes.is_corner_cell(Vector2i(7, 7)) and not EffectShapes.is_corner_cell(Vector2i(0, 3)) and EffectShapes.is_edge_cell(Vector2i(0, 3)) and not EffectShapes.is_edge_cell(Vector2i(3, 3)), "edge/corner: spot checks")
+	var top_run: Array = [Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0)]
+	var corner_run: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]
+	var inner_run: Array = [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4)]
+	_check(BoardScorer.edge_points(top_run, 1) == 30, "edge_points: top-row run = 30")
+	_check(BoardScorer.edge_points(corner_run, 1) == 50, "edge_points: corner run = 50")
+	_check(BoardScorer.edge_points(inner_run, 1) == 0, "edge_points: interior = 0")
+	_check(BoardScorer.edge_points(top_run, 2) == 60, "edge_points: 2 copies doubles")
+	for jid in ["edge_case", "corner_pocket"]:
+		var j: Dictionary = Jokers.by_id(jid)
+		var ascii_ok: bool = true
+		for ch in String(j.name) + String(j.description):
+			if ch.unicode_at(0) > 0xFF:
+				ascii_ok = false
+		_check(not j.is_empty() and j.category == "on_match" and ascii_ok, "catalog: %s is on_match with Latin-1 text" % jid)
+	var board: Board = Board.new()
+	RunData.joker_slots = ["edge_case"]
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": top_run}, w)
+	_check(w.bonus_chips == 30, "edge case: +30 for a top-row group")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": inner_run}, w)
+	_check(w.bonus_chips == 0, "edge case: nothing for an interior group")
+	RunData.joker_slots = ["mirror", "edge_case"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": top_run}, w)
+	_check(w.bonus_chips == 60, "edge case: Mirror doubles it")
+	_check(int(RunData.round_stats["cur"].get("edge_points", 0)) == 90, "edge case: edge_points stat counts")
+	RunData.joker_slots = ["corner_pocket"]
+	var own: Dictionary = {"corner_pocket": true}
+	var g_corner: Dictionary = {"cells": corner_run}
+	var g_plain: Dictionary = {"cells": inner_run}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 1, "corner pocket: depth 0 corner refunds 1")
+	w = {"bonus_chips": 0, "cascade_depth": 1, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 0, "corner pocket: cascade wave refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_plain], w)
+	_check(w.moves_refunded == 0, "corner pocket: non-corner refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner, {"cells": [Vector2i(7, 7), Vector2i(7, 6), Vector2i(7, 5)]}], w)
+	_check(w.moves_refunded == 1, "corner pocket: two corner groups still refund once")
+	RunData.joker_slots = ["mirror", "corner_pocket"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 2, "corner pocket: Mirror doubles it")
+	var d0: Dictionary = {"cascade_depth": 0}
+	var d1: Dictionary = {"cascade_depth": 1}
+	_check(board._on_match_would_fire("edge_case", [{"cells": top_run}], d0) and not board._on_match_would_fire("edge_case", [g_plain], d0), "would_fire: edge_case needs an edge cell")
+	_check(board._on_match_would_fire("corner_pocket", [g_corner], d0) and not board._on_match_would_fire("corner_pocket", [g_corner], d1) and not board._on_match_would_fire("corner_pocket", [{"cells": top_run}], d0), "would_fire: corner_pocket needs depth 0 and a corner")
+	var fresh: Dictionary = RunData.stats_new()
+	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
+	board.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Jelly Farmer (#127).
+func _jf_board() -> Board:
+	var b: Board = Board.new()
+	for x in range(8):
+		var col: Array = []
+		for y in range(8):
+			col.append(0)
+		b.jelly_grid.append(col)
+	return b
+
+
+func _test_jelly_farmer() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	var j: Dictionary = Jokers.by_id("jelly_farmer")
+	_check(not j.is_empty() and j.category == "on_match" and int(j.cost) == 65 and j.rarity == "uncommon", "jelly farmer: catalog entry (on_match, uncommon, 65g)")
+	# Pure pay helper: 3 normal + 2 boss layers.
+	_check(BoardScorer.jelly_farmer_pay(3, 2, 1) == 95, "jelly_farmer_pay: 3 normal + 2 boss = 95")
+	_check(BoardScorer.jelly_farmer_pay(3, 2, 2) == 190, "jelly_farmer_pay: 2 copies double")
+	_check(BoardScorer.jelly_farmer_pay(0, 0, 1) == 0, "jelly_farmer_pay: no layers = 0")
+	var board: Board = _jf_board()
+	var a := Vector2i(1, 1)
+	var b := Vector2i(2, 1)
+	var c := Vector2i(3, 1)
+	# Peel order: a 3-layer cell with 1 boss layer peels regular layers first.
+	board._jelly_set(a, 3, 1)
+	_check(board._peel_preview([a]) == {"normal": 1, "boss": 0}, "peel preview: regular layer on top")
+	board._damage_jelly_at([a])
+	board._damage_jelly_at([a])
+	_check(board.jelly_grid[a.x][a.y] == 1 and board._boss_layers_at(a) == 1, "peel order: two regular layers go first, boss layer stays")
+	_check(board._peel_preview([a]) == {"normal": 0, "boss": 1}, "peel preview: last layer is the boss's")
+	board._damage_jelly_at([a])
+	_check(board.jelly_grid[a.x][a.y] == 0 and board._boss_layers_at(a) == 0, "peel order: boss layer peels last")
+	board._jelly_set(b, 3, 3)
+	_check(board._peel_preview([b, c]) == {"normal": 0, "boss": 1}, "peel preview: all-boss cell pays boss; empty cell nothing")
+	# Clamp: boss never exceeds layers, layers never exceed the cap.
+	board._jelly_set(c, 9, 9)
+	_check(board.jelly_grid[c.x][c.y] == 3 and board._boss_layers_at(c) == 3, "jelly_set clamps to 3 layers and boss <= layers")
+	board._jelly_set(c, 1, 3)
+	_check(board._boss_layers_at(c) == 1, "jelly_set clamps boss to the cell's layers")
+	# Lay roll: forced success queues a layer per cell; the cap holds.
+	RunData.joker_slots = ["jelly_farmer"]
+	var cells: Array = [a, b, Vector2i(4, 1)]
+	board._jelly_set(a, 2, 0)
+	board._jelly_set(b, 3, 0)
+	board._jelly_set(Vector2i(4, 1), 0, 0)
+	board.jelly_farmer_chance = 1.0
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"jelly_farmer": true}, {"cells": cells}, w)
+	_check(board.jelly_grid[a.x][a.y] == 2, "farmer: rolling does not lay until the wave's peel is done")
+	board._jelly_farmer_lay(w)
+	_check(board.jelly_grid[a.x][a.y] == 3 and board.jelly_grid[b.x][b.y] == 3 and board.jelly_grid[4][1] == 1, "farmer: lay adds 1, a 3-layer cell stays at 3")
+	_check(int(RunData.round_stats["cur"].get("jelly_farmer_laid", 0)) == 2, "farmer: laid stat counts layers actually laid")
+	board.jelly_farmer_chance = 0.0
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"jelly_farmer": true}, {"cells": cells}, w)
+	board._jelly_farmer_lay(w)
+	_check(board.jelly_grid[a.x][a.y] == 3 and board.jelly_grid[4][1] == 1, "farmer: a failed roll lays nothing")
+	# Two copies roll twice: both succeed, +2 on an empty cell.
+	RunData.joker_slots = ["jelly_farmer", "jelly_farmer"]
+	board.jelly_farmer_chance = 1.0
+	board._jelly_set(Vector2i(4, 1), 0, 0)
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"jelly_farmer": true}, {"cells": [Vector2i(4, 1)]}, w)
+	board._jelly_farmer_lay(w)
+	_check(board.jelly_grid[4][1] == 2, "farmer: two copies roll twice")
+	# Payoff: before scoring, from the preview.
+	RunData.joker_slots = ["jelly_farmer"]
+	board._jelly_set(a, 1, 0)
+	board._jelly_set(b, 1, 1)
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_jelly_farmer_pay([a, b, c], w)
+	_check(w.bonus_chips == 25 + 10 + 10, "farmer pay: +25 regular, +10 per boss layer (b and c are boss)")
+	RunData.joker_slots = []
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_jelly_farmer_pay([a, b], w)
+	_check(w.bonus_chips == 0, "farmer pay: nothing without the joker")
+	# would_fire needs a cell below the cap.
+	var full: Array = [Vector2i(5, 5)]
+	board._jelly_set(full[0], 3, 0)
+	_check(not board._on_match_would_fire("jelly_farmer", [{"cells": full}], {"cascade_depth": 0}) and board._on_match_would_fire("jelly_farmer", [{"cells": [a]}], {"cascade_depth": 0}), "would_fire: jelly_farmer needs a cell under 3 layers")
+	# Fuzz: boss <= jelly <= 3 always.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 127
+	var ok: bool = true
+	for _i in range(200):
+		var cc := Vector2i(rng.randi_range(0, 7), rng.randi_range(0, 7))
+		match rng.randi_range(0, 2):
+			0:
+				board._jelly_set(cc, rng.randi_range(0, 5), rng.randi_range(0, 5))
+			1:
+				board._damage_jelly_at([cc])
+			2:
+				board._jelly_farmer_lay({"farmer_lay": {cc: rng.randi_range(1, 3)}})
+		for x in range(8):
+			for y in range(8):
+				var l: int = int(board.jelly_grid[x][y])
+				var bl: int = int(board.jelly_boss_grid[x][y])
+				if l < 0 or l > 3 or bl < 0 or bl > l:
+					ok = false
+	_check(ok, "fuzz: boss <= layers <= 3 over 200 random lay/peel steps")
+	# Save round trip and compatibility (real serialize / deserialize).
+	board.free()
+	var sb: Board = Board.new()
+	sb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			col.append(null)
+		cols.append(col)
+	var jf: Array = []
+	var bf: Array = []
+	for i in range(Board.GRID_WIDTH * Board.GRID_HEIGHT):
+		jf.append(0)
+		bf.append(0)
+	jf[0] = 3
+	bf[0] = 2
+	jf[63] = 1
+	bf[63] = 5   # corrupt: more boss layers than layers
+	sb.deserialize({"grid": cols, "jelly": jf, "jelly_boss": bf})
+	_check(sb.jelly_grid[0][0] == 3 and sb._boss_layers_at(Vector2i(0, 0)) == 2, "save: boss layers restore")
+	_check(sb._boss_layers_at(Vector2i(7, 7)) == 1, "save: boss layers clamp to the cell's layers")
+	var data: Dictionary = sb.serialize()
+	var sb2: Board = Board.new()
+	sb2.grid = _empty_board_grid()
+	sb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check(sb2.jelly_grid[0][0] == 3 and sb2._boss_layers_at(Vector2i(0, 0)) == 2, "save: boss layers round-trip through JSON")
+	var sb3: Board = Board.new()
+	sb3.grid = _empty_board_grid()
+	sb3.deserialize({"grid": cols, "jelly": jf})
+	_check(sb3.jelly_grid[0][0] == 3 and sb3._boss_layers_at(Vector2i(0, 0)) == 0, "save: an old save without jelly_boss loads as all regular layers")
+	for sbx in [sb, sb2, sb3]:
+		_free_board_tiles(sbx)
+		sbx.free()
+	_check(Jokers.by_id("jelly_farmer").get("name", "") == "Jelly Farmer", "catalog: name")
+	var fresh: Dictionary = RunData.stats_new()
+	_check(fresh.has("jelly_farmer_laid") and fresh.has("jelly_farmer_pay"), "stats_new has the jelly farmer stats")
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
 
 
 # Why the scenario runner (tools/scenario_suite.gd) keeps the round from

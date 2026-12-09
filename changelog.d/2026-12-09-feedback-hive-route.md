@@ -1,3 +1,0 @@
-## [Austin] Dec 9, 2026 — Feedback reports to the hive, game side (#204)
-
-The feedback overlay now points at the hub's in-game report route (`https://hive-hub.fly.dev/feedback/match3`, claude-hive #442), which posts to #match3-bugs and files a needs-triage issue. Hardening from the #256 review: a 15 s request timeout; only a 2xx counts as sent; network, TLS and timeout failures read the request result; a 429 gets its own "too many reports" message; text over 1000 characters is refused before sending and context is capped at 700 (the hub's limits). Tests pin the payload keys, the types list, the `0.<n>` version format and the result messages. The Feedback button stays off (`FEEDBACK_ENABLED = false`) until the hub route is deployed and the channel exists.

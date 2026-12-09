@@ -238,6 +238,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
 			90,  "passive", "uncommon"))
+	# Geography (#130): where on the board a match lands.
+	list.append(_make("edge_case",       "Edge Case",        "Each matched candy on the outer edge of the board adds +10 base points, and each corner candy +30 instead.",
+			40,  "on_match", "common"))
+	list.append(_make("corner_pocket",   "Corner Pocket",    "When your swap's own match includes a corner candy, restores 1 swap. Once per swap; cascades into a corner do not count.",
+			65,  "on_match", "uncommon"))
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
@@ -248,6 +253,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("relay",           "Relay",
 			"Once per wave, when the joker to its left fires, the joker to its right fires too. A super joker can set off an on-match joker, or the other way round. Drag your jokers to wire it up.",
 			110, "passive", "rare"))
+
+	# Jelly Farmer (#127): lays jelly under matches, pays for every layer peeled.
+	list.append(_make("jelly_farmer",    "Jelly Farmer",
+			"Each match has a 25% chance to lay 1 jelly layer under every candy in it (max 3 per cell), after that match peels. Every jelly layer a match peels adds +25 base points; layers the Jelly boss put down add +10. Each extra copy rolls again and pays more.",
+			65,  "on_match", "uncommon"))
 
 	return list
 

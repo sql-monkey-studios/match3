@@ -14,6 +14,16 @@ static func _in_grid(c: Vector2i) -> bool:
 
 
 # Every cell of row `y`.
+# Outer ring of the board (28 cells); corners are edge cells too (#130).
+static func is_edge_cell(c: Vector2i) -> bool:
+	return c.x == 0 or c.x == WIDTH - 1 or c.y == 0 or c.y == HEIGHT - 1
+
+
+# The four corner cells (#130).
+static func is_corner_cell(c: Vector2i) -> bool:
+	return (c.x == 0 or c.x == WIDTH - 1) and (c.y == 0 or c.y == HEIGHT - 1)
+
+
 static func row(y: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if y < 0 or y >= HEIGHT:

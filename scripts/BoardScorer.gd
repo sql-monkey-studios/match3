@@ -111,6 +111,26 @@ static func lone_wolf_bonus(other_jokers: int) -> float:
 	return maxf(0.0, LONE_WOLF_MULT_BASE - LONE_WOLF_MULT_PENALTY * float(other_jokers))
 
 
+# Edge Case (#130): base points per matched candy on the outer ring, per copy.
+const EDGE_POINTS: int = 10
+const CORNER_POINTS: int = 30
+static func edge_points(cells: Array, copies: int) -> int:
+	var total: int = 0
+	for c in cells:
+		if EffectShapes.is_corner_cell(c):
+			total += CORNER_POINTS
+		elif EffectShapes.is_edge_cell(c):
+			total += EDGE_POINTS
+	return total * copies
+
+
+# Jelly Farmer (#127): base points a wave earns for the jelly layers it peels.
+# `normal` layers pay JELLY_FARMER_PEEL_PAY, `boss` layers (put down by the Jelly
+# boss) pay JELLY_FARMER_BOSS_PAY, both times the copies owned.
+static func jelly_farmer_pay(normal: int, boss: int, copies: int) -> int:
+	return (normal * RunData.JELLY_FARMER_PEEL_PAY + boss * RunData.JELLY_FARMER_BOSS_PAY) * copies
+
+
 # Dual Match fires only on the wave a swap directly caused, with 2+ groups.
 static func dual_match_active(cascade_depth: int, group_count: int) -> bool:
 	return cascade_depth == 0 and group_count >= 2

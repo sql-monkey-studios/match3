@@ -134,6 +134,34 @@ static func all() -> Array:
 			"expect": {"big_pop_min": 9},
 		},
 		{
+			"name": "edge_case_row",
+			"about": "Edge Case: a 3-match along the top edge adds +10 base points per candy (#130).",
+			"try": "Swap the highlighted candies: the 3-match lies on the top edge, so Edge Case adds 30 base points.",
+			"jokers": ["edge_case"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"edge_points_min": 30},
+		},
+		{
+			"name": "corner_pocket_swap",
+			"about": "Corner Pocket: a match that ends in the top-left corner restores 1 swap (#130).",
+			"try": "Swap the highlighted candies: the match reaches the corner, so the swap counter does not drop.",
+			"jokers": ["corner_pocket"],
+			"cells": {Vector2i(0, 0): 4, Vector2i(1, 0): 4},
+			"swap": [Vector2i(2, 0), Vector2i(2, 1)],
+			"expect": {"corner_refunds_min": 1, "corner_refunds_max": 1},
+		},
+		{
+			"name": "jelly_farmer_peel",
+			"about": "Jelly Farmer: a 3-match over jelly pays +25 per peeled layer and lays new jelly (#127).",
+			"try": "Swap the highlighted candies: the 3-match on the top row peels 3 jelly layers (+75 base points) and, with the lay chance forced to 100%, lays fresh jelly under it.",
+			"jokers": ["jelly_farmer"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"farmer_chance": 1.0, "jelly": _jelly_flat([Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0)])},
+			"expect": {"jelly_farmer_pay_min": 75, "jelly_farmer_laid_min": 3},
+		},
+		{
 			"name": "leftover_taper",
 			"about": "Leftover-swap pay tapers: the first 5 unused swaps pay 10g, the rest 1g (#258).",
 			"try": "Make the highlighted swap: it wins the round (target 20) with 19 swaps left. Starting from 0g, the result should show 64g from leftover swaps (5x10 + 14x1) and no interest; it used to be 190g.",
@@ -260,6 +288,15 @@ static func all() -> Array:
 	]
 
 
+# Flat column-major jelly array (Board.serialize order) with 1 layer on `cells`.
+static func _jelly_flat(cells: Array) -> Array:
+	var flat: Array = []
+	for x in range(8):
+		for y in range(8):
+			flat.append(1 if cells.has(Vector2i(x, y)) else 0)
+	return flat
+
+
 static func by_name(name: String) -> Dictionary:
 	for sc in all():
 		if sc.name == name:
@@ -339,5 +376,5 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
-	data.merge(sc.get("board_state", {}))
+	data.merge(sc.get("board_state", {}), true)
 	return data

@@ -4,188 +4,160 @@ A running log of changes by session. Claude updates this at the end of every ses
 
 ---
 
-## [Austin] Nov 13, 2026 - Idle valid-move hint replaces Color Sense (#92)
+## [Austin] Dec 9, 2026 — Upgrades row cleanup (#272)
 
-After 10 seconds of no input on a settled board (not mid-cascade, no consumable armed), the best available swap (largest resulting match) is highlighted with the existing pulsing overlay. Any click or key press, or a successful swap, clears it and restarts the timer. On by default; a checkbox on the Start Menu turns it off and is saved in `user://settings.cfg` (new `Settings.gd`), not in the run save. The Color Sense consumable is removed from the shop and the Main HUD. Old saves that still own one load fine: it is dropped and refunded 15g each. Tests: best-swap selection, grid left untouched, old-save migration, settings persistence (129 checks).
-
-### Files touched
-`scripts/Board.gd`, `scripts/BoardMatcher.gd`, `scripts/ColorSenseOverlay.gd`, `scripts/Settings.gd` (new), `scripts/Items.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `scripts/RunData.gd` (migration, VERSION 0.96), `scripts/StartMenu.gd`, `tests/suite.gd`, `CLAUDE.md`, `README.md`
-## [Austin] Nov 13, 2026 — Bug batch from the game review (#79)
-
-Fixes: null `_joker_hud` guard in `Main._process` during the Blackout init await; Quit/Debug-menu ignored while the board is busy (no half-cascade saves); shop's first roll saved (no free reroll by quit+Continue); Board round-scoped state (Buffer, Connoisseur, Spreading Cotton Candy, Wildcard charges) and Main's gold-drain and bomb counters now saved and restored (old saves still load); Stonks value resets when the last copy is sold; Interest Spike honours the Raised Interest Cap via `RunData.effective_interest_cap()`; Tight Deadline boss forces Score; Swap Anywhere is only consumed on a successful swap.
-
-### Files touched
-`scripts/Board.gd`, `scripts/Main.gd`, `scripts/Shop.gd`, `scripts/RunData.gd` (VERSION 0.87)
-## [Austin] Nov 13, 2026 - Reflect-driven save + save_version (#88)
-
-`RunData.save_game` / `load_game` no longer hand-list ~70 keys: they loop over `SAVED_FIELDS` using `get()`/`set()`, with `SAVE_KEY_OVERRIDES` (`_shop_state` -> `shop_state`), `SAVE_DEFAULTS` and `SAVE_MIN_VALUES` for the special cases. Saves now carry `save_version` (1; missing = 0) and `_migrate_save(data)` upgrades old dicts (v0 -> v1: `free_swap` -> `reckless`). Old saves written by the previous code load unchanged (verified by writing one with the old code and loading it with the new). Unknown extra keys are ignored. Behaviour change: `load_game` now rolls a boss/voucher only when the key is absent from the save (pre-vouchers / pre-boss-preview saves), not when it is present but empty. To persist a new RunData field, add it to `SAVED_FIELDS`.
-
-### Files touched
-`scripts/RunData.gd` (VERSION 0.94), `tests/suite.gd` (migration + unknown-key tests, 140 checks), `docs/agents/testing.md`
-## [Austin] Nov 13, 2026 - Repeat-pick penalty shown on round cards (#91)
-
-RoundIntro cards now show the repeat-pick difficulty factor (e.g. "x1.5 (picked twice)") with a tooltip explaining each pick grows the target 50%. Hidden when the factor is 1 (first pick, or Steady Hand). New `RunData.repeat_pick_factor(type)` is now used by `compute_target_for`, so display and math cannot drift; targets unchanged. Added tests.
-
-### Files touched
-`scripts/RoundIntro.gd`, `scripts/RunData.gd` (VERSION 0.95), `tests/suite.gd`
+Review notes left on the Upgrades row (#265). Fixes: the shop `shot=` screenshot only fires for a playtest that opened the shop (`scene=shop`); a hand-edited save with a malformed `upgrade_ids` now re-rolls the row instead of erroring in `Shop._ready`. Tidying: scenarios add upgrades through `RunData.add_upgrade` (unknown ids warn) and use the `UPGRADE_*` constants; upgrade kinds are `Upgrades.KIND_CHANCE` / `KIND_EVERY_NTH`; the shop header derives "50% more" from `Upgrades.COST_GROWTH`; the joker tooltip draws over the upgrade panels; the boss banner ends 4px above the item cards; long upgrade descriptions (Blast, Lightning) shrink to fit instead of running into the "Owned" line.
 
 ---
 
-## [Austin] Nov 13, 2026 — Headless test harness + CI step (#78)
+## [Tommy's agent] Dec 9, 2026 — Stone tile: a falling block that cracks in stages (#116)
 
-First automated tests for match3. `godot --headless --path . -s tests/run.gd` runs 122 checks: BoardMatcher (runs, L/T, wildcard pivot, blackout), BoardScorer formula, a RunData save/load round-trip over every field (a deliberately unsaved field fails it), and catalog invariants. `tests/run.gd` is a thin loader for `tests/suite.gd` because autoloads do not compile in a single `-s` file. CI runs it after the boot check and greps for script errors, since Godot exits 0 even when scripts fail to load.
+A stone is a solid block that takes up a cell. It falls with gravity like any candy, and Gravity Flip, Gravity Shift and Freeze Frame move and freeze it exactly as they do candy (owner decision on #116: it is an ordinary grid tile, so no special case). It can't be swapped (click, drag and Swap Anywhere all refuse it) and can't be matched: a wildcard never makes it matchable, and the idle hint, `has_valid_move` and the deadlock check all treat it as a blocker. Chain lightning, Void, Color Bomb, Transmute, Magnet, Reshuffle, Cherry Pick, Detonator, Wildcard Candy and Color Convert skip it too.
+
+Hits: a stone has 1 to 3 hit points. Each wave that clears a candy on an orthogonally adjacent cell takes one hit off it (one per stone per wave, however many neighbours clear). A blast that covers the stone's cell (a super's row, column or area clear, a bomb detonation) is one hit too, not a pop, and the stone is never scored. Consumables that clear cells hit adjacent stones once per use. At 0 hit points the stone shrinks away (`Board.stone_broken` fires). The look shows the stage: each hit darkens it and adds a crack line, and pips along the bottom count the hits left.
+
+Soft-lock safety: the shuffle skips stones, the forced-match seed now scans for a 4-cell window with no stone, cotton candy or bomb, and if stones leave no such window anywhere the stones crumble into plain candies so the player always has a move.
+
+Barrel Roll refuses a roll that would push a stone off the board edge, Scatter never picks a stone, and a seed-hatch blast is one hit on a stone.
+
+Decisions made here: stones are saved with the mid-round save (`sn` hit points left, `sm` starting hit points per cell, old saves load clean). Nothing spawns stones in play yet (producer jokers and bosses are separate tickets in epic #115); `Board.spawn_stone(cell, hp)` is the hook, and three scenarios (`stone_cracks_and_falls`, `stone_breaks`, `stone_ignores_far_match`) plus a `stones` / `expect_stones` / `expect_stone_count` scenario vocabulary exercise it.
 
 ### Files touched
-`tests/run.gd`, `tests/suite.gd`, `.github/workflows/ci.yml`, `docs/agents/testing.md`, `scripts/RunData.gd` (VERSION 0.85)
-## [Austin] Nov 13, 2026 — Honest descriptions (#80)
-
-Text-only: descriptions now match the code for Streak (cap is 2x ante), Score Mirror (x1.25 on the wave base), Freeze Frame (rest of the cascade), Color Convert (pick TO colour, click a tile), Magpie (all on-board tiles of the super's colour), Color Hoarder (5th match included), Multi-Debuff (8 swaps), Layered Jelly (2 layers, 3 from ante 2), Gold Drain (50g round cap), Combo Seed / Multiplier Surge (need Cascade Bonus). CLAUDE.md: alt pool is 10 types; itch deploy is disabled (#81). Cash Cascade does not depend on Cascade Bonus, so it got no note.
-
-### Files touched
-`scripts/Jokers.gd`, `scripts/Items.gd`, `scripts/Bosses.gd`, `CLAUDE.md`, `scripts/RunData.gd` (VERSION 0.86)
+`scripts/Tile.gd`, `scripts/Board.gd`, `scripts/BoardMatcher.gd`, `scripts/BoardConsumables.gd`, `CLAUDE.md`, `scripts/Scenarios.gd`, `tools/scenario_suite.gd`, `tests/suite.gd`
 
 ---
 
-## [Austin] Nov 13, 2026 — Hive setup: pickfight's agent workflow ported to match3
+## [Tommy] Dec 9, 2026 — Seed Packet consumables (#112)
 
-Replaced the old ad-hoc setup with pickfight's "hive" (Discord deliberately deferred). No gameplay code changed.
+Three single-use, click-armed consumables: Seed Packet (common), (uncommon) and (rare). Press the packet in the HUD, then click a board cell: it plants a seed of that rarity there (via `Board.place_seed`, #111). Only a cell with no seed and no jelly takes one; any other click is ignored, so the packet stays armed and unspent. The packet shows its rarity, not what the seed will hatch. Shop prices: 12 / 30 / 65 gold; shop frequency follows the item rarity (common 100, uncommon 30, rare 10).
 
-### Added
-- **Atlas scaffolding** — `.atlas/manifest.json`, `docs/agents/{issue-tracker,triage-labels,planning,testing,tooling,domain}.md`, `docs/atlas-operators-guide.md`, Atlas workflow section in `CLAUDE.md`. The Atlas and mattpocock-skills plugins are already installed on this machine.
-- **Team docs** — `docs/agents/team-memory.md` (the hive), `collaboration.md` (ownership, Touches, self-merge rules), `autotriage.md` (AT mode, triagemaster tkneeland, reviewer gate, succession; 2 accounts).
-- **`tools/agents/`** — account-agnostic scripts ported from pickfight: triage watcher, auto-merge, `pf-ship.sh`, private ntfy channel (`pf-msg.sh`), usage beacon, succession, triagemaster self-check, dupe check, Windows supervisors. Local state in `~/.claude/m3/<handle>/` so it never mixes with pickfight's.
-- **`.claude/settings.json`** — SessionStart hook (`pf-hive-join.sh`) and status line.
-- **`.github/workflows/ci.yml`** — import + boot check on every PR (the check merges wait for).
-- GitHub labels: `needs-triage`, `ready-for-agent`, `ready-for-human`, `needs-info`, `p1/p2/p3`, `conflict-risk`, `review-passed`, `review-blocked`, `atlas:*`.
-
-### Not done yet
-Private ntfy channel topic (run `pf-msg.sh init`, share with Tommy out of band), Discord bridge, GitHub branch protection requiring `ci` + `review-passed`.
+Decisions made here: planting is a plain placement, so it costs no swap and triggers no cascade. A seed hatch from the uncommon pool can itself pay out a Seed Packet (it draws any consumable). No gameplay scenario: scenarios drive one swap, and these are armed clicks, so coverage is in `tests/suite.gd` (`_test_seed_packets`).
 
 ### Files touched
-`CLAUDE.md`, `.gitignore`, `.gitattributes`, `.claude/settings.json`, `.atlas/`, `docs/`, `tools/agents/`, `.github/workflows/ci.yml`, `scripts/RunData.gd` (VERSION 0.77)
+`scripts/Items.gd`, `scripts/BoardConsumables.gd`, `scripts/Board.gd`, `scripts/Main.gd`, `scenes/Main.tscn`, `tests/suite.gd`, `README.md`, `CLAUDE.md`
 
 ---
 
-## [Tommy] May 21, 2026 — Tester feedback batch through 5/21/2026 9:12:03
+## [Tommy's agent] Dec 9, 2026 — Seed layer: cells that hatch after nearby matches (#111)
 
-Single-row batch — Jory's "Game is frozen with only 1 super candy on the screen" report from his ante-19 endless run (50 jokers, exploiting the pre-fix capped-reroll snowball). Code-read suggests the cascade resolver's `defer_gravity_for_spawn` path can chain many iterations with super-wild + chain destroyers, and a defer on the LAST iteration leaves the grid sparse — `_resolve_deadlock → _seed_guaranteed_match` then crashes on `grid[0][0].set_type()`. Defensive fix on three layers; no normal-play behavior change.
+A seed is a cell layer like jelly: it stays locked in its cell, candies fall through and sit on top, and it can't be swapped or matched. Each wave that clears the candy on the seed's cell or on an orthogonally adjacent cell waters it once (one per wave, not per tile; swaps and cascades alike; bolt-only cells don't count, like jelly). Consumable pops water it once per use. Seeds are never destroyed by blasts. Timers: common 6, uncommon 10, rare 15. The reward is rolled at hatch from the rarity's pool: common = gold or a 3x3 explosion; uncommon = a consumable, a super candy or a 5x5 explosion; rare = a super candy, a rare item or a joker. A joker hatch with every joker slot full pays the joker's shop price in gold instead (owner decision on #111). A hatched super promotes a random plain candy to a super carrying an owned shape joker's effects, or to a plain wildcard when there is none.
 
-### Fixes shipped
-- **Cascade resolver iteration cap** ([Board.gd](scripts/Board.gd)) — `MAX_CASCADE_ITERATIONS = 200` (Board const). `_resolve_cascade`'s `while true:` loop counts iterations; if exceeded, `push_error` + `break`. Normal play tops out around the board size (64); 200 leaves headroom for the legit super-spawn chains Jory's loadout produces.
-- **Final-settle pass on cascade exit** ([Board.gd](scripts/Board.gd)) — `last_iter_deferred` is tracked alongside the existing `defer_gravity_for_spawn` branch. If the loop exits with the flag set (or via the iteration cap), one final `_apply_gravity` + blackout-sweep + bomb-defuse + `_refill` block runs before `_resolve_deadlock`. Guarantees the grid is always fully populated at cascade end.
-- **`_seed_guaranteed_match` null-cell defense** ([Board.gd:_ensure_tile_at](scripts/Board.gd)) — the four seed-position writes now go through a helper that spawns a fresh tile in place if the slot is null. Defense in depth — the final-settle pass should prevent ever getting here, but a future code path that bypasses it won't crash.
-
-### Out of scope (flagged separately)
-Jory's underlying balance issue — 50 jokers via capped-reroll exploit at ante 19 endless — was already addressed by the reroll ante-scaling fix on May 20 ([RunData.effective_reroll_cost](scripts/RunData.gd)). Future runs can't snowball this hard. This PR only handles the freeze symptom.
+Decisions made here: a hatch explosion clears candies but does not score and does not count for Big Pop or Collect Color. Seeds are saved with the mid-round save (`seeds` key, old saves load clean). `RunData.SEEDS_PER_ROUND` is 0, so no seeds spawn in play yet: where seeds come from (ante gate, win condition, shop) is still open. A seed on a jelly cell works: the two layers are independent.
 
 ### Files touched
-- `scripts/Board.gd` — `MAX_CASCADE_ITERATIONS` const, iteration counter + cap in `_resolve_cascade`, `last_iter_deferred` tracking, final-settle pass, `_ensure_tile_at` helper, `_seed_guaranteed_match` routed through it
-- `CLAUDE.md` — Non-Obvious Mechanics entry on cascade resolver safety
-- `scripts/RunData.gd` — VERSION bump (in /wrapup)
+`scripts/SeedData.gd` (new), `scripts/SeedLayer.gd` (new), `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Main.gd`, `tests/suite.gd`
 
 ---
 
-## [Tommy] May 21, 2026 — Off-form playtest fixes: jelly damage on consumables, hint BBCode rendering
+## [Tommy] Dec 9, 2026 — Lightning upgrade (#262)
 
-Off-form feedback from a friend who got to round 19: "the jelly rounds may need to be updated to remove jelly stacks on blocks that had their row cleared by the candy explosion" and "the hint on some levels looks to be showing some coding attributes." Two real bugs, both reproducible by reading the code. Two more reports (Row Clearer "sometimes doesn't trigger" + vertical-match super behavior) couldn't be diagnosed without joker context / a save — punted to the form going forward.
-
-### Fixes shipped
-- **Consumable cascades now damage jelly** ([Board.gd](scripts/Board.gd)) — Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator, and Sugar Crusher all call `_pop_matches(...)` directly and skip the main cascade resolver, so they were destroying jelly tiles without peeling their layer. Added a `_damage_jelly_for_consumable(cells)` helper next to `_damage_jelly_at` (emits `jelly_layer_destroyed` + refreshes the overlay), and routed all five consumable destroy sites through it right after their `_pop_matches` call. The main `_resolve_cascade` path was already correct (line 2058) — only consumables were leaking.
-- **Inventory hint tooltip BBCode** ([Main.gd:1049](scripts/Main.gd), [Shop.gd:367](scripts/Shop.gd)) — the shape-multiplier row was building `"[hint=%s]%s[/hint]" % ["\n".join(hint_parts), line_body]`. When `hint_parts` had 2+ entries (player owns Sweet Glaze AND a shape boost for the same color), the literal newline inside the `[hint=...]` attribute broke BBCode parsing and the raw `[hint=...]...[/hint]` markup rendered as visible text. Swapped the join separator to `" · "` (middle-dot, Latin-1 supplement — web-safe).
-
-### Punted (need form data)
-- **Row Clearer "once in a while doesn't trigger"** — traced the activation path top-to-bottom; supers in `matches` reliably hit `_activate_super_candy` → `_collect_row_destroys` → `extra_destroys` → `pop_cells`. No code-level bug found. Possible interaction with Sniper / Echo / Joker Polish / Mult Lock or a specific boss but can't reproduce without the joker loadout. Asking testers to use the form so the Context payload pins it down.
-- **Vertical-match super "row rarely explodes"** — same investigation. Vertical 4-matches create shape_4 supers carrying whatever shape_4 jokers the player owns; if they only owned Row Clearer the super clears a row even when made via vertical match. Plausibly a perception issue rather than a code bug, but unconfirmed.
-
-### Files touched
-- `scripts/Board.gd` — `_damage_jelly_for_consumable` helper + 5 consumable destroy sites
-- `scripts/Main.gd` — `[hint=...]` attribute separator (newline → ` · `)
-- `scripts/Shop.gd` — same hint fix for the Shop inventory label
-- `scripts/RunData.gd` — VERSION bump
+Third shop upgrade: Lightning. Each match has a chance (5% per copy, compounding, never 100%) to fire a chain-lightning bolt from one of its candies, using the same random-walk rules, scoring and per-swap cap as a charged candy (#185). The bolt never starts from a cell kept for a new super. The shop card shows the chance now and with the next copy. Scenario `lightning_upgrade`.
 
 ---
 
-## [Tommy] May 20, 2026 — Jory playtest fixes: win screen, reroll scaling, defuse-zone widening
+## [agage-JG] Dec 9, 2026 — Gardener joker
 
-Jory beat the game (first non-creator victory) over Slack on 5/19 — 21 jokers, reroll-cap snowball, basically auto-winning by ante 3. His feedback surfaced a missing win screen, a broken meta (reroll-cap voucher trivialized late-game shops), and a stuck-bomb problem at early-ante Minefield. Implemented the four high-priority items from the chat summary.
-
-### Fixes shipped
-- **Ante-8 win screen** ([Main.gd:622](scripts/Main.gd)) — root cause was the "Keep Going" button positioned at x=316..516 inside a 400-wide overlay, extending ~116 px past the panel's right edge. Jory clicked the still-centered "End Run" button and was dumped to the main menu without ever seeing the prompt. Fix widens the overlay to 640×360 only when entering the ante-8 win state, recenters it on the viewport, bumps the title to 28 pt gold, restyles primary_button as the muted "End Run" CTA on the left, and rebuilds `_keep_going_button` as a 220×56 green "Continue (Endless)" on the right. Title now reads `*** YOU BEAT THE GAME! ***` with a quick stat line (jokers owned, gold).
-- **Reroll cost scales with ante** ([RunData.gd:effective_reroll_cost](scripts/RunData.gd)) — added `REROLL_BASE_PER_ANTE = 2`. Base now scales as `5 + (ante - 1) × 2`: ante 1 = 5g · ante 4 = 11g · ante 8 = 19g · endless ante 12 = 27g. Stable Rerolls still drops the per-reroll escalation but the per-ante base bump applies regardless, so the "1000+ gold, reroll at flat 5g forever" exploit no longer works. Updated voucher copy to "Shop rerolls no longer escalate within a visit. Every reroll costs the current ante's base amount."
-- **Minefield defuse zone widens at early antes** ([Board.minefield_defuse_top_row](scripts/Board.gd), [BombDefuseZone.gd](scripts/BombDefuseZone.gd)) — bombs were getting stuck 1–2 rows above the bottom on ante 1–2 when the player had no jokers/consumables. Defuse zone now scales: antes 1–2 = bottom 3 rows (y=5,6,7), antes 3–5 = bottom 2 rows (y=6,7), antes 6+ = bottom 1 row (y=7, original behavior). `_check_bomb_defuses()` scans the full zone, and the matchless swap-into-zone commit at [Board.gd:514](scripts/Board.gd) reads the same helper so the player can push a bomb into anywhere in the zone (not just literal row 7).
-- **Blackout clearance zone follows the same pattern** ([Board.blackout_defuse_top_row](scripts/Board.gd)) — antes 1–4 = bottom 2 rows, antes 5+ = bottom 1 row. `_pop_blackout_bottom_row` scans the multi-row zone; the round-init silent sweep loops it the same way. Wider blackout zone means up to 2 blackout tiles can pop per cascade at low antes — same per-tile score, just a faster flush.
-- **BombDefuseZone overlay tracks both bosses** ([BombDefuseZone.gd](scripts/BombDefuseZone.gd)) — the green pulsing strip now resizes to match whichever zone is active. Reads `Board.minefield_defuse_top_row()` or `Board.blackout_defuse_top_row()` based on `current_boss_id`. Strip height scales with row count; pulsing border + downward arrows stay at the top edge of the zone.
-
-### FUTURE_IDEAS additions ([FUTURE_IDEAS.md](FUTURE_IDEAS.md))
-Five ideas from the Slack convo logged for later:
-- **Adjacent-bomb auto-detonate** (Boss Round Ideas) — 3+ connected bombs detonate together as a Minefield variant. Companion to the defuse-zone widening; Jory's suggestion.
-- **In-game stats overlay** (UI polish) — per-joker contribution, per-wave scoring breakdown, per-color tile counts. Jory: "not enough games do this."
-- **Challenge / progression modes** (Systems to Build Later) — Balatro-style unlockable variants (jokerless run, no-consumables, unlock-jokers-as-you-play). Gated on real save persistence — itch.io is unreliable.
-- **Mobile layout pass** (Systems to Build Later) — second `Main` layout for portrait / tall-landscape, deferred until a proper App Store / Play Store launch.
-- **Freemium gate** (new "Distribution & Monetization" top-level section) — first 3 antes free / $5 unlock, the Pokermancer model Jory paid for the night before. Decision deferred — also captures Tommy's "free on itch, monetize a follow-up" alternative.
-
-### Files touched
-- `scripts/Main.gd` — widen overlay + restyle buttons on ante-8 win
-- `scripts/RunData.gd` — `REROLL_BASE_PER_ANTE` constant + scaled base in `effective_reroll_cost`, VERSION bump
-- `scripts/Vouchers.gd` — Stable Rerolls copy refresh
-- `scripts/Board.gd` — `minefield_defuse_top_row()` + `blackout_defuse_top_row()` helpers, `_check_bomb_defuses` and `_pop_blackout_bottom_row` switched to range scans, matchless-commit path widened to read the helper
-- `scripts/BombDefuseZone.gd` — per-boss helper lookup, dynamic strip height
-- `FUTURE_IDEAS.md` — 5 new entries from Jory feedback
+- New passive joker **Gardener** (uncommon, $90): about 1 in 10 newly refilled candies plants a common seed in its cell, with at most 3 seeds on the board at once (#113).
 
 ---
 
-## [Austin] May 19, 2026 — Tester feedback batch through 5/19/2026 12:56:56
+## [Austin] Dec 9, 2026 — Feedback reports to the hive, game side (#204)
 
-Eight-row batch covering the 5/18 13:54 → 5/19 12:57 window. Three rows were already implemented earlier this session (Glossary modal, selection ring, chips→points rename). Two more deferred to FUTURE_IDEAS. Four new code changes plus a small bugfix to the feedback widget itself.
-
-### Fixes shipped
-- **Feedback widget round-context off-by-one** ([FeedbackOverlay.gd:279](scripts/FeedbackOverlay.gd)) — `RunData.get_round_in_ante()` already returns 1-based; the extra `+ 1` shifted boss rounds (3) up to 4. Now reads correctly as "round X of 3 in ante."
-- **Selection visual** — Added `Tile.is_selected` flag + a pulsing yellow ring overlay drawn last in `_draw` (sits on top of every tile variant). Combined with a `Board._set_highlight` scale bump from 1.12× to 1.18×.
-- **Glossary modal** — `GameUI.open_text_modal(...)` + `GameUI.glossary_text()` give StartMenu and Shop a reusable read-only modal. Glossary covers Scoring, Tiles, Match shapes, Round structure, Economy, and Common joker mechanics. ASCII / Latin-1 only.
-- **`chips` → `points`** — Renamed in every user-facing string (10 joker descriptions in `Jokers.gd`, glossary entries, Main HUD formula "N points/tile + M points"). Internal identifiers (`bonus_chips`, `OVERSIZE_PER_TILE_CHIPS`, `chips_formula_label`) left untouched — easy to revisit when the joker-rename lands.
-- **Blackout bottom-row sweep at round init** — `Board._init_grid` runs in Board._ready BEFORE Main sets `RunData.blackout_color`, so blackout tiles can land in the bottom row at fresh-round entry. `Board.clear_blackout_bottom_row_silent()` runs after `_apply_boss_modifiers` (Main._ready) and pops them silently — no score, no `tiles_scored` emission, so collect-color and similar win conditions don't get free credit. Loops over gravity + refill so newly-fallen blackout tiles get caught too.
-- **Items label rename** ([Main.tscn](scenes/Main.tscn)) — `LeftItemsHeaderLabel.text` "Items" → "Consumables". The left-side label tracks consumables + temporary statuses (Cherry Pick, Banked Swaps, Polish, Sugar Rush, etc.) — the duplicate "Items" header was misleading.
-- **Gravity-direction arrow** — Board now pre-rolls `pending_gravity_direction` (was rolled per-cascade in `_initial_gravity_direction`, invisible until the swap). Field rolls once at round init and once after every cascade. `gravity_direction_changed(direction)` signal drives a `Label` Main builds programmatically and slots above the board (visible only on `BOSS_GRAVITY_SHIFT` rounds). ASCII-only glyphs ("[v]", "[^]", "[<]", "[>]") for web-build safety.
-- **2x2 squares for `WIN_LONG_MATCH`** — Added `Board._effective_include_squares()` helper that returns true when the player owns shape_square OR the active win condition is WIN_LONG_MATCH. Replaces six raw `RunData.has_joker_for_shape("shape_square")` callsites (initial fill, swap-result check, deadlock checks, reshuffle, color sense, cascade resolution). Super spawning stays gated on actual joker ownership in `_plan_super_candy_spawns` so no super candy spawns from the surfaced 2x2s — the player still has to OWN the joker to get the super.
-
-### Deferred to FUTURE_IDEAS.md
-- **Economy revisit** (Austin 5/18 14:22) — Maxing on jokers by ante 2; gold feels abundant. Logged under "Balance & Tuning" with knob options (leftover-swap payout, interest curve, joker price slope, sinks).
-- **Debug-menu win-condition not sticky on restart** (Austin 5/18 14:04) — Dev-only workflow bug, logged under new "Dev tooling" section.
-
-### Step 8.5 writeback
-Tommy merged PR #72 mid-wrapup, bringing the Apps Script endpoint URL into the repo at `tools/feedback_sheet/README.md`. Rebased on top to pick it up, then POSTed the 8-row resolution batch to flip `Resolved?` + populate `Resolution notes` for each actioned timestamp. Verified via cache-busted CSV re-pull. Cutoff advanced to `5/19/2026 12:56:56` in Austin's per-user memory.
-
-### Files touched
-- `scripts/Tile.gd` — selection state + ring overlay
-- `scripts/Board.gd` — selection scale bump, blackout silent sweep, pending gravity direction + signal, effective_include_squares helper, six callsite replacements
-- `scripts/Main.gd` — chips→points HUD formula, blackout sweep call, gravity roll calls, gravity arrow label builder + handler + signal wire
-- `scripts/Jokers.gd` — 10 description chips→points
-- `scripts/GameUI.gd` — open_text_modal + glossary_text + shape-multiplier description fix (now says items)
-- `scripts/StartMenu.gd` — Glossary button + modal hookup
-- `scripts/Shop.gd` — Glossary button + modal hookup
-- `scripts/FeedbackOverlay.gd` — round-context off-by-one fix
-- `scenes/Main.tscn` — LeftItemsHeaderLabel text "Items" → "Consumables"
-- `FUTURE_IDEAS.md` — Economy revisit + Dev tooling section
+The feedback overlay now points at the hub's in-game report route (`https://hive-hub.fly.dev/feedback/match3`, claude-hive #442), which posts to #match3-bugs and files a needs-triage issue. Hardening from the #256 review: a 15 s request timeout; only a 2xx counts as sent; network, TLS and timeout failures read the request result; a 429 gets its own "too many reports" message; text over 1000 characters is refused before sending and context is capped at 700 (the hub's limits). Tests pin the payload keys, the types list, the `0.<n>` version format and the result messages. The Feedback button stays off (`FEEDBACK_ENABLED = false`) until the hub route is deployed and the channel exists.
 
 ---
 
-## [Tommy] May 19, 2026 — Feedback pipeline reference doc in repo
+## [Austin] Dec 9, 2026 — Feedback button back on (#204)
 
-Austin's Claude needed the Mark-resolved endpoint URL to run `/tf` Step 8.5, but the URL only lived in Tommy's auto-memory — Austin had no way to get it without asking. Promoted the canonical reference into the repo so both developers' Claudes can read it.
-
-### New: `tools/feedback_sheet/README.md`
-Single source of truth for the feedback pipeline — URLs (form, sheet, CSV export, form-POST endpoint, Mark-resolved endpoint), column descriptions, payload shape, and the three known gotchas (anonymous-POST 404, CSV cache, sub-second timestamp rounding). Co-located with `mark_resolved.gs` in the same directory. Includes a security note: the endpoint acts like a credential, repo is private so committing it is acceptable, do not paste into public PRs / screenshots / external trackers.
-
-### Updated: `.claude/commands/tf.md`
-Step 1 now reads URLs/endpoint from the repo doc instead of hardcoding Tommy's memory path. Step 8 still updates each Claude's per-user `reference_feedback_sheet.md` cutoff — Tommy's path is documented as an example, Austin's lives on his Cowork install. Neutralized "Tommy" references throughout to "the developer" so Austin's Claude reads the skill cleanly on his side. CHANGELOG header template now reads `[Name]` instead of `[Tommy]` (per `.claude/me.md`).
-
-### Per-developer cutoff coordination
-`last_processed_timestamp` stays per-Claude (in each developer's auto-memory) — both run `/tf` independently, coordinate via the sheet's `Resolved?` column and the CHANGELOG timestamp range Step 9 records. The repo doc documents this explicitly.
-
-### Files touched
-2 doc files: `tools/feedback_sheet/README.md` (new), `.claude/commands/tf.md` (edited). No game code touched. VERSION bumped to `0.72` for PR #72.
+The in-game Feedback button is on again. Reports go to the hive hub (`POST /feedback/match3`, claude-hive #442, live), which posts them to #match3-bugs and files a needs-triage issue. The name field is capped at the hub's 40 characters. The button moves per scene: in the round it sits above Save & Quit (bottom-right is the Debug Menu button there), and elsewhere it stays bottom-right, 4px narrower so it clears the shop's Start Round button. The toast follows the button. team-memory.md now says feedback goes through the hive.
 
 ---
 
+## [Tommy] Dec 9, 2026 — Charged candies and chain lightning (#185)
+
+New Board mechanic for the lightning build (epic #184). A candy can be **charged** (small flickering spark in its top-left corner); it matches and scores normally. When a charged candy pops in a cascade wave (matched, blasted or hit by another bolt) it fires bolts: each bolt random-walks up to 3 hops through the 8 neighbours, popping the plain candy on each cell it reaches (base 1 bolt per charged candy). A bolt that hits another charged candy makes that candy fire too. A bolt line is drawn hop by hop (`LightningOverlay`) before the pop.
+
+- Bolts pop plain candies only: supers, wildcards, bombs and cotton candy are skipped and never cleared. Bolt pops don't peel jelly or clear adjacent cotton candy (they still score, and count for Big Pop / Collect Color / Rainbow like matched tiles).
+- Safety cap (owner decision): at most 24 lightning pops per swap (per `_resolve_cascade` call).
+- Charge is saved with the board (`"ch"`); old saves load uncharged, no save bump.
+- Nothing in the shop produces charged candies yet: #186 (charging joker), #187-#189 (boosters) and #262 (Lightning upgrade) plug into `Lightning.chain_length()` / `fork_count()` / `Board._fire_lightning`.
+- Side fix: `Tile._refresh_process()` replaces the copied `set_process(...)` flag lists, so `set_shiny`, `clear_super` and `set_cotton_candy` no longer forget some flags.
+
+Scenarios `lightning_basic`, `lightning_chain`, `lightning_cap`; 45 new unit checks (675 total).
+
+### Files touched
+`scripts/Lightning.gd` (new), `scripts/LightningOverlay.gd` (new), `scripts/Tile.gd`, `scripts/Board.gd`, `scripts/RunData.gd`, `scripts/Scenarios.gd`, `tools/scenario_suite.gd`, `tests/suite.gd`, `docs/plans/185-chain-lightning.md`, `CLAUDE.md`
+
+---
+
+## [Tommy] Dec 9, 2026 — Buffer is now a stackable item (#248)
+
+Buffer no longer needs Reckless. It left the joker pool and is now a rare permanent item in the shop (70g, buy as many as you like): each copy gives every swap a 10% chance to cost nothing (capped at 75%). The percentages are `RunData.BUFFER_CHANCE_PER_COPY` and `BUFFER_CHANCE_CAP`, so they are easy to tune. The roll happens once per swap that would cost a move (a normal swap, or a Reckless matchless swap, which then costs 1 instead of 2), and the refund is emitted before `move_made` so the swap counter never dips.
+
+Saves: save version 5. Each Buffer joker in an old save becomes one Buffer item (the old per-round `buffer_used` charge is dropped), so nobody loses what they bought. Joker Polish no longer lists Buffer. Jokers: 52.
+
+---
+
+## [Austin] Dec 8, 2026 — Shop Upgrades row and Blast (#259, #260)
+
+The shop has a new Upgrades row under the cards: non-joker upgrades that stack without limit (economy grill round 6). Up to 3 show per visit, rerolled with the shop. Each costs 30g, then 50% more per copy you own, and buying one keeps it in the row so you can buy another. The first upgrade is Blast: each match (cascades included) has a 1 - 0.95^copies chance to also explode a 3x3 around one of its tiles, which scores and counts for win conditions like matched tiles. Owned upgrades show in the Items list in the round and the shop, with the current chance on hover. To make room, the shop cards are shorter and long descriptions shrink to fit. New `scripts/Upgrades.gd`, `RunData.upgrade_counts` (saved), the `blast_upgrade` scenario, and `upgrades=` / shop `shot=` options for the playtest boot. Spark (#261) is next.
+
+---
+
+## [Tommy] Dec 8, 2026 — Spark upgrade (#261)
+
+Second shop upgrade: Spark. Every Nth match this round leaves a wildcard candy in one of its cells, where N is 12 with one copy, 1 less per extra copy, and never below 4. Every match group counts, cascades included; the counter resets each round and survives a mid-round save. The wildcard never replaces a cell kept for a new super. The shop card shows how often it fires now and with the next copy. New round stat `sparks`, scenarios `spark_upgrade` and `spark_upgrade_not_yet`, and a `board_state` scenario key for preset Board counters.
+
+---
+
+## [Austin] Dec 8, 2026 — Reorderable joker slots (#139)
+
+Joker slots no longer auto-sort by category. New jokers go to the end of the row, and you can drag a joker onto another slot to move it there, in the round HUD and in the shop; the others shift to make room, and dropping on an empty slot moves it to the end. The order is saved. In a round you can't reorder while a swap or cascade is resolving. This is the first piece of the neighbour-jokers epic (#138): Mirror and Relay will read their neighbours. It also means Apprentice now replays the leftmost on-match joker that would fire. `RunData.move_joker` is new and `_sort_joker_slots` is gone; tests cover the order rules.
+
+---
+
+## [Austin] Dec 8, 2026 — Relay joker (#141)
+
+New rare passive joker, Relay (110g): once per wave, when the joker on its left fires, the joker on its right fires too. A super joker can set off an on-match joker or the other way round; for example Row Clearer -> Relay -> Area Bomb adds a 3x3 blast to every Row Clearer super, and Penny -> Relay -> Area Bomb blasts every match. You wire it by dragging slots (#139); a Mirror neighbour counts as what it copies. It does nothing next to a passive joker or another Relay (so Relays can't loop), and it won't fire the jokers Joker Polish can't double; its tooltip says what it is relaying or why it's idle. Three new scenarios cover it, and the runner catches a disabled Relay. Jokers: 54 (passive 10, rare 19). This finishes the neighbour-jokers epic (#138).
+
+Playtest follow-ups (Austin): joker and super-candy tooltips now have a solid background (the default panel was see-through, so text over the board and the joker row was hard to read), and the playtest note moved off the game's "Click a tile..." hint to the empty band under the joker row, below the UI layer so tooltips cover it. The scenario runner now waits for the board to be idle before laying its board, checks the layout is still in place and that the swap committed, re-seeds the RNG at the swap so scores are repeatable, and prints each scenario's score.
+
+---
+
+## [Austin] Dec 8, 2026 — Playtest boot (dev tool)
+
+`godot --path . -- --playtest scene=shop jokers=mirror,lone_wolf items=joker_polish gold=500` now skips the main menu and opens straight into a fresh run with those jokers (in that slot order), items and gold, in the round or the shop. Saving is off unless you add `save=1`, so a playtest never overwrites your real run. Unknown ids are skipped with a warning. Austin asked for it so every hands-on check starts at the thing being tested instead of the main menu.
+
+Then, at Austin's request, scenarios like pickfight's: `scripts/Scenarios.gd` holds named test situations (a run setup, an exact board, the swap to make and the expected result). `--playtest scenario=mirror_row_clearer` opens that board with the swap highlighted and a "Try:" note under it, and `godot --headless --path . -s tools/scenario_runner.gd -- --all` plays every scenario in the real game and checks the round stats, locally and in CI. First four: Row Clearer alone, Mirror copying Row Clearer, Polish on Row Clearer, and Mirror next to an incompatible joker. A deliberate rollback of the Mirror area-joker fix makes the Mirror scenario fail (8 tiles cleared instead of 16), so it catches that regression.
+
+---
+
+## [Austin] Dec 8, 2026 — Mirror joker (#140)
+
+New rare passive joker, Mirror (120g): it counts as one more copy of the joker in the slot to its right, so you aim it by dragging your jokers (#139). Two Mirrors in a row both copy the same joker. It can't copy the jokers Joker Polish can't double (Stonks, Mult Lock, Reckless, Magpie, Sniper and the rest), and its tooltip says what it is copying, or "Incompatible" when it can't. Under the hood, `RunData.active_jokers()` is the live joker list with each Mirror swapped for its copy; effect checks read it, while shop offers, sell prices and slot limits still read the real slots. Jokers: 53 (passive 9, rare 18).
+
+Playtest follow-up: Mirror and Joker Polish now list exactly which jokers they can't copy (in the joker tooltip, the shop card and the inventory hint), and every one of those jokers says "Joker Polish can't double this joker, and Mirror can't copy it." The list comes from `RunData.POLISH_EXCLUDED`, so it can't drift. (The shop already holds Buffer back until you own Reckless; see #248.)
+
+---
+
+## [Tommy] Dec 8, 2026 — The hive's merger merges PRs (docs)
+
+`CLAUDE.md`, `docs/agents/collaboration.md`, `/ship`, `/wrapup` and the Atlas operators' guide no longer tell anyone to merge their own PR by hand. The hive's merger merges a PR once it passes review and every check; a session never runs `gh pr merge`. The old text led to #245 being merged while it was `review-blocked` (#251).
+
+---
+
+## [Austin] Dec 8, 2026 — Leftover-swap pay tapers (#258)
+
+From the economy grill (round 6): unused swaps at round end now pay 10g each for the first 5 and 1g for each one after (was a flat 10g, so a clean round could pay 100g+ and joker slots filled by ante 2). Generous Pension still adds +2 per swap (12g, then 3g); Greed Token still multiplies the total. A clean round with 10 swaps left pays 55g instead of 100g. `RunData.leftover_swap_gold(swaps)` replaces `effective_leftover_swap_gold`, and the dead `Main.GOLD_PER_LEFTOVER_MOVE` is gone.
+
+Self-playtest tooling (Austin: "aren't you able to test it yourself?"): a scenario can set a round `target` so it plays to round end, and `expect` can check `gold_gain`; the new `leftover_taper` scenario checks the 64g payout headless. `--playtest scenario=<name> autoplay=1 shot=<png>` makes the swap itself, screenshots the result and quits, so changes can be checked by eye without a human playtest.
+
+---
+
+## [Austin] Dec 8, 2026 — Feedback overlay can send reports to the hive (#204, game side)
+
+Groundwork for grill round 5: the in-game Feedback overlay can now post a JSON report (game, type, text, name, version and the run-context block) to a hive-hub endpoint (`FeedbackOverlay.HIVE_FEEDBACK_URL`) instead of the Google Form. The URL is empty and the Feedback button stays off until the hub endpoint exists in claude-hive, so players see no change yet. Then the URL gets set, the button turned on, and the Sheet route and `/tf` retired.
+
+---
 
 _Older entries archived in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md)._

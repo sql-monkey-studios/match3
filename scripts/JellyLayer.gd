@@ -17,6 +17,11 @@ const LAYER_TIERS: Array[Color] = [
 	Color(0.25, 0.55, 1.0, 0.55),   # 2 layers — medium blue
 	Color(0.10, 0.20, 0.90, 0.75),  # 3 layers — deep saturated blue
 ]
+# Jelly Farmer (#127): a cell whose bottom layer was put down by the Jelly boss
+# shifts toward purple, so the player can tell it pays less. The tier alpha still
+# reads the total layer count.
+const BOSS_TINT: Color = Color(0.70, 0.25, 0.85)
+const BOSS_TINT_MIX: float = 0.55
 const BORDER_BRIGHTEN: float = 0.20
 
 
@@ -32,6 +37,8 @@ func _draw() -> void:
 			var half: float = board.TILE_SIZE * 0.42
 			var idx: int = mini(layers - 1, LAYER_TIERS.size() - 1)
 			var color: Color = LAYER_TIERS[idx]
+			if board._boss_layers_at(Vector2i(x, y)) > 0:
+				color = color.lerp(Color(BOSS_TINT.r, BOSS_TINT.g, BOSS_TINT.b, color.a), BOSS_TINT_MIX)
 			var rect: Rect2 = Rect2(pos.x - half, pos.y - half, half * 2.0, half * 2.0)
 			draw_rect(rect, color, true)
 			# Brighter border at higher tiers for extra readability.
