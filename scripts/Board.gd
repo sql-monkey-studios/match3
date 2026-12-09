@@ -120,6 +120,7 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # On-match joker numbers.
 const PENNY_PER_MATCH: int = 1                 # penny
 const TRICKLE_THRESHOLD: int = 10              # trickle: +1 move per 10 matches
+const CORNER_POCKET_REFUND: int = 1           # corner_pocket: swaps restored per copy (#130)
 const OVERSIZE_PER_TILE_CHIPS: int = 15        # oversize: +15 per tile beyond 3
 const STREAK_PER_SWAP: int = 2                 # streak: +2 bonus chips per consecutive swap
 const STREAK_MAX_BASE: int = 2                 # streak: cap = STREAK_MAX_BASE * ante (B8 — was flat 10)
@@ -2090,6 +2091,10 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 				if int(g.get("color_count_after", 0)) >= 5:
 					return true
 			return false
+		"edge_case":
+			return _groups_touch_edge(groups)
+		"corner_pocket":
+			return int(wave.cascade_depth) == 0 and _groups_touch_corner(groups)
 		"oversize":
 			for g in groups:
 				if int(g.cells.size()) > 3:
@@ -2104,6 +2109,24 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 					sell_total += RunData.get_joker_sell_price(other)
 			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
 	return true
+
+
+# Edge / corner geometry for the geography jokers (#130). Only match-group
+# cells count (not extra_destroys).
+func _groups_touch_edge(groups: Array) -> bool:
+	for g in groups:
+		for c in g.cells:
+			if EffectShapes.is_edge_cell(c):
+				return true
+	return false
+
+
+func _groups_touch_corner(groups: Array) -> bool:
+	for g in groups:
+		for c in g.cells:
+			if EffectShapes.is_corner_cell(c):
+				return true
+	return false
 
 
 # Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf
@@ -2140,6 +2163,11 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var dm_copies: int = RunData.count_joker_copies("dual_match")
 		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies))
 		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
+	# Corner Pocket (#130): the swap's own wave only, once per wave, per copy.
+	if owned.has("corner_pocket") and int(wave.cascade_depth) == 0 and _groups_touch_corner(groups):
+		var cp: int = CORNER_POCKET_REFUND * RunData.count_joker_copies("corner_pocket")
+		wave.moves_refunded += cp
+		RunData.stat_add("corner_refunds", cp)
 
 
 # Effects that fire once per matched group within the wave.
@@ -2153,6 +2181,12 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 		if extra_tiles > 0:
 			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize")
+	# Edge Case (#130) — +10 base points per matched edge candy, +30 per corner.
+	if owned.has("edge_case"):
+		var edge_pts: int = BoardScorer.edge_points(group.cells, RunData.count_joker_copies("edge_case"))
+		if edge_pts > 0:
+			wave.bonus_chips += edge_pts
+			RunData.stat_add("edge_points", edge_pts)
 	# Lucky Refund (10%) + High Roller (20%) — combined into one roll so the
 	# probabilities add (30% total) rather than compounding as two events.
 	var refund_chance: float = 0.0

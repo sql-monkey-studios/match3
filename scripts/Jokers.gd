@@ -238,6 +238,11 @@ static func _build_catalog() -> Array:
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
 			90,  "passive", "uncommon"))
+	# Geography (#130): where on the board a match lands.
+	list.append(_make("edge_case",       "Edge Case",        "Each matched candy on the outer edge of the board adds +10 base points, and each corner candy +30 instead.",
+			40,  "on_match", "common"))
+	list.append(_make("corner_pocket",   "Corner Pocket",    "When your swap's own match includes a corner candy, restores 1 swap. Once per swap; cascades into a corner do not count.",
+			65,  "on_match", "uncommon"))
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
