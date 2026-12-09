@@ -251,6 +251,7 @@ func _ready() -> void:
 		_refresh_ui(0)
 		board.spawn_cotton_candy_tiles()
 		board.spawn_jelly_tiles()
+		board.spawn_seed_tiles()
 		if RunData.is_boss_round():
 			_show_boss_banner()
 		# Snapshot the freshly-set-up round so a quit before the first swap

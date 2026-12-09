@@ -43,6 +43,8 @@ signal cotton_candy_destroyed(count: int)
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
 signal jelly_layer_destroyed(count: int)
+# A seed hatched (#111). `result` is the final hatch dict (kind, ids, gold).
+signal seed_hatched(cell: Vector2i, result: Dictionary)
 # Emitted when a bomb timer hits 0 and detonates. Carries how many moves the
 # player loses as a penalty. Main listens to subtract from moves_remaining.
 signal bomb_detonated(moves_lost: int)
@@ -157,6 +159,8 @@ const DUAL_MATCH_REFUND_MOVES: int = 1
 var grid: Array = []
 # Parallel int grid: jelly_grid[x][y] -> layer count (0 = no jelly).
 var jelly_grid: Array = []
+# Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
+var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
 var busy: bool = false
 var score: int = 0
@@ -295,6 +299,18 @@ func _ready() -> void:
 	jelly_badges.board = self
 	jelly_badges.z_index = 2
 	add_child(jelly_badges)
+	# Seed layer (#111): soil + sprout under the candies, timer badge above.
+	var seed_under := SeedLayer.new()
+	seed_under.name = "SeedLayer"
+	seed_under.board = self
+	seed_under.z_index = -1
+	add_child(seed_under)
+	var seed_badges := SeedLayer.new()
+	seed_badges.name = "SeedBadgeLayer"
+	seed_badges.board = self
+	seed_badges.overlay = true
+	seed_badges.z_index = 2
+	add_child(seed_badges)
 	var defuse_zone := BombDefuseZone.new()
 	defuse_zone.name = "BombDefuseZone"
 	defuse_zone.z_index = 1
@@ -314,6 +330,7 @@ func _ready() -> void:
 func _init_grid() -> void:
 	grid.clear()
 	jelly_grid.clear()
+	seeds.clear()
 	for x in range(GRID_WIDTH):
 		var col: Array = []
 		var jelly_col: Array = []
@@ -762,6 +779,13 @@ func _refresh_jelly_overlay() -> void:
 		$JellyBadgeLayer.queue_redraw()
 
 
+func _refresh_seed_overlay() -> void:
+	if has_node("SeedLayer"):
+		$SeedLayer.queue_redraw()
+	if has_node("SeedBadgeLayer"):
+		$SeedBadgeLayer.queue_redraw()
+
+
 # Free Lookahead helpers — polled by Main each frame to drive the HUD button.
 func get_free_moves_armed() -> int:
 	return _free_move_armed
@@ -906,6 +930,31 @@ func spawn_jelly_tiles() -> void:
 		var cell: Vector2i = all_cells[i]
 		jelly_grid[cell.x][cell.y] = layers_per_cell
 	_refresh_jelly_overlay()
+
+
+# Seeds (#111). Place one seed of `rarity` in `cell` (round-scoped). A cell
+# that already holds a seed is left alone. Returns true when placed.
+func place_seed(cell: Vector2i, rarity: String) -> bool:
+	if not _in_bounds(cell) or seeds.has(cell):
+		return false
+	seeds[cell] = SeedData.make_seed(rarity)
+	_refresh_seed_overlay()
+	return true
+
+
+# Round start (fresh-grid path, next to spawn_jelly_tiles): scatter the round's
+# seeds. RunData.seed_count_for_round() is 0 until a spawn source is decided.
+func spawn_seed_tiles() -> void:
+	var n: int = RunData.seed_count_for_round()
+	if n <= 0:
+		return
+	var all_cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			all_cells.append(Vector2i(x, y))
+	all_cells.shuffle()
+	for i in range(mini(n, all_cells.size())):
+		place_seed(all_cells[i], RunData.seed_rarity_roll())
 
 
 # Cherry Pick helpers — polled by Main to drive the HUD button.
@@ -1567,6 +1616,10 @@ func _resolve_cascade() -> void:
 		if _jelly_count > 0:
 			jelly_layer_destroyed.emit(_jelly_count)
 			_refresh_jelly_overlay()
+		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
+		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		if not _seed_blast.is_empty():
+			await _pop_matches(_seed_blast, {})
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -2505,6 +2558,66 @@ func _damage_jelly_for_consumable(cleared_cells: Array) -> void:
 	if count > 0:
 		jelly_layer_destroyed.emit(count)
 		_refresh_jelly_overlay()
+	# Seeds (#111): one watering per consumable use. The hatch explosion's cells
+	# are nulled synchronously; the pop tween finishes on its own.
+	var seed_blast: Array = _water_seeds(cleared_cells)
+	if not seed_blast.is_empty():
+		_pop_matches(seed_blast, {})
+
+
+# Seeds (#111): water every seed touched by `cleared_cells` once (cell or
+# orthogonal neighbour), hatch those that run out, and return the cells a hatch
+# explosion clears (the caller pops them: not scored, not counted for Big Pop or
+# Collect Color). Seeds are never destroyed by blasts, only watered.
+func _water_seeds(cleared_cells: Array) -> Array:
+	if seeds.is_empty():
+		return []
+	var hatched: Array = SeedData.water(seeds, cleared_cells)
+	var blast: Dictionary = {}
+	for h in hatched:
+		var cell: Vector2i = h.cell
+		var res: Dictionary = SeedData.grant(SeedData.roll_hatch(str(h.rarity)))
+		match str(res.kind):
+			"explosion_small", "explosion_big":
+				for c in SeedData.explosion_cells(cell, str(res.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
+					blast[c] = true
+			"super":
+				res = _hatch_super(res)
+		seed_hatched.emit(cell, res)
+	_refresh_seed_overlay()
+	return blast.keys()
+
+
+# Hatched super (#111): promote a random plain candy to a super carrying the
+# effects of an owned shape joker, or to a plain wildcard when there is none.
+func _hatch_super(res: Dictionary) -> Dictionary:
+	var plain: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy:
+				plain.append(Vector2i(x, y))
+	if plain.is_empty():
+		return res
+	var cell: Vector2i = plain[randi() % plain.size()]
+	var tile: Tile = grid[cell.x][cell.y]
+	var shapes: Array = [["shape_4", BoardMatcher.SHAPE_4], ["shape_5", BoardMatcher.SHAPE_5],
+			["shape_intersection", BoardMatcher.SHAPE_INTERSECTION], ["shape_square", BoardMatcher.SHAPE_SQUARE]]
+	shapes.shuffle()
+	for sh in shapes:
+		var js: Array = RunData.get_jokers_for_shape(sh[0])
+		if js.is_empty():
+			continue
+		var ids: Array = []
+		for j in js:
+			ids.append(j.id)
+		tile.mark_super(sh[1], ids)
+		res["cell"] = cell
+		return res
+	tile.set_wildcard(true)
+	res["cell"] = cell
+	res["wildcard"] = true
+	return res
 
 
 # Shiny Candy (passive): for each cell about to be scored, if the tile at that
@@ -2791,9 +2904,13 @@ func serialize() -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			jelly_flat.append(jelly_grid[x][y])
+	var seed_list: Array = []
+	for cell in seeds.keys():
+		seed_list.append([cell.x, cell.y, str(seeds[cell].rarity), int(seeds[cell].timer)])
 	return {
 		"grid":      grid_data,
 		"jelly":     jelly_flat,
+		"seeds":     seed_list,
 		"streak":    _streak_bonus,
 		"mult_lock": _round_mult_lock,
 		"free_move": _free_move_armed,
@@ -2861,6 +2978,15 @@ func deserialize(data: Dictionary) -> void:
 			jelly_col.append(int(jelly_flat[idx]) if idx < jelly_flat.size() else 0)
 		jelly_grid.append(jelly_col)
 	_refresh_jelly_overlay()
+	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
+	seeds.clear()
+	for row in Array(data.get("seeds", [])):
+		var r: Array = Array(row)
+		if r.size() == 4:
+			var sc := Vector2i(int(r[0]), int(r[1]))
+			if _in_bounds(sc):
+				seeds[sc] = {"rarity": str(r[2]), "timer": maxi(1, int(r[3]))}
+	_refresh_seed_overlay()
 
 	# Restore board-scoped state vars. (Trickle counter is on RunData now;
 	# saves predating that move still have a "trickle" key — we let it drop.)

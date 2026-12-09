@@ -47,6 +47,7 @@ func run() -> int:
 	_test_lightning()
 	_test_charged_tile()
 	_test_lightning_board()
+	_test_seeds()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -2025,3 +2026,115 @@ func _test_lightning_board() -> void:
 	RunData.upgrade_counts = saved_ups
 	RunData.blackout_color = saved_black
 
+
+
+# Seed tiles (#111): watering rules, rarity timers, hatch pools, joker-full gold,
+# the Board hooks and the mid-round save.
+func _test_seeds() -> void:
+	var saved_gold: int = RunData.gold
+	var saved_jokers: Array = RunData.joker_slots.duplicate()
+	var saved_bonus: int = RunData.bonus_joker_slots
+	var saved_cons: Array = RunData.consumables.duplicate()
+	RunData.joker_slots = []
+	RunData.bonus_joker_slots = 0
+	# Timers by rarity.
+	_check(SeedData.make_seed("common").timer == 6 and SeedData.make_seed("uncommon").timer == 10 and SeedData.make_seed("rare").timer == 15,
+		"seed: timers are 6 / 10 / 15 by rarity")
+	# Watering: once per wave however many cells clear; own cell or orthogonal neighbour only.
+	var seeds: Dictionary = {Vector2i(3, 3): SeedData.make_seed("common")}
+	SeedData.water(seeds, [Vector2i(3, 3), Vector2i(3, 4), Vector2i(2, 3), Vector2i(4, 3)])
+	_check(seeds[Vector2i(3, 3)].timer == 5, "seed: many cleared cells in one wave water once")
+	SeedData.water(seeds, [Vector2i(4, 4), Vector2i(2, 2), Vector2i(3, 5)])
+	_check(seeds[Vector2i(3, 3)].timer == 5, "seed: diagonal and distant clears do not water")
+	SeedData.water(seeds, [Vector2i(3, 2)])
+	_check(seeds[Vector2i(3, 3)].timer == 4, "seed: an orthogonal neighbour waters")
+	# Hatch at 0, removal, order.
+	seeds = {Vector2i(1, 1): {"rarity": "common", "timer": 1}, Vector2i(5, 5): {"rarity": "rare", "timer": 1}}
+	var hatched: Array = SeedData.water(seeds, [Vector2i(1, 1), Vector2i(5, 5)])
+	_check(hatched.size() == 2 and hatched[0].cell == Vector2i(1, 1) and hatched[1].rarity == "rare" and seeds.is_empty(),
+		"seed: timer 0 hatches and the seed leaves the layer")
+	# Pools: every roll lands in its rarity's pool.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var ok: bool = true
+	for rarity in ["common", "uncommon", "rare"]:
+		var kinds: Array = []
+		for e in SeedData.POOLS[rarity]:
+			kinds.append(e[0])
+		for _i in range(60):
+			if not kinds.has(SeedData.roll_hatch(rarity, rng).kind):
+				ok = false
+	_check(ok, "seed: hatch rolls stay inside the rarity's pool")
+	# Grant: gold, consumable, joker, and the full-row gold fallback.
+	RunData.gold = 0
+	_check(SeedData.grant({"kind": "gold", "rarity": "common"}).gold == 5 and RunData.gold == 5, "seed: gold hatch pays gold")
+	RunData.consumables = []
+	var cres: Dictionary = SeedData.grant({"kind": "consumable", "rarity": "uncommon"}, rng)
+	_check(cres.kind == "consumable" and RunData.consumables.size() == 1, "seed: consumable hatch adds a consumable")
+	var jres: Dictionary = SeedData.grant({"kind": "joker", "rarity": "rare"}, rng)
+	_check(jres.kind == "joker" and RunData.joker_slots.size() == 1 and RunData.joker_slots[0] == jres.id, "seed: joker hatch fills a slot")
+	while RunData.has_joker_slot_available():
+		RunData.joker_slots.append("filler")
+	RunData.gold = 0
+	var fres: Dictionary = SeedData.grant({"kind": "joker", "rarity": "rare"}, rng)
+	_check(fres.kind == "gold" and RunData.gold == fres.gold and fres.gold > 0 and not RunData.has_joker_slot_available(),
+		"seed: joker hatch with every slot full pays gold instead")
+	# Explosions clip to the board.
+	_check(SeedData.explosion_cells(Vector2i(0, 0), false, 8, 8).size() == 4 and SeedData.explosion_cells(Vector2i(4, 4), true, 8, 8).size() == 25,
+		"seed: explosion footprints are 3x3 / 5x5, clipped to the board")
+	# Board: watering wave, blasts never destroy a seed, hatch explosion cells, save/load.
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		jc.resize(Board.GRID_HEIGHT)
+		jc.fill(0)
+		b.jelly_grid.append(jc)
+	RunData.gold = 0
+	b.place_seed(Vector2i(2, 2), "common")
+	_check(not b.place_seed(Vector2i(2, 2), "rare") and b.seeds[Vector2i(2, 2)].rarity == "common", "seed: one seed per cell")
+	_check(b._water_seeds([Vector2i(2, 2), Vector2i(2, 3), Vector2i(1, 2)]).is_empty() and b.seeds[Vector2i(2, 2)].timer == 5,
+		"seed: a wave waters the Board seed once and a big blast does not destroy it")
+	var data: Dictionary = b.serialize()
+	var b2: Board = Board.new()
+	b2.grid = _grid([])
+	b2.deserialize(data)
+	_check(b2.seeds.size() == 1 and b2.seeds[Vector2i(2, 2)].timer == 5 and b2.seeds[Vector2i(2, 2)].rarity == "common", "seed: layer survives a mid-round save")
+	b2.deserialize({"grid": [], "jelly": []})
+	_check(b2.seeds.is_empty(), "seed: an old save with no seeds loads clean")
+	var blasts: int = 0
+	for _i in range(40):
+		b.seeds = {Vector2i(4, 4): {"rarity": "common", "timer": 1}}
+		var cells: Array = b._water_seeds([Vector2i(4, 4)])
+		_check(b.seeds.is_empty(), "seed: a hatched seed is removed from the Board")
+		if not cells.is_empty():
+			blasts += 1
+			if cells.size() != 9:
+				ok = false
+	_check(ok and blasts > 0 and blasts < 40, "seed: common hatches roll gold or a 3x3 explosion")
+	# Super hatch: a wildcard without a shape joker, a super with one.
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	var r1: Dictionary = b._hatch_super({"kind": "super"})
+	var t1: Tile = b.grid[r1.cell.x][r1.cell.y]
+	_check(t1.is_wildcard and not t1.is_super and r1.get("wildcard", false), "seed: super hatch with no shape joker leaves a wildcard")
+	var shape_joker: String = ""
+	for j in Jokers.catalog():
+		if j.category == "shape_4":
+			shape_joker = j.id
+			break
+	RunData.joker_slots = [shape_joker]
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	var r2: Dictionary = b._hatch_super({"kind": "super"})
+	var t2: Tile = b.grid[r2.cell.x][r2.cell.y]
+	_check(t2.is_super and t2.effects == [shape_joker], "seed: super hatch with a shape joker carries its effect")
+	_free_board_tiles(b)
+	b.free()
+	b2.free()
+	RunData.gold = saved_gold
+	RunData.joker_slots = saved_jokers
+	RunData.bonus_joker_slots = saved_bonus
+	RunData.consumables = saved_cons
