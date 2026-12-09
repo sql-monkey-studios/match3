@@ -14,6 +14,68 @@ static func _in_grid(c: Vector2i) -> bool:
 
 
 # Every cell of row `y`.
+# Outer ring of the board (28 cells); corners are edge cells too (#130).
+static func is_edge_cell(c: Vector2i) -> bool:
+	return c.x == 0 or c.x == WIDTH - 1 or c.y == 0 or c.y == HEIGHT - 1
+
+
+# The four corner cells (#130).
+static func is_corner_cell(c: Vector2i) -> bool:
+	return (c.x == 0 or c.x == WIDTH - 1) and (c.y == 0 or c.y == HEIGHT - 1)
+
+
+# Row and column jokers (#131). "Bottom" is the edge candies fall toward under the
+# wave's gravity direction ("down" row 7, "up" row 0, "left" column 0, "right"
+# column 7); the two middle lanes run along the fall direction (columns 3 and 4
+# for up/down, rows 3 and 4 for left/right).
+const CENTER_LANE: Array = [3, 4]
+
+
+static func is_bottom_line(c: Vector2i, direction: String = "down") -> bool:
+	match direction:
+		"up":
+			return c.y == 0
+		"left":
+			return c.x == 0
+		"right":
+			return c.x == WIDTH - 1
+	return c.y == HEIGHT - 1
+
+
+# The cells of the bottom line for a gravity direction.
+static func bottom_line_cells(direction: String = "down") -> Array[Vector2i]:
+	match direction:
+		"up":
+			return row(0)
+		"left":
+			return column(0)
+		"right":
+			return column(WIDTH - 1)
+	return row(HEIGHT - 1)
+
+
+# True when 3+ of `cells` sit in one middle lane that runs along the fall direction.
+static func is_lane_run(cells: Array, direction: String = "down", min_len: int = 3) -> bool:
+	var counts: Dictionary = {}
+	var vertical: bool = direction != "left" and direction != "right"
+	for c in cells:
+		var lane: int = c.x if vertical else c.y
+		if CENTER_LANE.has(lane):
+			counts[lane] = int(counts.get(lane, 0)) + 1
+			if int(counts[lane]) >= min_len:
+				return true
+	return false
+
+
+# The two middle lanes as cells, for the overlay.
+static func lane_cells(direction: String = "down") -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var vertical: bool = direction != "left" and direction != "right"
+	for l in CENTER_LANE:
+		out.append_array(column(l) if vertical else row(l))
+	return out
+
+
 static func row(y: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if y < 0 or y >= HEIGHT:
