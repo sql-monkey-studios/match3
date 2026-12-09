@@ -103,3 +103,7 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 ## 2026-12-09, Buffer rework (Austin, via the site)
 
 - **Q63 Buffer (#248):** Buffer stops being a Reckless-only joker and becomes a stackable permanent item: each copy raises the chance that a swap costs nothing. Percentages are tuned later (starting point: 10% per copy, capped at 75%, in `RunData`). Old saves convert each Buffer joker into one Buffer item.
+
+## 2026-12-09, Jelly Farmer joker (Austin, #127 / #128)
+
+- **Q64 Jelly Farmer (#127, #128 folded in):** one uncommon joker, 65g. Each match group has a 25% chance to lay 1 jelly layer under every cell of that match; each extra copy adds a roll; laying happens after that match's own peel; a cell holds at most 3 layers. Every jelly layer a match peels pays +25 base points, scored with that wave; copies scale it. Layers the Jelly boss put down tint differently, peel last and pay +10 (proposed number, one constant). The joker still lays on the Jelly boss round and its laid layers count toward the boss target (Austin accepted the easier boss). Laid jelly only adds progress, it never raises the Jelly target. Boss layers are saved per cell as an optional `jelly_boss` array (missing = zeros, no save version bump).

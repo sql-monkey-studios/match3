@@ -165,6 +165,14 @@ const DUAL_MATCH_REFUND_MOVES: int = 1
 var grid: Array = []
 # Parallel int grid: jelly_grid[x][y] -> layer count (0 = no jelly).
 var jelly_grid: Array = []
+# Jelly Farmer (#127): jelly_boss_grid[x][y] -> how many of the cell's layers the
+# Jelly boss put down (always <= jelly_grid). They are the bottom layers, so they
+# peel last and pay less. May be empty (tests build boards without _init_grid):
+# read it through _boss_layers_at(), write through _jelly_set().
+var jelly_boss_grid: Array = []
+# Chance per copy per match group that Jelly Farmer lays a layer. Instance var so
+# tests and scenarios can force a roll; never saved.
+var jelly_farmer_chance: float = RunData.JELLY_FARMER_LAY_CHANCE
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
@@ -333,15 +341,19 @@ func _ready() -> void:
 func _init_grid() -> void:
 	grid.clear()
 	jelly_grid.clear()
+	jelly_boss_grid.clear()
 	seeds.clear()
 	for x in range(GRID_WIDTH):
 		var col: Array = []
 		var jelly_col: Array = []
+		var boss_col: Array = []
 		for y in range(GRID_HEIGHT):
 			col.append(null)
 			jelly_col.append(0)
+			boss_col.append(0)
 		grid.append(col)
 		jelly_grid.append(jelly_col)
+		jelly_boss_grid.append(boss_col)
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			_spawn_tile_at(x, y, _random_type_avoid_match(x, y))
@@ -955,7 +967,8 @@ func spawn_jelly_tiles() -> void:
 	all_cells.shuffle()
 	for i in range(mini(cell_count, all_cells.size())):
 		var cell: Vector2i = all_cells[i]
-		jelly_grid[cell.x][cell.y] = layers_per_cell
+		var is_boss: bool = RunData.current_boss_id == Bosses.BOSS_JELLY
+		_jelly_set(cell, layers_per_cell, layers_per_cell if is_boss else 0)
 	_refresh_jelly_overlay()
 
 
@@ -1603,6 +1616,9 @@ func _resolve_cascade() -> void:
 			if RunData.win_condition_type == RunData.WIN_RAINBOW:
 				for _rc in _type_counts.keys():
 					RunData.bump_rainbow_color(int(_rc))
+		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
+		# cells only), before scoring; the peel itself happens below.
+		_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
@@ -1670,6 +1686,8 @@ func _resolve_cascade() -> void:
 		if _jelly_count > 0:
 			jelly_layer_destroyed.emit(_jelly_count)
 			_refresh_jelly_overlay()
+		# Jelly Farmer (#127): lay after the peel so a fresh layer survives this wave.
+		_jelly_farmer_lay(wave)
 		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
 		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
@@ -2095,6 +2113,12 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return _groups_touch_edge(groups)
 		"corner_pocket":
 			return int(wave.cascade_depth) == 0 and _groups_touch_corner(groups)
+		"jelly_farmer":
+			for g in groups:
+				for c in g.cells:
+					if jelly_grid[c.x][c.y] < RunData.JELLY_MAX_LAYERS:
+						return true
+			return false
 		"oversize":
 			for g in groups:
 				if int(g.cells.size()) > 3:
@@ -2187,6 +2211,17 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		if edge_pts > 0:
 			wave.bonus_chips += edge_pts
 			RunData.stat_add("edge_points", edge_pts)
+	# Jelly Farmer (#127): one roll per copy; a hit lays 1 layer under every cell of
+	# the group. Queued on the wave and applied after its peel (_jelly_farmer_lay).
+	# The peel payoff is NOT here (per-wave, _apply_jelly_farmer_pay), so a replay
+	# only rolls again and never re-pays.
+	if owned.has("jelly_farmer"):
+		var lay: Dictionary = wave.get("farmer_lay", {})
+		for _r in range(RunData.count_joker_copies("jelly_farmer")):
+			if randf() < jelly_farmer_chance:
+				for lc in group.cells:
+					lay[lc] = int(lay.get(lc, 0)) + 1
+		wave["farmer_lay"] = lay
 	# Lucky Refund (10%) + High Roller (20%) — combined into one roll so the
 	# probabilities add (30% total) rather than compounding as two events.
 	var refund_chance: float = 0.0
@@ -2734,10 +2769,85 @@ func count_stones() -> int:
 func _damage_jelly_at(cleared_cells: Array) -> int:
 	var count: int = 0
 	for c in cleared_cells:
-		if jelly_grid[c.x][c.y] > 0:
-			jelly_grid[c.x][c.y] = max(0, jelly_grid[c.x][c.y] - 1)
+		var layers: int = jelly_grid[c.x][c.y]
+		if layers > 0:
+			# Boss layers are the bottom of the stack and peel last (#127): the boss
+			# count only drops once no regular layer is left above it.
+			var boss: int = _boss_layers_at(c)
+			_jelly_set(c, layers - 1, boss - 1 if layers <= boss else boss)
 			count += 1
 	return count
+
+
+# Jelly Farmer (#127). How many of the cell's layers the Jelly boss put down.
+func _boss_layers_at(c: Vector2i) -> int:
+	if jelly_boss_grid.is_empty():
+		return 0
+	return mini(int(jelly_boss_grid[c.x][c.y]), int(jelly_grid[c.x][c.y]))
+
+
+# The one writer for a cell's layers: clamps to 0..JELLY_MAX_LAYERS and keeps
+# boss <= jelly. Builds jelly_boss_grid on first use for boards made without
+# _init_grid.
+func _jelly_set(c: Vector2i, layers: int, boss: int) -> void:
+	if jelly_boss_grid.is_empty():
+		for x in range(jelly_grid.size()):
+			var boss_col: Array = []
+			for y in range(Array(jelly_grid[x]).size()):
+				boss_col.append(0)
+			jelly_boss_grid.append(boss_col)
+	var l: int = clampi(layers, 0, RunData.JELLY_MAX_LAYERS)
+	jelly_grid[c.x][c.y] = l
+	jelly_boss_grid[c.x][c.y] = clampi(boss, 0, l)
+
+
+# What a wave over `cells` is about to peel, split by who put the layer down.
+# Read-only; _damage_jelly_at peels exactly these (one layer per cell), so the
+# layers Jelly Farmer pays for and the layers that come off cannot diverge.
+func _peel_preview(cells: Array) -> Dictionary:
+	var normal: int = 0
+	var boss: int = 0
+	for c in cells:
+		var layers: int = jelly_grid[c.x][c.y]
+		if layers <= 0:
+			continue
+		if layers > _boss_layers_at(c):
+			normal += 1
+		else:
+			boss += 1
+	return {"normal": normal, "boss": boss}
+
+
+# Jelly Farmer pay for a wave, added to wave.bonus_chips BEFORE scoring (the peel
+# happens after). Once per wave, so a Wax / Apprentice replay never re-pays.
+# Only the scored cells pay: void destroys and consumable pops peel for free.
+func _apply_jelly_farmer_pay(layer_cells: Array, wave: Dictionary) -> void:
+	if not _player_has_joker("jelly_farmer"):
+		return
+	var pv: Dictionary = _peel_preview(layer_cells)
+	var pay: int = BoardScorer.jelly_farmer_pay(int(pv.normal), int(pv.boss), RunData.count_joker_copies("jelly_farmer"))
+	if pay > 0:
+		wave.bonus_chips += pay
+		RunData.stat_add("jelly_farmer_pay", pay)
+
+
+# Jelly Farmer lay step: runs right after the wave's own peel, so a layer is never
+# peeled by the wave that laid it. wave.farmer_lay maps cell -> layers rolled.
+func _jelly_farmer_lay(wave: Dictionary) -> void:
+	var lay: Dictionary = wave.get("farmer_lay", {})
+	if lay.is_empty():
+		return
+	var laid: int = 0
+	for c in lay.keys():
+		var layers: int = jelly_grid[c.x][c.y]
+		var add: int = mini(int(lay[c]), RunData.JELLY_MAX_LAYERS - layers)
+		if add > 0:
+			_jelly_set(c, layers + add, _boss_layers_at(c))
+			laid += add
+	wave["farmer_lay"] = {}
+	if laid > 0:
+		RunData.stat_add("jelly_farmer_laid", laid)
+		_refresh_jelly_overlay()
 
 
 # Consumable cascades (Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator,
@@ -3107,12 +3217,18 @@ func serialize() -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			jelly_flat.append(jelly_grid[x][y])
+	# Jelly Farmer (#127): how many of each cell's layers are the Jelly boss's, same order.
+	var jelly_boss_flat: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			jelly_boss_flat.append(_boss_layers_at(Vector2i(x, y)))
 	var seed_list: Array = []
 	for cell in seeds.keys():
 		seed_list.append([cell.x, cell.y, str(seeds[cell].rarity), int(seeds[cell].timer)])
 	return {
 		"grid":      grid_data,
 		"jelly":     jelly_flat,
+		"jelly_boss": jelly_boss_flat,
 		"seeds":     seed_list,
 		"streak":    _streak_bonus,
 		"mult_lock": _round_mult_lock,
@@ -3182,6 +3298,22 @@ func deserialize(data: Dictionary) -> void:
 			var idx: int = x * GRID_HEIGHT + y
 			jelly_col.append(int(jelly_flat[idx]) if idx < jelly_flat.size() else 0)
 		jelly_grid.append(jelly_col)
+	# Boss layers (#127): a save without the key loads as all zeros (no boss tint,
+	# full pay); each value is clamped to 0..that cell's layers by _jelly_set.
+	var boss_flat: Array = Array(data.get("jelly_boss", []))
+	jelly_boss_grid.clear()
+	for x in range(GRID_WIDTH):
+		var boss_col: Array = []
+		for y in range(GRID_HEIGHT):
+			boss_col.append(0)
+		jelly_boss_grid.append(boss_col)
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var bidx: int = x * GRID_HEIGHT + y
+			var bc := Vector2i(x, y)
+			_jelly_set(bc, int(jelly_grid[x][y]), int(boss_flat[bidx]) if bidx < boss_flat.size() else 0)
+	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
+	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()
