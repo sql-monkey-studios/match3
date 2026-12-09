@@ -1497,6 +1497,21 @@ func _test_playtest_boot() -> void:
 	_check(PlaytestBoot.claim_boot(args, true).is_empty(), "playtest: later menu loads don't re-boot")
 	PlaytestBoot._booted = false
 
+	# shot= only screenshots a shop the playtest opened itself (scene=shop), not
+	# a shop reached later from a scenario or a main-scene boot (#272).
+	var shop_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "shot=x.png"]))
+	_check(PlaytestBoot.apply(shop_cfg).ends_with("Shop.tscn") and PlaytestBoot.shop_scene, "playtest: scene=shop flags the shop shot")
+	var main_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=main", "shot=x.png"]))
+	_check(PlaytestBoot.apply(main_cfg).ends_with("Main.tscn") and not PlaytestBoot.shop_scene, "playtest: scene=main never takes the shop shot")
+	PlaytestBoot.shot_path = ""
+	PlaytestBoot.shop_scene = false
+	PlaytestBoot.no_save = false
+
+	# Scenario upgrades go through add_upgrade and skip unknown ids (#272).
+	Scenarios.apply_setup({"upgrades": {Upgrades.UPGRADE_BLAST: 3, "no_such_upgrade": 2}})
+	_check(RunData.upgrade_count(Upgrades.UPGRADE_BLAST) == 3 and not RunData.upgrade_counts.has("no_such_upgrade"),
+		"scenario: upgrades add copies and skip unknown ids")
+
 	# A playtest never deletes the real save (losing a round calls delete_save).
 	var had_save: bool = FileAccess.file_exists(RunData.SAVE_PATH)
 	var original: PackedByteArray = FileAccess.get_file_as_bytes(RunData.SAVE_PATH) if had_save else PackedByteArray()
@@ -1615,10 +1630,10 @@ func _test_upgrades() -> void:
 	_check(Upgrades.spark_interval(1) == 12 and Upgrades.spark_interval(2) == 11
 		and Upgrades.spark_interval(5) == 8, "spark: 12 / 11 / 8 at 1 / 2 / 5 copies")
 	_check(Upgrades.spark_interval(9) == 4 and Upgrades.spark_interval(50) == 4, "spark: floor of 4")
-	_check(Upgrades.by_id(Upgrades.UPGRADE_SPARK).get("kind", "") == "every_nth", "spark: in the catalog")
+	_check(Upgrades.by_id(Upgrades.UPGRADE_SPARK).get("kind", "") == Upgrades.KIND_EVERY_NTH, "spark: in the catalog")
 	# Lightning (#262): a chance upgrade in the catalog; matched groups that roll
 	# it become bolt origins (never a super spawn cell).
-	_check(Upgrades.by_id(Upgrades.UPGRADE_LIGHTNING).get("kind", "") == "chance", "lightning upgrade: in the catalog")
+	_check(Upgrades.by_id(Upgrades.UPGRADE_LIGHTNING).get("kind", "") == Upgrades.KIND_CHANCE, "lightning upgrade: in the catalog")
 	var lb: Board = Board.new()
 	var lg1: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
 	var lg2: Dictionary = {"cells": [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5)]}

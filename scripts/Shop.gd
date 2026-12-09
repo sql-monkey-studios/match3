@@ -104,6 +104,7 @@ func _ready() -> void:
 	_build_glossary_button()
 	_build_boss_preview()
 	_build_upgrade_row()
+	move_child(joker_tooltip, -1)   # draw the tooltip over the upgrade panels
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
@@ -129,13 +130,14 @@ func _ready() -> void:
 			current_offers.append(offer)
 		while current_offers.size() < RunData.effective_shop_offer_count():
 			current_offers.append({})
-		if saved_shop.has("upgrade_ids"):
+		if saved_shop.get("upgrade_ids") is Array:
 			current_upgrade_ids = []
-			for uid in Array(saved_shop.upgrade_ids):
+			for uid in saved_shop.upgrade_ids:
 				if not Upgrades.by_id(str(uid)).is_empty():
 					current_upgrade_ids.append(str(uid))
 		else:
-			# A shop saved before the Upgrades row existed: roll it once now.
+			# A shop saved before the Upgrades row existed (or with a malformed
+			# upgrade_ids): roll it once now.
 			current_upgrade_ids = Upgrades.roll_row()
 			_save_shop_state()
 	else:
@@ -719,7 +721,7 @@ func _build_boss_preview() -> void:
 	_boss_banner.offset_left = 24.0
 	_boss_banner.offset_top = 204.0
 	_boss_banner.offset_right = 470.0
-	_boss_banner.offset_bottom = 276.0
+	_boss_banner.offset_bottom = 268.0   # the cards start at 272
 	_boss_banner.add_theme_font_size_override("normal_font_size", 14)
 	add_child(_boss_banner)
 	_boss_reroll_button = Button.new()
@@ -768,7 +770,7 @@ func _on_glossary_pressed() -> void:
 # the right. Panels with no upgrade to show are hidden.
 func _build_upgrade_row() -> void:
 	_upgrade_header = Label.new()
-	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs 50% more"
+	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs %d%% more" % roundi((Upgrades.COST_GROWTH - 1.0) * 100.0)
 	_upgrade_header.position = Vector2(50.0, UPGRADE_HEADER_TOP)
 	_upgrade_header.size = Vector2(1150.0, 20.0)
 	_upgrade_header.add_theme_font_size_override("font_size", 14)

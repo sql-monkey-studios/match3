@@ -15,6 +15,10 @@ const UPGRADE_BLAST: String = "blast"
 const UPGRADE_SPARK: String = "spark"
 const UPGRADE_LIGHTNING: String = "lightning"
 
+# Catalog "kind" values.
+const KIND_CHANCE: String = "chance"        # each copy is a 5% roll, see chance()
+const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_interval()
+
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_PER_COPY: float = 0.05
@@ -36,25 +40,25 @@ static func catalog() -> Array:
 	return _cached_catalog
 
 
-# kind: "chance" (each copy is a 5% roll, see chance()) or "every_nth".
+# kind: KIND_CHANCE or KIND_EVERY_NTH.
 static func _build_catalog() -> Array:
 	return [
 		{
 			"id": UPGRADE_BLAST,
 			"name": "Blast",
-			"kind": "chance",
+			"kind": KIND_CHANCE,
 			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles.",
 		},
 		{
 			"id": UPGRADE_SPARK,
 			"name": "Spark",
-			"kind": "every_nth",
+			"kind": KIND_EVERY_NTH,
 			"description": "Every Nth match this round leaves a wildcard candy in one of its cells.",
 		},
 		{
 			"id": UPGRADE_LIGHTNING,
 			"name": "Lightning",
-			"kind": "chance",
+			"kind": KIND_CHANCE,
 			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits.",
 		},
 	]
@@ -98,9 +102,9 @@ static func roll_row(n: int = ROW_SIZE) -> Array:
 # e.g. "Owned: 2 · 9.8% per match (next: 14.3%)".
 static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
-	if u.get("kind", "") == "chance":
+	if u.get("kind", "") == KIND_CHANCE:
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
-	if u.get("kind", "") == "every_nth":
+	if u.get("kind", "") == KIND_EVERY_NTH:
 		if owned <= 0:
 			return "Owned: 0 · next: every %d matches" % spark_interval(1)
 		return "Owned: %d · every %d matches (next: %d)" % [owned, spark_interval(owned), spark_interval(owned + 1)]

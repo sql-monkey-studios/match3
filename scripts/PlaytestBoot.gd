@@ -38,6 +38,9 @@ static var pending_scenario: Dictionary = {}
 # PNG without a human at the keyboard).
 static var autoplay: bool = false
 static var shot_path: String = ""
+# True when the playtest opened the shop (scene=shop): only then does the shop
+# take the shot= screenshot, not any shop reached later from a scenario run.
+static var shop_scene: bool = false
 
 # True once this process has booted a playtest (see claim_boot). no_save stays
 # on for the rest of the process on purpose: everything after a playtest boot is
@@ -94,6 +97,7 @@ static func apply(cfg: Dictionary) -> String:
 			pending_scenario = sc
 			print("[Playtest] scenario %s: %s\n[Playtest] Try: %s" % [sc.name, sc.about, sc.try])
 			cfg.scene = "main"
+	shop_scene = false
 	if pending_scenario.is_empty():
 		RunData.start_new_run()
 		RunData.gold = int(cfg.gold)
@@ -121,7 +125,8 @@ static func apply(cfg: Dictionary) -> String:
 	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · upgrades %s · saving %s" % [
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
 		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
-	return "res://scenes/Shop.tscn" if cfg.scene == "shop" else "res://scenes/Main.tscn"
+	shop_scene = cfg.scene == "shop"
+	return "res://scenes/Shop.tscn" if shop_scene else "res://scenes/Main.tscn"
 
 
 # Called by Main._ready once the round is set up: lay out the pending
@@ -185,7 +190,7 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 # Called at the end of Shop._ready: with shot= set, screenshot the shop once it
 # has drawn and quit (the shop's self-playtest; no autoplay needed).
 static func shop_ready(shop: Node) -> void:
-	if shot_path == "" or not _booted:
+	if shot_path == "" or not _booted or not shop_scene:
 		return
 	await shop.get_tree().create_timer(0.8).timeout
 	_shoot(shop)
