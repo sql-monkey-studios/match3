@@ -27,7 +27,7 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null:
 		return
-	if (tile as Tile).is_super:
+	if (tile as Tile).is_super or (tile as Tile).is_stone:
 		return
 	board._armed_consumable = ""
 	RunData.consume("cherry_pick")
@@ -65,7 +65,7 @@ func _execute_cherry_pick(cell: Vector2i) -> void:
 # both buttons). Super candies trigger their full activation.
 func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
-	if tile == null:
+	if tile == null or (tile as Tile).is_stone:
 		return
 	board._armed_consumable = ""
 	RunData.consume("super_cherry_pick")
@@ -129,6 +129,9 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		if not seen.has(v):
 			seen[v] = true
 			pop_cells.append(v)
+	# Stones (#116) are not scored or popped: a blast on one is a single hit.
+	var stone_direct: Array = board._extract_stones(score_cells)
+	board._extract_stones(pop_cells)
 	# Emit for color-collection win condition tracking. Wildcards in
 	# super-cherry-pick (or area chains kicked off by it) have no resolved
 	# color — skip them rather than crediting an arbitrary type.
@@ -155,7 +158,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 			_direct_cc += 1
 	await board._pop_matches(pop_cells, {})
-	board._damage_jelly_for_consumable(pop_cells)
+	board._damage_jelly_for_consumable(pop_cells, stone_direct)
 	if _direct_cc > 0:
 		board.cotton_candy_destroyed.emit(_direct_cc)
 	if not wave.skip_gravity:
@@ -279,7 +282,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy:
+			if t.is_bomb or t.is_cotton_candy or t.is_stone:
 				continue
 			# Wildcards are color-agnostic — chromatic bomb targets one specific
 			# color, so wildcards are intentionally left on the board.
@@ -330,7 +333,7 @@ func _execute_reshuffle() -> void:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard:
+			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
 				continue
 			eligible.append(Vector2i(x, y))
 	var max_attempts: int = 20
@@ -370,7 +373,7 @@ func _handle_detonator_click(cell: Vector2i) -> void:
 	var t: Tile = tile as Tile
 	# Don't target bombs / cotton candy directly — leave armed so the player can
 	# pick a different center.
-	if t.is_bomb or t.is_cotton_candy:
+	if t.is_bomb or t.is_cotton_candy or t.is_stone:
 		return
 	board._armed_consumable = ""
 	RunData.consume("detonator")
@@ -392,7 +395,7 @@ func _execute_detonator(center: Vector2i) -> void:
 		if tile == null:
 			continue
 		var t: Tile = tile as Tile
-		if t.is_bomb or t.is_cotton_candy:
+		if t.is_bomb or t.is_cotton_candy or t.is_stone:
 			continue
 		var scoring_color: int = -1 if t.is_wildcard else t.type
 		gained += int(BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color))
@@ -419,7 +422,7 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 	if t == null:
 		return
 	var tile: Tile = t as Tile
-	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard:
+	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard or tile.is_stone:
 		return
 	if tile.type == board._color_convert_target:
 		return
@@ -474,7 +477,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 		if t == null:
 			continue
 		var tile: Tile = t as Tile
-		if tile.is_bomb or tile.is_cotton_candy:
+		if tile.is_bomb or tile.is_cotton_candy or tile.is_stone:
 			continue
 		score_cells.append(c)
 	if score_cells.is_empty():
@@ -533,7 +536,7 @@ func _handle_wildcard_candy_click(cell: Vector2i) -> void:
 	# Wildcards can only replace normal candies — converting a super/bomb/
 	# cotton-candy would either erase a paid-for effect or unblock a boss
 	# obstacle for free. Keep the click "armed" so the player can re-aim.
-	if t.is_super or t.is_bomb or t.is_cotton_candy or t.is_wildcard:
+	if t.is_super or t.is_bomb or t.is_cotton_candy or t.is_wildcard or t.is_stone:
 		return
 	# Consume on first placement so a mid-use cancel can't refund the item.
 	if board._wildcard_charges_remaining == Board.WILDCARD_PLACEMENTS_PER_USE:
@@ -566,7 +569,7 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 		return
 	var t: Tile = tile as Tile
 	# Skip non-swappable tiles.
-	if t.is_cotton_candy:
+	if t.is_cotton_candy or t.is_stone:
 		return
 	if board._swap_anywhere_first_cell == Vector2i(-1, -1):
 		# First click: set the source tile.

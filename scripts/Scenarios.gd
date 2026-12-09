@@ -25,6 +25,7 @@ class_name Scenarios
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
+#   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -35,6 +36,11 @@ class_name Scenarios
 #                plus gold_gain: the total change in RunData.gold over the
 #                scenario (swap effects, Cash Cascade and, with `target`, the
 #                whole round-end payout including interest)
+#   expect_stones  optional {Vector2i: hit points}: after the swap settles, the
+#                board must hold a stone with exactly those hit points at the
+#                cell (0 = no stone there). Stones fall with gravity, so name
+#                the cell the stone lands on
+#   expect_stone_count  optional: how many stones the settled board holds
 #
 # To add one: append a dict to all(), keep the board free of matches before
 # the swap (the runner checks), and run the runner on it.
@@ -211,6 +217,38 @@ static func all() -> Array:
 			"expect": {"lightning_min": 24, "lightning_max": 24},
 		},
 		{
+			"name": "stone_cracks_and_falls",
+			"about": "A 2-hit stone above a match takes one hit and falls into the gap (#116).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops, the stone above it cracks once, then drops into the row-4 gap. It stays on the board.",
+			"jokers": [],
+			"cells": plain_match_board,
+			"stones": {Vector2i(4, 3): 2},
+			"swap": swap_row4,
+			"expect_stones": {Vector2i(4, 4): 1, Vector2i(4, 3): 0},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_breaks",
+			"about": "A 1-hit stone next to a match breaks and is gone (#116).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the stone above it shatters.",
+			"jokers": [],
+			"cells": plain_match_board,
+			"stones": {Vector2i(4, 3): 1},
+			"swap": swap_row4,
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "stone_ignores_far_match",
+			"about": "A stone two cells away from a match is untouched (#116).",
+			"try": "Make the highlighted swap: the stone does not crack.",
+			"jokers": [],
+			"cells": plain_match_board,
+			"stones": {Vector2i(1, 1): 3},
+			"swap": swap_row4,
+			"expect_stones": {Vector2i(1, 1): 3},
+			"expect_stone_count": 1,
+		},
+		{
 			"name": "relay_inactive",
 			"about": "Relay with nothing on its left does nothing (#141).",
 			"try": "Hover Relay: 'Inactive: needs a joker on both sides'. The swap clears only the super's row. Drag Row Clearer to Relay's left to wire it.",
@@ -284,6 +322,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 		effect_ids.append(j.id)
 	var cells: Dictionary = sc.get("cells", {})
 	var charged: Array = sc.get("charged", [])
+	var stones: Dictionary = sc.get("stones", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -295,6 +334,9 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				col.append({"t": int(v)})
 			if charged.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["ch"] = true
+			if stones.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
+				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}))

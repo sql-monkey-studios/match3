@@ -96,6 +96,52 @@ func set_bomb(on: bool, timer: int = 5) -> void:
 	queue_redraw()
 
 
+# --- Stone state ------------------------------------------------------------
+# A stone is a solid block (#116). It falls and freezes with gravity like any
+# candy, but it can't be swapped or matched (BoardMatcher._is_matchable) and
+# nothing can recolor it. It cracks once per match wave that clears a candy next
+# to it (or blasts it directly) and breaks when its hit points run out; Board
+# owns that rule (Board._hit_stones). stone_max is the tile's starting toughness
+# (1 to 3), so the look can show how many hits it has taken.
+const STONE_MAX_HP: int = 3
+var is_stone: bool = false
+var stone_hp: int = 0
+var stone_max: int = 0
+
+
+func set_stone(on: bool, hp: int = 1) -> void:
+	is_stone = on
+	if on:
+		stone_max = clampi(hp, 1, STONE_MAX_HP)
+		stone_hp = stone_max
+		# A tile that becomes an obstacle drops every candy-only state.
+		is_charged = false
+		is_shiny = false
+		is_super = false
+		is_wildcard = false
+		shape_type = ""
+		effects.clear()
+	else:
+		stone_hp = 0
+		stone_max = 0
+	_refresh_process()
+	queue_redraw()
+
+
+# Restore a stone at a given damage state (save/load). hp is clamped to 1..max.
+func set_stone_state(hp: int, max_hp: int) -> void:
+	set_stone(true, max_hp)
+	stone_hp = clampi(hp, 1, stone_max)
+	queue_redraw()
+
+
+# Take one hit. Returns true when the stone is spent (hp reached 0).
+func hit_stone() -> bool:
+	stone_hp = maxi(0, stone_hp - 1)
+	queue_redraw()
+	return stone_hp <= 0
+
+
 # --- Wildcard state ---------------------------------------------------------
 # Wildcards count as any color in match detection — see BoardMatcher's run
 # scanner, which lets wildcards extend a run without setting its color.
@@ -189,7 +235,9 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if is_bomb:
+	if is_stone:
+		_draw_stone()
+	elif is_bomb:
 		_draw_bomb()
 	elif is_cotton_candy:
 		_draw_cotton_candy()
@@ -404,6 +452,43 @@ func _draw_bomb() -> void:
 	var num_color: Color = Color(1.0, 0.25, 0.1) if urgent else Color(1.0, 0.92, 0.92)
 	draw_string(ThemeDB.fallback_font, Vector2(-8.0 if bomb_timer >= 10 else -5.0, 9.0),
 			timer_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, num_color)
+
+
+# --- Stone visual -----------------------------------------------------------
+# Grey rounded block with a light top-left bevel. Each hit taken adds a crack
+# line and darkens the face, so the stage reads at a glance: intact, cracked,
+# badly cracked. Small pips along the bottom show hits left. Lines and rects
+# only (no glyphs), so it renders on web.
+func _draw_stone() -> void:
+	var taken: int = clampi(stone_max - stone_hp, 0, STONE_MAX_HP - 1)
+	var shade: float = 0.62 - 0.07 * float(taken)
+	var body: Color = Color(shade, shade, shade + 0.04)
+	var r: float = HALF * 0.9
+	var cr: float = HALF * 0.22
+	draw_rect(Rect2(-(r - cr), -r, (r - cr) * 2.0, r * 2.0), body)
+	draw_rect(Rect2(-r, -(r - cr), r * 2.0, (r - cr) * 2.0), body)
+	for sx: int in [-1, 1]:
+		for sy: int in [-1, 1]:
+			draw_circle(Vector2(sx * (r - cr), sy * (r - cr)), cr, body)
+	# Bevel highlight on the top-left edges, shadow on the bottom-right.
+	draw_line(Vector2(-r + cr, -r + 1.5), Vector2(r - cr, -r + 1.5), Color(1, 1, 1, 0.35), 3.0, true)
+	draw_line(Vector2(-r + 1.5, -r + cr), Vector2(-r + 1.5, r - cr), Color(1, 1, 1, 0.25), 3.0, true)
+	draw_line(Vector2(-r + cr, r - 1.5), Vector2(r - cr, r - 1.5), Color(0, 0, 0, 0.35), 3.0, true)
+	draw_line(Vector2(r - 1.5, -r + cr), Vector2(r - 1.5, r - cr), Color(0, 0, 0, 0.30), 3.0, true)
+	var crack: Color = Color(0.12, 0.12, 0.15, 0.95)
+	if taken >= 1:
+		draw_polyline(PackedVector2Array([
+			Vector2(-HALF * 0.1, -HALF * 0.8), Vector2(HALF * 0.1, -HALF * 0.3),
+			Vector2(-HALF * 0.15, HALF * 0.05), Vector2(HALF * 0.05, HALF * 0.45)]), crack, 2.5, true)
+	if taken >= 2:
+		draw_polyline(PackedVector2Array([
+			Vector2(-HALF * 0.75, HALF * 0.2), Vector2(-HALF * 0.3, HALF * 0.1),
+			Vector2(HALF * 0.1, HALF * 0.35), Vector2(HALF * 0.7, HALF * 0.15)]), crack, 2.5, true)
+		draw_polyline(PackedVector2Array([
+			Vector2(HALF * 0.1, -HALF * 0.3), Vector2(HALF * 0.55, -HALF * 0.55)]), crack, 2.0, true)
+	for i in range(stone_hp):
+		var px: float = (float(i) - float(stone_hp - 1) * 0.5) * HALF * 0.3
+		draw_circle(Vector2(px, HALF * 0.68), 2.4, Color(0.95, 0.95, 0.95, 0.85))
 
 
 # --- Wildcard visual --------------------------------------------------------

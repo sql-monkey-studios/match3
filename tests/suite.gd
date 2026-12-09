@@ -47,6 +47,7 @@ func run() -> int:
 	_test_lightning()
 	_test_charged_tile()
 	_test_lightning_board()
+	_test_stone()
 	_test_seeds()
 	_test_seed_packets()
 	_test_scenario_stats_survive_round_end()
@@ -1959,6 +1960,163 @@ func _test_charged_tile() -> void:
 	_free_board_tiles(sb2)
 	sb.free()
 	sb2.free()
+
+
+# --- Stone (#116) -------------------------------------------------------------
+
+func _stone_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	return b
+
+
+# The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
+# deadlock handling and the mid-round save. Plain Tile grids, no tree.
+func _test_stone() -> void:
+	var saved_black: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	# Tile state: toughness clamps to 1..3, hits count down, a stone drops candy-only state.
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	t.set_charged(true)
+	t.set_shiny(true)
+	t.set_stone(true, 9)
+	_check(t.is_stone and t.stone_hp == 3 and t.stone_max == 3, "stone: toughness clamps to 3")
+	_check(not t.is_charged and not t.is_shiny, "stone: becoming a stone clears charge and shine")
+	_check(not t.hit_stone() and t.stone_hp == 2, "stone: a hit takes one hit point")
+	t.set_stone_state(0, 2)
+	_check(t.stone_hp == 1 and t.stone_max == 2, "stone: restored hit points clamp to 1..max")
+	_check(t.hit_stone() and t.stone_hp == 0, "stone: the last hit reports it spent")
+	t.set_stone(false)
+	_check(not t.is_stone and t.stone_hp == 0, "stone: set_stone(false) clears it")
+
+	# Matcher: a stone is never matchable and a wildcard does not change that.
+	var g: Array = _grid(["000"])
+	g[1][0].set_stone(true, 1)
+	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: blocks a match")
+	g = _grid(["0W0"])
+	g[1][0].set_stone(true, 1)
+	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: a wildcard-flagged stone is still not matchable")
+	g = _grid(["0.0", ".0."])
+	g[1][0].set_stone(true, 1)
+	_check(not BoardMatcher.has_valid_move(g, false), "stone: it cannot be swapped into a match")
+	# Idle hint ignores stones: the only swap would need the stone to move.
+	_check(BoardMatcher.find_best_swap(g, false).is_empty(), "stone: the idle hint never picks a swap with a stone")
+	g = _grid(["0.0", ".0."])
+	g[0][1].set_stone(true, 1)
+	_check(BoardMatcher.has_valid_move(g, false), "stone: a stone elsewhere does not hide a real swap")
+
+	# Swaps are refused.
+	var b: Board = _stone_board()
+	(b.grid[2][2] as Tile).set_stone(true, 2)
+	_check(Board._is_unswappable(b.grid[2][2]) and not Board._is_unswappable(b.grid[3][3]), "stone: _is_unswappable")
+	b._try_swap(Vector2i(2, 2), Vector2i(3, 2))
+	_check(b._last_swap_reverted and not b.busy, "stone: _try_swap refuses a swap with a stone")
+
+	# spawn_stone: plain candies only.
+	(b.grid[0][0] as Tile).mark_super("4", [])
+	(b.grid[1][0] as Tile).set_bomb(true, 5)
+	_check(b.spawn_stone(Vector2i(4, 4), 3) and (b.grid[4][4] as Tile).stone_hp == 3, "stone: spawn_stone turns a plain candy into a stone")
+	_check(not b.spawn_stone(Vector2i(0, 0)) and not b.spawn_stone(Vector2i(1, 0)) and not b.spawn_stone(Vector2i(4, 4)) \
+		and not b.spawn_stone(Vector2i(-1, 0)), "stone: spawn_stone refuses supers, bombs, stones and off-board cells")
+	_check(b.count_stones() == 2, "stone: count_stones")
+
+	# Hits: one per stone per clear, adjacent or direct, never diagonal.
+	var broken: Array = b._hit_stone_cells([Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 3)])
+	_check(broken.is_empty() and (b.grid[2][2] as Tile).stone_hp == 1, "stone: three cleared neighbours are still one hit")
+	_check(b._hit_stone_cells([Vector2i(1, 1), Vector2i(3, 3)]).is_empty() and (b.grid[2][2] as Tile).stone_hp == 1,
+		"stone: a diagonal clear does not hit")
+	broken = b._hit_stone_cells([Vector2i(3, 2)])
+	_check(broken == [Vector2i(2, 2)], "stone: the last hit point breaks it", str(broken))
+	# A blast on a stone cell is one hit, even next to cleared cells.
+	var direct: Array = b._extract_stones([Vector2i(4, 4)])
+	_check(direct == [Vector2i(4, 4)], "stone: _extract_stones pulls stone cells out")
+	var cells: Array = [Vector2i(4, 3), Vector2i(4, 4), Vector2i(0, 5)]
+	direct = b._extract_stones(cells)
+	_check(cells == [Vector2i(4, 3), Vector2i(0, 5)] and direct == [Vector2i(4, 4)], "stone: _extract_stones removes them from the set")
+	broken = b._hit_stone_cells(cells, direct)
+	_check(broken.is_empty() and (b.grid[4][4] as Tile).stone_hp == 2, "stone: blast + adjacent clear is one hit")
+	broken = b._hit_stone_cells([Vector2i(4, 4)])
+	_check(broken.is_empty() and (b.grid[4][4] as Tile).stone_hp == 1, "stone: a stone cell inside a cleared set takes one hit")
+
+	# Type-keyed helpers skip stones (a stone keeps type 0 but is not a color).
+	var vb: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(vb.grid[x][y] as Tile).type = 1
+	(vb.grid[3][3] as Tile).type = 0
+	vb.spawn_stone(Vector2i(3, 3), 1)
+	var wave: Dictionary = _lightning_wave()
+	vb._collect_void_destroys(wave)
+	_check(not wave.void_destroys.has(Vector2i(3, 3)), "stone: Void never queues a stone")
+	wave = _lightning_wave()
+	vb._collect_color_bomb_destroys(0, wave)
+	_check(wave.extra_destroys.is_empty(), "stone: Color Bomb ignores a stone whose type matches")
+	_check(vb._count_tiles_of_type(0) == 0, "stone: a stone is not counted as a color")
+	_check(vb._roll_transmute_pair().is_empty(), "stone: Transmute does not treat a stone as a second color")
+	_check(not vb._is_bolt_target(Vector2i(3, 3), {}), "stone: chain lightning does not target a stone")
+	vb.free()
+
+	# Deadlock: no 4-cell seed window anywhere -> stones crumble and the board is playable.
+	var db: Board = Board.new()
+	db.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (x + y) % 2 == 0:
+				db.spawn_stone(Vector2i(x, y), 3)
+	_check(db._seed_guaranteed_match() == false, "stone: no seed window on a checkerboard of stones")
+	var crumbled: Array = [0]
+	db.stone_broken.connect(func(n: int) -> void: crumbled[0] += n)
+	db._resolve_deadlock()
+	_check(db.count_stones() == 0 and crumbled[0] == 32, "stone: a stone-locked board crumbles its stones", str(crumbled[0]))
+	_check(BoardMatcher.has_valid_move(db.grid, false), "stone: the board is playable after the crumble")
+	db.free()
+	# Seed picks a window that avoids a stone, and lands on the top-left window otherwise.
+	var sb: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(sb.grid[x][y] as Tile).type = 3 + (x + 2 * y) % 3
+	_check(sb._seed_guaranteed_match(), "stone: seed succeeds on an open board")
+	_check((sb.grid[0][0] as Tile).type == (sb.grid[1][0] as Tile).type and (sb.grid[1][0] as Tile).type == (sb.grid[2][1] as Tile).type,
+		"stone: seed uses the top-left window on an open board")
+	sb.spawn_stone(Vector2i(1, 0), 1)
+	var before_type: int = (sb.grid[1][0] as Tile).type
+	_check(sb._seed_window(0, 0, false).is_empty() and not sb._seed_window(0, 1, false).is_empty(), "stone: a seed window skips cells holding a stone")
+	_check(sb._seed_guaranteed_match() and (sb.grid[1][0] as Tile).type == before_type and (sb.grid[1][0] as Tile).is_stone,
+		"stone: the seed leaves a stone untouched")
+	sb.free()
+
+	# Save: hit points and toughness round-trip (also through JSON); old saves load as candies.
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			col.append(null)
+		cols.append(col)
+	cols[0][0] = {"t": 1}
+	cols[0][1] = {"t": 0, "sn": 2, "sm": 3}
+	cols[0][2] = {"t": 0, "sn": 9, "sm": 1}
+	rb.deserialize({"grid": cols, "jelly": []})
+	var s1: Tile = rb.grid[0][1] as Tile
+	_check(s1.is_stone and s1.stone_hp == 2 and s1.stone_max == 3 and not (rb.grid[0][0] as Tile).is_stone, "stone: deserialize restores hit points")
+	_check((rb.grid[0][2] as Tile).stone_hp == 1, "stone: a corrupt hit-point count clamps to the toughness")
+	var data: Dictionary = rb.serialize()
+	_check(data.grid[0][1].get("sn", 0) == 2 and data.grid[0][1].get("sm", 0) == 3 and not data.grid[0][0].has("sn"),
+		"stone: serialize writes sn/sm only for stones")
+	var rb2: Board = Board.new()
+	rb2.grid = _empty_board_grid()
+	rb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb2.grid[0][1] as Tile).is_stone and (rb2.grid[0][1] as Tile).stone_hp == 2 and (rb2.grid[0][1] as Tile).stone_max == 3,
+		"stone: round-trips through JSON")
+	_free_board_tiles(rb)
+	_free_board_tiles(rb2)
+	rb.free()
+	rb2.free()
+	b.free()
+	RunData.blackout_color = saved_black
+
 
 
 func _lightning_wave() -> Dictionary:
