@@ -21,15 +21,15 @@ const ENTRY_CONTEXT: String  = "entry.1179478470"
 const FEEDBACK_ENABLED: bool = false
 
 # Hive route (#204, grill round 5): when set, Send posts a JSON report to this
-# hive-hub endpoint (claude-hive hub, POST /report/<project>), which rate-limits
+# hive-hub endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits
 # it, posts it to #match3-bugs in the studio Discord and files a needs-triage
 # issue. The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch
 # gets the real status too. The Google Form route below is only used while this
 # is empty, and is retired with /tf.
-const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/report/match3"
-# What the hub accepts (claude-hive hub/src/server/discord.ts parseGameReport).
-const HIVE_TEXT_MAX: int = 1500
-const HIVE_CONTEXT_MAX: int = 4000
+const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/feedback/match3"
+# What the hub accepts (claude-hive hub/src/server/feedback.ts parseReport).
+const HIVE_TEXT_MAX: int = 1000
+const HIVE_CONTEXT_MAX: int = 700
 # A stalled hub must not leave the modal on "Sending..." forever.
 const REQUEST_TIMEOUT_SECONDS: float = 15.0
 

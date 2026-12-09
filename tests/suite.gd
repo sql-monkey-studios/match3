@@ -1596,7 +1596,7 @@ func _test_feedback_payload() -> void:
 	var ver := RegEx.new()
 	ver.compile("^0[.][0-9]+$")
 	_check(ver.search(str(p.version)) != null, "feedback: version is 0.<PR number>")
-	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/report/match3"), "feedback: hive URL is the match3 report route")
+	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/feedback/match3"), "feedback: hive URL is the match3 feedback route")
 	var long_ctx: String = "x".repeat(overlay_script.HIVE_CONTEXT_MAX + 50)
 	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the hub's limit")
 	# Send results: only 2xx is sent; network/timeout errors and 429 get their own text.
