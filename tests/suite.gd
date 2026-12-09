@@ -41,6 +41,7 @@ func run() -> int:
 	_test_mirror()
 	_test_playtest_boot()
 	_test_relay()
+	_test_edge_corner_jokers()
 	_test_feedback_payload()
 	_test_leftover_taper()
 	_test_upgrades()
@@ -1604,6 +1605,80 @@ func _test_relay() -> void:
 	_check(RunData.relay_pair(1) == ["row_clearer", on_match], "relay: a Mirror neighbour counts as what it copies")
 	_check(Jokers.copy_note("relay").begins_with("Can't fire passive jokers"), "relay: tooltip says what it can't fire")
 	RunData.joker_slots = saved_slots
+
+
+# Edge Case and Corner Pocket (#130).
+func _test_edge_corner_jokers() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Geometry: 28 edge cells, 4 corners (known literals).
+	var edges: int = 0
+	var corners: int = 0
+	for x in range(8):
+		for y in range(8):
+			if EffectShapes.is_edge_cell(Vector2i(x, y)):
+				edges += 1
+			if EffectShapes.is_corner_cell(Vector2i(x, y)):
+				corners += 1
+	_check(edges == 28 and corners == 4, "edge/corner: 28 edge cells, 4 corners")
+	_check(EffectShapes.is_corner_cell(Vector2i(7, 7)) and not EffectShapes.is_corner_cell(Vector2i(0, 3)) and EffectShapes.is_edge_cell(Vector2i(0, 3)) and not EffectShapes.is_edge_cell(Vector2i(3, 3)), "edge/corner: spot checks")
+	var top_run: Array = [Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0)]
+	var corner_run: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]
+	var inner_run: Array = [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4)]
+	_check(BoardScorer.edge_points(top_run, 1) == 30, "edge_points: top-row run = 30")
+	_check(BoardScorer.edge_points(corner_run, 1) == 50, "edge_points: corner run = 50")
+	_check(BoardScorer.edge_points(inner_run, 1) == 0, "edge_points: interior = 0")
+	_check(BoardScorer.edge_points(top_run, 2) == 60, "edge_points: 2 copies doubles")
+	for jid in ["edge_case", "corner_pocket"]:
+		var j: Dictionary = Jokers.by_id(jid)
+		var ascii_ok: bool = true
+		for ch in String(j.name) + String(j.description):
+			if ch.unicode_at(0) > 0xFF:
+				ascii_ok = false
+		_check(not j.is_empty() and j.category == "on_match" and ascii_ok, "catalog: %s is on_match with Latin-1 text" % jid)
+	var board: Board = Board.new()
+	RunData.joker_slots = ["edge_case"]
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": top_run}, w)
+	_check(w.bonus_chips == 30, "edge case: +30 for a top-row group")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": inner_run}, w)
+	_check(w.bonus_chips == 0, "edge case: nothing for an interior group")
+	RunData.joker_slots = ["mirror", "edge_case"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"edge_case": true}, {"cells": top_run}, w)
+	_check(w.bonus_chips == 60, "edge case: Mirror doubles it")
+	_check(int(RunData.round_stats["cur"].get("edge_points", 0)) == 90, "edge case: edge_points stat counts")
+	RunData.joker_slots = ["corner_pocket"]
+	var own: Dictionary = {"corner_pocket": true}
+	var g_corner: Dictionary = {"cells": corner_run}
+	var g_plain: Dictionary = {"cells": inner_run}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 1, "corner pocket: depth 0 corner refunds 1")
+	w = {"bonus_chips": 0, "cascade_depth": 1, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 0, "corner pocket: cascade wave refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_plain], w)
+	_check(w.moves_refunded == 0, "corner pocket: non-corner refunds nothing")
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner, {"cells": [Vector2i(7, 7), Vector2i(7, 6), Vector2i(7, 5)]}], w)
+	_check(w.moves_refunded == 1, "corner pocket: two corner groups still refund once")
+	RunData.joker_slots = ["mirror", "corner_pocket"]
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_wave(own, [g_corner], w)
+	_check(w.moves_refunded == 2, "corner pocket: Mirror doubles it")
+	var d0: Dictionary = {"cascade_depth": 0}
+	var d1: Dictionary = {"cascade_depth": 1}
+	_check(board._on_match_would_fire("edge_case", [{"cells": top_run}], d0) and not board._on_match_would_fire("edge_case", [g_plain], d0), "would_fire: edge_case needs an edge cell")
+	_check(board._on_match_would_fire("corner_pocket", [g_corner], d0) and not board._on_match_would_fire("corner_pocket", [g_corner], d1) and not board._on_match_would_fire("corner_pocket", [{"cells": top_run}], d0), "would_fire: corner_pocket needs depth 0 and a corner")
+	var fresh: Dictionary = RunData.stats_new()
+	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
+	board.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
 
 
 # Why the scenario runner (tools/scenario_suite.gd) keeps the round from
