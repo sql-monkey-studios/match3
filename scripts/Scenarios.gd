@@ -143,7 +143,7 @@ static func all() -> Array:
 			"about": "Blast upgrade x90 (99% a match): the match also explodes a 3x3 (#260).",
 			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
 			"jokers": [],
-			"upgrades": {"blast": 90},
+			"upgrades": {Upgrades.UPGRADE_BLAST: 90},
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"big_pop_min": 9},
@@ -153,7 +153,7 @@ static func all() -> Array:
 			"about": "Spark upgrade x9 (every 4th match) with 3 matches already counted: this match leaves a wildcard (#261).",
 			"try": "Make the highlighted swap: one of the matched cells gets a rainbow wildcard candy instead of a plain refill.",
 			"jokers": [],
-			"upgrades": {"spark": 9},
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
 			"board_state": {"spark_count": 3},
 			"cells": plain_match_board,
 			"swap": swap_row4,
@@ -164,7 +164,7 @@ static func all() -> Array:
 			"about": "Spark upgrade x9 (every 4th match) with no matches counted yet: this swap leaves no wildcard (#261).",
 			"try": "Make the highlighted swap: no wildcard appears (the swap and its cascades stay under 4 matches).",
 			"jokers": [],
-			"upgrades": {"spark": 9},
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
 			"board_state": {"spark_count": 0},
 			"cells": plain_match_board,
 			"swap": swap_row4,
@@ -175,7 +175,7 @@ static func all() -> Array:
 			"about": "Lightning upgrade x90 (99% a match): a plain match fires a 3-hop bolt from one of its candies (#262).",
 			"try": "Make the highlighted swap: a bolt leaves one of the matched candies and pops up to 3 neighbouring candies with the match.",
 			"jokers": [],
-			"upgrades": {"lightning": 90},
+			"upgrades": {Upgrades.UPGRADE_LIGHTNING: 90},
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"lightning_min": 1, "lightning_max": 24, "lightning_credited_min": 1},
@@ -251,7 +251,11 @@ static func apply_setup(sc: Dictionary) -> void:
 			push_warning("[Scenarios] item '%s' did not apply" % id)
 	var ups: Dictionary = sc.get("upgrades", {})
 	for id in ups.keys():
-		RunData.upgrade_counts[id] = int(ups[id])
+		if Upgrades.by_id(id).is_empty():
+			push_warning("[Scenarios] unknown upgrade '%s' skipped" % id)
+			continue
+		for _i in range(int(ups[id])):
+			RunData.add_upgrade(id)
 
 
 # Jump a fresh run to round `n`. start_new_run() rolled ante 1's boss and
