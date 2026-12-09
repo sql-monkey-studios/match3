@@ -934,6 +934,7 @@ func stats_new() -> Dictionary:
 		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
 		"swaps": 0, "sparks": 0,
+		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 	}
 
 

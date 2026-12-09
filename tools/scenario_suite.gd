@@ -153,7 +153,7 @@ func run() -> int:
 	return 1 if _failed > 0 else 0
 
 
-# Cells whose tile no longer matches the laid-out data (type, or super flag).
+# Cells whose tile no longer matches the laid-out data (type, super or charged flag).
 func _changed_cells(board: Board, data: Dictionary) -> Array:
 	var out: Array = []
 	var grid_data: Array = data.get("grid", [])
@@ -161,6 +161,7 @@ func _changed_cells(board: Board, data: Dictionary) -> Array:
 		for y in range((grid_data[x] as Array).size()):
 			var want: Dictionary = grid_data[x][y]
 			var t = board.grid[x][y]
-			if t == null or (t as Tile).type != int(want.get("t", -1)) or (t as Tile).is_super != bool(want.get("su", false)):
+			if t == null or (t as Tile).type != int(want.get("t", -1)) or (t as Tile).is_super != bool(want.get("su", false)) \
+				or (t as Tile).is_charged != bool(want.get("ch", false)):
 				out.append(Vector2i(x, y))
 	return out

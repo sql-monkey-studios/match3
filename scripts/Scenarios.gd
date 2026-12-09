@@ -23,6 +23,8 @@ class_name Scenarios
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
+#   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
+#                "*" super cells may be charged too
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -61,6 +63,14 @@ static func all() -> Array:
 		Vector2i(3, 4): 0,
 		Vector2i(5, 5): 0,
 	}
+	# Chain lightning (#185): the plain 3-match on row 4, with every candy charged
+	# (a charged super at (0,0): no jokers, so it carries no effects).
+	var lightning_cap_board: Dictionary = plain_match_board.duplicate()
+	lightning_cap_board[Vector2i(0, 0)] = "*"
+	var lightning_cap_charged: Array = []
+	for cx in range(8):
+		for cy in range(8):
+			lightning_cap_charged.append(Vector2i(cx, cy))
 	return [
 		{
 			"name": "row_clearer_baseline",
@@ -161,6 +171,36 @@ static func all() -> Array:
 			"expect": {"sparks_max": 0},
 		},
 		{
+			"name": "lightning_basic",
+			"about": "A charged candy in a match fires one 3-hop bolt that pops 3 more candies (#185).",
+			"try": "Make the highlighted swap: the charged candy (zig-zag spark, top-left) sends a bolt through 3 neighbouring candies; they pop with the match (6 tiles).",
+			"jokers": [],
+			"charged": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 3, "lightning_max": 3, "lightning_credited_min": 3, "lightning_wave_pop_min": 6},
+		},
+		{
+			"name": "lightning_chain",
+			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
+			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
+			"jokers": [],
+			"charged": [Vector2i(4, 4), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 4, "lightning_max": 24},
+		},
+		{
+			"name": "lightning_cap",
+			"about": "Every candy is charged: one swap chains lightning until the 24-pop cap (#185).",
+			"try": "Make the highlighted swap: bolts chain across the board and stop at 24 lightning pops. The charged super at the top-left survives (bolts skip supers).",
+			"jokers": [],
+			"charged": lightning_cap_charged,
+			"cells": lightning_cap_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 24, "lightning_max": 24},
+		},
+		{
 			"name": "relay_inactive",
 			"about": "Relay with nothing on its left does nothing (#141).",
 			"try": "Hover Relay: 'Inactive: needs a joker on both sides'. The swap clears only the super's row. Drag Row Clearer to Relay's left to wire it.",
@@ -229,6 +269,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	for j in RunData.get_jokers_for_shape(category):
 		effect_ids.append(j.id)
 	var cells: Dictionary = sc.get("cells", {})
+	var charged: Array = sc.get("charged", [])
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -238,6 +279,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				col.append({"t": base_color(x, y), "su": true, "st": shape, "ef": effect_ids.duplicate()})
 			else:
 				col.append({"t": int(v)})
+			if charged.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["ch"] = true
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}))

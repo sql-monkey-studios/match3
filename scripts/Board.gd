@@ -84,6 +84,7 @@ const SWAP_TIME: float = 0.15
 const POP_TIME: float = 0.15
 const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
+const BOLT_TIME: float = 0.25      # chain lightning bolt animation (#185), scaled by _anim
 
 
 # Scales a base tween duration by RunData.animation_speed_multiplier. Lets the
@@ -236,6 +237,10 @@ var _single_hint_checked: bool = false  # #147: matcher already run for this set
 var _single_hint_active: bool = false   # #147: highlight is the only-available-match, persists through input
 # Hint overlay: a child CanvasItem that draws the highlights.
 var _color_sense_overlay: ColorSenseOverlay = null
+# Chain lightning (#185): bolt overlay child, and the per-swap budget of lightning
+# pops (reset to Lightning.POPS_PER_SWAP_CAP at the top of every _resolve_cascade).
+var _lightning_overlay: LightningOverlay = null
+var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -298,6 +303,10 @@ func _ready() -> void:
 	_color_sense_overlay.name = "ColorSenseOverlay"
 	_color_sense_overlay.z_index = 3
 	add_child(_color_sense_overlay)
+	_lightning_overlay = LightningOverlay.new()
+	_lightning_overlay.name = "LightningOverlay"
+	_lightning_overlay.z_index = 4
+	add_child(_lightning_overlay)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -1242,6 +1251,7 @@ func _resolve_cascade() -> void:
 	#                        rotates it one step after every wave; resets when
 	#                        the cascade ends (local var).
 	var cascade_depth: int = 0
+	_lightning_budget = Lightning.POPS_PER_SWAP_CAP   # chain lightning cap is per swap (#185)
 	var combo_seed_bonus: int = 0
 	var mult_surge_bonus: int = 0
 	var gravity_frozen: bool = false
@@ -1352,6 +1362,7 @@ func _resolve_cascade() -> void:
 			"gravity_flipped": false,          # set by Gravity Flip super (P3)
 			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
 			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
+			"lightning_cells": {},             # Vector2i -> true, cells popped by chain lightning (#185)
 		}
 		# Apprentice: on the first match of the round, fire the FIRST on_match
 		# joker's effect again, once per Apprentice copy. Scans slots left to
@@ -1435,6 +1446,14 @@ func _resolve_cascade() -> void:
 		var spawn_plan: Dictionary = _plan_super_candy_spawns(groups)
 		# Spark upgrade (#261): pick the cells that get a wildcard after the pop.
 		var spark_cells: Array = _plan_spark_wildcards(groups, spawn_plan)
+		# Chain lightning (#185): charged candies popping this wave fire bolts. The
+		# hit cells join extra_destroys, so the score/pop code below picks them up.
+		var bolt_blocked: Dictionary = {}
+		for bm in matches:
+			bolt_blocked[bm] = true
+		for bs in spawn_plan.keys():
+			bolt_blocked[bs] = true
+		var lightning_paths: Array = _fire_lightning(_lightning_origins(matches, wave, spawn_plan), wave, bolt_blocked)
 		# Build the scoring set (matches ∪ extra_destroys, deduped) and the
 		# full pop set (scoring set ∪ void_destroys).
 		var score_cells: Array = []
@@ -1468,6 +1487,8 @@ func _resolve_cascade() -> void:
 				var _tc: int = _scoring_color_for(_sc, _st, cell_colors)
 				if _tc >= 0:
 					_type_counts[_tc] = _type_counts.get(_tc, 0) + 1
+					if wave.lightning_cells.has(_sc):
+						RunData.stat_add("lightning_credited")  # bolt cell reached tiles_scored (#185)
 		if not _type_counts.is_empty():
 			tiles_scored.emit(_type_counts)
 			# Win conditions pack — May 14 2026: track per-color matches for Rainbow.
@@ -1508,16 +1529,20 @@ func _resolve_cascade() -> void:
 			var cc_tile = grid[cc_cell.x][cc_cell.y]
 			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
 				_direct_cc += 1
+		if not lightning_paths.is_empty() and is_inside_tree() and _lightning_overlay != null:
+			await _lightning_overlay.play(lightning_paths, func(lc: Vector2i) -> Vector2: return _grid_to_pos(lc.x, lc.y), _anim(BOLT_TIME))
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
 		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
 		# full count for this resolution, matching the Big Pop design spec.
 		RunData.stat_max("big_pop", pop_cells.size())  # round stats (#99)
+		if not wave.lightning_cells.is_empty():
+			RunData.stat_max("lightning_wave_pop", pop_cells.size())
 		if RunData.win_condition_type == RunData.WIN_BIG_POP:
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
-		var _adj_cc: int = await _destroy_adjacent_cotton_candy(pop_cells)
+		var _adj_cc: int = await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
 		var _cc_count: int = _direct_cc + _adj_cc
 		if _cc_count > 0:
 			cotton_candy_destroyed.emit(_cc_count)
@@ -1533,7 +1558,7 @@ func _resolve_cascade() -> void:
 					break
 				_spread_one_cotton_candy(pop_cells)
 		# Jelly: decrement layers under each popped cell this wave.
-		var _jelly_count: int = _damage_jelly_at(pop_cells)
+		var _jelly_count: int = _damage_jelly_at(_layer_cells(pop_cells, wave))
 		if _jelly_count > 0:
 			jelly_layer_destroyed.emit(_jelly_count)
 			_refresh_jelly_overlay()
@@ -2151,6 +2176,83 @@ func _place_spark_wildcards(cells: Array) -> void:
 		tween.tween_property(t, "scale", Vector2.ONE, _anim(POP_TIME))
 
 
+# --- Chain lightning (#185) -------------------------------------------------
+
+# A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb or
+# cotton candy, and not in `blocked` (cells already popping this wave, super
+# spawn cells). Future obstacles (stone, glass, seeds) extend this one predicate.
+func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
+	if not _in_bounds(cell) or blocked.has(cell):
+		return false
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return false
+	var t: Tile = tile as Tile
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy)
+
+
+# Charged candies popping in this wave's cascade (matched, in extra_destroys or in
+# void_destroys), minus super-spawn cells (those survive, so they don't pop).
+# Pops outside _resolve_cascade (consumable destroys, bomb detonation) never fire.
+func _lightning_origins(matches: Array, wave: Dictionary, spawn_plan: Dictionary) -> Array:
+	var out: Array = []
+	var seen: Dictionary = {}
+	for pool in [matches, wave.extra_destroys.keys(), wave.void_destroys.keys()]:
+		for c in pool:
+			if seen.has(c) or spawn_plan.has(c):
+				continue
+			seen[c] = true
+			var tile = grid[c.x][c.y]
+			if tile != null and (tile as Tile).is_charged:
+				out.append(c)
+	return out
+
+
+# Fire bolts from `origins` (any cells: #262 can pass a non-charged matched
+# candy). `blocked`: cells a bolt may not step on (this wave's matches and super
+# spawn cells); cells already in the wave's extra/void destroys block too. Hits go
+# into wave.extra_destroys (scored like matched tiles) and wave.lightning_cells,
+# spend _lightning_budget and bump the "lightning" stat. Returns one path per bolt
+# for the overlay.
+func _fire_lightning(origins: Array, wave: Dictionary, blocked: Dictionary) -> Array:
+	if origins.is_empty() or _lightning_budget <= 0:
+		return []
+	var stop: Dictionary = blocked.duplicate()
+	for c in wave.extra_destroys.keys():
+		stop[c] = true
+	for c in wave.void_destroys.keys():
+		stop[c] = true
+	var is_target: Callable = func(c: Vector2i) -> bool: return _is_bolt_target(c, stop)
+	var is_charged: Callable = func(c: Vector2i) -> bool:
+		var t = grid[c.x][c.y]
+		return t != null and (t as Tile).is_charged
+	var res: Dictionary = Lightning.resolve(origins, is_target, is_charged,
+			Lightning.chain_length(), Lightning.fork_count(), _lightning_budget)
+	var hits: Array = res.hits
+	if not wave.has("lightning_cells"):
+		wave["lightning_cells"] = {}
+	for h in hits:
+		wave.extra_destroys[h] = true
+		wave.lightning_cells[h] = true
+	_lightning_budget -= hits.size()
+	if not hits.is_empty():
+		RunData.stat_add("lightning", hits.size())
+	return res.paths
+
+
+# The pop set without lightning-only cells: bolts don't peel jelly or clear
+# adjacent cotton candy (they still score and count for Drought).
+func _layer_cells(pop_cells: Array, wave: Dictionary) -> Array:
+	var bolt_cells: Dictionary = wave.get("lightning_cells", {})
+	if bolt_cells.is_empty():
+		return pop_cells
+	var out: Array = []
+	for c in pop_cells:
+		if not bolt_cells.has(c):
+			out.append(c)
+	return out
+
+
 # Queue every non-null cell of `cells` for destruction (scored). Shared by the
 # row / column / area collectors and the Polish extra footprints.
 func _destroy_cells(cells: Array, wave: Dictionary) -> void:
@@ -2627,6 +2729,7 @@ func _refill(direction: String = "down") -> void:
 #                                      "st": shape_type, "ef": effects,
 #                                      "cc": cotton_candy }
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
+#   "ch": true marks a charged candy (#185, chain lightning); omitted when false
 #   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
 	var grid_data: Array = []
@@ -2652,6 +2755,8 @@ func serialize() -> Dictionary:
 					cell["bt"] = t.bomb_timer
 				if t.is_wildcard:
 					cell["wc"] = true
+				if t.is_charged:
+					cell["ch"] = true
 				col.append(cell)
 		grid_data.append(col)
 	var jelly_flat: Array = []
@@ -2713,6 +2818,8 @@ func deserialize(data: Dictionary) -> void:
 				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_START)))
 			if cell.get("wc", false):
 				(tile as Tile).set_wildcard(true)
+			if cell.get("ch", false):
+				(tile as Tile).set_charged(true)
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 

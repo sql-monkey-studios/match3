@@ -44,6 +44,9 @@ func run() -> int:
 	_test_feedback_payload()
 	_test_leftover_taper()
 	_test_upgrades()
+	_test_lightning()
+	_test_charged_tile()
+	_test_lightning_board()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -1693,3 +1696,299 @@ func _test_leftover_taper() -> void:
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_GENEROUS_PENSION]
 	_check(RunData.leftover_swap_gold(10) == 75, "taper: Generous Pension adds +2 to every swap (5x12 + 5x3)")
 	RunData.purchased_vouchers = saved
+
+
+# --- Charged candies and chain lightning (#185) ------------------------------
+
+# Open-board target test: every in-bounds cell is a valid target.
+func _lightning_all_cells(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < Board.GRID_WIDTH and c.y < Board.GRID_HEIGHT
+
+
+func _lightning_never(_c: Vector2i) -> bool:
+	return false
+
+
+func _lightning_always(_c: Vector2i) -> bool:
+	return true
+
+
+func _test_lightning() -> void:
+	var all_cells: Callable = Callable(self, "_lightning_all_cells")
+	var never: Callable = Callable(self, "_lightning_never")
+	var always: Callable = Callable(self, "_lightning_always")
+	_check(Lightning.chain_length() == 3 and Lightning.fork_count() == 1, "lightning: base is 3 hops, 1 bolt")
+	_check(Lightning.POPS_PER_SWAP_CAP == 24, "lightning: cap is 24 pops per swap")
+	# Random walk on an open board: exactly chain_length hops, each one 8-adjacent
+	# to the cell before it, no cell hit twice, path starts at the origin.
+	var walk_ok: bool = true
+	var origin := Vector2i(3, 3)
+	for s in range(60):
+		seed(s)
+		var res: Dictionary = Lightning.resolve([origin], all_cells, never, 3, 1, 24)
+		var paths: Array = res.paths
+		var hits: Array = res.hits
+		if paths.size() != 1 or hits.size() != 3 or (paths[0] as Array).size() != 4 or paths[0][0] != origin:
+			walk_ok = false
+			continue
+		var seen: Dictionary = {origin: true}
+		for i in range(1, 4):
+			var step: Vector2i = paths[0][i] - paths[0][i - 1]
+			if maxi(absi(step.x), absi(step.y)) != 1 or seen.has(paths[0][i]) or hits[i - 1] != paths[0][i]:
+				walk_ok = false
+			seen[paths[0][i]] = true
+	_check(walk_ok, "lightning: walks are 3 hops, 8-adjacent, no revisits")
+	# Directions: over many seeds every one of the 8 neighbours gets picked as a first hop.
+	var first_dirs: Dictionary = {}
+	for s in range(200):
+		seed(s)
+		var r: Dictionary = Lightning.resolve([origin], all_cells, never, 1, 1, 24)
+		first_dirs[(r.hits[0] as Vector2i) - origin] = true
+	_check(first_dirs.size() == 8, "lightning: all 8 directions are used")
+	# Boxed in: no valid neighbour = no hits and no path.
+	var boxed: Dictionary = Lightning.resolve([origin], never, always, 3, 1, 24)
+	_check((boxed.hits as Array).is_empty() and (boxed.paths as Array).is_empty(), "lightning: boxed-in origin hits nothing")
+	# Corridor: only row 0 cells x 1..5 are targets; the walk follows it for exactly chain_length.
+	var corridor := func(c: Vector2i) -> bool: return c.y == 0 and c.x >= 1 and c.x <= 5
+	seed(1)
+	var cr: Dictionary = Lightning.resolve([Vector2i(0, 0)], corridor, never, 3, 1, 24)
+	_check(cr.hits == [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)], "lightning: corridor walk runs exactly its chain length")
+	var short := func(c: Vector2i) -> bool: return c.y == 0 and c.x >= 1 and c.x <= 2
+	var sr: Dictionary = Lightning.resolve([Vector2i(0, 0)], short, never, 3, 1, 24)
+	_check(sr.hits == [Vector2i(1, 0), Vector2i(2, 0)], "lightning: a walk that runs out of cells ends early")
+	# Forks: two bolts from one origin, one shared no-revisit set.
+	seed(5)
+	var fk: Dictionary = Lightning.resolve([origin], all_cells, never, 3, 2, 24)
+	var fk_uniq: Dictionary = {}
+	for h in fk.hits:
+		fk_uniq[h] = true
+	_check((fk.paths as Array).size() == 2 and fk_uniq.size() == (fk.hits as Array).size() and (fk.hits as Array).size() == 6
+		and fk.paths[0][0] == origin and fk.paths[1][0] == origin, "lightning: forks fire fork_count bolts from the origin")
+	# Recursion only through charged candies: the hit (1,0) is charged, (2,0) is not.
+	var row0 := func(c: Vector2i) -> bool: return c.y == 0 and c.x >= 1
+	var charged_1_0 := func(c: Vector2i) -> bool: return c == Vector2i(1, 0)
+	seed(2)
+	var rc: Dictionary = Lightning.resolve([Vector2i(0, 0)], row0, charged_1_0, 1, 1, 24)
+	_check(rc.hits == [Vector2i(1, 0), Vector2i(2, 0)] and (rc.paths as Array).size() == 2 and rc.paths[1][0] == Vector2i(1, 0),
+		"lightning: a charged hit fires its own bolt")
+	var rp: Dictionary = Lightning.resolve([Vector2i(0, 0)], row0, never, 1, 1, 24)
+	_check(rp.hits == [Vector2i(1, 0)] and (rp.paths as Array).size() == 1, "lightning: a plain hit does not recurse")
+	# Budget: stops at exactly the budget, even mid-bolt.
+	seed(3)
+	var small: Dictionary = Lightning.resolve([origin], all_cells, never, 3, 1, 2)
+	_check((small.hits as Array).size() == 2, "lightning: a bolt stops when the budget runs out")
+	var none: Dictionary = Lightning.resolve([origin], all_cells, never, 3, 1, 0)
+	_check((none.hits as Array).is_empty(), "lightning: zero budget fires nothing")
+	# Cap: every candy charged, so it chains until the 24-pop budget is spent.
+	var cap_ok: bool = true
+	for s in range(20):
+		seed(s)
+		var cap: Dictionary = Lightning.resolve([Vector2i(3, 3), Vector2i(4, 4)], all_cells, always, 3, 1, Lightning.POPS_PER_SWAP_CAP)
+		var cap_uniq: Dictionary = {}
+		for h in cap.hits:
+			cap_uniq[h] = true
+		if (cap.hits as Array).size() != 24 or cap_uniq.size() != 24:
+			cap_ok = false
+	_check(cap_ok, "lightning: an all-charged board stops at exactly 24 hits")
+
+
+func _empty_board_grid() -> Array:
+	var g: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		col.resize(Board.GRID_HEIGHT)
+		g.append(col)
+	return g
+
+
+func _free_board_tiles(b: Board) -> void:
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if b.grid[x][y] != null:
+				b.grid[x][y].free()
+				b.grid[x][y] = null
+
+
+# The charged flag on Tile, matching, and the mid-round save (A1, A8).
+func _test_charged_tile() -> void:
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	_check(not t.is_charged, "charged: tiles start uncharged")
+	t.set_charged(true)
+	_check(t.is_charged and t.is_processing(), "charged: set_charged turns the flag and the flicker on")
+	# _refresh_process keeps the redraw loop alive while any flag needs it.
+	t.set_shiny(true)
+	t.set_shiny(false)
+	_check(t.is_processing(), "charged: clearing shiny does not stop a charged tile's flicker")
+	t.set_charged(false)
+	_check(not t.is_charged and not t.is_processing(), "charged: clearing the last flag stops processing")
+	var sh: Tile = Tile.new()
+	_tiles.append(sh)
+	sh.set_shiny(true)
+	sh.set_selected(true)
+	sh.set_selected(false)
+	_check(sh.is_processing(), "charged: deselecting a shiny tile keeps it processing")
+	# Obstacles are never charged; a super keeps its charge.
+	var b: Tile = Tile.new()
+	_tiles.append(b)
+	b.set_charged(true)
+	b.set_bomb(true, 5)
+	_check(not b.is_charged, "charged: becoming a bomb clears the charge")
+	var cc: Tile = Tile.new()
+	_tiles.append(cc)
+	cc.set_charged(true)
+	cc.set_cotton_candy(true)
+	_check(not cc.is_charged, "charged: becoming cotton candy clears the charge")
+	var su: Tile = Tile.new()
+	_tiles.append(su)
+	su.set_charged(true)
+	su.mark_super("4", [])
+	_check(su.is_charged and su.is_super, "charged: a super keeps its charge")
+	# A charged candy matches like any other.
+	RunData.blackout_color = -1
+	var g: Array = _grid(["000"])
+	(g[1][0] as Tile).set_charged(true)
+	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "charged: a charged candy still matches")
+	# Save/load: "ch" written only for charged tiles, restored on load, absent = uncharged.
+	var sb: Board = Board.new()
+	sb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			col.append(null)
+		cols.append(col)
+	cols[0][0] = {"t": 1, "ch": true}
+	cols[0][1] = {"t": 2}
+	cols[1][0] = {"t": 3, "su": true, "st": "4", "ef": [], "ch": true}
+	sb.deserialize({"grid": cols, "jelly": []})
+	_check((sb.grid[0][0] as Tile).is_charged and not (sb.grid[0][1] as Tile).is_charged
+		and (sb.grid[1][0] as Tile).is_charged and (sb.grid[1][0] as Tile).is_super, "charged: deserialize restores the flag, missing key = uncharged")
+	var data: Dictionary = sb.serialize()
+	_check(data.grid[0][0].get("ch", false) == true and not data.grid[0][1].has("ch") and data.grid[1][0].get("ch", false) == true,
+		"charged: serialize writes ch only for charged tiles")
+	var sb2: Board = Board.new()
+	sb2.grid = _empty_board_grid()
+	sb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((sb2.grid[0][0] as Tile).is_charged and not (sb2.grid[0][1] as Tile).is_charged and (sb2.grid[1][0] as Tile).is_charged,
+		"charged: round-trips through JSON")
+	_free_board_tiles(sb)
+	_free_board_tiles(sb2)
+	sb.free()
+	sb2.free()
+
+
+func _lightning_wave() -> Dictionary:
+	return {"extra_destroys": {}, "void_destroys": {}, "lightning_cells": {},
+		"bonus_chips": 0, "score_mirror_mult": 1.0, "virtual_depth": 0}
+
+
+# Board-side chain lightning on a Board.new() grid: targets, trigger set, wave
+# integration, layers and scoring (A2, A4, A5, A6, A7). Plain Tile grids, no tree.
+func _test_lightning_board() -> void:
+	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_fs: bool = RunData.first_strike_used
+	var saved_sr: int = RunData.sugar_rush_charges
+	var saved_jokers: Array = RunData.joker_slots.duplicate()
+	var saved_ups: Dictionary = RunData.upgrade_counts.duplicate()
+	var saved_black: int = RunData.blackout_color
+	RunData.round_stats = {}
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b._lightning_budget = Lightning.POPS_PER_SWAP_CAP
+	# Targets: plain and Blackout-colour candies yes; null, bomb, cotton candy, super, wildcard, blocked, off-board no.
+	(b.grid[1][1] as Tile).set_bomb(true, 5)
+	(b.grid[2][1] as Tile).set_cotton_candy(true)
+	(b.grid[3][1] as Tile).mark_super("4", [])
+	(b.grid[4][1] as Tile).set_wildcard(true)
+	b.grid[0][0].free()
+	b.grid[0][0] = null
+	var blocked: Dictionary = {Vector2i(6, 1): true}
+	_check(b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a plain candy is valid")
+	RunData.blackout_color = (b.grid[5][1] as Tile).type
+	_check(b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a Blackout-colour candy is valid")
+	RunData.blackout_color = -1
+	_check(not b._is_bolt_target(Vector2i(0, 0), blocked), "bolt target: an empty cell is not")
+	_check(not b._is_bolt_target(Vector2i(1, 1), blocked), "bolt target: a bomb is not")
+	_check(not b._is_bolt_target(Vector2i(2, 1), blocked), "bolt target: cotton candy is not")
+	_check(not b._is_bolt_target(Vector2i(3, 1), blocked), "bolt target: a super is not")
+	_check(not b._is_bolt_target(Vector2i(4, 1), blocked), "bolt target: a wildcard is not")
+	_check(not b._is_bolt_target(Vector2i(6, 1), blocked), "bolt target: a popping/blocked cell is not")
+	_check(not b._is_bolt_target(Vector2i(-1, 0), blocked) and not b._is_bolt_target(Vector2i(8, 0), blocked),
+		"bolt target: off the board is not")
+	# Origins: charged tiles popping from a match, a blast (extra_destroys) or void_destroys; not spawn anchors or uncharged ones.
+	for c in [Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(6, 2)]:
+		(b.grid[c.x][c.y] as Tile).set_charged(true)
+	var wave: Dictionary = _lightning_wave()
+	wave.extra_destroys[Vector2i(2, 2)] = true
+	wave.extra_destroys[Vector2i(7, 2)] = true   # popping but not charged
+	wave.void_destroys[Vector2i(3, 2)] = true
+	var matches: Array = [Vector2i(1, 2), Vector2i(4, 2), Vector2i(5, 2)]
+	var origins: Array = b._lightning_origins(matches, wave, {Vector2i(4, 2): {}})
+	_check(origins == [Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2)],
+		"lightning origins: charged match, blast and void cells; not spawn anchors or uncharged cells")
+	_check(b._lightning_origins([Vector2i(6, 2)], _lightning_wave(), {}) == [Vector2i(6, 2)]
+		and b._lightning_origins([], _lightning_wave(), {}).is_empty(), "lightning origins: a lone charged match fires, nothing popping fires nothing")
+	_free_board_tiles(b)
+	# Firing: one charged candy on an otherwise plain board.
+	b.grid = _grid([])
+	(b.grid[3][3] as Tile).set_charged(true)
+	b._lightning_budget = Lightning.POPS_PER_SWAP_CAP
+	var fw: Dictionary = _lightning_wave()
+	var fblock: Dictionary = {Vector2i(3, 3): true, Vector2i(4, 3): true}
+	seed(7)
+	var paths: Array = b._fire_lightning([Vector2i(3, 3)], fw, fblock)
+	var hits: Array = fw.lightning_cells.keys()
+	var fire_ok: bool = paths.size() == 1 and paths[0][0] == Vector2i(3, 3) and hits.size() == 3
+	for h in hits:
+		if not fw.extra_destroys.has(h) or fblock.has(h) or h == Vector2i(3, 3):
+			fire_ok = false
+	_check(fire_ok, "lightning fire: 3 bolt hits join extra_destroys and lightning_cells, never a blocked cell")
+	_check(b._lightning_budget == Lightning.POPS_PER_SWAP_CAP - 3 and int(RunData._stats_cur().get("lightning", 0)) == 3,
+		"lightning fire: spends the budget and counts the lightning stat")
+	_check((fw.lightning_cells as Dictionary).size() == (fw.extra_destroys as Dictionary).size(), "lightning fire: only bolt cells were added")
+	# Scoring: bolt cells score like matched tiles (10 per plain cell, no jokers).
+	var bolt_cells: Array = hits.duplicate()
+	_check(b._score_wave(bolt_cells, _lightning_wave()) == 30, "lightning score: 3 bolt cells score 10 each, like matched tiles")
+	_check(b._score_wave(fw.extra_destroys.keys(), _lightning_wave()) == 30, "lightning score: extra_destroys carry the bolt cells into the score set")
+	# Layers: lightning-only cells are left out of the layer cells.
+	var pop: Array = [Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3)]
+	var lw: Dictionary = _lightning_wave()
+	lw.lightning_cells[Vector2i(2, 2)] = true
+	_check(b._layer_cells(pop, lw) == [Vector2i(1, 1), Vector2i(3, 3)], "layer cells: the pop set minus lightning-only cells")
+	b.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		jc.resize(Board.GRID_HEIGHT)
+		jc.fill(0)
+		b.jelly_grid.append(jc)
+	b.jelly_grid[1][1] = 1
+	b.jelly_grid[2][2] = 1
+	_check(b._damage_jelly_at(b._layer_cells(pop, lw)) == 1 and b.jelly_grid[2][2] == 1 and b.jelly_grid[1][1] == 0,
+		"layer cells: jelly under a bolt cell is untouched, under a matched cell it peels")
+	_free_board_tiles(b)
+	# Recursion + cap: every candy charged, one origin: chains until the 24-pop budget is gone.
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).set_charged(true)
+	b._lightning_budget = Lightning.POPS_PER_SWAP_CAP
+	var cw: Dictionary = _lightning_wave()
+	seed(11)
+	b._fire_lightning([Vector2i(3, 3)], cw, {Vector2i(3, 3): true})
+	_check((cw.lightning_cells as Dictionary).size() == 24 and b._lightning_budget == 0, "lightning cap: an all-charged board stops at 24 pops")
+	_check(b._fire_lightning([Vector2i(4, 4)], _lightning_wave(), {}).is_empty(), "lightning cap: no bolts once the budget is spent")
+	_free_board_tiles(b)
+	b.free()
+	RunData.round_stats = saved_rs
+	RunData.first_strike_used = saved_fs
+	RunData.sugar_rush_charges = saved_sr
+	RunData.joker_slots = saved_jokers
+	RunData.upgrade_counts = saved_ups
+	RunData.blackout_color = saved_black
+
