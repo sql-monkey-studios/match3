@@ -226,9 +226,10 @@ func _compact_card(card: Dictionary) -> void:
 	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
 
 
-# Shrink a card description's font (16, then 14, then 12 by default) until it
-# fits the shorter card without a scrollbar.
-static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12]) -> void:
+# Shrink a card description's font (16, 14, 12, then 11 and 10 for the longest
+# texts, such as a Negative joker with a copy note, #288) until it fits the
+# shorter card without a scrollbar.
+static func _fit_desc(label: RichTextLabel, sizes: Array = [16, 14, 12, 11, 10]) -> void:
 	for fs in sizes:
 		label.add_theme_font_size_override("normal_font_size", fs)
 		label.add_theme_font_size_override("bold_font_size", fs)
@@ -528,7 +529,7 @@ func _refresh_card(i: int) -> void:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = Jokers.with_copy_note(str(offer.get("id", "")), offer.description)
 		if is_negative:
-			desc_text += "\n\n[color=%s][b]Negative:[/b] does not count against your joker slot limit.[/color]" % GameUI.NEGATIVE_HEX
+			desc_text += "\n[color=%s][b]Negative:[/b] uses no joker slot.[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
 	_fit_desc(card.desc_label)
 
