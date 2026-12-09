@@ -69,6 +69,11 @@ var _win_labels: Dictionary = {}
 @onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
 @onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
 @onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
+@onready var seed_packet_buttons: Dictionary = {
+	"common": $UI/ConsumableButtons/SeedPacketCommonButton,
+	"uncommon": $UI/ConsumableButtons/SeedPacketUncommonButton,
+	"rare": $UI/ConsumableButtons/SeedPacketRareButton,
+}
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
 @onready var quit_button: Button = $UI/QuitButton
@@ -194,6 +199,7 @@ func _ready() -> void:
 	board.sugar_crusher_used.connect(_on_consumable_used)
 	board.joker_wax_used.connect(_on_consumable_used)
 	board.gravity_wedge_used.connect(_on_consumable_used)
+	board.seed_packet_used.connect(_on_consumable_used)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -213,6 +219,8 @@ func _ready() -> void:
 	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
 	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
 	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
+	for r in seed_packet_buttons:
+		seed_packet_buttons[r].pressed.connect(_on_seed_packet_pressed.bind(r))
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -1285,6 +1293,21 @@ func _refresh_tommy_consumable_buttons() -> void:
 	_refresh_sugar_crusher_button()
 	_refresh_joker_wax_button()
 	_refresh_gravity_wedge_button()
+	_refresh_seed_packet_buttons()
+
+
+func _refresh_seed_packet_buttons() -> void:
+	for r in seed_packet_buttons:
+		_refresh_armed_consumable_button(
+			seed_packet_buttons[r], "seed_packet_" + r, "Seed Packet (%s)" % r, board.is_seed_packet_armed.bind(r))
+
+
+func _on_seed_packet_pressed(rarity: String) -> void:
+	if round_over:
+		return
+	board.arm_seed_packet(rarity)
+	hint_label.text = "Seed Packet armed: click an empty cell (no seed, no jelly) to plant a %s seed" % rarity
+	_refresh_seed_packet_buttons()
 
 
 func _refresh_sugar_rush_button() -> void:

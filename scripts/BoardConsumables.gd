@@ -588,3 +588,28 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 	board._armed_consumable = ""
 	RunData.consume("swap_anywhere")
 	board.swap_anywhere_used.emit()
+
+
+# Seed Packets (#112). The armed kind is the item id ("seed_packet_<rarity>").
+# Plants only on an in-bounds cell with no seed and no jelly; any other target
+# is ignored, so the packet stays armed and unspent.
+func _seed_packet_rarity(kind: String) -> String:
+	return kind.trim_prefix("seed_packet_") if kind.begins_with("seed_packet_") else ""
+
+
+func arm_seed_packet(rarity: String) -> bool:
+	return board._arm_consumable("seed_packet_" + rarity)
+
+
+func _handle_seed_packet_click(cell: Vector2i) -> void:
+	var kind: String = board._armed_consumable
+	var rarity: String = _seed_packet_rarity(kind)
+	if rarity == "" or not board._in_bounds(cell):
+		return
+	if int(board.jelly_grid[cell.x][cell.y]) > 0:
+		return
+	if not board.place_seed(cell, rarity):
+		return
+	board._armed_consumable = ""
+	RunData.consume(kind)
+	board.seed_packet_used.emit()

@@ -315,6 +315,18 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Seed Packets (#112): click-armed, plant a seed of the packet's rarity.
+	for sp in [["common", 12, WEIGHT_COMMON], ["uncommon", 30, WEIGHT_UNCOMMON], ["rare", 65, WEIGHT_RARE]]:
+		list.append({
+			"id": "seed_packet_" + sp[0],
+			"name": "Seed Packet (%s)" % sp[0],
+			"description": "Arm it, then click an empty cell (no seed, no jelly) to plant a %s seed there. It hatches after enough nearby matches." % sp[0],
+			"cost": sp[1],
+			"category": "consumable",
+			"effect": "seed_packet",
+			"rarity": sp[0],
+			"weight": sp[2],
+		})
 	# Economy
 	list.append({
 		"id": "cash_cascade",
