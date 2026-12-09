@@ -12,11 +12,15 @@ class_name Upgrades
 # (Board reads RunData.upgrade_count(id)). The shop row picks it up.
 
 const UPGRADE_BLAST: String = "blast"
+const UPGRADE_SPARK: String = "spark"
 
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_PER_COPY: float = 0.05
 const ROW_SIZE: int = 3             # upgrades offered per shop visit
+# Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
+const SPARK_BASE_INTERVAL: int = 12
+const SPARK_MIN_INTERVAL: int = 4
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -40,6 +44,12 @@ static func _build_catalog() -> Array:
 			"kind": "chance",
 			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles.",
 		},
+		{
+			"id": UPGRADE_SPARK,
+			"name": "Spark",
+			"kind": "every_nth",
+			"description": "Every Nth match this round leaves a wildcard candy in one of its cells.",
+		},
 	]
 
 
@@ -60,6 +70,13 @@ static func chance(copies: int) -> float:
 	return 1.0 - pow(1.0 - CHANCE_PER_COPY, copies)
 
 
+# Spark interval: matches per wildcard with `copies` owned (0 = never).
+static func spark_interval(copies: int) -> int:
+	if copies <= 0:
+		return 0
+	return maxi(SPARK_MIN_INTERVAL, SPARK_BASE_INTERVAL - (copies - 1))
+
+
 # Ids for one shop visit's Upgrades row: all of them while there are at most
 # `n`, otherwise `n` distinct ids at random.
 static func roll_row(n: int = ROW_SIZE) -> Array:
@@ -76,6 +93,10 @@ static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == "chance":
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
+	if u.get("kind", "") == "every_nth":
+		if owned <= 0:
+			return "Owned: 0 · next: every %d matches" % spark_interval(1)
+		return "Owned: %d · every %d matches (next: %d)" % [owned, spark_interval(owned), spark_interval(owned + 1)]
 	return "Owned: %d" % owned
 
 
