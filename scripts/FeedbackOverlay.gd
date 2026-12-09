@@ -15,10 +15,10 @@ const ENTRY_TYPE: String     = "entry.1366345654"
 const ENTRY_NAME: String     = "entry.1616798117"
 const ENTRY_CONTEXT: String  = "entry.1179478470"
 
-# PAUSED 2026-11-16: the Google Form/Sheet pipeline is switched off until
-# feedback is wired into Discord (see docs/agents/team-memory.md). Flip to
-# true to restore the button and the Form POST.
-const FEEDBACK_ENABLED: bool = false
+# On since 2026-12-09 (#204): reports go to the hive hub (HIVE_FEEDBACK_URL),
+# which posts them to #match3-bugs and files a needs-triage issue. Set false to
+# hide the button.
+const FEEDBACK_ENABLED: bool = true
 
 # Hive route (#204, grill round 5): when set, Send posts a JSON report to this
 # hive-hub endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits
@@ -36,12 +36,19 @@ const REQUEST_TIMEOUT_SECONDS: float = 15.0
 
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
-const BUTTON_W: float = 110.0
+const BUTTON_W: float = 104.0   # keeps a gap left of the shop's Start Round button (ends x~1160)
 const BUTTON_H: float = 30.0
 const BUTTON_MARGIN: float = 12.0
 # Extra bottom inset so the button clears the StartMenu version label
 # (and any other scene's bottom-edge HUD) instead of overlapping it.
 const BUTTON_BOTTOM_INSET: float = 36.0
+# Where the button sits: bottom-right by default, but in the round (Main) that
+# corner is the Debug Menu button, so it moves up into the right column's empty
+# band, right-aligned above Save & Quit (x 940..1256, top 694).
+const BUTTON_POS_DEFAULT := Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET)
+const BUTTON_POS_BY_SCENE: Dictionary = {
+	"Main": Vector2(1256.0 - BUTTON_W, 694.0 - BUTTON_H - 8.0),
+}
 const MODAL_W: float = 520.0
 const MODAL_H: float = 500.0
 const TOAST_SECONDS: float = 3.0
@@ -56,6 +63,7 @@ var _send_button: Button
 var _cancel_button: Button
 var _status_label: Label
 var _toast_label: Label = null
+var _placed_for: Node = null   # the scene the button was last placed for
 
 
 func _ready() -> void:
@@ -74,9 +82,24 @@ func _build_button() -> void:
 	_button.text = "Feedback"
 	_button.add_theme_font_size_override("font_size", 13)
 	_button.size = Vector2(BUTTON_W, BUTTON_H)
-	_button.position = Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET)
+	_button.position = BUTTON_POS_DEFAULT
 	_button.pressed.connect(_open_modal)
 	add_child(_button)
+
+
+# The autoload outlives scene changes: re-place the button when the scene does.
+func _process(_delta: float) -> void:
+	if _button == null:
+		return
+	var scene: Node = get_tree().current_scene
+	if scene == _placed_for:
+		return
+	_placed_for = scene
+	_button.position = button_pos_for(scene.name if scene != null else "")
+
+
+static func button_pos_for(scene_name: String) -> Vector2:
+	return BUTTON_POS_BY_SCENE.get(scene_name, BUTTON_POS_DEFAULT)
 
 
 func _open_modal() -> void:
@@ -317,7 +340,7 @@ func _show_toast(msg: String) -> void:
 	_toast_label.add_theme_font_size_override("font_size", 13)
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
 	_toast_label.size = Vector2(240, 22)
-	_toast_label.position = Vector2(1280.0 - 240.0 - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET - 26.0)
+	_toast_label.position = _button.position + Vector2(BUTTON_W - 240.0, -26.0)   # just above the button
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
