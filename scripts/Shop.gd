@@ -45,6 +45,7 @@ var _glossary_layer: CanvasLayer = null
 # Boss preview banner + Crystal Ball reroll button (#93). Built in code so the
 # scene file stays untouched; refreshed from RunData in _refresh_boss_preview.
 var _boss_banner: RichTextLabel = null
+const BOSS_BANNER_FONT_SIZES: Array = [14, 13, 12, 11]
 var _boss_reroll_button: Button = null
 
 # Upgrades row (#259): up to Upgrades.ROW_SIZE upgrade ids for this visit,
@@ -742,6 +743,9 @@ func _refresh_boss_preview() -> void:
 		_boss_banner.text = "[color=#ff6655]Boss this ante: [b]%s[/b][/color] - [color=#ddbbaa]%s[/color]" % [
 			boss.get("name", ""), boss.get("description", ""),
 		]
+		# Long boss texts (Drought) wrapped to a 4th line under the cards (#296):
+		# shrink the font until the whole text fits the banner box.
+		_fit_desc(_boss_banner, BOSS_BANNER_FONT_SIZES)
 	_boss_reroll_button.visible = show_banner and RunData.can_reroll_boss()
 
 
