@@ -43,6 +43,8 @@ signal cotton_candy_destroyed(count: int)
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
 signal jelly_layer_destroyed(count: int)
+# Stones that broke (hit points ran out) in one resolution step (#116).
+signal stone_broken(count: int)
 # A seed hatched (#111). `result` is the final hatch dict (kind, ids, gold).
 signal seed_hatched(cell: Vector2i, result: Dictionary)
 # Emitted when a bomb timer hits 0 and detonates. Carries how many moves the
@@ -518,11 +520,20 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
 
 
-# Shared tail of a click->click or drag swap: cotton candy never moves.
+# Cotton candy and stones never swap (#116). Takes a raw grid slot (may be null).
+static func _is_unswappable(tile) -> bool:
+	return tile != null and ((tile as Tile).is_cotton_candy or (tile as Tile).is_stone)
+
+
+static func _is_stone_slot(tile) -> bool:
+	return tile != null and (tile as Tile).is_stone
+
+
+# Shared tail of a click->click or drag swap: cotton candy and stones never move.
 func _commit_swap(from: Vector2i, to: Vector2i) -> void:
 	var _ta = grid[from.x][from.y]
 	var _tb = grid[to.x][to.y]
-	if (_ta != null and (_ta as Tile).is_cotton_candy) or (_tb != null and (_tb as Tile).is_cotton_candy):
+	if _is_unswappable(_ta) or _is_unswappable(_tb):
 		return
 	if _swap_hook.is_valid():
 		_swap_hook.call(from, to)
@@ -613,6 +624,10 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 # --- Swap & resolution ------------------------------------------------------
 
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
+	# Stones never swap, whichever path got here (click, drag, Swap Anywhere).
+	if _is_stone_slot(grid[a.x][a.y]) or _is_stone_slot(grid[b.x][b.y]):
+		_last_swap_reverted = true
+		return
 	busy = true
 	_last_swap_reverted = false
 	# Reset per-swap compound sweetness wave index.
@@ -832,7 +847,7 @@ func spawn_cotton_candy_tiles() -> void:
 	var all_cells: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
-			if grid[x][y] != null:
+			if grid[x][y] != null and not (grid[x][y] as Tile).is_stone:
 				all_cells.append(Vector2i(x, y))
 	all_cells.shuffle()
 	for i in range(mini(count, all_cells.size())):
@@ -845,7 +860,7 @@ func spawn_cotton_candy_tiles() -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and not (tile as Tile).is_cotton_candy:
+			if tile != null and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				normal_tiles.append(tile)
 	var attempts: int = 0
 	while not BoardMatcher.has_valid_move(grid, include_squares) and attempts < 100:
@@ -853,7 +868,7 @@ func spawn_cotton_candy_tiles() -> void:
 			(t as Tile).set_type(randi() % NUM_TYPES)
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
-		_seed_guaranteed_match()
+		_seed_or_crumble()
 
 
 # Spreading Cotton Candy boss helper: pick a random eligible tile and convert
@@ -871,7 +886,7 @@ func _spread_one_cotton_candy(active_match_cells: Array) -> void:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_cotton_candy or t.is_bomb or t.is_super or t.is_wildcard:
+			if t.is_cotton_candy or t.is_bomb or t.is_super or t.is_wildcard or t.is_stone:
 				continue
 			if matched.has(Vector2i(x, y)):
 				continue
@@ -1547,6 +1562,10 @@ func _resolve_cascade() -> void:
 			if not seen.has(v):
 				seen[v] = true
 				pop_cells.append(v)
+		# Stones (#116) are never scored or popped: a blast that covers one counts as one
+		# hit on it (below), same as an adjacent match.
+		var stone_direct: Array = _extract_stones(score_cells)
+		_extract_stones(pop_cells)
 		# Map each cell in any match group to its resolved color. Used by
 		# _score_wave + tiles_scored emit so wildcards score and count under
 		# the run color they joined, not their meaningless underlying type.
@@ -1640,8 +1659,11 @@ func _resolve_cascade() -> void:
 			_refresh_jelly_overlay()
 		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
 		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
 			await _pop_matches(_seed_blast, {})
+		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
+		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct)
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -2169,8 +2191,8 @@ func _collect_scatter_destroys(wave: Dictionary) -> void:
 			if grid[x][y] == null:
 				continue
 			var c := Vector2i(x, y)
-			if wave.extra_destroys.has(c):
-				continue
+			if wave.extra_destroys.has(c) or (grid[x][y] as Tile).is_stone:
+				continue   # a stone would only take a hit, wasting one of the picks (#116)
 			pool.append(c)
 	pool.shuffle()
 	var added: int = 0
@@ -2258,9 +2280,9 @@ func _place_spark_wildcards(cells: Array) -> void:
 
 # --- Chain lightning (#185) -------------------------------------------------
 
-# A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb or
-# cotton candy, and not in `blocked` (cells already popping this wave, super
-# spawn cells). Future obstacles (stone, glass, seeds) extend this one predicate.
+# A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb, cotton
+# candy or stone, and not in `blocked` (cells already popping this wave, super
+# spawn cells). Stones are excluded; future obstacles (glass, seeds) extend this one predicate.
 func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if not _in_bounds(cell) or blocked.has(cell):
 		return false
@@ -2268,7 +2290,7 @@ func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if tile == null:
 		return false
 	var t: Tile = tile as Tile
-	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy)
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone)
 
 
 # Charged candies popping in this wave's cascade (matched, in extra_destroys or in
@@ -2377,7 +2399,7 @@ func _collect_void_destroys(wave: Dictionary, n_colors: int = 1) -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile == null:
+			if tile == null or tile.is_stone:
 				continue
 			counts[tile.type] = counts.get(tile.type, 0) + 1
 	if counts.is_empty():
@@ -2389,7 +2411,7 @@ func _collect_void_destroys(wave: Dictionary, n_colors: int = 1) -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and doomed.has(tile.type):
+			if tile != null and not tile.is_stone and doomed.has(tile.type):
 				wave.void_destroys[Vector2i(x, y)] = true
 
 
@@ -2401,7 +2423,7 @@ func _apply_magnet() -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile == null:
+			if tile == null or tile.is_stone:
 				continue
 			all_tiles.append(tile)
 			counts[tile.type] = counts.get(tile.type, 0) + 1
@@ -2434,7 +2456,7 @@ func _roll_transmute_pair() -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null:
+			if tile != null and not tile.is_stone:
 				present[tile.type] = true
 	var types: Array = present.keys()
 	if types.size() < 2:
@@ -2452,7 +2474,7 @@ func _apply_transmute_now(from_type: int, to_type: int) -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and tile.type == from_type:
+			if tile != null and not tile.is_stone and tile.type == from_type:
 				tile.set_type(to_type)
 
 
@@ -2472,7 +2494,7 @@ func _collect_color_sweep_destroys(center: Vector2i, color: int, radius: int, wa
 			if not _in_bounds(c):
 				continue
 			var tile = grid[c.x][c.y]
-			if tile != null and tile.type == color:
+			if tile != null and not tile.is_stone and tile.type == color:
 				wave.extra_destroys[c] = true
 
 
@@ -2481,7 +2503,7 @@ func _collect_color_bomb_destroys(color: int, wave: Dictionary) -> void:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and tile.type == color:
+			if tile != null and not tile.is_stone and tile.type == color:
 				wave.extra_destroys[Vector2i(x, y)] = true
 
 
@@ -2493,7 +2515,7 @@ func _random_present_color_except(except: int) -> int:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and tile.type != except and not present.has(tile.type) and not tile.is_wildcard and not tile.is_super:
+			if tile != null and tile.type != except and not present.has(tile.type) and not tile.is_wildcard and not tile.is_super and not tile.is_stone:
 				present.append(tile.type)
 	if present.is_empty():
 		return -1
@@ -2506,7 +2528,7 @@ func _count_tiles_of_type(t: int) -> int:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and tile.type == t:
+			if tile != null and not tile.is_stone and tile.type == t:
 				n += 1
 	return n
 
@@ -2559,6 +2581,108 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 	return to_destroy.size()
 
 
+# --- Stones (#116) ----------------------------------------------------------
+
+# A stone at `cell`, or null.
+func _stone_at(cell: Vector2i) -> Tile:
+	if not _in_bounds(cell):
+		return null
+	var tile = grid[cell.x][cell.y]
+	if tile != null and (tile as Tile).is_stone:
+		return tile as Tile
+	return null
+
+
+# Remove every stone cell from `cells` in place and return them. Stones are never
+# scored or popped; the caller hands the returned cells to _hit_stones as direct hits.
+func _extract_stones(cells: Array) -> Array:
+	var stones: Array = []
+	var i: int = cells.size() - 1
+	while i >= 0:
+		if _stone_at(cells[i]) != null:
+			stones.append(cells[i])
+			cells.remove_at(i)
+		i -= 1
+	return stones
+
+
+# Give every stone touched by this clear one hit: a stone sitting in `direct_cells` or
+# `cleared_cells` (a blast), or orthogonally next to a cleared cell. Each stone takes at
+# most one hit however many cells touch it. Returns the cells of stones that ran out of
+# hit points (they are still in the grid; _break_stones removes them). Pure grid logic,
+# no animation, so tests can drive it.
+func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = []) -> Array:
+	var touched: Dictionary = {}
+	for c in direct_cells:
+		if _stone_at(c) != null:
+			touched[c] = true
+	var offsets: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	for c in cleared_cells:
+		if _stone_at(c) != null:
+			touched[c] = true
+		for off in offsets:
+			var nc: Vector2i = c + off
+			if not touched.has(nc) and _stone_at(nc) != null:
+				touched[nc] = true
+	var broken: Array = []
+	for c in touched.keys():
+		if (_stone_at(c) as Tile).hit_stone():
+			broken.append(c)
+	return broken
+
+
+# _hit_stone_cells plus the break animation. Returns how many stones broke and emits
+# stone_broken. Broken stones leave the grid before the first await.
+func _hit_stones(cleared_cells: Array, direct_cells: Array = []) -> int:
+	var broken: Array = _hit_stone_cells(cleared_cells, direct_cells)
+	if broken.is_empty():
+		return 0
+	await _break_stones(broken)
+	stone_broken.emit(broken.size())
+	return broken.size()
+
+
+# Take the stones at `cells` out of the grid now and shrink them away.
+func _break_stones(cells: Array) -> void:
+	var tween: Tween = create_tween().set_parallel(true)
+	var any: bool = false
+	for c in cells:
+		var tile = grid[c.x][c.y]
+		if tile == null:
+			continue
+		grid[c.x][c.y] = null
+		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
+		any = true
+	if any:
+		await tween.finished
+	else:
+		tween.kill()
+
+
+# Turn the plain candy at `cell` into a stone with `hp` hit points (1 to 3). Producers
+# (jokers, bosses) and the debug menu call this. False when the cell is empty or holds
+# something that must not become a stone (super, wildcard, bomb, cotton candy, stone).
+func spawn_stone(cell: Vector2i, hp: int = 1) -> bool:
+	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
+		return false
+	var t: Tile = grid[cell.x][cell.y] as Tile
+	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone:
+		return false
+	t.set_stone(true, hp)
+	_idle_seconds = 0.0
+	return true
+
+
+func count_stones() -> int:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and (grid[x][y] as Tile).is_stone:
+				n += 1
+	return n
+
+
 # Decrement jelly layer count for each cell in the cleared set. Returns the
 # number of cells where at least one layer was removed (i.e. jelly_grid was > 0).
 func _damage_jelly_at(cleared_cells: Array) -> int:
@@ -2575,7 +2699,7 @@ func _damage_jelly_at(cleared_cells: Array) -> int:
 # cascade resolver, so they used to skip the jelly-damage + overlay-refresh
 # step. This helper centralises both — call right after _pop_matches at any
 # consumable destroy site so cleared cells peel a jelly layer like normal matches do.
-func _damage_jelly_for_consumable(cleared_cells: Array) -> void:
+func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = []) -> void:
 	var count: int = _damage_jelly_at(cleared_cells)
 	if count > 0:
 		jelly_layer_destroyed.emit(count)
@@ -2583,6 +2707,10 @@ func _damage_jelly_for_consumable(cleared_cells: Array) -> void:
 	# Seeds (#111): one watering per consumable use. The hatch explosion's cells
 	# are nulled synchronously; the pop tween finishes on its own.
 	var seed_blast: Array = _water_seeds(cleared_cells)
+	# Stones (#116): one hit each for the use (cleared neighbours, a blast on the
+	# cell, a hatch blast). The grid is updated before the first await inside, so
+	# the callers' gravity pass right after sees the final grid.
+	_hit_stones(cleared_cells, direct_stone_cells + _extract_stones(seed_blast))
 	if not seed_blast.is_empty():
 		_pop_matches(seed_blast, {})
 
@@ -2617,7 +2745,7 @@ func _hatch_super(res: Dictionary) -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy:
+			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone:
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -2768,6 +2896,8 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		var tile: Node2D = grid[c.x][c.y]
 		if tile == null:
 			continue
+		if (tile as Tile).is_stone:
+			continue   # stones are never popped: they crack (_hit_stones) and break there (#116)
 		grid[c.x][c.y] = null
 		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
@@ -2893,6 +3023,7 @@ func _refill(direction: String = "down") -> void:
 #                                      "cc": cotton_candy }
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
 #   "ch": true marks a charged candy (#185, chain lightning); omitted when false
+#   "sn" / "sm": a stone's hit points left / starting hit points (#116); omitted for candies
 #   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
 	var grid_data: Array = []
@@ -2920,6 +3051,9 @@ func serialize() -> Dictionary:
 					cell["wc"] = true
 				if t.is_charged:
 					cell["ch"] = true
+				if t.is_stone:
+					cell["sn"] = t.stone_hp      # hit points left (#116)
+					cell["sm"] = t.stone_max     # starting toughness, for the crack stage
 				col.append(cell)
 		grid_data.append(col)
 	var jelly_flat: Array = []
@@ -2986,6 +3120,9 @@ func deserialize(data: Dictionary) -> void:
 				(tile as Tile).set_wildcard(true)
 			if cell.get("ch", false):
 				(tile as Tile).set_charged(true)
+			if cell.has("sn"):
+				var sn_hp: int = int(cell.get("sn", 1))
+				(tile as Tile).set_stone_state(sn_hp, int(cell.get("sm", sn_hp)))
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 
@@ -3054,7 +3191,7 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 		for x in range(GRID_WIDTH):
 			var tile = grid[x][y]
 			if tile != null and (tile as Tile).type == RunData.blackout_color \
-					and not (tile as Tile).is_cotton_candy:
+					and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
@@ -3118,7 +3255,7 @@ func spawn_bomb() -> void:
 			var tile = grid[x][y]
 			if tile != null:
 				var t: Tile = tile as Tile
-				if not t.is_cotton_candy and not t.is_bomb and not t.is_super and not t.is_wildcard:
+				if not t.is_cotton_candy and not t.is_bomb and not t.is_super and not t.is_wildcard and not t.is_stone:
 					candidates.append(Vector2i(x, y))
 	if candidates.is_empty():
 		return
@@ -3152,8 +3289,11 @@ func _detonate_bomb_at(cell: Vector2i) -> void:
 			var c: Vector2i = Vector2i(cell.x + dx, cell.y + dy)
 			if _in_bounds(c) and grid[c.x][c.y] != null:
 				blast_cells.append(c)
+	# A stone in the blast takes one hit instead of popping (#116).
+	var blast_stones: Array = _extract_stones(blast_cells)
 	# Pop without scoring — pass empty spawn plan, do NOT call _score_wave.
 	await _pop_matches(blast_cells, {})
+	await _hit_stones(blast_cells, blast_stones)
 	bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
 	# Let tiles fall into the cleared space but don't cascade into scoring.
 	await _apply_gravity("down")
@@ -3227,7 +3367,7 @@ func _resolve_deadlock() -> void:
 	var tiles: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
-			if grid[x][y] != null:
+			if grid[x][y] != null and not (grid[x][y] as Tile).is_stone:
 				tiles.append(grid[x][y])
 	# Shuffle types until a valid move exists. Normally terminates within a few
 	# attempts — with 6 colors on a 64-cell board, valid swaps are common. If
@@ -3243,27 +3383,81 @@ func _resolve_deadlock() -> void:
 		attempt += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
-		_seed_guaranteed_match()
+		_seed_or_crumble()
 	board_shuffled.emit()
 
 
-# Forces a valid swap by placing a specific 4-tile pattern in the top-left:
-# two same-type tiles at (0,0) and (1,0), and a third at (2,1). Swapping
-# (2,1) with (2,0) forms a horizontal 3-match. Called only when randomized
-# shuffle attempts exhaust — guaranteed to make the board solvable.
+# Forces a valid swap by placing a specific 4-tile pattern: two same-type tiles side
+# by side, an odd one next to them, and a third same-type tile diagonal to the odd one,
+# so one swap forms a 3-match. Called only when randomized shuffle attempts exhaust,
+# so a seed always leaves the board solvable. Scans from the top-left (horizontal
+# pattern first, then vertical) for the first window whose four cells hold no stone,
+# cotton candy or bomb (those can't be swapped or retyped); on an ordinary board that
+# is the top-left window. Returns false when no such window exists.
 # Spawns a fresh tile at any of the seed cells that happens to be null. Jory
 # 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
 # but if a future code path leaves a null at one of the seed cells, set_type
 # on null would crash.
-func _seed_guaranteed_match() -> void:
-	var t: int = randi() % NUM_TYPES
-	# Pick a different type for the adjacent cells so the seed doesn't create
-	# an immediate 3-in-a-row (which would resolve before the player moves).
-	var other: int = (t + 1) % NUM_TYPES
-	_ensure_tile_at(Vector2i(0, 0)).set_type(t)
-	_ensure_tile_at(Vector2i(1, 0)).set_type(t)
-	_ensure_tile_at(Vector2i(2, 0)).set_type(other)
-	_ensure_tile_at(Vector2i(2, 1)).set_type(t)
+func _seed_guaranteed_match() -> bool:
+	for y in range(GRID_HEIGHT):
+		for x in range(GRID_WIDTH):
+			for vertical in [false, true]:
+				var cells: Array = _seed_window(x, y, vertical)
+				if cells.is_empty():
+					continue
+				var t: int = randi() % NUM_TYPES
+				# A different type for the odd cell so the seed doesn't create an
+				# immediate 3-in-a-row (which would resolve before the player moves).
+				var other: int = (t + 1) % NUM_TYPES
+				_ensure_tile_at(cells[0]).set_type(t)
+				_ensure_tile_at(cells[1]).set_type(t)
+				_ensure_tile_at(cells[2]).set_type(other)
+				_ensure_tile_at(cells[3]).set_type(t)
+				return true
+	return false
+
+
+# Seed a guaranteed match; when stones leave no room for a 4-cell seed anywhere, crumble
+# them first so the board can never soft-lock (#116).
+func _seed_or_crumble() -> void:
+	if not _seed_guaranteed_match():
+		_crumble_all_stones()
+		_seed_guaranteed_match()
+
+
+# The four cells of a seed window anchored at (x, y), or [] when it does not fit or a
+# cell can't take part. Horizontal: (x,y) (x+1,y) (x+2,y) (x+2,y+1). Vertical:
+# (x,y) (x,y+1) (x,y+2) (x+1,y+2). Swapping cells 2 and 3 completes the run.
+func _seed_window(x: int, y: int, vertical: bool) -> Array:
+	var cells: Array = []
+	if vertical:
+		cells = [Vector2i(x, y), Vector2i(x, y + 1), Vector2i(x, y + 2), Vector2i(x + 1, y + 2)]
+	else:
+		cells = [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x + 2, y), Vector2i(x + 2, y + 1)]
+	for c in cells:
+		if not _in_bounds(c):
+			return []
+		var tile = grid[c.x][c.y]
+		if tile != null:
+			var tt: Tile = tile as Tile
+			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb:
+				return []
+	return cells
+
+
+# Last resort for a board no seed fits: turn every stone into a plain candy in place.
+# Emits stone_broken so listeners count them. Used only by _resolve_deadlock.
+func _crumble_all_stones() -> void:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_stone:
+				(tile as Tile).set_stone(false)
+				(tile as Tile).set_type(randi() % NUM_TYPES)
+				n += 1
+	if n > 0:
+		stone_broken.emit(n)
 
 
 # Returns the tile at `cell`, instantiating a fresh one in place if the slot

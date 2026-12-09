@@ -127,6 +127,15 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			fails.append("%s: got %d, want at least %d" % [stat, got, limit])
 		elif key.ends_with("_max") and got > limit:
 			fails.append("%s: got %d, want at most %d" % [stat, got, limit])
+	# Stones (#116): hit points at named cells, and how many remain.
+	var want_stones: Dictionary = sc.get("expect_stones", {})
+	for cell in want_stones.keys():
+		var st = board.grid[cell.x][cell.y]
+		var got_hp: int = (st as Tile).stone_hp if st != null and (st as Tile).is_stone else 0
+		if got_hp != int(want_stones[cell]):
+			fails.append("stone at %s: has %d hit points, want %d" % [str(cell), got_hp, int(want_stones[cell])])
+	if sc.has("expect_stone_count") and board.count_stones() != int(sc.expect_stone_count):
+		fails.append("stones left: %d, want %d" % [board.count_stones(), int(sc.expect_stone_count)])
 	main.queue_free()
 	await tree.process_frame
 	return fails

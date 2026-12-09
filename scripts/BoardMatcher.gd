@@ -16,7 +16,7 @@ const SHAPE_INTERSECTION: String = "intersection"
 const SHAPE_SQUARE: String = "square"
 
 # Sentinels for the flat type-grid used by has_valid_move / _swap_creates_match:
-#   -1 = unmatchable (cotton candy, bomb, blackout color, empty)
+#   -1 = unmatchable (cotton candy, bomb, stone, blackout color, empty)
 #   -2 = wildcard (counts as any color)
 const WILD_COLOR: int = -2
 const NO_COLOR: int = -1
@@ -390,6 +390,8 @@ static func _is_matchable(tile) -> bool:
 		return false
 	if t.is_bomb:
 		return false
+	if t.is_stone:
+		return false   # a stone is a solid blocker; a wildcard never makes it matchable (#116)
 	if t.is_wildcard:
 		return true
 	if RunData.blackout_color >= 0 and t.type == RunData.blackout_color:
