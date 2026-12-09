@@ -822,15 +822,24 @@ func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int
 	return l
 
 
+# The upgrade ids the row shows now: current_upgrade_ids minus any that are not
+# offerable (Hot Cells upgrades without the joker, #132). Both the row and the
+# buy handler index through this, so a hidden upgrade can never be bought.
+# current_upgrade_ids itself (and the saved shop state) stays unfiltered.
+func _shown_upgrade_ids() -> Array:
+	return Upgrades.shown_ids(current_upgrade_ids)
+
+
 func _refresh_upgrade_row() -> void:
-	_upgrade_header.visible = not current_upgrade_ids.is_empty()
+	var shown: Array = _shown_upgrade_ids()
+	_upgrade_header.visible = not shown.is_empty()
 	for i in range(_upgrade_cards.size()):
 		var card: Dictionary = _upgrade_cards[i]
-		if i >= current_upgrade_ids.size():
+		if i >= shown.size():
 			card.root.hide()
 			continue
 		card.root.show()
-		var id: String = current_upgrade_ids[i]
+		var id: String = shown[i]
 		var u: Dictionary = Upgrades.by_id(id)
 		var owned: int = RunData.upgrade_count(id)
 		var cost: int = RunData.upgrade_cost(id)
@@ -843,9 +852,10 @@ func _refresh_upgrade_row() -> void:
 
 
 func _on_upgrade_buy_pressed(i: int) -> void:
-	if i >= current_upgrade_ids.size():
+	var shown: Array = _shown_upgrade_ids()
+	if i >= shown.size():
 		return
-	var id: String = current_upgrade_ids[i]
+	var id: String = shown[i]
 	if not RunData.buy_upgrade(id):
 		status_label.text = "Not enough gold."
 		return

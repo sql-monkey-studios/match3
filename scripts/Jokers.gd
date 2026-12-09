@@ -248,6 +248,9 @@ static func _build_catalog() -> Array:
 			40,  "on_match", "common"))
 	list.append(_make("plumb_line",      "Plumb Line",       "When your swap's own match has a run of 3+ along the fall direction through the middle of the board (the 4th or 5th column, or row when candies fall sideways), restores 1 swap. Once per swap.",
 			65,  "on_match", "uncommon"))
+	# Hot Cells (#132): cells that glow for a while; matching on one pays.
+	list.append(_make("hot_cells",       "Hot Cells",        "Every 3 swaps, 2 cells start to glow (up to 4 at once). Each candy you match on a glowing cell gives +75 base points and uses up the glow. Hot Cells upgrades appear in the shop while you own it.",
+			40,  "on_match", "common"))
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",

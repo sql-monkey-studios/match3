@@ -949,6 +949,7 @@ func stats_new() -> Dictionary:
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
 		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0,
 		"floor_points": 0, "lane_refunds": 0,
+		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 	}

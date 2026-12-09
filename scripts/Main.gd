@@ -152,6 +152,8 @@ func _ready() -> void:
 		# (Reset on mid-round reload would erase a flag the player already used,
 		# so only the fresh-entry branch touches it.)
 		RunData.quick_hands_available = RunData.purchased_vouchers.has(Vouchers.VOUCHER_QUICK_HANDS)
+		# Hot Cells (#132): the first batch of glowing cells (a no-op without the joker).
+		board.start_hot_cells()
 	else:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
@@ -412,6 +414,9 @@ func _on_move_made() -> void:
 			_moves_since_bomb_spawn = 0
 			board.spawn_bomb()
 			board.spawn_bomb()
+	# Hot Cells (#132): every committed swap counts toward the next spawn.
+	# Before the end-of-round branches so the mid-round save holds the new cells.
+	board.on_swap_committed()
 	if pending_win:
 		_end_round(true)
 	elif RunData.moves_remaining <= 0:
@@ -872,6 +877,14 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary) -> String:
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "hot_cells":
+		var hotter: int = RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)
+		var every: int = Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER))
+		return "
+
+Now: every %s, %d cells, up to %d, +%d each. Glowing: %d." % [
+			"swap" if every <= 1 else "%d swaps" % every, Upgrades.hot_per_spawn(hotter), Upgrades.hot_cap(hotter),
+			Upgrades.hot_payout(RunData.upgrade_count(Upgrades.UPGRADE_SEARING)), board.hot_cells.size()]
 	return ""
 
 

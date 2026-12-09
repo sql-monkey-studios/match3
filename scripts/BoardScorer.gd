@@ -134,6 +134,12 @@ static func floor_points(cells: Array, copies: int, direction: String = "down") 
 	return n * GROUND_FLOOR_POINTS * copies
 
 
+# Hot Cells (#132): base points for `hits` matched candies on hot cells.
+# `per_hit` is Upgrades.hot_payout(searing), `copies` the joker copies owned.
+static func hot_points(hits: int, copies: int, per_hit: int = Upgrades.HOT_BASE_POINTS) -> int:
+	return maxi(hits, 0) * per_hit * maxi(copies, 0)
+
+
 # Jelly Farmer (#127): base points a wave earns for the jelly layers it peels.
 # `normal` layers pay JELLY_FARMER_PEEL_PAY, `boss` layers (put down by the Jelly
 # boss) pay JELLY_FARMER_BOSS_PAY, both times the copies owned.

@@ -272,6 +272,10 @@ var _spread_cc_match_count: int = 0
 # Spark upgrade (#261): match groups counted this round toward the next
 # wildcard. Round-scoped (Board reloads each round), saved mid-round.
 var _spark_match_count: int = 0
+# Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
+# committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
+var hot_cells: Array = []
+var _hot_swap_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
 const GRAVITY_DIRECTIONS: Array = ["down", "up", "left", "right"]
@@ -327,6 +331,11 @@ func _ready() -> void:
 	defuse_zone.name = "BombDefuseZone"
 	defuse_zone.z_index = 1
 	add_child(defuse_zone)
+	var hot_overlay := HotCellOverlay.new()
+	hot_overlay.name = "HotCellOverlay"
+	hot_overlay.board = self
+	hot_overlay.z_index = -1
+	add_child(hot_overlay)
 	var line_marks := LineMarkOverlay.new()
 	line_marks.name = "LineMarkOverlay"
 	line_marks.board = self
@@ -1526,6 +1535,9 @@ func _resolve_cascade() -> void:
 		# fire each Relay's right neighbour if its left one fired. Before the
 		# chain below, so supers a relayed effect destroys still activate.
 		_dispatch_relays(groups, wave)
+		# Hot Cells (#132): the last place a replay can run in this wave, so the
+		# paid cells are used up now, after Wax / Apprentice / Relay paid on them.
+		_consume_hot_cells(wave)
 		# Blast upgrade (#260): before the chain too, so supers a blast hits activate.
 		_apply_blast_upgrade(groups, wave)
 		# Chain: effects like Row/Column Clearer can destroy other super candies
@@ -2124,6 +2136,12 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return _groups_touch_bottom(groups, _wave_direction(wave))
 		"plumb_line":
 			return int(wave.cascade_depth) == 0 and _groups_have_lane_run(groups, _wave_direction(wave))
+		"hot_cells":
+			for g in groups:
+				for c in g.cells:
+					if hot_cells.has(c):
+						return true
+			return false
 		"jelly_farmer":
 			for g in groups:
 				for c in g.cells:
@@ -2162,6 +2180,58 @@ func _groups_touch_corner(groups: Array) -> bool:
 			if EffectShapes.is_corner_cell(c):
 				return true
 	return false
+
+
+# --- Hot Cells (#132) ---------------------------------------------------------
+
+# Called by Main once per committed swap (every move_made). Counts toward the
+# next spawn only while Hot Cells is active, so selling it freezes the set.
+func on_swap_committed() -> void:
+	if not RunData.has_active_joker("hot_cells"):
+		return
+	_hot_swap_count += 1
+	if _hot_swap_count >= Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER)):
+		_hot_swap_count = 0
+		_spawn_hot_cells(Upgrades.hot_spawn_room(hot_cells.size(), RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)))
+
+
+# Fresh round start: the first batch of hot cells (not on a mid-round reload,
+# which restores the saved ones).
+func start_hot_cells() -> void:
+	if not RunData.has_active_joker("hot_cells"):
+		return
+	_spawn_hot_cells(Upgrades.hot_spawn_room(hot_cells.size(), RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)))
+
+
+# Light `n` distinct random cells that are not hot yet (any in-bounds cell).
+func _spawn_hot_cells(n: int) -> void:
+	var free: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var c := Vector2i(x, y)
+			if not hot_cells.has(c):
+				free.append(c)
+	free.shuffle()
+	var count: int = mini(n, free.size())
+	for i in range(count):
+		hot_cells.append(free[i])
+	if count > 0:
+		RunData.stat_add("hot_spawned", count)
+
+
+# Use up the glow on every cell that paid this wave.
+func _consume_hot_cells(wave: Dictionary) -> void:
+	var hh: Dictionary = wave.get("hot_hits", {})
+	if hh.is_empty():
+		return
+	var used: int = 0
+	for c in hh.keys():
+		if hot_cells.has(c):
+			hot_cells.erase(c)
+			used += 1
+	wave["hot_hits"] = {}
+	if used > 0:
+		RunData.stat_add("hot_consumed", used)
 
 
 # Row and column geometry for #131: the wave's fall direction ("down" when unset).
@@ -2228,6 +2298,28 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var pl: int = PLUMB_LINE_REFUND * RunData.count_joker_copies("plumb_line")
 		wave.moves_refunded += pl
 		RunData.stat_add("lane_refunds", pl)
+	# Hot Cells (#132): +75 (+25 per Searing) base points per matched candy on a
+	# hot cell, per copy. Once per wave over the deduped cells of every group;
+	# paid cells are used up by _consume_hot_cells at the end of the wave's
+	# dispatch, so replays (Wax / Apprentice / Relay) pay on them again.
+	if owned.has("hot_cells") and not hot_cells.is_empty():
+		var seen: Dictionary = {}
+		var hits: Array = []
+		for g in groups:
+			for c in g.cells:
+				if not seen.has(c):
+					seen[c] = true
+					if hot_cells.has(c):
+						hits.append(c)
+		var hot_pts: int = BoardScorer.hot_points(hits.size(), RunData.count_joker_copies("hot_cells"),
+				Upgrades.hot_payout(RunData.upgrade_count(Upgrades.UPGRADE_SEARING)))
+		if hot_pts > 0:
+			wave.bonus_chips += hot_pts
+			RunData.stat_add("hot_points", hot_pts)
+			var hh: Dictionary = wave.get("hot_hits", {})
+			for c in hits:
+				hh[c] = true
+			wave["hot_hits"] = hh
 
 
 # Effects that fire once per matched group within the wave.
@@ -3282,8 +3374,38 @@ func serialize() -> Dictionary:
 		"conn_colors":    _connoisseur_colors_seen.keys(),
 		"spread_cc":      _spread_cc_match_count,
 		"spark_count":    _spark_match_count,
+		"hot":            _hot_cells_saved(),
+		"hot_swaps":      _hot_swap_count,
 		"wc_charges":     _wildcard_charges_remaining,
 	}
+
+
+func _hot_cells_saved() -> Array:
+	var out: Array = []
+	for c in hot_cells:
+		out.append([c.x, c.y])
+	return out
+
+
+# Hot Cells (#132) from a saved dict: bad entries dropped, JSON floats coerced,
+# truncated to the cap. Missing keys give an empty set and counter 0.
+func _load_hot_cells(data: Dictionary) -> void:
+	hot_cells.clear()
+	var raw = data.get("hot", [])
+	if typeof(raw) == TYPE_ARRAY:
+		var cap: int = Upgrades.hot_cap(RunData.upgrade_count(Upgrades.UPGRADE_HOTTER))
+		for e in raw:
+			if typeof(e) != TYPE_ARRAY or e.size() != 2:
+				continue
+			if not (typeof(e[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(e[1]) in [TYPE_INT, TYPE_FLOAT]):
+				continue
+			var c := Vector2i(int(e[0]), int(e[1]))
+			if c.x < 0 or c.x >= GRID_WIDTH or c.y < 0 or c.y >= GRID_HEIGHT or hot_cells.has(c):
+				continue
+			if hot_cells.size() >= cap:
+				break
+			hot_cells.append(c)
+	_hot_swap_count = maxi(0, int(data.get("hot_swaps", 0)))
 
 
 # Rebuild the board from a previously serialized dict. All current tiles are
@@ -3390,6 +3512,7 @@ func deserialize(data: Dictionary) -> void:
 		_connoisseur_colors_seen[int(c)] = true
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
 	_spark_match_count = int(data.get("spark_count", 0))
+	_load_hot_cells(data)
 	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
 	# the remaining placements are not lost across save/load.
 	_wildcard_charges_remaining = int(data.get("wc_charges", 0))
