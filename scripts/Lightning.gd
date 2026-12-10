@@ -26,8 +26,9 @@ static func chain_length() -> int:
 	return Upgrades.chain_hops(RunData.upgrade_count(Upgrades.UPGRADE_CHAIN_LENGTH))
 
 
+# Bolts per charged pop: the base 1, +1 per Fork upgrade copy (#188, max 4 copies).
 static func fork_count() -> int:
-	return BASE_FORKS
+	return Upgrades.fork_bolts(RunData.upgrade_count(Upgrades.UPGRADE_FORK))
 
 
 # Charger (#186): chance a refilled candy is charged. Each copy is its own 8%

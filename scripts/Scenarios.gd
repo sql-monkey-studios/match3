@@ -23,6 +23,7 @@ class_name Scenarios
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
+#   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
@@ -294,6 +295,28 @@ static func all() -> Array:
 			"expect": {"lightning_min": 5, "lightning_max": 5, "lightning_credited_min": 5},
 		},
 		{
+			"name": "lightning_fork",
+			"about": "Fork x3: the charged candy fires 4 bolts of 3 hops instead of 1 (#188).",
+			"try": "Make the highlighted swap: the charged candy fires 4 bolts at once; up to 12 neighbouring candies pop (3 without Fork).",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_FORK: 3},
+			"charged": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 6, "lightning_max": 24, "lightning_credited_min": 6},
+		},
+		{
+			"name": "charge_rate_start",
+			"about": "Overcharge x4 with Charger: 4 random candies start the round charged (#189).",
+			"try": "Look at the board before swapping: 4 candies show the charged spark from the start.",
+			"jokers": ["charger"],
+			"upgrades": {Upgrades.UPGRADE_CHARGE_RATE: 4},
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"charged_start_min": 4, "charged_start_max": 4},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
@@ -416,6 +439,13 @@ static func set_round(n: int) -> void:
 # as Joker Polish at a fresh round's start): Polish, for now.
 static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
+
+
+# Fresh-round start hooks that Main ran before the scenario laid its own board
+# over the round (key `round_start`, #189): run them again on the scenario board.
+static func apply_round_start(sc: Dictionary, board: Node) -> void:
+	if sc.get("round_start", false):
+		board.charge_round_start()
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers

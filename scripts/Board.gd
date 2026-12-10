@@ -2206,6 +2206,34 @@ func start_hot_cells() -> void:
 	_spawn_hot_cells(Upgrades.hot_spawn_room(hot_cells.size(), RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)))
 
 
+# Charge Rate (#189), fresh round start: charge one random plain candy per copy.
+func charge_round_start() -> void:
+	if not RunData.has_active_joker(Upgrades.CHARGER_JOKER):
+		return
+	var cells: Array = _round_start_charge_cells(RunData.upgrade_count(Upgrades.UPGRADE_CHARGE_RATE))
+	for c in cells:
+		(grid[c.x][c.y] as Tile).set_charged(true)
+	if cells.size() > 0:
+		RunData.stat_add("charged_start", cells.size())
+
+
+# Up to min(n, CHARGE_RATE_MAX_COPIES) distinct random cells holding a plain,
+# not yet charged candy (no super, wildcard, bomb, cotton candy or stone).
+func _round_start_charge_cells(n: int) -> Array:
+	var free: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t == null:
+				continue
+			var tile: Tile = t as Tile
+			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_charged:
+				continue
+			free.append(Vector2i(x, y))
+	free.shuffle()
+	return free.slice(0, mini(maxi(n, 0), mini(Upgrades.CHARGE_RATE_MAX_COPIES, free.size())))
+
+
 # Light `n` distinct random cells that are not hot yet (any in-bounds cell).
 func _spawn_hot_cells(n: int) -> void:
 	var free: Array = []
@@ -3268,7 +3296,12 @@ func _apply_gravity(direction: String = "down") -> void:
 func _roll_charge(tile: Tile) -> void:
 	var chance: float = charger_chance_override
 	if chance < 0.0:
-		chance = Lightning.charge_chance(RunData.count_joker_copies("charger"))
+		var copies: int = RunData.count_joker_copies("charger")
+		# Charge Rate (#189) only works while a Charger is owned.
+		var bonus: float = 0.0
+		if copies > 0:
+			bonus = Upgrades.charge_rate_bonus(RunData.upgrade_count(Upgrades.UPGRADE_CHARGE_RATE))
+		chance = Lightning.charge_chance(copies, bonus)
 	if chance > 0.0 and randf() < chance:
 		tile.set_charged(true)
 		RunData.stat_add("charged_spawned", 1)

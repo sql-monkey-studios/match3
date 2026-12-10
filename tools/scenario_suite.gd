@@ -78,6 +78,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	if not changed.is_empty():
 		fails.append("the board changed after the scenario laid it out, at %s" % str(changed.slice(0, 6)))
 	RunData.round_stats["cur"] = RunData.stats_new()   # count only what the swap does
+	Scenarios.apply_round_start(sc, board)   # after the reset, so its stats count
 	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
 	var gold_before: int = RunData.gold
 	var swap: Array = sc.get("swap", [])
