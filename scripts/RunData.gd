@@ -1167,10 +1167,12 @@ func upgrade_cost(id: String) -> int:
 
 
 # Buy one more copy of upgrade `id`. False (and nothing spent) when the id is
-# unknown or the player can't afford it.
+# unknown, already at its copy limit, or the player can't afford it.
 func buy_upgrade(id: String) -> bool:
 	if Upgrades.by_id(id).is_empty():
 		push_error("[RunData] buy_upgrade: unknown upgrade '%s'" % id)
+		return false
+	if Upgrades.at_max(id):
 		return false
 	if not spend_gold(upgrade_cost(id)):
 		return false

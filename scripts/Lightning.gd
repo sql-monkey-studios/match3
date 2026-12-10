@@ -21,8 +21,9 @@ const DIRS8: Array[Vector2i] = [
 ]
 
 
+# Hops per bolt: the base 3, +1 per Long Bolt upgrade copy (#187, max 6 copies).
 static func chain_length() -> int:
-	return BASE_CHAIN_LENGTH
+	return Upgrades.chain_hops(RunData.upgrade_count(Upgrades.UPGRADE_CHAIN_LENGTH))
 
 
 static func fork_count() -> int:

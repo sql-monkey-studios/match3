@@ -44,6 +44,7 @@ func run() -> int:
 	_test_edge_corner_jokers()
 	_test_row_column_jokers()
 	_test_hot_upgrades()
+	_test_long_bolt()
 	_test_hot_cells()
 	_test_jelly_farmer()
 	_test_feedback_payload()
@@ -1847,6 +1848,71 @@ func _test_hot_upgrades() -> void:
 	_check(Upgrades.status_line("searing", 1) == "Owned: 1 · +100 per hot candy (next: +125)", "hot status: Searing 1")
 	RunData.joker_slots = saved_slots
 	RunData.upgrade_counts = saved_counts
+
+
+# Long Bolt (#187): +1 hop per copy, joker-gated (Charger or Lightning), max 6 copies.
+func _test_long_bolt() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
+	var saved_gold: int = RunData.gold
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["penny"]
+	var id: String = Upgrades.UPGRADE_CHAIN_LENGTH
+	_check(not Upgrades.by_id(id).is_empty(), "long bolt: in the catalog")
+	_check(Upgrades.chain_hops(0) == 3 and Upgrades.chain_hops(1) == 4 and Upgrades.chain_hops(6) == 9 and Upgrades.chain_hops(50) == 9 and Upgrades.chain_hops(-2) == 3, "long bolt: hops 3 + copies, capped at 9")
+	_check(Lightning.chain_length() == 3, "long bolt: no copies, base 3 hops")
+	RunData.upgrade_counts = {id: 2}
+	_check(Lightning.chain_length() == 5 and Lightning.fork_count() == 1, "long bolt: 2 copies hop 5 times, forks unchanged")
+	RunData.upgrade_counts = {id: 6}
+	_check(Lightning.chain_length() == 9, "long bolt: 6 copies hop 9 times")
+	# Gate: Charger joker or the Lightning upgrade.
+	RunData.upgrade_counts = {}
+	_check(not Upgrades.offerable(id), "long bolt gating: not offered with neither")
+	RunData.joker_slots = ["charger"]
+	_check(Upgrades.offerable(id), "long bolt gating: offered with the Charger joker")
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 1}
+	_check(Upgrades.offerable(id), "long bolt gating: offered with the Lightning upgrade")
+	var seen: bool = false
+	for _i in range(100):
+		if id in Upgrades.roll_row(10):
+			seen = true
+	_check(seen, "long bolt gating: it rolls once the gate is open")
+	RunData.upgrade_counts = {}
+	var never: bool = true
+	for _i in range(100):
+		if id in Upgrades.roll_row(10):
+			never = false
+	_check(never, "long bolt gating: never rolls with the gate closed")
+	# Copy limit: leaves the row and cannot be bought at 6 copies.
+	RunData.joker_slots = ["charger"]
+	RunData.upgrade_counts = {id: 5}
+	_check(Upgrades.offerable(id) and not Upgrades.at_max(id), "long bolt limit: 5 copies still offered")
+	RunData.gold = 1000
+	_check(RunData.buy_upgrade(id) and RunData.upgrade_count(id) == 6, "long bolt limit: the 6th copy buys")
+	_check(not Upgrades.offerable(id) and Upgrades.at_max(id), "long bolt limit: leaves the row at 6 copies")
+	var gold_before: int = RunData.gold
+	_check(not RunData.buy_upgrade(id) and RunData.upgrade_count(id) == 6 and RunData.gold == gold_before, "long bolt limit: a 7th copy is refused and costs nothing")
+	_check(not Upgrades.shown_ids([id, "blast"]).has(id), "long bolt limit: shown_ids drops it at the limit")
+	# Status lines and inventory note.
+	_check(Upgrades.status_line(id, 0) == "Owned: 0 · next: bolts hop 4 times", "long bolt status: 0")
+	_check(Upgrades.status_line(id, 2) == "Owned: 2 · bolts hop 5 times (next: 6)", "long bolt status: 2")
+	_check(Upgrades.status_line(id, 6) == "Owned: 6 · bolts hop 9 times (max)", "long bolt status: max")
+	var latin1: bool = true
+	var u: Dictionary = Upgrades.by_id(id)
+	for t in [String(u.get("name", "")), String(u.get("description", "")), Upgrades.status_line(id, 0), Upgrades.status_line(id, 3), Upgrades.status_line(id, 6)]:
+		for ch in t:
+			if ch.unicode_at(0) > 0xFF:
+				latin1 = false
+	_check(latin1, "long bolt: Latin-1 text")
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {id: 1}
+	_check("".join(Upgrades.owned_lines()).contains("needs the Charger joker or the Lightning upgrade"), "long bolt: owned line says what it needs")
+	RunData.joker_slots = ["charger"]
+	_check(not "".join(Upgrades.owned_lines()).contains("needs the"), "long bolt: no note with the Charger joker")
+	RunData.joker_slots = saved_slots
+	RunData.upgrade_counts = saved_counts
+	RunData.gold = saved_gold
 
 
 # Hot Cells (#132): the joker on the Board.

@@ -18,11 +18,14 @@ const UPGRADE_LIGHTNING: String = "lightning"
 const UPGRADE_HOTTER: String = "hotter"
 const UPGRADE_QUICKER: String = "quicker"
 const UPGRADE_SEARING: String = "searing"
+# Chain lightning boosters (#187): joker-gated, with a copy limit.
+const UPGRADE_CHAIN_LENGTH: String = "chain_length"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # each copy is a 5% roll, see chance()
 const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_interval()
 const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by id (#132)
+const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning boosters (#187)
 
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
@@ -38,6 +41,10 @@ const HOT_BASE_PER_SPAWN: int = 2
 const HOT_BASE_POINTS: int = 75
 const HOT_SEARING_POINTS: int = 25   # +25 per Searing copy
 const HOT_JOKER: String = "hot_cells"
+# Chain lightning boosters (#187): offered while the Charger joker (#186) or
+# the Lightning upgrade (#262) is owned. Long Bolt: +1 hop per copy, max 6 copies.
+const CHARGER_JOKER: String = "charger"
+const CHAIN_LENGTH_MAX_COPIES: int = 6
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -94,6 +101,15 @@ static func _build_catalog() -> Array:
 			"requires_joker": HOT_JOKER,
 			"description": "Hot Cells: each candy matched on a glowing cell pays 25 more base points.",
 		},
+		{
+			"id": UPGRADE_CHAIN_LENGTH,
+			"name": "Long Bolt",
+			"kind": KIND_LIGHTNING_BOOST,
+			"requires_any_joker": [CHARGER_JOKER],
+			"requires_any_upgrade": [UPGRADE_LIGHTNING],
+			"max_copies": CHAIN_LENGTH_MAX_COPIES,
+			"description": "Chain lightning: every bolt hops 1 more time per copy (3 hops to start, up to 9).",
+		},
 	]
 
 
@@ -144,12 +160,51 @@ static func hot_payout(searing: int) -> int:
 	return HOT_BASE_POINTS + HOT_SEARING_POINTS * maxi(searing, 0)
 
 
-# Is this upgrade worth offering right now? False while its joker is not owned
-# (ownership reads joker_slots), and for Quicker once the interval is at its floor.
-static func offerable(id: String) -> bool:
-	var u: Dictionary = by_id(id)
+# Long Bolt (#187): hops per bolt with `copies` owned, capped at the copy limit.
+static func chain_hops(copies: int) -> int:
+	return Lightning.BASE_CHAIN_LENGTH + clampi(copies, 0, CHAIN_LENGTH_MAX_COPIES)
+
+
+# Is the upgrade's gate open? requires_joker: that joker must be owned (joker_slots).
+# requires_any_joker / requires_any_upgrade: at least one of them must be owned.
+static func gate_met(u: Dictionary) -> bool:
 	var req: String = String(u.get("requires_joker", ""))
 	if req != "" and not RunData.joker_slots.has(req):
+		return false
+	var any_j: Array = u.get("requires_any_joker", [])
+	var any_u: Array = u.get("requires_any_upgrade", [])
+	if any_j.is_empty() and any_u.is_empty():
+		return true
+	for j in any_j:
+		if RunData.joker_slots.has(String(j)):
+			return true
+	for up in any_u:
+		if RunData.upgrade_count(String(up)) > 0:
+			return true
+	return false
+
+
+# True once `id` has a copy limit and that many copies are owned.
+static func at_max(id: String) -> bool:
+	var m: int = int(by_id(id).get("max_copies", 0))
+	return m > 0 and RunData.upgrade_count(id) >= m
+
+
+# Short "needs ..." text for an owned upgrade whose gate is closed ("" when open).
+static func _needs_note(u: Dictionary) -> String:
+	if gate_met(u):
+		return ""
+	if String(u.get("requires_joker", "")) != "":
+		return " · needs the Hot Cells joker"
+	return " · needs the Charger joker or the Lightning upgrade"
+
+
+# Is this upgrade worth offering right now? False while its gate is closed
+# (ownership reads joker_slots / upgrade_counts), for Quicker once the interval is
+# at its floor, and for any upgrade at its copy limit.
+static func offerable(id: String) -> bool:
+	var u: Dictionary = by_id(id)
+	if not gate_met(u) or at_max(id):
 		return false
 	if id == UPGRADE_QUICKER and hot_interval(RunData.upgrade_count(UPGRADE_QUICKER)) <= HOT_MIN_INTERVAL:
 		return false
@@ -188,6 +243,8 @@ static func status_line(id: String, owned: int) -> String:
 		return "Owned: %d · every %d matches (next: %d)" % [owned, spark_interval(owned), spark_interval(owned + 1)]
 	if u.get("kind", "") == KIND_HOT_CELLS:
 		return _hot_status(id, owned)
+	if u.get("kind", "") == KIND_LIGHTNING_BOOST:
+		return _lightning_status(id, owned)
 	return "Owned: %d" % owned
 
 
@@ -198,9 +255,7 @@ static func owned_lines() -> Array:
 	for u in catalog():
 		var n: int = RunData.upgrade_count(u.id)
 		if n > 0:
-			var note: String = ""
-			if String(u.get("requires_joker", "")) != "" and not RunData.joker_slots.has(String(u.requires_joker)):
-				note = " · needs the Hot Cells joker"
+			var note: String = _needs_note(u)
 			lines.append("[hint=%s · %s%s][color=#3cc8b4]%s[/color] ×%d[/hint]" % [
 				u.description, status_line(u.id, n), note, u.name, n])
 	return lines
@@ -224,6 +279,16 @@ static func _hot_status(id: String, owned: int) -> String:
 			if owned <= 0:
 				return "Owned: 0 · next: +%d per hot candy" % hot_payout(1)
 			return "Owned: %d · +%d per hot candy (next: +%d)" % [owned, hot_payout(owned), hot_payout(owned + 1)]
+	return "Owned: %d" % owned
+
+
+static func _lightning_status(id: String, owned: int) -> String:
+	if id == UPGRADE_CHAIN_LENGTH:
+		if owned <= 0:
+			return "Owned: 0 · next: bolts hop %d times" % chain_hops(1)
+		if owned >= CHAIN_LENGTH_MAX_COPIES:
+			return "Owned: %d · bolts hop %d times (max)" % [owned, chain_hops(owned)]
+		return "Owned: %d · bolts hop %d times (next: %d)" % [owned, chain_hops(owned), chain_hops(owned + 1)]
 	return "Owned: %d" % owned
 
 

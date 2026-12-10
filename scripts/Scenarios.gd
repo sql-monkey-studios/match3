@@ -283,6 +283,17 @@ static func all() -> Array:
 			"expect": {"lightning_min": 3, "lightning_max": 3, "lightning_credited_min": 3, "lightning_wave_pop_min": 6},
 		},
 		{
+			"name": "lightning_long_bolt",
+			"about": "Long Bolt x2: the charged candy's bolt hops 5 times instead of 3 (#187).",
+			"try": "Make the highlighted swap: the charged candy (top-left) sends one bolt through 5 neighbouring candies (3 without Long Bolt); they pop with the match.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_CHAIN_LENGTH: 2},
+			"charged": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"lightning_min": 5, "lightning_max": 5, "lightning_credited_min": 5},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
