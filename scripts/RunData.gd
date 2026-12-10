@@ -952,6 +952,7 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
+		"charged_spawned": 0,
 	}
 
 

@@ -56,6 +56,7 @@ func run() -> int:
 	_test_seeds()
 	_test_seed_packets()
 	_test_gardener()
+	_test_charger()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -2994,6 +2995,67 @@ func _test_seed_packets() -> void:
 
 # Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
 # at most GARDENER_SEED_CAP seeds on the board.
+# Charger (#186): refilled candies roll to be charged.
+func _test_charger() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	var j: Dictionary = Jokers.by_id("charger")
+	_check(not j.is_empty() and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "charger: catalog entry (passive, uncommon, 65g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("8%"), "charger: ASCII description naming 8%")
+	# charge_chance: literals from the spec.
+	_check(Lightning.charge_chance(0) == 0.0, "charge_chance: 0 copies = 0")
+	_check(is_equal_approx(Lightning.charge_chance(1), 0.08), "charge_chance: 1 copy = 8%")
+	_check(is_equal_approx(Lightning.charge_chance(2), 0.1536), "charge_chance: 2 copies = 1 - 0.92^2 = 15.36%")
+	_check(is_equal_approx(Lightning.charge_chance(1, 0.03), 0.11), "charge_chance: rate_bonus adds")
+	_check(Lightning.charge_chance(1, 5.0) == 1.0, "charge_chance: clamps at 1")
+	# Refill roll via the Board seam.
+	var b: Board = Board.new()
+	RunData.joker_slots = []
+	var charged: int = 0
+	for i in range(50):
+		var t: Tile = Tile.new()
+		b._roll_charge(t)
+		if t.is_charged:
+			charged += 1
+		t.free()
+	_check(charged == 0 and int(RunData.round_stats["cur"].get("charged_spawned", 0)) == 0, "charger: no copies, nothing charged")
+	b.charger_chance_override = 1.0
+	for i in range(5):
+		var t: Tile = Tile.new()
+		b._roll_charge(t)
+		_check(t.is_charged, "charger: override 1.0 charges the candy")
+		t.free()
+	_check(int(RunData.round_stats["cur"].get("charged_spawned", 0)) == 5, "charger: charged_spawned counts them")
+	b.charger_chance_override = -1.0
+	RunData.joker_slots = ["charger"]
+	seed(186)
+	charged = 0
+	for i in range(1000):
+		var t: Tile = Tile.new()
+		b._roll_charge(t)
+		if t.is_charged:
+			charged += 1
+		t.free()
+	_check(charged >= 50 and charged <= 110, "charger: about 8%% of refills charge (got %d/1000)" % charged)
+	# Mirror to the left of Charger counts as a second copy.
+	RunData.joker_slots = ["mirror", "charger"]
+	_check(RunData.count_joker_copies("charger") == 2 and is_equal_approx(Lightning.charge_chance(RunData.count_joker_copies("charger")), 0.1536), "charger: a Mirror counts as a second copy")
+	_check(Jokers.by_id("charger").get("name", "") == "Charger" and RunData.stats_new().has("charged_spawned"), "charger: name and stat key")
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "charger_chance": 1.0})
+	_check(b2.charger_chance_override == 1.0, "charger: board_state test hook is read by deserialize")
+	b.free()
+	b2.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
 func _test_gardener() -> void:
 	var saved_slots: Array = RunData.joker_slots.duplicate()
 	var b: Board = Board.new()

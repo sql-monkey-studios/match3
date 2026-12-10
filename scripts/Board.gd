@@ -174,6 +174,9 @@ var jelly_boss_grid: Array = []
 # Chance per copy per match group that Jelly Farmer lays a layer. Instance var so
 # tests and scenarios can force a roll; never saved.
 var jelly_farmer_chance: float = RunData.JELLY_FARMER_LAY_CHANCE
+# Test hook (#186): >= 0 replaces the Charger chance. Read from board_state
+# "charger_chance" in deserialize, never saved.
+var charger_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
@@ -3261,6 +3264,16 @@ func _apply_gravity(direction: String = "down") -> void:
 		tween.kill()
 
 
+# Charger (#186): a refilled candy may come in charged.
+func _roll_charge(tile: Tile) -> void:
+	var chance: float = charger_chance_override
+	if chance < 0.0:
+		chance = Lightning.charge_chance(RunData.count_joker_copies("charger"))
+	if chance > 0.0 and randf() < chance:
+		tile.set_charged(true)
+		RunData.stat_add("charged_spawned", 1)
+
+
 func _refill(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
@@ -3280,6 +3293,7 @@ func _refill(direction: String = "down") -> void:
 			# Tile._draw based on the flag.
 			if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 				(tile as Tile).set_shiny(true)
+			_roll_charge(tile as Tile)
 			_gardener_roll(Vector2i(x, y))
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:
@@ -3478,6 +3492,7 @@ func deserialize(data: Dictionary) -> void:
 			_jelly_set(bc, int(jelly_grid[x][y]), int(boss_flat[bidx]) if bidx < boss_flat.size() else 0)
 	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
+	charger_chance_override = float(data.get("charger_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()

@@ -267,6 +267,11 @@ static func _build_catalog() -> Array:
 			"Each match has a 25% chance to lay 1 jelly layer under every candy in it (max 3 per cell), after that match peels. Every jelly layer a match peels adds +25 base points; layers the Jelly boss put down add +10. Each extra copy rolls again and pays more.",
 			65,  "on_match", "uncommon"))
 
+	# Charger (#186): refilled candies may arrive charged (Board._roll_charge).
+	list.append(_make("charger",         "Charger",
+			"Each new candy that falls onto the board has an 8% chance to be charged. A charged candy fires chain lightning when it pops.",
+			65,  "passive", "uncommon"))
+
 	return list
 
 
