@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.299"
+const VERSION: String = "0.300"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1167,10 +1167,12 @@ func upgrade_cost(id: String) -> int:
 
 
 # Buy one more copy of upgrade `id`. False (and nothing spent) when the id is
-# unknown or the player can't afford it.
+# unknown, already at its copy limit, or the player can't afford it.
 func buy_upgrade(id: String) -> bool:
 	if Upgrades.by_id(id).is_empty():
 		push_error("[RunData] buy_upgrade: unknown upgrade '%s'" % id)
+		return false
+	if Upgrades.at_max(id):
 		return false
 	if not spend_gold(upgrade_cost(id)):
 		return false
