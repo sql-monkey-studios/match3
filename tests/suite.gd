@@ -45,6 +45,7 @@ func run() -> int:
 	_test_row_column_jokers()
 	_test_hot_upgrades()
 	_test_long_bolt()
+	_test_lightning_boosters()
 	_test_hot_cells()
 	_test_jelly_farmer()
 	_test_feedback_payload()
@@ -1913,6 +1914,135 @@ func _test_long_bolt() -> void:
 	RunData.joker_slots = saved_slots
 	RunData.upgrade_counts = saved_counts
 	RunData.gold = saved_gold
+
+
+# Fork (#188) and Charge Rate (#189): chain lightning boosters.
+func _test_lightning_boosters() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
+	var saved_gold: int = RunData.gold
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["penny"]
+	var fork: String = Upgrades.UPGRADE_FORK
+	var rate: String = Upgrades.UPGRADE_CHARGE_RATE
+	# A1: catalog entries, gates, limits, ASCII/Latin-1 text.
+	var uf: Dictionary = Upgrades.by_id(fork)
+	var ur: Dictionary = Upgrades.by_id(rate)
+	_check(not uf.is_empty() and uf.kind == Upgrades.KIND_LIGHTNING_BOOST and int(uf.max_copies) == 4 and uf.requires_any_joker == ["charger"] and uf.requires_any_upgrade == [Upgrades.UPGRADE_LIGHTNING], "fork: catalog entry, gates and limit")
+	_check(not ur.is_empty() and ur.kind == Upgrades.KIND_LIGHTNING_BOOST and int(ur.max_copies) == 10 and String(ur.requires_joker) == "charger", "charge rate: catalog entry, Charger gate and limit")
+	var ascii_ok: bool = true
+	for u in [uf, ur]:
+		for ch in String(u.name) + String(u.description):
+			if ch.unicode_at(0) > 126:
+				ascii_ok = false
+	_check(ascii_ok, "fork / charge rate: ASCII name and description")
+	# A2: fork_bolts and fork_count.
+	_check(Upgrades.fork_bolts(0) == 1 and Upgrades.fork_bolts(1) == 2 and Upgrades.fork_bolts(4) == 5 and Upgrades.fork_bolts(5) == 5 and Upgrades.fork_bolts(-1) == 1, "fork: bolts 1 + copies, capped at 5")
+	_check(Lightning.fork_count() == 1, "fork: no copies, 1 bolt")
+	RunData.upgrade_counts = {fork: 3}
+	_check(Lightning.fork_count() == 4 and Lightning.chain_length() == 3, "fork: 3 copies fire 4 bolts, hops unchanged")
+	# A3: offerable gating and limit.
+	RunData.upgrade_counts = {}
+	_check(not Upgrades.offerable(fork), "fork gating: not offered with neither")
+	RunData.joker_slots = ["charger"]
+	_check(Upgrades.offerable(fork), "fork gating: offered with Charger")
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 1}
+	_check(Upgrades.offerable(fork), "fork gating: offered with the Lightning upgrade")
+	RunData.joker_slots = ["charger"]
+	RunData.upgrade_counts = {fork: 3}
+	_check(Upgrades.offerable(fork), "fork limit: 3 copies still offered")
+	RunData.gold = 10000
+	_check(RunData.buy_upgrade(fork) and not Upgrades.offerable(fork) and not RunData.buy_upgrade(fork) and RunData.upgrade_count(fork) == 4, "fork limit: 4th copy buys, 5th refused")
+	_check(Upgrades.status_line(fork, 0) == "Owned: 0 · next: 2 bolts per pop" and Upgrades.status_line(fork, 2) == "Owned: 2 · 3 bolts per pop (next: 4)" and Upgrades.status_line(fork, 4) == "Owned: 4 · 5 bolts per pop (max)", "fork: status lines")
+	# A4: charge rate gating, math, status.
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 1}
+	_check(not Upgrades.offerable(rate), "charge rate gating: the Lightning upgrade alone does not open it")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["charger"]
+	_check(Upgrades.offerable(rate), "charge rate gating: offered with Charger")
+	RunData.upgrade_counts = {rate: 10}
+	_check(not Upgrades.offerable(rate), "charge rate limit: not offered at 10")
+	_check(is_equal_approx(Upgrades.charge_rate_bonus(0), 0.0) and is_equal_approx(Upgrades.charge_rate_bonus(1), 0.03) and is_equal_approx(Upgrades.charge_rate_bonus(10), 0.30) and is_equal_approx(Upgrades.charge_rate_bonus(11), 0.30), "charge rate: 3% per copy, capped at 30%")
+	_check(Upgrades.status_line(rate, 0) == "Owned: 0 · +0% charge chance, 0 charged at start (next: +3%, 1)" and Upgrades.status_line(rate, 10) == "Owned: 10 · +30% charge chance, 10 charged at start (max)", "charge rate: status lines")
+	# _roll_charge adds the bonus only with Charger (seam: stat + flag over many rolls).
+	var b: Board = Board.new()
+	RunData.upgrade_counts = {rate: 10}
+	RunData.joker_slots = ["penny"]
+	var charged: int = 0
+	for i in range(200):
+		var t: Tile = Tile.new()
+		b._roll_charge(t)
+		if t.is_charged:
+			charged += 1
+		t.free()
+	_check(charged == 0, "charge rate: no bonus without Charger")
+	RunData.joker_slots = ["charger"]
+	seed(189)
+	charged = 0
+	for i in range(1000):
+		var t: Tile = Tile.new()
+		b._roll_charge(t)
+		if t.is_charged:
+			charged += 1
+		t.free()
+	# 1 copy 8% + 30% = 38%.
+	_check(charged >= 330 and charged <= 430, "charge rate: Charger + 10 copies charge about 38%% (got %d/1000)" % charged)
+	b.free()
+	# A5: round start charges.
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			b2.grid[x][y] = Tile.new()
+	(b2.grid[0][0] as Tile).is_super = true
+	(b2.grid[1][0] as Tile).is_wildcard = true
+	(b2.grid[2][0] as Tile).is_bomb = true
+	(b2.grid[3][0] as Tile).is_cotton_candy = true
+	(b2.grid[4][0] as Tile).is_stone = true
+	(b2.grid[5][0] as Tile).set_charged(true)
+	RunData.upgrade_counts = {rate: 4}
+	var cells: Array = b2._round_start_charge_cells(4)
+	var distinct: Dictionary = {}
+	var plain: bool = true
+	for c in cells:
+		distinct[c] = true
+		var t: Tile = b2.grid[c.x][c.y]
+		if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_charged:
+			plain = false
+	_check(cells.size() == 4 and distinct.size() == 4 and plain, "charge round start: 4 distinct plain candies")
+	_check(b2._round_start_charge_cells(25).size() == 10 and b2._round_start_charge_cells(0).is_empty(), "charge round start: capped at 10, 0 gives none")
+	b2.charge_round_start()
+	var now_charged: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b2.grid[x][y] as Tile).is_charged:
+				now_charged += 1
+	_check(now_charged == 5 and int(RunData.round_stats["cur"].get("charged_start", 0)) == 4, "charge round start: 4 newly charged (plus the 1 already), stat counts them")
+	RunData.joker_slots = ["penny"]
+	b2.charge_round_start()
+	now_charged = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b2.grid[x][y] as Tile).is_charged:
+				now_charged += 1
+	_check(now_charged == 5, "charge round start: nothing without Charger")
+	_free_board_tiles(b2)
+	b2.free()
+	# A6: _needs_note names the right joker.
+	RunData.joker_slots = ["penny"]
+	RunData.upgrade_counts = {rate: 1}
+	_check("".join(Upgrades.owned_lines()).contains("needs the Charger joker"), "needs note: charge rate names the Charger")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_HOTTER: 1}
+	_check("".join(Upgrades.owned_lines()).contains("needs the Hot Cells joker"), "needs note: hotter still names Hot Cells")
+	RunData.joker_slots = saved_slots
+	RunData.upgrade_counts = saved_counts
+	RunData.gold = saved_gold
+	RunData.round_stats = saved_stats
 
 
 # Hot Cells (#132): the joker on the Board.

@@ -20,6 +20,9 @@ const UPGRADE_QUICKER: String = "quicker"
 const UPGRADE_SEARING: String = "searing"
 # Chain lightning boosters (#187): joker-gated, with a copy limit.
 const UPGRADE_CHAIN_LENGTH: String = "chain_length"
+# Fork (#188) and Charge Rate (#189).
+const UPGRADE_FORK: String = "fork"
+const UPGRADE_CHARGE_RATE: String = "charge_rate"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # each copy is a 5% roll, see chance()
@@ -45,6 +48,12 @@ const HOT_JOKER: String = "hot_cells"
 # the Lightning upgrade (#262) is owned. Long Bolt: +1 hop per copy, max 6 copies.
 const CHARGER_JOKER: String = "charger"
 const CHAIN_LENGTH_MAX_COPIES: int = 6
+# Fork (#188): +1 bolt per charged pop per copy, max 4 copies (5 bolts).
+const FORK_MAX_COPIES: int = 4
+# Charge Rate (#189): +3% charge chance per copy (Charger only) and 1 charged
+# candy per copy at round start, max 10 copies.
+const CHARGE_RATE_PER_COPY: float = 0.03
+const CHARGE_RATE_MAX_COPIES: int = 10
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -110,6 +119,23 @@ static func _build_catalog() -> Array:
 			"max_copies": CHAIN_LENGTH_MAX_COPIES,
 			"description": "Chain lightning: every bolt hops 1 more time per copy (3 hops to start, up to 9).",
 		},
+		{
+			"id": UPGRADE_FORK,
+			"name": "Forked Bolt",
+			"kind": KIND_LIGHTNING_BOOST,
+			"requires_any_joker": [CHARGER_JOKER],
+			"requires_any_upgrade": [UPGRADE_LIGHTNING],
+			"max_copies": FORK_MAX_COPIES,
+			"description": "Chain lightning: every charged pop fires 1 more bolt per copy (1 bolt to start, up to 5).",
+		},
+		{
+			"id": UPGRADE_CHARGE_RATE,
+			"name": "Overcharge",
+			"kind": KIND_LIGHTNING_BOOST,
+			"requires_joker": CHARGER_JOKER,
+			"max_copies": CHARGE_RATE_MAX_COPIES,
+			"description": "Charger: refills are 3% more likely per copy to arrive charged, and each copy charges 1 random candy when a round starts.",
+		},
 	]
 
 
@@ -165,6 +191,16 @@ static func chain_hops(copies: int) -> int:
 	return Lightning.BASE_CHAIN_LENGTH + clampi(copies, 0, CHAIN_LENGTH_MAX_COPIES)
 
 
+# Fork (#188): bolts per charged pop with `copies` owned, capped at the copy limit.
+static func fork_bolts(copies: int) -> int:
+	return Lightning.BASE_FORKS + clampi(copies, 0, FORK_MAX_COPIES)
+
+
+# Charge Rate (#189): extra charge chance with `copies` owned, capped at the copy limit.
+static func charge_rate_bonus(copies: int) -> float:
+	return CHARGE_RATE_PER_COPY * clampi(copies, 0, CHARGE_RATE_MAX_COPIES)
+
+
 # Is the upgrade's gate open? requires_joker: that joker must be owned (joker_slots).
 # requires_any_joker / requires_any_upgrade: at least one of them must be owned.
 static func gate_met(u: Dictionary) -> bool:
@@ -194,8 +230,9 @@ static func at_max(id: String) -> bool:
 static func _needs_note(u: Dictionary) -> String:
 	if gate_met(u):
 		return ""
-	if String(u.get("requires_joker", "")) != "":
-		return " · needs the Hot Cells joker"
+	var req: String = String(u.get("requires_joker", ""))
+	if req != "":
+		return " · needs the %s joker" % String(Jokers.by_id(req).get("name", req))
 	return " · needs the Charger joker or the Lightning upgrade"
 
 
@@ -289,6 +326,18 @@ static func _lightning_status(id: String, owned: int) -> String:
 		if owned >= CHAIN_LENGTH_MAX_COPIES:
 			return "Owned: %d · bolts hop %d times (max)" % [owned, chain_hops(owned)]
 		return "Owned: %d · bolts hop %d times (next: %d)" % [owned, chain_hops(owned), chain_hops(owned + 1)]
+	if id == UPGRADE_FORK:
+		if owned <= 0:
+			return "Owned: 0 · next: %d bolts per pop" % fork_bolts(1)
+		if owned >= FORK_MAX_COPIES:
+			return "Owned: %d · %d bolts per pop (max)" % [owned, fork_bolts(owned)]
+		return "Owned: %d · %d bolts per pop (next: %d)" % [owned, fork_bolts(owned), fork_bolts(owned + 1)]
+	if id == UPGRADE_CHARGE_RATE:
+		var n: int = mini(owned, CHARGE_RATE_MAX_COPIES)
+		var line: String = "Owned: %d · +%d%% charge chance, %d charged at start" % [owned, roundi(charge_rate_bonus(n) * 100.0), n]
+		if owned >= CHARGE_RATE_MAX_COPIES:
+			return line + " (max)"
+		return line + " (next: +%d%%, %d)" % [roundi(charge_rate_bonus(owned + 1) * 100.0), owned + 1]
 	return "Owned: %d" % owned
 
 

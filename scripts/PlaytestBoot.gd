@@ -141,6 +141,7 @@ static func place_board(board: Node) -> void:
 		board.get_parent().target_score = int(sc.target)   # e.g. one swap wins the round
 		board.get_parent()._refresh_ui(board.score)        # show the new target in the HUD
 	board.deserialize(Scenarios.board_data(sc))
+	Scenarios.apply_round_start(sc, board)
 	var cells: Dictionary = {}
 	for c in sc.get("swap", []):
 		cells[c] = true

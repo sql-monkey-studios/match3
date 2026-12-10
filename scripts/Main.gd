@@ -154,6 +154,8 @@ func _ready() -> void:
 		RunData.quick_hands_available = RunData.purchased_vouchers.has(Vouchers.VOUCHER_QUICK_HANDS)
 		# Hot Cells (#132): the first batch of glowing cells (a no-op without the joker).
 		board.start_hot_cells()
+		# Charge Rate (#189): charged candies at round start (a no-op without Charger).
+		board.charge_round_start()
 	else:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
