@@ -334,7 +334,7 @@ static func _lightning_status(id: String, owned: int) -> String:
 		return "Owned: %d · %d bolts per pop (next: %d)" % [owned, fork_bolts(owned), fork_bolts(owned + 1)]
 	if id == UPGRADE_CHARGE_RATE:
 		var n: int = mini(owned, CHARGE_RATE_MAX_COPIES)
-		var line: String = "Owned: %d · +%d%% charge chance, %d charged at start" % [owned, roundi(charge_rate_bonus(n) * 100.0), n]
+		var line: String = "Owned: %d · +%d%%, %d at start" % [owned, roundi(charge_rate_bonus(n) * 100.0), n]
 		if owned >= CHARGE_RATE_MAX_COPIES:
 			return line + " (max)"
 		return line + " (next: +%d%%, %d)" % [roundi(charge_rate_bonus(owned + 1) * 100.0), owned + 1]

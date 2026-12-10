@@ -1968,7 +1968,7 @@ func _test_lightning_boosters() -> void:
 	RunData.upgrade_counts = {rate: 10}
 	_check(not Upgrades.offerable(rate), "charge rate limit: not offered at 10")
 	_check(is_equal_approx(Upgrades.charge_rate_bonus(0), 0.0) and is_equal_approx(Upgrades.charge_rate_bonus(1), 0.03) and is_equal_approx(Upgrades.charge_rate_bonus(10), 0.30) and is_equal_approx(Upgrades.charge_rate_bonus(11), 0.30), "charge rate: 3% per copy, capped at 30%")
-	_check(Upgrades.status_line(rate, 0) == "Owned: 0 · +0% charge chance, 0 charged at start (next: +3%, 1)" and Upgrades.status_line(rate, 10) == "Owned: 10 · +30% charge chance, 10 charged at start (max)", "charge rate: status lines")
+	_check(Upgrades.status_line(rate, 0) == "Owned: 0 · +0%, 0 at start (next: +3%, 1)" and Upgrades.status_line(rate, 10) == "Owned: 10 · +30%, 10 at start (max)", "charge rate: status lines")
 	# _roll_charge adds the bonus only with Charger (seam: stat + flag over many rolls).
 	var b: Board = Board.new()
 	RunData.upgrade_counts = {rate: 10}
