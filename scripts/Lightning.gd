@@ -10,6 +10,8 @@ const BASE_CHAIN_LENGTH: int = 3
 const BASE_FORKS: int = 1
 # Safety cap: lightning pops per swap (per _resolve_cascade call).
 const POPS_PER_SWAP_CAP: int = 24
+# Charger joker (#186): chance per copy that a refilled candy is charged.
+const CHARGE_CHANCE_PER_COPY: float = 0.08
 
 # A bolt may step to any of the 8 neighbours.
 const DIRS8: Array[Vector2i] = [
@@ -25,6 +27,15 @@ static func chain_length() -> int:
 
 static func fork_count() -> int:
 	return BASE_FORKS
+
+
+# Charger (#186): chance a refilled candy is charged. Each copy is its own 8%
+# roll; rate_bonus (#189: +0.03 per upgrade copy) is added, clamped to 1.
+static func charge_chance(copies: int, rate_bonus: float = 0.0) -> float:
+	if copies <= 0 and rate_bonus <= 0.0:
+		return 0.0
+	var base: float = 1.0 - pow(1.0 - CHARGE_CHANCE_PER_COPY, maxi(copies, 0))
+	return clampf(base + rate_bonus, 0.0, 1.0)
 
 
 # Fire fork-count bolts from every origin (FIFO). Each bolt makes up to

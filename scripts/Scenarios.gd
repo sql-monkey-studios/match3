@@ -180,6 +180,16 @@ static func all() -> Array:
 			"expect": {"jelly_farmer_pay_min": 75, "jelly_farmer_laid_min": 3},
 		},
 		{
+			"name": "charger_refill",
+			"about": "Charger: candies that fall in after a match arrive charged (#186).",
+			"try": "Swap the highlighted candies: the 3-match clears three candies and, with the charge chance forced to 100%, all three new candies that fall in show the charged spark.",
+			"jokers": ["charger"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"charger_chance": 1.0},
+			"expect": {"charged_spawned_min": 3},
+		},
+		{
 			"name": "hot_cells_pile_up",
 			"about": "Hot Cells: a match on a glowing cell pays +75 and uses it up; the swap is the 3rd, so 1 more cell glows (cap 4) (#132).",
 			"try": "Swap the highlighted candies: the 3-match covers the glowing cell at the top row (+75 base points, the glow goes out) and one new cell starts to glow.",
