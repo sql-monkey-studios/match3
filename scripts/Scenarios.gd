@@ -233,12 +233,13 @@ static func all() -> Array:
 		},
 		{
 			"name": "blast_upgrade",
-			"about": "Blast upgrade x90 (99% a match): the match also explodes a 3x3 (#260).",
+			"about": "Blast upgrade (chance forced to 100%): the match also explodes a 3x3 (#260).",
 			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
 			"jokers": [],
-			"upgrades": {Upgrades.UPGRADE_BLAST: 90},
+			"upgrades": {Upgrades.UPGRADE_BLAST: 1},
 			"cells": plain_match_board,
 			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
 			"expect": {"big_pop_min": 9},
 		},
 		{
@@ -265,12 +266,13 @@ static func all() -> Array:
 		},
 		{
 			"name": "lightning_upgrade",
-			"about": "Lightning upgrade x90 (99% a match): a plain match fires a 3-hop bolt from one of its candies (#262).",
+			"about": "Lightning upgrade (chance forced to 100%): a plain match fires a 3-hop bolt from one of its candies (#262).",
 			"try": "Make the highlighted swap: a bolt leaves one of the matched candies and pops up to 3 neighbouring candies with the match.",
 			"jokers": [],
-			"upgrades": {Upgrades.UPGRADE_LIGHTNING: 90},
+			"upgrades": {Upgrades.UPGRADE_LIGHTNING: 1},
 			"cells": plain_match_board,
 			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
 			"expect": {"lightning_min": 1, "lightning_max": 24, "lightning_credited_min": 1},
 		},
 		{

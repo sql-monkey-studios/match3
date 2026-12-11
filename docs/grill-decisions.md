@@ -95,7 +95,7 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 - **Q56 Endless and replayability:** add a shop category of non-joker upgrades that stack without limit, each copy raising the chance (or frequency) of an effect on matches. Austin: "we need to add more to the shop to buy instead of jokers ... upgrades ... that scale infinitely depending how much you buy."
 - **Q57 Where upgrades live:** their own "Upgrades" row in the shop, beside jokers and items.
 - **Q58 Scaling:** most are a chance per match with a soft cap; some trigger every Nth match instead, depending on the effect.
-- **Q59 Chance curve and price:** each copy is its own 5% roll, so the chance is 1 - 0.95^copies (5 copies about 23%, 10 about 40%, 20 about 64%; never 100%). Price starts around 30g and rises 50% per copy owned.
+- **Q59 Chance curve and price:** each copy is its own 5% roll, so the chance is 1 - 0.95^copies (5 copies about 23%, 10 about 40%, 20 about 64%; never 100%). Price starts around 30g and rises 50% per copy owned. **Changed 2026-12-11 (#302, Austin):** one copy was too rare in short early rounds; now 20% at one copy, +10% per extra copy, capped at 90%. Price unchanged.
 - **Q60 Row size:** 3 upgrades per visit, rerolled with the rest of the shop (while fewer than 3 exist, the row shows them all).
 - **Q61 First set:** Blast (chance a match also explodes a 3x3 around one of its tiles) and Spark (every Nth match leaves a wildcard: N = 12 at one copy, minus 1 per extra copy, minimum 4). Blast's extra pops score and count toward win conditions like matched tiles (as Q42).
 - **Q62 Lightning upgrade:** waits for the chain-lightning epic (#184); added after it lands.

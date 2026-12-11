@@ -2,8 +2,8 @@ extends RefCounted
 class_name Upgrades
 
 # Shop upgrades (#259): non-joker buys in their own "Upgrades" shop row that
-# stack without limit (grill round 6, Q56-Q61). Each copy is its own 5% roll
-# for chance upgrades (chance = 1 - 0.95^copies, never 100%); some trigger
+# stack without limit (grill round 6, Q56-Q61). Chance upgrades fire 20% of
+# the time at one copy, +10% per extra copy, capped at 90% (#302); some trigger
 # every Nth match instead. Price starts at 30g and rises 50% per copy owned.
 # Owned counts live in RunData.upgrade_counts (saved). Upgrades are not
 # jokers: Joker Polish, Mirror and Relay never touch them.
@@ -25,14 +25,18 @@ const UPGRADE_FORK: String = "fork"
 const UPGRADE_CHARGE_RATE: String = "charge_rate"
 
 # Catalog "kind" values.
-const KIND_CHANCE: String = "chance"        # each copy is a 5% roll, see chance()
+const KIND_CHANCE: String = "chance"        # 20% + 10% per extra copy, see chance()
 const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_interval()
 const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by id (#132)
 const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning boosters (#187)
 
 const BASE_COST: int = 30
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
-const CHANCE_PER_COPY: float = 0.05
+# Chance upgrades (#302, Austin 2026-12-11): 20% at one copy, +10% per extra
+# copy, capped below 100% (8 copies reach the cap).
+const CHANCE_BASE: float = 0.20
+const CHANCE_PER_EXTRA_COPY: float = 0.10
+const CHANCE_CAP: float = 0.90
 const ROW_SIZE: int = 3             # upgrades offered per shop visit
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
@@ -153,7 +157,7 @@ static func cost(owned: int) -> int:
 static func chance(copies: int) -> float:
 	if copies <= 0:
 		return 0.0
-	return 1.0 - pow(1.0 - CHANCE_PER_COPY, copies)
+	return minf(CHANCE_CAP, CHANCE_BASE + CHANCE_PER_EXTRA_COPY * float(copies - 1))
 
 
 # Spark interval: matches per wildcard with `copies` owned (0 = never).
@@ -269,10 +273,12 @@ static func roll_row(n: int = ROW_SIZE) -> Array:
 
 
 # One line on what the owned copies do now and what the next copy brings,
-# e.g. "Owned: 2 · 9.8% per match (next: 14.3%)".
+# e.g. "Owned: 2 · 30% per match (next: 40%)".
 static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == KIND_CHANCE:
+		if chance(owned + 1) <= chance(owned):
+			return "Owned: %d · %s per match (max)" % [owned, _pct(chance(owned))]
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
 	if u.get("kind", "") == KIND_EVERY_NTH:
 		if owned <= 0:
@@ -346,4 +352,7 @@ static func _every(n: int) -> String:
 
 
 static func _pct(p: float) -> String:
-	return "%.1f%%" % (p * 100.0)
+	var pct: float = p * 100.0
+	if is_equal_approx(pct, roundf(pct)):
+		return "%d%%" % roundi(pct)
+	return "%.1f%%" % pct

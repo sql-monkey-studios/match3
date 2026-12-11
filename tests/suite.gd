@@ -2409,10 +2409,13 @@ func _test_upgrades() -> void:
 	var blast: String = Upgrades.UPGRADE_BLAST
 	# Chance curve: each copy is its own 5% roll (grill Q59).
 	_check(Upgrades.chance(0) == 0.0, "upgrades: 0 copies never fire")
-	_check(is_equal_approx(Upgrades.chance(1), 0.05), "upgrades: 1 copy = 5%")
-	_check(absf(Upgrades.chance(5) - 0.2262) < 0.001, "upgrades: 5 copies ~22.6%")
-	_check(absf(Upgrades.chance(10) - 0.4013) < 0.001, "upgrades: 10 copies ~40.1%")
-	_check(Upgrades.chance(500) < 1.0, "upgrades: never 100%")
+	_check(is_equal_approx(Upgrades.chance(1), 0.20), "upgrades: 1 copy = 20% (#302)")
+	_check(is_equal_approx(Upgrades.chance(2), 0.30), "upgrades: 2 copies = 30%")
+	_check(is_equal_approx(Upgrades.chance(5), 0.60), "upgrades: 5 copies = 60%")
+	_check(is_equal_approx(Upgrades.chance(8), 0.90), "upgrades: 8 copies reach the 90% cap")
+	_check(is_equal_approx(Upgrades.chance(500), 0.90), "upgrades: capped at 90%, never 100%")
+	_check(Upgrades.status_line("blast", 1) == "Owned: 1 · 20% per match (next: 30%)", "upgrades: chance status line")
+	_check(Upgrades.status_line("blast", 8) == "Owned: 8 · 90% per match (max)", "upgrades: chance status at cap")
 	# Price: 30g, +50% per copy owned.
 	_check(Upgrades.cost(0) == 30 and Upgrades.cost(1) == 45 and Upgrades.cost(2) == 68,
 		"upgrades: cost 30 / 45 / 68")
@@ -2448,7 +2451,8 @@ func _test_upgrades() -> void:
 	var lg2: Dictionary = {"cells": [Vector2i(0, 5), Vector2i(1, 5), Vector2i(2, 5)]}
 	RunData.upgrade_counts = {}
 	_check(lb._lightning_upgrade_origins([lg1, lg2], {}).is_empty(), "lightning upgrade: no copies, no origins")
-	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 500}   # ~100%
+	RunData.upgrade_counts = {Upgrades.UPGRADE_LIGHTNING: 1}
+	lb.upgrade_chance_override = 1.0   # force every roll (#302 caps the real chance at 90%)
 	var lo: Array = lb._lightning_upgrade_origins([lg1, lg2], {})
 	_check(lo.size() == 2 and lo[0] in lg1.cells and lo[1] in lg2.cells,
 		"lightning upgrade: each rolling group gives one origin in its own cells")

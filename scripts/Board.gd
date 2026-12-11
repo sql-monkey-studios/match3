@@ -177,6 +177,9 @@ var jelly_farmer_chance: float = RunData.JELLY_FARMER_LAY_CHANCE
 # Test hook (#186): >= 0 replaces the Charger chance. Read from board_state
 # "charger_chance" in deserialize, never saved.
 var charger_chance_override: float = -1.0
+# Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
+# upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
+var upgrade_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
@@ -2463,7 +2466,7 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_BLAST)
 	if copies <= 0:
 		return
-	var p: float = Upgrades.chance(copies)
+	var p: float = _upgrade_chance(copies)
 	for g in groups:
 		var cells: Array = g.cells
 		if cells.is_empty() or randf() >= p:
@@ -2556,6 +2559,13 @@ func _lightning_origins(matches: Array, wave: Dictionary, spawn_plan: Dictionary
 	return out
 
 
+# Chance a chance upgrade fires with `copies` owned; the test hook overrides it.
+func _upgrade_chance(copies: int) -> float:
+	if upgrade_chance_override >= 0.0:
+		return upgrade_chance_override
+	return Upgrades.chance(copies)
+
+
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
 # a hit one of its cells (never a super-spawn cell, which survives) becomes a
 # bolt origin even though the candy is not charged. Same random-walk rules and
@@ -2566,7 +2576,7 @@ func _lightning_upgrade_origins(groups: Array, spawn_plan: Dictionary) -> Array:
 	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_LIGHTNING)
 	if copies <= 0:
 		return out
-	var p: float = Upgrades.chance(copies)
+	var p: float = _upgrade_chance(copies)
 	for g in groups:
 		if randf() >= p:
 			continue
@@ -3526,6 +3536,7 @@ func deserialize(data: Dictionary) -> void:
 	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	charger_chance_override = float(data.get("charger_chance", -1.0))
+	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()
