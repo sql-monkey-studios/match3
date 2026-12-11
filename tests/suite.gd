@@ -60,6 +60,7 @@ func run() -> int:
 	_test_gardener()
 	_test_charger()
 	_test_orchard_keeper()
+	_test_stonemason()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -3251,6 +3252,79 @@ func _test_charger() -> void:
 	b2.grid = _empty_board_grid()
 	b2.deserialize({"grid": [], "jelly": [], "charger_chance": 1.0})
 	_check(b2.charger_chance_override == 1.0, "charger: board_state test hook is read by deserialize")
+	b.free()
+	b2.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Stonemason (#117): refilled candies may arrive as stones, capped, weighted to weak stones.
+func _test_stonemason() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	var j: Dictionary = Jokers.by_id("stonemason")
+	_check(not j.is_empty() and j.name == "Stonemason" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 60, "stonemason: catalog entry (passive, uncommon, 60g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("10%"), "stonemason: ASCII description naming 10%")
+	_check(RunData.stonemason_chance(0) == 0.0, "stonemason chance: 0 copies = 0")
+	_check(is_equal_approx(RunData.stonemason_chance(1), 0.10), "stonemason chance: 1 copy = 10%")
+	_check(is_equal_approx(RunData.stonemason_chance(2), 0.19), "stonemason chance: 2 copies = 1 - 0.9^2 = 19%")
+	_check(RunData.stonemason_hp(0.0) == 1 and RunData.stonemason_hp(0.59) == 1 and RunData.stonemason_hp(0.6) == 2 and RunData.stonemason_hp(0.89) == 2 and RunData.stonemason_hp(0.9) == 3 and RunData.stonemason_hp(0.999) == 3, "stonemason hp: 60/30/10 split of the roll")
+	_check(RunData.stats_new().has("stones_spawned"), "stonemason: stat key")
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	RunData.joker_slots = []
+	var made: int = 0
+	for i in range(200):
+		var t: Tile = Tile.new()
+		if b._stonemason_roll(t):
+			made += 1
+		t.free()
+	_check(made == 0, "stonemason: no copies, no stones")
+	b.stone_chance_override = 1.0
+	b.stone_hp_override = 3
+	var t1: Tile = Tile.new()
+	_check(b._stonemason_roll(t1) and t1.is_stone and t1.stone_hp == 3 and t1.stone_max == 3, "stonemason: override 1.0 makes a 3-hit stone")
+	_check(int(RunData.round_stats["cur"].get("stones_spawned", 0)) == 1, "stonemason: stones_spawned counts it")
+	t1.free()
+	# Cap: fill the board with stones up to the cap, then no more.
+	var placed: Array = []
+	for i in range(RunData.STONEMASON_STONE_CAP):
+		var s: Tile = Tile.new()
+		s.set_stone(true, 1)
+		b.grid[i][0] = s
+		placed.append(s)
+	var over: Tile = Tile.new()
+	_check(not b._stonemason_roll(over) and not over.is_stone, "stonemason: no new stone at the cap")
+	over.free()
+	for i in range(RunData.STONEMASON_STONE_CAP):
+		b.grid[i][0] = null
+		(placed[i] as Tile).free()
+	# One copy: about 10% of refills, each new stone has 1-3 hits.
+	b.stone_chance_override = -1.0
+	b.stone_hp_override = 0
+	RunData.joker_slots = ["stonemason"]
+	seed(117)
+	made = 0
+	var hp_ok: bool = true
+	for i in range(1000):
+		var t: Tile = Tile.new()
+		if b._stonemason_roll(t):
+			made += 1
+			if t.stone_hp < 1 or t.stone_hp > 3:
+				hp_ok = false
+		t.free()
+	_check(made >= 60 and made <= 140 and hp_ok, "stonemason: about 10%% of refills become stones with 1-3 hits (got %d/1000)" % made)
+	RunData.joker_slots = ["mirror", "stonemason"]
+	_check(RunData.count_joker_copies("stonemason") == 2, "stonemason: a Mirror counts as a second copy")
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "stone_chance": 1.0, "stone_hp": 2})
+	_check(b2.stone_chance_override == 1.0 and b2.stone_hp_override == 2, "stonemason: board_state test hooks are read by deserialize")
 	b.free()
 	b2.free()
 	RunData.joker_slots = saved_slots

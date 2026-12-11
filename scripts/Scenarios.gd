@@ -191,6 +191,18 @@ static func all() -> Array:
 			"expect": {"charged_spawned_min": 3},
 		},
 		{
+			"name": "stonemason_refill",
+			"about": "Stonemason: candies that fall in after a match arrive as 2-hit stones (#117).",
+			"try": "Swap the highlighted candies: the 3-match clears three candies and, with the stone chance forced to 100%, the three new ones that fall into the top row are 2-hit stones.",
+			"jokers": ["stonemason"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"stone_chance": 1.0, "stone_hp": 2},
+			"expect": {"stones_spawned_min": 3},
+			"expect_stones": {Vector2i(3, 0): 2, Vector2i(4, 0): 2, Vector2i(5, 0): 2},
+			"expect_stone_count": 3,
+		},
+		{
 			"name": "hot_cells_pile_up",
 			"about": "Hot Cells: a match on a glowing cell pays +75 and uses it up; the swap is the 3rd, so 1 more cell glows (cap 4) (#132).",
 			"try": "Swap the highlighted candies: the 3-match covers the glowing cell at the top row (+75 base points, the glow goes out) and one new cell starts to glow.",

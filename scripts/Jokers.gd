@@ -277,6 +277,11 @@ static func _build_catalog() -> Array:
 			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3 gold for every seed hatched, times the copies you own.",
 			70,  "passive", "uncommon"))
 
+	# Stonemason (#117): refilled candies may arrive as stones (Board._stonemason_roll).
+	list.append(_make("stonemason",      "Stonemason",
+			"Each new candy that falls onto the board has a 10% chance per copy to arrive as a stone, up to 4 stones on the board. Most stones take 1 hit to break, some take 2 or 3.",
+			60,  "passive", "uncommon"))
+
 	return list
 
 
