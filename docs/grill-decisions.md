@@ -95,7 +95,7 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 - **Q56 Endless and replayability:** add a shop category of non-joker upgrades that stack without limit, each copy raising the chance (or frequency) of an effect on matches. Austin: "we need to add more to the shop to buy instead of jokers ... upgrades ... that scale infinitely depending how much you buy."
 - **Q57 Where upgrades live:** their own "Upgrades" row in the shop, beside jokers and items.
 - **Q58 Scaling:** most are a chance per match with a soft cap; some trigger every Nth match instead, depending on the effect.
-- **Q59 Chance curve and price:** each copy is its own 5% roll, so the chance is 1 - 0.95^copies (5 copies about 23%, 10 about 40%, 20 about 64%; never 100%). Price starts around 30g and rises 50% per copy owned.
+- **Q59 Chance curve and price:** ~~each copy is its own 5% roll~~ superseded by Q72 (#302). Price starts around 30g and rises 50% per copy owned.
 - **Q60 Row size:** 3 upgrades per visit, rerolled with the rest of the shop (while fewer than 3 exist, the row shows them all).
 - **Q61 First set:** Blast (chance a match also explodes a 3x3 around one of its tiles) and Spark (every Nth match leaves a wildcard: N = 12 at one copy, minus 1 per extra copy, minimum 4). Blast's extra pops score and count toward win conditions like matched tiles (as Q42).
 - **Q62 Lightning upgrade:** waits for the chain-lightning epic (#184); added after it lands.
@@ -121,3 +121,7 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 - **Q70 Payoff:** +75 base points per matched candy on a hot cell, cascades included; the cell is used up at the end of the wave, so Joker Wax, Apprentice and Relay replays pay again in the same wave. Copies (Mirror, Polish, a second copy) double the points only.
 - **Q71 Upgrades unlocked by a joker:** Hotter (+1 cell per spawn), Quicker (spawns 1 swap sooner, min every swap, hidden from the row at the floor) and Searing (+25 per hot candy) are offered in the Upgrades row only while Hot Cells is owned. Owned copies stay if the joker is sold and do nothing. Names are placeholders. The general "joker-gated upgrades" pattern goes to a separate grill session.
 - **Saves:** hot cells and the swap counter are saved mid-round (`hot`, `hot_swaps`), no save version bump.
+
+## 2026-12-11, Chance upgrade curve (Austin, #302)
+
+- **Q72 Chance curve (replaces Q59's 5% per copy):** chance upgrades (Blast, Lightning) fire at 20% with one copy, +10% per extra copy, capped at 90% (reached at 8 copies; never 100%). A tester found one 5% copy could go a whole ante without firing. Price curve is unchanged. Constants in `Upgrades.gd`.
