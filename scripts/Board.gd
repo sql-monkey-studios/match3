@@ -3064,6 +3064,8 @@ func _water_seeds(cleared_cells: Array) -> Array:
 					blast[c] = true
 			"super":
 				res = _hatch_super(res)
+		if RunData.has_active_joker("orchard_keeper"):
+			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
 		seed_hatched.emit(cell, res)
 	_refresh_seed_overlay()
 	return blast.keys()

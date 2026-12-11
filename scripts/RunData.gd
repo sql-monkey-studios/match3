@@ -66,6 +66,18 @@ const JELLY_MAX_LAYERS: int = 3
 const JELLY_FARMER_LAY_CHANCE: float = 0.25
 const JELLY_FARMER_PEEL_PAY: int = 25
 const JELLY_FARMER_BOSS_PAY: int = 10
+
+# Orchard Keeper (#114): every seed hatched while it is owned adds 1 to
+# orchard_hatches (run-long); each round win pays gold per hatch, per copy.
+const ORCHARD_KEEPER_GOLD_PER_HATCH: int = 3  # @balance: owner decision via #114 (no cap)
+
+
+# Base round-win gold for `hatched` seeds and `copies` Orchard Keepers, before
+# the Greed Token multiplier. 0 without copies.
+static func orchard_keeper_pay(hatched: int, copies: int) -> int:
+	if copies <= 0 or hatched <= 0:
+		return 0
+	return hatched * ORCHARD_KEEPER_GOLD_PER_HATCH * copies
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 7
 const CASCADE_EVENTS_PER_ANTE: int = 3
@@ -529,6 +541,9 @@ var max_cascade_depth_this_round: int = 0
 # per B9). Was previously Board-scoped which reset every round — the joker's
 # description implies a rolling count that persists.
 var trickle_match_counter: int = 0
+# Orchard Keeper (#114): seeds hatched while the joker was owned this run.
+# Run-scoped like trickle_match_counter: reset only in start_new_run, saved.
+var orchard_hatches: int = 0
 
 
 func _ready() -> void:
@@ -592,6 +607,7 @@ func start_new_run() -> void:
 	sticky_candy_armed = false
 	max_cascade_depth_this_round = 0
 	trickle_match_counter = 0
+	orchard_hatches = 0
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -1684,7 +1700,7 @@ const SAVED_FIELDS: Array = [
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
-	"max_cascade_depth_this_round", "trickle_match_counter",
+	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
 	"round_stats", "upgrade_counts",
 ]
 

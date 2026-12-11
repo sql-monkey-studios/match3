@@ -521,6 +521,11 @@ func _end_round(won: bool) -> void:
 		if cash_cascade_copies > 0 and RunData.max_cascade_depth_this_round >= 2:
 			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
 			RunData.add_gold(cc_gold)
+		# Orchard Keeper (#114): 3 gold per seed hatched this run, per copy.
+		var orchard_copies: int = RunData.count_joker_copies("orchard_keeper")
+		var orchard_gold: int = int(float(RunData.orchard_keeper_pay(RunData.orchard_hatches, orchard_copies)) * RunData.gold_gain_multiplier())
+		if orchard_gold > 0:
+			RunData.add_gold(orchard_gold)
 		var interest_cap: int = RunData.effective_interest_cap()
 		var interest_base: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
 		# Show the post-Greed-Token amount in the round summary so the displayed
@@ -539,6 +544,8 @@ func _end_round(won: bool) -> void:
 		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
 			RunData.round_number, earned, RunData.moves_remaining,
 		]
+		if orchard_gold > 0:
+			result_text += "\n+%d gold (Orchard Keeper, %d hatched)" % [orchard_gold, RunData.orchard_hatches]
 		if interest > 0:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
 		result_text += "\nTotal: %d gold" % RunData.gold
