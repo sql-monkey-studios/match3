@@ -271,10 +271,12 @@ static func roll_row(n: int = ROW_SIZE) -> Array:
 
 
 # One line on what the owned copies do now and what the next copy brings,
-# e.g. "Owned: 2 · 30.0% per match (next: 40.0%)".
+# e.g. "Owned: 2 · 30% per match (next: 40%)".
 static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == KIND_CHANCE:
+		if chance(owned + 1) <= chance(owned):
+			return "Owned: %d · %s per match (max)" % [owned, _pct(chance(owned))]
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
 	if u.get("kind", "") == KIND_EVERY_NTH:
 		if owned <= 0:
@@ -348,4 +350,7 @@ static func _every(n: int) -> String:
 
 
 static func _pct(p: float) -> String:
-	return "%.1f%%" % (p * 100.0)
+	var pct: float = p * 100.0
+	if is_equal_approx(pct, roundf(pct)):
+		return "%d%%" % roundi(pct)
+	return "%.1f%%" % pct
