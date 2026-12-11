@@ -59,6 +59,7 @@ func run() -> int:
 	_test_seed_packets()
 	_test_gardener()
 	_test_charger()
+	_test_orchard_keeper()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
 	for t in _tiles:
@@ -3254,6 +3255,54 @@ func _test_charger() -> void:
 	b2.free()
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Orchard Keeper (#114): counts hatches while owned, pays 3 gold per hatch per copy.
+func _test_orchard_keeper() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_perm: Array = RunData.permanent_items.duplicate()
+	var saved_hatches: int = RunData.orchard_hatches
+	var j: Dictionary = Jokers.by_id("orchard_keeper")
+	_check(not j.is_empty() and j.name == "Orchard Keeper" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 70, "orchard keeper: catalog entry (passive, uncommon, 70g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 255:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("3 gold"), "orchard keeper: description names 3 gold, no glyphs above U+00FF")
+	# Pay helper: literals from the spec (3 gold per hatch per copy, before Greed Token).
+	_check(RunData.orchard_keeper_pay(3, 1) == 9, "orchard keeper pay: 3 hatched, 1 copy = 9")
+	_check(RunData.orchard_keeper_pay(3, 2) == 18, "orchard keeper pay: 3 hatched, 2 copies = 18")
+	_check(RunData.orchard_keeper_pay(0, 2) == 0 and RunData.orchard_keeper_pay(5, 0) == 0, "orchard keeper pay: nothing hatched or no copies = 0")
+	# Greed Token applies on top (the same expression Main uses at the pay site).
+	RunData.permanent_items = ["greed_token"]
+	var paid: int = int(float(RunData.orchard_keeper_pay(3, 1)) * RunData.gold_gain_multiplier())
+	_check(paid == 11, "orchard keeper pay: Greed Token x1.25 turns 9 into 11 (got %d)" % paid)
+	RunData.permanent_items = []
+	# Counter via Board._water_seeds: only while owned, 1 per hatch not per copy.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	RunData.orchard_hatches = 0
+	RunData.joker_slots = []
+	b.seeds = {Vector2i(4, 4): {"rarity": "common", "timer": 1}}
+	b._water_seeds([Vector2i(4, 4)])
+	_check(RunData.orchard_hatches == 0, "orchard keeper: a hatch without the joker is not counted")
+	RunData.joker_slots = ["orchard_keeper"]
+	b.seeds = {Vector2i(4, 4): {"rarity": "common", "timer": 1}}
+	b._water_seeds([Vector2i(4, 4)])
+	_check(RunData.orchard_hatches == 1, "orchard keeper: a hatch while owned adds 1")
+	b.seeds = {Vector2i(4, 4): {"rarity": "common", "timer": 3}}
+	b._water_seeds([Vector2i(4, 4)])
+	_check(RunData.orchard_hatches == 1, "orchard keeper: watering without a hatch adds nothing")
+	RunData.joker_slots = ["orchard_keeper", "orchard_keeper"]
+	b.seeds = {Vector2i(4, 4): {"rarity": "common", "timer": 1}, Vector2i(1, 1): {"rarity": "common", "timer": 1}}
+	b._water_seeds([Vector2i(4, 4), Vector2i(1, 1)])
+	_check(RunData.orchard_hatches == 3, "orchard keeper: two hatches with two copies add 2, not 4 (got %d)" % RunData.orchard_hatches)
+	_free_board_tiles(b)
+	b.free()
+	_check(RunData.SAVED_FIELDS.has("orchard_hatches"), "orchard keeper: counter is a saved field")
+	RunData.joker_slots = saved_slots
+	RunData.permanent_items = saved_perm
+	RunData.orchard_hatches = saved_hatches
 
 
 func _test_gardener() -> void:

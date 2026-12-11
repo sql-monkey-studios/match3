@@ -272,6 +272,11 @@ static func _build_catalog() -> Array:
 			"Each new candy that falls onto the board has an 8% chance to be charged. A charged candy fires chain lightning when it pops.",
 			65,  "passive", "uncommon"))
 
+	# Orchard Keeper (#114): remembers every seed hatched; pays gold at round win.
+	list.append(_make("orchard_keeper",  "Orchard Keeper",
+			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3 gold for every seed hatched, times the copies you own.",
+			70,  "passive", "uncommon"))
+
 	return list
 
 
