@@ -62,6 +62,7 @@ func run() -> int:
 	_test_orchard_keeper()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
+	_test_candy_shapes_distinct()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -720,6 +721,48 @@ func _test_catalogs() -> void:
 		if Items.shape_multiplier_id_for_type(t) == "":
 			all_colors = false
 	_check(all_colors, "catalog items: shape boost for every tile color")
+
+
+# --- #168 colorblind accessibility: every candy type has its own shape ------
+
+# Colour alone must never be the only difference between candy types: each type
+# keeps a distinct shape name, glyph and HUD icon, and a distinct colour. The
+# per-type draw call in Tile._draw is checked by source so a copy-paste of one
+# shape onto two types fails here.
+func _test_candy_shapes_distinct() -> void:
+	var names: Dictionary = {}
+	var symbols: Dictionary = {}
+	var icons: Dictionary = {}
+	for t in range(6):
+		names[GameUI.shape_name(t)] = true
+		symbols[GameUI.shape_symbol(t)] = true
+		icons[GameUI.shape_icon_path(t)] = true
+	_check(names.size() == 6 and not names.has("candy"), "candy shapes: six distinct shape names")
+	_check(symbols.size() == 6 and not symbols.has("?"), "candy shapes: six distinct shape glyphs")
+	_check(icons.size() == 6 and not icons.has("") and _all_files_exist(icons.keys()), "candy shapes: six distinct HUD icons that exist")
+	var colors_ok: bool = Tile.COLORS.size() == 6
+	for i in range(Tile.COLORS.size()):
+		for j in range(i + 1, Tile.COLORS.size()):
+			var a: Color = Tile.COLORS[i]
+			var b: Color = Tile.COLORS[j]
+			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.3:
+				colors_ok = false
+	_check(colors_ok, "candy shapes: six clearly different colours")
+	var src: String = FileAccess.get_file_as_string("res://scripts/Tile.gd")
+	var calls: Dictionary = {}
+	for line in src.split("\n"):
+		var l: String = line.strip_edges()
+		for n in range(6):
+			if l.begins_with("%d: _draw_" % n):
+				calls[l.substr(3)] = true
+	_check(calls.size() == 6, "candy shapes: Tile._draw uses a different draw call for each type", str(calls.keys()))
+
+
+func _all_files_exist(paths: Array) -> bool:
+	for p in paths:
+		if not FileAccess.file_exists(p) and not ResourceLoader.exists(p):
+			return false
+	return true
 
 
 # --- #82 content fixes -------------------------------------------------------
