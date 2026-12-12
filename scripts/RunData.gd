@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.307"
+const VERSION: String = "0.308"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -70,6 +70,36 @@ const JELLY_FARMER_BOSS_PAY: int = 10
 # Orchard Keeper (#114): every seed hatched while it is owned adds 1 to
 # orchard_hatches (run-long); each round win pays gold per hatch, per copy.
 const ORCHARD_KEEPER_GOLD_PER_HATCH: int = 3  # @balance: owner decision via #114 (no cap)
+
+
+# Stonemason (#117): each copy rolls STONEMASON_CHANCE_PER_COPY per refilled candy to
+# make it a stone, while fewer than STONEMASON_STONE_CAP stones are on the board. A new
+# stone takes 1 hit (60%), 2 hits (30%) or 3 hits (10%): one joker, random toughness
+# weighted to the weak ones (owner decision via #117).
+const STONEMASON_CHANCE_PER_COPY: float = 0.10  # @balance: placeholder, tune after playtest
+const STONEMASON_STONE_CAP: int = 4             # @balance: placeholder, tune after playtest
+const STONEMASON_HP_WEIGHTS: Array = [60, 30, 10]   # @balance: hits 1, 2, 3
+
+
+# Chance a refilled candy becomes a stone: each copy is its own roll. 0 without copies.
+static func stonemason_chance(copies: int) -> float:
+	if copies <= 0:
+		return 0.0
+	return 1.0 - pow(1.0 - STONEMASON_CHANCE_PER_COPY, copies)
+
+
+# Hit points (1 to 3) of a new Stonemason stone for a uniform roll in [0, 1).
+static func stonemason_hp(roll: float) -> int:
+	var total: int = 0
+	for w in STONEMASON_HP_WEIGHTS:
+		total += int(w)
+	var pick: float = roll * float(total)
+	var acc: float = 0.0
+	for i in range(STONEMASON_HP_WEIGHTS.size()):
+		acc += float(STONEMASON_HP_WEIGHTS[i])
+		if pick < acc:
+			return i + 1
+	return STONEMASON_HP_WEIGHTS.size()
 
 
 # Base round-win gold for `hatched` seeds and `copies` Orchard Keepers, before
@@ -968,7 +998,7 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0,
+		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0,
 	}
 
 

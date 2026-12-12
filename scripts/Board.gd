@@ -177,6 +177,10 @@ var jelly_farmer_chance: float = RunData.JELLY_FARMER_LAY_CHANCE
 # Test hook (#186): >= 0 replaces the Charger chance. Read from board_state
 # "charger_chance" in deserialize, never saved.
 var charger_chance_override: float = -1.0
+# Test hooks (#117): >= 0 replaces the Stonemason chance / forces the new stone's hit
+# points (1-3). Read from board_state "stone_chance" and "stone_hp", never saved.
+var stone_chance_override: float = -1.0
+var stone_hp_override: int = 0
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
@@ -3319,6 +3323,20 @@ func _roll_charge(tile: Tile) -> void:
 		RunData.stat_add("charged_spawned", 1)
 
 
+# Stonemason (#117): a refilled candy may arrive as a stone, while fewer than
+# STONEMASON_STONE_CAP stones are on the board. Returns true when it became a stone.
+func _stonemason_roll(tile: Tile) -> bool:
+	var chance: float = stone_chance_override
+	if chance < 0.0:
+		chance = RunData.stonemason_chance(RunData.count_joker_copies("stonemason"))
+	if chance <= 0.0 or count_stones() >= RunData.STONEMASON_STONE_CAP or randf() >= chance:
+		return false
+	var hp: int = stone_hp_override if stone_hp_override > 0 else RunData.stonemason_hp(randf())
+	tile.set_stone(true, hp)
+	RunData.stat_add("stones_spawned", 1)
+	return true
+
+
 func _refill(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
@@ -3333,13 +3351,15 @@ func _refill(direction: String = "down") -> void:
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
-			# Shiny Candy (passive): each newly spawned tile rolls the shiny
-			# chance if the joker is owned. Visual highlight is driven by
-			# Tile._draw based on the flag.
-			if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
-				(tile as Tile).set_shiny(true)
-			_roll_charge(tile as Tile)
-			_gardener_roll(Vector2i(x, y))
+			# Stonemason (#117): a stone takes none of the candy-only rolls below.
+			if not _stonemason_roll(tile as Tile):
+				# Shiny Candy (passive): each newly spawned tile rolls the shiny
+				# chance if the joker is owned. Visual highlight is driven by
+				# Tile._draw based on the flag.
+				if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
+					(tile as Tile).set_shiny(true)
+				_roll_charge(tile as Tile)
+				_gardener_roll(Vector2i(x, y))
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:
 				"down":
@@ -3538,6 +3558,8 @@ func deserialize(data: Dictionary) -> void:
 	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	charger_chance_override = float(data.get("charger_chance", -1.0))
+	stone_chance_override = float(data.get("stone_chance", -1.0))
+	stone_hp_override = int(data.get("stone_hp", 0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
