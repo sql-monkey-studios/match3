@@ -169,6 +169,7 @@ func _ready() -> void:
 		board.roll_pending_gravity_direction()
 
 	_build_gravity_arrow_label()
+	Music.begin_round(target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)  # dynamic music (#170)
 	board.score_changed.connect(_on_score_changed)
 	board.move_made.connect(_on_move_made)
 	board.move_refunded.connect(_on_move_refunded)
@@ -305,6 +306,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
+	Music.on_score(new_score, target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)
 	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [new_score, target_score]
 		if not round_over and not pending_win and new_score >= target_score:
@@ -334,6 +336,7 @@ func _on_win_progress(type: String, amount: int) -> void:
 
 
 func _on_tiles_scored(type_counts: Dictionary) -> void:
+	Music.on_wave()  # dynamic music (#170): one scored cascade wave
 	for _c in type_counts.keys():  # round stats (#99), always on
 		RunData.stat_color("colors", int(_c), int(type_counts[_c]))
 		RunData.stat_color("color_waves", int(_c))
@@ -392,6 +395,7 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 
 
 func _on_move_made() -> void:
+	Music.on_move_made()
 	if round_over:
 		return
 	RunData.stat_add("swaps")  # round stats (#99): swap commits, refunds not netted
@@ -1777,3 +1781,7 @@ func _on_gravity_direction_changed(direction: String) -> void:
 		"right": arrow = "[>]"
 	_gravity_arrow_label.text = "Next gravity: %s  %s" % [direction.to_upper(), arrow]
 	_gravity_arrow_label.visible = true
+
+
+func _exit_tree() -> void:
+	Music.end_round()  # dynamic music (#170)
