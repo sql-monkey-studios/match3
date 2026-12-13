@@ -62,6 +62,7 @@ func run() -> int:
 	_test_charger()
 	_test_orchard_keeper()
 	_test_stonemason()
+	_test_blackout_candy()
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
@@ -3524,3 +3525,60 @@ func _test_boss_banner_popup() -> void:
 	_check(src.contains("GameUI.make_panel_opaque(boss_banner)"), "boss banner: Main makes the pop-up opaque")
 	_check(src.contains("boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP"), "boss banner: pop-up swallows clicks")
 	_check(src.contains("get_tree().create_timer(BOSS_BANNER_SECONDS)"), "boss banner: pop-up auto-dismisses on a timer")
+
+
+# Blackout candy (#310): tiles of the Blackout color take no shiny, charge or
+# hatched super, and a fresh round strips what the pre-boss grid gave them.
+func _test_blackout_candy() -> void:
+	var saved_blackout: int = RunData.blackout_color
+	var saved_slots: Array = RunData.joker_slots
+	RunData.joker_slots = ["charger"]
+	var b: Board = Board.new()
+	var bt: Tile = Tile.new()
+	bt.set_type(2)
+	var ot: Tile = Tile.new()
+	ot.set_type(3)
+	RunData.blackout_color = 2
+	_check(b._is_blackout_tile(bt) and not b._is_blackout_tile(ot), "blackout candy: only the Blackout color counts")
+	b.charger_chance_override = 1.0
+	b._roll_charge(bt)
+	b._roll_charge(ot)
+	_check(not bt.is_charged and ot.is_charged, "blackout candy: never rolls a charge, other colors still do")
+	RunData.blackout_color = -1
+	b._roll_charge(bt)
+	_check(bt.is_charged, "blackout candy: no boss, no restriction")
+	bt.set_charged(false)
+	# Round-start charge and hatch skip it; strip clears early shiny/charged.
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type(2 if x == 0 else 3)
+			b.grid[x][y] = t
+	RunData.blackout_color = 2
+	RunData.upgrade_counts = {Upgrades.UPGRADE_CHARGE_RATE: 10}
+	var cells: Array = b._round_start_charge_cells(10)
+	var skipped: bool = cells.size() == 10
+	for c in cells:
+		if c.x == 0:
+			skipped = false
+	_check(skipped, "blackout candy: round-start charge skips it")
+	for i in range(30):
+		var res: Dictionary = b._hatch_super({})
+		if res.has("cell") and (res["cell"] as Vector2i).x == 0:
+			skipped = false
+	_check(skipped, "blackout candy: a hatched super never lands on it")
+	for t in [b.grid[0][0], b.grid[0][1], b.grid[1][0]]:
+		(t as Tile).set_shiny(true)
+		(t as Tile).set_charged(true)
+	b.strip_blackout_effects()
+	_check(not (b.grid[0][0] as Tile).is_shiny and not (b.grid[0][1] as Tile).is_charged, "blackout candy: strip clears shiny and charge")
+	_check((b.grid[1][0] as Tile).is_shiny and (b.grid[1][0] as Tile).is_charged, "blackout candy: strip leaves other colors alone")
+	RunData.blackout_color = -1
+	RunData.upgrade_counts = {}
+	_free_board_tiles(b)
+	b.free()
+	bt.free()
+	ot.free()
+	RunData.blackout_color = saved_blackout
+	RunData.joker_slots = saved_slots
