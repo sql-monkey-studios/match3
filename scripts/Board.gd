@@ -2512,6 +2512,11 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 			if not _is_blackout_shielded(bc):   # Blackout candy is immune until the zone (#311)
 				blast_cells.append(bc)
 		_destroy_cells(blast_cells, wave)
+		# Remember the blasted cells: a bolt may route through them (#312).
+		if not wave.has("blast_cells"):
+			wave["blast_cells"] = {}
+		for bcell in blast_cells:
+			wave.blast_cells[bcell] = true
 
 
 # Spark upgrade (#261): every match group in every wave (cascades included)
@@ -2648,8 +2653,13 @@ func _fire_lightning(origins: Array, wave: Dictionary, blocked: Dictionary) -> A
 	var is_charged: Callable = func(c: Vector2i) -> bool:
 		var t = grid[c.x][c.y]
 		return t != null and (t as Tile).is_charged
+	# #312: a Blast-upgrade blast pops the cells around a match, so a bolt starting
+	# there would have no target and fizzle. It may step through those cells (one
+	# hop each, nothing new popped) to reach candies beyond the blast.
+	var blasted: Dictionary = wave.get("blast_cells", {})
+	var is_passable: Callable = func(c: Vector2i) -> bool: return blasted.has(c) and _in_bounds(c)
 	var res: Dictionary = Lightning.resolve(origins, is_target, is_charged,
-			Lightning.chain_length(), Lightning.fork_count(), _lightning_budget)
+			Lightning.chain_length(), Lightning.fork_count(), _lightning_budget, is_passable)
 	var hits: Array = res.hits
 	if not wave.has("lightning_cells"):
 		wave["lightning_cells"] = {}

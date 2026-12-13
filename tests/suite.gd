@@ -3054,6 +3054,45 @@ func _test_lightning_board() -> void:
 	_check(b._damage_jelly_at(b._layer_cells(pop, lw)) == 1 and b.jelly_grid[2][2] == 1 and b.jelly_grid[1][1] == 0,
 		"layer cells: jelly under a bolt cell is untouched, under a matched cell it peels")
 	_free_board_tiles(b)
+	# #312: a Blast-upgrade blast around the charged candy used to leave its bolt with no
+	# target (every neighbour was already popping). The bolt now steps through the blasted
+	# cells and pops candies beyond them; it never re-pops a blasted cell.
+	RunData.upgrade_counts = {Upgrades.UPGRADE_BLAST: 1}
+	b.upgrade_chance_override = 1.0
+	var blast_ok: bool = true
+	var blast_hit_any: bool = true
+	for sd in range(1, 21):
+		b.grid = _grid([])
+		(b.grid[3][3] as Tile).set_charged(true)
+		b._lightning_budget = Lightning.POPS_PER_SWAP_CAP
+		var bw: Dictionary = _lightning_wave()
+		b._apply_blast_upgrade([{"cells": [Vector2i(3, 3)], "type": 3}], bw)
+		var blasted_cells: Dictionary = bw.extra_destroys.duplicate()
+		if blasted_cells.size() != 9:
+			blast_ok = false
+		seed(sd)
+		var bpaths: Array = b._fire_lightning(b._lightning_origins([Vector2i(3, 3)], bw, {}), bw, {Vector2i(3, 3): true})
+		if bw.lightning_cells.is_empty() or bpaths.is_empty():
+			blast_hit_any = false
+		for h in bw.lightning_cells.keys():
+			if blasted_cells.has(h):
+				blast_ok = false
+		_free_board_tiles(b)
+	_check(blast_ok, "blast + lightning: bolts from a blasted charged candy never re-pop a blasted cell")
+	_check(blast_hit_any, "blast + lightning: a charged candy in the middle of a blast still fires (20 seeds)")
+	# Without a recorded blast the neighbourhood of already-popping cells still blocks a bolt.
+	b.grid = _grid([])
+	(b.grid[3][3] as Tile).set_charged(true)
+	b._lightning_budget = Lightning.POPS_PER_SWAP_CAP
+	var sw: Dictionary = _lightning_wave()
+	for sdx in range(2, 5):
+		for sdy in range(2, 5):
+			sw.extra_destroys[Vector2i(sdx, sdy)] = true
+	_check(b._fire_lightning([Vector2i(3, 3)], sw, {Vector2i(3, 3): true}).is_empty() and sw.lightning_cells.is_empty(),
+		"blast + lightning: only Blast-upgrade cells are passable, other popping cells still block")
+	_free_board_tiles(b)
+	RunData.upgrade_counts = {}
+	b.upgrade_chance_override = -1.0
 	# Recursion + cap: every candy charged, one origin: chains until the 24-pop budget is gone.
 	b.grid = _grid([])
 	for x in range(Board.GRID_WIDTH):
