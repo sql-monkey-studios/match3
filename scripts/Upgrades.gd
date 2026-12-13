@@ -41,6 +41,10 @@ const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
 const CHANCE_CAP: float = 0.90          # never 100% (reached at 8 copies)
+# #325: a longer match rolls a better chance. The floor is a floor: owned copies still
+# lift a 3-match, and the better of the two applies (a 4-match never rolls below 50%).
+const CHANCE_FLOOR_4: float = 0.50      # @balance: match of 4 candies
+const CHANCE_FLOOR_5: float = 1.00      # @balance: match of 5+ candies, guaranteed
 # #314: Blast rolls only this fraction of its chance on cascade waves (anything after the
 # swap's own match, including waves that chain lightning sets off); the swap's match keeps the full chance.
 const BLAST_CASCADE_FACTOR: float = 0.25   # @balance: 20% -> 5% with one copy, tune after playtest
@@ -86,7 +90,7 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_BLAST,
 			"name": "Blast",
 			"kind": KIND_CHANCE,
-			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles. Cascades roll a quarter as often.",
+			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles. A match of 4 rolls at least 50%, a match of 5 always fires. Cascades roll a quarter as often.",
 		},
 		{
 			"id": UPGRADE_SPARK,
@@ -99,7 +103,7 @@ static func _build_catalog() -> Array:
 			"name": "Lightning",
 			"kind": KIND_CHANCE,
 			"base_cost": LIGHTNING_COST,
-			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits.",
+			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits. A match of 4 rolls at least 50%, a match of 5 always fires.",
 		},
 		{
 			"id": UPGRADE_HOTTER,
@@ -177,9 +181,23 @@ static func chance(copies: int) -> float:
 	return minf(CHANCE_CAP, CHANCE_FIRST_COPY + CHANCE_PER_EXTRA_COPY * float(copies - 1))
 
 
-# Blast chance (0..1) for a match group on a cascade wave (#314): a quarter of chance().
-static func blast_cascade_chance(copies: int) -> float:
-	return chance(copies) * BLAST_CASCADE_FACTOR
+# Chance (0..1) for a match group of `size` candies (#325): chance(copies), raised to
+# 50% for a 4-match and 100% for a 5+ match. No copies owned never fires.
+static func chance_for_match(copies: int, size: int) -> float:
+	var p: float = chance(copies)
+	if copies <= 0:
+		return p
+	if size >= 5:
+		return maxf(p, CHANCE_FLOOR_5)
+	if size == 4:
+		return maxf(p, CHANCE_FLOOR_4)
+	return p
+
+
+# Blast chance (0..1) for a match group on a cascade wave (#314): a quarter of the
+# match-length chance (#325).
+static func blast_cascade_chance(copies: int, size: int = 3) -> float:
+	return chance_for_match(copies, size) * BLAST_CASCADE_FACTOR
 
 
 # Spark interval: matches per wildcard with `copies` owned (0 = never).
@@ -295,7 +313,7 @@ static func roll_row(n: int = ROW_SIZE) -> Array:
 
 
 # One line on what the owned copies do now and what the next copy brings,
-# e.g. "Owned: 2 · 30% per match (next: 40%)".
+# e.g. "Owned: 2 · 30% per match (next: 40%)" (the 3-match chance; longer matches roll more, #325).
 static func status_line(id: String, owned: int) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == KIND_CHANCE:

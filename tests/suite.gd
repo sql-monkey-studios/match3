@@ -2608,6 +2608,13 @@ func _test_upgrades() -> void:
 	_check(is_equal_approx(Upgrades.blast_cascade_chance(8), 0.90 * Upgrades.BLAST_CASCADE_FACTOR), "314: cascade chance scales the capped chance")
 	_check(Upgrades.blast_cascade_chance(3) < Upgrades.chance(3), "314: cascade chance is lower than the match chance")
 	_check(is_equal_approx(Upgrades.chance(500), 0.90), "upgrades: capped at 90%, never 100%")
+	# #325: a longer match rolls a better chance (4 = at least 50%, 5+ = guaranteed).
+	_check(is_equal_approx(Upgrades.chance_for_match(1, 3), 0.20), "325: a 3-match keeps the normal chance")
+	_check(is_equal_approx(Upgrades.chance_for_match(1, 4), 0.50), "325: a 4-match rolls 50%")
+	_check(is_equal_approx(Upgrades.chance_for_match(1, 5), 1.0) and is_equal_approx(Upgrades.chance_for_match(1, 7), 1.0), "325: a 5+ match always fires")
+	_check(is_equal_approx(Upgrades.chance_for_match(8, 4), 0.90), "325: copies above the floor still count on a 4-match")
+	_check(Upgrades.chance_for_match(0, 5) == 0.0, "325: no copies owned, no proc even on a 5-match")
+	_check(is_equal_approx(Upgrades.blast_cascade_chance(1, 5), 0.25) and is_equal_approx(Upgrades.blast_cascade_chance(1, 4), 0.125), "325: cascade waves keep the quarter factor on the match-length chance")
 	_check(Upgrades.status_line("blast", 1) == "Owned: 1 · 20% per match (next: 30%)", "upgrades: chance status line")
 	_check(Upgrades.status_line("blast", 8) == "Owned: 8 · 90% per match (max)", "upgrades: chance status at cap")
 	# Price: 30g, +50% per copy owned.
@@ -2662,6 +2669,14 @@ func _test_upgrades() -> void:
 	_check(lo2 == [Vector2i(2, 0), Vector2i(2, 5)], "lightning upgrade: skips super spawn cells")
 	var lall: Dictionary = {Vector2i(0, 0): {}, Vector2i(1, 0): {}, Vector2i(2, 0): {}}
 	_check(lb._lightning_upgrade_origins([lg1], lall).is_empty(), "lightning upgrade: no free cell, no origin")
+	# #325: with the real chance (no override) a 5-match always fires, a 3-match is only 20%.
+	lb.upgrade_chance_override = -1.0
+	var lg5: Dictionary = {"cells": [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1)]}
+	var five_ok: bool = true
+	for _i in 20:
+		if lb._lightning_upgrade_origins([lg5], {}).size() != 1:
+			five_ok = false
+	_check(five_ok, "325: a 5-match always becomes a bolt origin")
 	lb.free()
 	# Counter: every group counts; the group that reaches N gets a wildcard
 	# cell (never a super spawn cell), and the counter carries the remainder.
