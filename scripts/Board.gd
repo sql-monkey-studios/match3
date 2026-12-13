@@ -1389,7 +1389,9 @@ func _resolve_cascade() -> void:
 	#   gravity_frozen     — latches once Freeze Frame (square) fires; pauses
 	#                        gravity + refill for the remainder of the cascade
 	#                        (the chain usually dies soon after since no new
-	#                        tiles arrive to match).
+	#                        tiles arrive to match). When no match is left it
+	#                        thaws: gravity and refill run once and the loop goes
+	#                        on, so the board never ends with holes (#321).
 	#   gravity_direction  — "down" by default; Gravity Flip
 	#                        (intersection) starts a spin (gravity_spin) that
 	#                        rotates it one step after every wave; resets when
@@ -1453,6 +1455,14 @@ func _resolve_cascade() -> void:
 				_wave_cleared -= _wave_threshold
 				_wave_threshold += WAVE_THRESHOLD_INCREMENT
 				wave_refilled_this_cascade = true
+				continue
+			# Freeze Frame (#321): the chain has run out of matches while gravity was
+			# held, so the board still has the popped holes. Thaw, let everything
+			# fall and refill, then loop once more: the settled board may hold fresh
+			# matches, and the cascade must not stop with holes on the board.
+			if gravity_frozen:
+				gravity_frozen = false
+				await _settle_board(gravity_direction, wave_boss_active)
 				continue
 			break
 		# Win conditions pack — May 14 2026: Cascade Chain counts each wave that
@@ -1800,14 +1810,10 @@ func _resolve_cascade() -> void:
 	# + refill pass so the cascade always exits with a fully populated board.
 	# Without this, _resolve_deadlock can hit null grid[0][0] in
 	# _seed_guaranteed_match and freeze. Jory 2026-05-21 feedback.
-	if (last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS) and not gravity_frozen:
-		await _apply_gravity(gravity_direction)
-		while await _pop_blackout_bottom_row():
-			await _apply_gravity(gravity_direction)
-		while await _check_bomb_defuses():
-			await _apply_gravity(gravity_direction)
-		if not wave_boss_active:
-			await _refill(gravity_direction)
+	# A cascade that ends while Freeze Frame still holds gravity (iteration cap)
+	# settles too (#321).
+	if last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS or gravity_frozen:
+		await _settle_board(gravity_direction, wave_boss_active)
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
 	# unchanged from previous emit but threshold may have moved).
@@ -1825,6 +1831,18 @@ func _resolve_cascade() -> void:
 	# Re-roll the pending gravity direction so the HUD arrow updates before
 	# the player's next swap. No-op for non-gravity-shift rounds.
 	roll_pending_gravity_direction()
+
+
+# Gravity, blackout and bomb passes, then refill: the full settle that leaves the
+# board with no holes. Refill is skipped while the Drought boss suppresses it.
+func _settle_board(direction: String, wave_boss_active: bool) -> void:
+	await _apply_gravity(direction)
+	while await _pop_blackout_bottom_row():
+		await _apply_gravity(direction)
+	while await _check_bomb_defuses():
+		await _apply_gravity(direction)
+	if not wave_boss_active:
+		await _refill(direction)
 
 
 # Returns a dict of {anchor_cell: Vector2i -> {shape: String, effect_ids: Array}}

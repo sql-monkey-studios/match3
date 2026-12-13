@@ -177,7 +177,7 @@ static func _build_catalog() -> Array:
 	# --- Square (2×2) super candy effects ----------------------------------
 	list.append(_make("void",           "Void",             "When the super candy activates, removes all tiles of the least common color currently on the board.",
 			100, "shape_square", "uncommon"))
-	list.append(_make("freeze_frame",   "Freeze Frame",     "After the super candy activates, gravity pauses for the rest of the current cascade (tiles stop falling and refilling until it ends).",
+	list.append(_make("freeze_frame",   "Freeze Frame",     "After the super candy activates, gravity pauses for the rest of the current cascade (tiles stop falling and refilling until it ends, then everything falls and refills).",
 			80, "shape_square", "uncommon"))
 	list.append(_make("gold_cube",      "Gold Cube",        "When the super candy activates, grants gold equal to round number × 10.",
 			110, "shape_square", "uncommon"))

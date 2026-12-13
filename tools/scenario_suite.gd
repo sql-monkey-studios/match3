@@ -137,6 +137,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			fails.append("stone at %s: has %d hit points, want %d" % [str(cell), got_hp, int(want_stones[cell])])
 	if sc.has("expect_stone_count") and board.count_stones() != int(sc.expect_stone_count):
 		fails.append("stones left: %d, want %d" % [board.count_stones(), int(sc.expect_stone_count)])
+	if sc.get("expect_no_holes", false):
+		var holes: int = 0
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] == null:
+					holes += 1
+		if holes > 0:
+			fails.append("the settled board has %d empty cells" % holes)
 	main.queue_free()
 	await tree.process_frame
 	return fails

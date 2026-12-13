@@ -42,6 +42,7 @@ class_name Scenarios
 #                cell (0 = no stone there). Stones fall with gravity, so name
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
+#   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
 # the swap (the runner checks), and run the runner on it.
@@ -381,6 +382,17 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect_stones": {Vector2i(1, 1): 3},
 			"expect_stone_count": 1,
+		},
+		{
+			"name": "freeze_frame_settles",
+			"about": "Freeze Frame holds gravity during the chain, then the board settles with no holes (#321).",
+			"try": "Make the highlighted swap: the square super fires Freeze Frame, the row pops and the gap stays open while the chain runs out, then the candies fall and refill. The board ends full.",
+			"jokers": ["freeze_frame"],
+			"super_shape": BoardMatcher.SHAPE_SQUARE,
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1},
+			"expect_no_holes": true,
 		},
 		{
 			"name": "relay_inactive",
