@@ -35,6 +35,9 @@ const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
 const CHANCE_CAP: float = 0.90          # never 100% (reached at 8 copies)
+# #314: Blast rolls only this fraction of its chance on cascade waves (anything after the
+# swap's own match, including waves that chain lightning sets off); the swap's match keeps the full chance.
+const BLAST_CASCADE_FACTOR: float = 0.25   # @balance: 20% -> 5% with one copy, tune after playtest
 const ROW_SIZE: int = 3             # upgrades offered per shop visit
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
@@ -77,7 +80,7 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_BLAST,
 			"name": "Blast",
 			"kind": KIND_CHANCE,
-			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles.",
+			"description": "Each match has a chance to also explode a 3x3 around one of its tiles. The blast scores like matched tiles. Cascades roll a quarter as often.",
 		},
 		{
 			"id": UPGRADE_SPARK,
@@ -156,6 +159,11 @@ static func chance(copies: int) -> float:
 	if copies <= 0:
 		return 0.0
 	return minf(CHANCE_CAP, CHANCE_FIRST_COPY + CHANCE_PER_EXTRA_COPY * float(copies - 1))
+
+
+# Blast chance (0..1) for a match group on a cascade wave (#314): a quarter of chance().
+static func blast_cascade_chance(copies: int) -> float:
+	return chance(copies) * BLAST_CASCADE_FACTOR
 
 
 # Spark interval: matches per wildcard with `copies` owned (0 = never).

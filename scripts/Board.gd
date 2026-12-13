@@ -2501,7 +2501,7 @@ func _collect_row_destroys(row: int, wave: Dictionary) -> void:
 	_destroy_cells(EffectShapes.row(row), wave)
 
 
-# Blast upgrade (#260): each match group rolls Upgrades.chance(copies) and on a
+# Blast upgrade (#260): each match group rolls Upgrades.chance(copies) (a quarter of it on cascade waves, #314) and on a
 # hit also explodes a 3x3 around one of its tiles. The blast goes into
 # extra_destroys, so it scores and counts toward Big Pop, Collect Color and
 # Rainbow like matched tiles (grill Q61/Q42). Not a joker: Polish, Mirror and
@@ -2510,7 +2510,11 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_BLAST)
 	if copies <= 0:
 		return
+	# Cascade waves (depth > 0, which includes the ones chain lightning sets off) roll
+	# only a fraction of the chance (#314); the swap's own match keeps the full one.
 	var p: float = _upgrade_chance(copies)
+	if int(wave.get("cascade_depth", 0)) > 0 and upgrade_chance_override < 0.0:
+		p = Upgrades.blast_cascade_chance(copies)
 	for g in groups:
 		var cells: Array = g.cells
 		if cells.is_empty() or randf() >= p:
