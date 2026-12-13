@@ -63,6 +63,7 @@ func run() -> int:
 	_test_orchard_keeper()
 	_test_stonemason()
 	_test_blackout_candy()
+	_test_magnet_convert_animation()
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
@@ -3652,4 +3653,40 @@ func _test_blackout_candy() -> void:
 	bt.free()
 	ot.free()
 	RunData.blackout_color = saved_blackout
+	RunData.joker_slots = saved_slots
+
+
+# Magnet recolor animation (#320): Board._apply_magnet recolors one tile and starts
+# a visual-only flash on it; the Tile helper is a safe no-op outside the tree.
+func _test_magnet_convert_animation() -> void:
+	var saved_slots: Array = RunData.joker_slots
+	var t: Tile = Tile.new()
+	t.set_type(2)
+	t.play_convert(1, 0.4)   # not in the tree: a safe no-op
+	_check(not t.is_converting(), "magnet animation: outside the tree play_convert() is a no-op (#320)")
+	t._set_convert_t(0.5)   # mid-flash state
+	_check(t.is_converting() and t.type == 2, "magnet animation: mid-flash the tile reports converting and keeps its new color")
+	t._set_convert_t(1.0)
+	_check(not t.is_converting(), "magnet animation: progress 1.0 means the flash is over")
+	t.play_convert(2, 0.4)
+	_check(not t.is_converting(), "magnet animation: no flash when the color did not change")
+	t.play_convert(1, 0.0)
+	_check(not t.is_converting(), "magnet animation: a zero duration plays nothing")
+	t.free()
+	# _apply_magnet still recolors exactly one tile to the most common color.
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	var types: Array = [0, 0, 0, 1]
+	for i in range(types.size()):
+		var mt: Tile = Tile.new()
+		mt.set_type(types[i])
+		b.grid[i][0] = mt
+	b._apply_magnet()
+	var zeros: int = 0
+	for i in range(types.size()):
+		if (b.grid[i][0] as Tile).type == 0:
+			zeros += 1
+	_check(zeros == 4, "magnet animation: Magnet still converts one tile to the most common color")
+	_free_board_tiles(b)
+	b.free()
 	RunData.joker_slots = saved_slots
