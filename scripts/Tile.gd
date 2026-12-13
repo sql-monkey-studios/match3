@@ -255,14 +255,9 @@ func _draw() -> void:
 	elif is_wildcard:
 		_draw_wildcard()
 	else:
-		var c: Color = COLORS[type]
-		match type:
-			0: _draw_circle_shape(c)
-			1: _draw_square(c)
-			2: _draw_triangle(c)
-			3: _draw_diamond(c)
-			4: _draw_cross(c)
-			5: _draw_hexagon(c)
+		_draw_shape_of_type(type, COLORS[type])
+		if _convert_t < 1.0:
+			_draw_convert_effect()
 		if is_shiny:
 			_draw_shiny_sparkle()
 		if RunData.blackout_color >= 0 and type == RunData.blackout_color:
@@ -321,6 +316,58 @@ func _draw_charged_spark() -> void:
 		pts[i] = o + pts[i] * HALF * 0.78
 	draw_polyline(pts, Color(0.05, 0.08, 0.25, 0.85), 4.5, true)
 	draw_polyline(pts, Color(0.55, 0.95, 1.0, alpha), 2.2, true)
+
+
+# --- Recolor animation (#320) -----------------------------------------------
+# play_convert() is called when a joker recolors this tile (Magnet). The tile
+# already holds its new type; for `duration` seconds the old shape fades out on
+# top of it while a ring in the new color expands and fades, so the change reads
+# as a conversion instead of a silent swap. Purely visual: no game state.
+var _convert_t: float = 1.0           # 0..1 progress; 1.0 means not animating
+var _convert_from: int = 0
+var _convert_tween: Tween = null
+
+
+func play_convert(from_type: int, duration: float) -> void:
+	if from_type == type or not is_inside_tree() or duration <= 0.0:
+		return
+	if _convert_tween != null and _convert_tween.is_valid():
+		_convert_tween.kill()
+	_convert_from = from_type
+	_set_convert_t(0.0)
+	_convert_tween = create_tween()
+	_convert_tween.tween_method(_set_convert_t, 0.0, 1.0, duration)
+
+
+func is_converting() -> bool:
+	return _convert_t < 1.0
+
+
+func _set_convert_t(t: float) -> void:
+	_convert_t = t
+	queue_redraw()
+
+
+func _draw_convert_effect() -> void:
+	var t: float = _convert_t
+	# Old shape fading out over the new one.
+	_draw_shape_of_type(_convert_from, Color(COLORS[_convert_from], 1.0 - t))
+	# Expanding ring in the new color, plus a white inner pulse.
+	var nc: Color = COLORS[type]
+	draw_arc(Vector2.ZERO, HALF * (1.0 + 0.7 * t), 0.0, TAU, 32,
+			Color(nc, 0.9 * (1.0 - t)), 3.0, true)
+	draw_arc(Vector2.ZERO, HALF * (0.6 + 0.5 * t), 0.0, TAU, 32,
+			Color(1.0, 1.0, 1.0, 0.7 * (1.0 - t)), 2.0, true)
+
+
+func _draw_shape_of_type(t: int, c: Color) -> void:
+	match t:
+		0: _draw_circle_shape(c)
+		1: _draw_square(c)
+		2: _draw_triangle(c)
+		3: _draw_diamond(c)
+		4: _draw_cross(c)
+		5: _draw_hexagon(c)
 
 
 # --- Shape drawing helpers --------------------------------------------------

@@ -91,6 +91,7 @@ const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
 const BOLT_TIME: float = 0.25      # chain lightning bolt animation (#185), scaled by _anim
 const BLAST_TIME: float = 0.4       # Blast upgrade explosion burst (#313), scaled by _anim
+const CONVERT_TIME: float = 0.45    # Magnet recolor flash (#320), scaled by _anim
 
 
 # Scales a base tween duration by RunData.animation_speed_multiplier. Lets the
@@ -2767,7 +2768,10 @@ func _apply_magnet() -> void:
 	if candidates.is_empty():
 		return
 	candidates.shuffle()
-	candidates[0].set_type(most_common)
+	var converted = candidates[0]
+	var old_type: int = converted.type
+	converted.set_type(most_common)
+	converted.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash (#320)
 
 
 # --- Phase 3 super helpers -------------------------------------------------
