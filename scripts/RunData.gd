@@ -1391,7 +1391,7 @@ func add_upgrade(id: String) -> void:
 
 # Price of the next copy of upgrade `id`.
 func upgrade_cost(id: String) -> int:
-	return Upgrades.cost(upgrade_count(id))
+	return Upgrades.cost_of(id, upgrade_count(id))
 
 
 # Buy one more copy of upgrade `id`. False (and nothing spent) when the id is

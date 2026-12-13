@@ -4,7 +4,7 @@ class_name Upgrades
 # Shop upgrades (#259): non-joker buys in their own "Upgrades" shop row that
 # stack without limit (grill round 6, Q56-Q61). Chance upgrades fire at 20%
 # for the first copy, +10% per extra copy, capped at 90% (#302, never 100%); some trigger
-# every Nth match instead. Price starts at 30g and rises 50% per copy owned.
+# every Nth match instead. Price starts at 30g (catalog base_cost overrides, #323) and rises 50% per copy owned.
 # Owned counts live in RunData.upgrade_counts (saved). Upgrades are not
 # jokers: Joker Polish, Mirror and Relay never touch them.
 #
@@ -31,6 +31,12 @@ const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by
 const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning boosters (#187)
 
 const BASE_COST: int = 30
+# #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
+# A catalog entry's optional "base_cost" overrides BASE_COST; growth per copy is unchanged.
+const LIGHTNING_COST: int = 45        # @balance
+const CHAIN_LENGTH_COST: int = 45     # @balance
+const FORK_COST: int = 90             # @balance: doubles chain-lightning output, so double price
+const CHARGE_RATE_COST: int = 45      # @balance
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
@@ -92,6 +98,7 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_LIGHTNING,
 			"name": "Lightning",
 			"kind": KIND_CHANCE,
+			"base_cost": LIGHTNING_COST,
 			"description": "Each match has a chance to fire a chain-lightning bolt from one of its candies, popping the neighbours it hits.",
 		},
 		{
@@ -122,6 +129,7 @@ static func _build_catalog() -> Array:
 			"requires_any_joker": [CHARGER_JOKER],
 			"requires_any_upgrade": [UPGRADE_LIGHTNING],
 			"max_copies": CHAIN_LENGTH_MAX_COPIES,
+			"base_cost": CHAIN_LENGTH_COST,
 			"description": "Chain lightning: every bolt hops 1 more time per copy (3 hops to start, up to 9).",
 		},
 		{
@@ -131,6 +139,7 @@ static func _build_catalog() -> Array:
 			"requires_any_joker": [CHARGER_JOKER],
 			"requires_any_upgrade": [UPGRADE_LIGHTNING],
 			"max_copies": FORK_MAX_COPIES,
+			"base_cost": FORK_COST,
 			"description": "Chain lightning: every charged pop fires 1 more bolt per copy (1 bolt to start, up to 5).",
 		},
 		{
@@ -139,6 +148,7 @@ static func _build_catalog() -> Array:
 			"kind": KIND_LIGHTNING_BOOST,
 			"requires_joker": CHARGER_JOKER,
 			"max_copies": CHARGE_RATE_MAX_COPIES,
+			"base_cost": CHARGE_RATE_COST,
 			"description": "Charger: refills are 3% more likely per copy to arrive charged, and each copy charges 1 random candy when a round starts.",
 		},
 	]
@@ -149,9 +159,15 @@ static func by_id(id: String) -> Dictionary:
 	return _cached_by_id.get(id, {})
 
 
-# Price of the next copy when `owned` copies are already owned.
+# Price of the next copy when `owned` copies are already owned (default base price).
 static func cost(owned: int) -> int:
 	return roundi(BASE_COST * pow(COST_GROWTH, maxi(owned, 0)))
+
+
+# Price of the next copy of upgrade `id` (#323): its own base_cost, else BASE_COST.
+static func cost_of(id: String, owned: int) -> int:
+	var base: int = int(by_id(id).get("base_cost", BASE_COST))
+	return roundi(base * pow(COST_GROWTH, maxi(owned, 0)))
 
 
 # Chance (0..1) that a chance upgrade fires, with `copies` owned.
