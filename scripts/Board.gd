@@ -2531,11 +2531,13 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 		return
 	# Cascade waves (depth > 0, which includes the ones chain lightning sets off) roll
 	# only a fraction of the chance (#314); the swap's own match keeps the full one.
-	var p: float = _upgrade_chance(copies)
-	if int(wave.get("cascade_depth", 0)) > 0 and upgrade_chance_override < 0.0:
-		p = Upgrades.blast_cascade_chance(copies)
+	# A longer match rolls a better chance (#325).
+	var cascade: bool = int(wave.get("cascade_depth", 0)) > 0 and upgrade_chance_override < 0.0
 	for g in groups:
 		var cells: Array = g.cells
+		var p: float = _upgrade_chance(copies, cells.size())
+		if cascade:
+			p = Upgrades.blast_cascade_chance(copies, cells.size())
 		if cells.is_empty() or randf() >= p:
 			continue
 		var center: Vector2i = cells[randi() % cells.size()]
@@ -2641,11 +2643,11 @@ func _lightning_origins(matches: Array, wave: Dictionary, spawn_plan: Dictionary
 	return out
 
 
-# Chance a chance upgrade fires with `copies` owned; the test hook overrides it.
-func _upgrade_chance(copies: int) -> float:
+# Chance a chance upgrade fires for a match of `size` candies with `copies` owned (#325); the test hook overrides it.
+func _upgrade_chance(copies: int, size: int = 3) -> float:
 	if upgrade_chance_override >= 0.0:
 		return upgrade_chance_override
-	return Upgrades.chance(copies)
+	return Upgrades.chance_for_match(copies, size)
 
 
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
@@ -2658,9 +2660,8 @@ func _lightning_upgrade_origins(groups: Array, spawn_plan: Dictionary) -> Array:
 	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_LIGHTNING)
 	if copies <= 0:
 		return out
-	var p: float = _upgrade_chance(copies)
 	for g in groups:
-		if randf() >= p:
+		if randf() >= _upgrade_chance(copies, g.cells.size()):
 			continue
 		var options: Array = []
 		for c in g.cells:
