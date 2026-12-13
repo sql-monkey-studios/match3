@@ -235,6 +235,8 @@ func _ready() -> void:
 	sc_tooltip.hide()
 	boss_banner.hide()
 	boss_banner_close.pressed.connect(boss_banner.hide)
+	GameUI.make_panel_opaque(boss_banner)   # solid, not see-through (Austin, 2026-12-13, #322)
+	boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP   # clicks on the card never reach the board behind it
 	GameUI.make_panel_opaque(sc_tooltip)   # super-candy tooltip lists joker text too
 	GameUI.make_panel_opaque(result_overlay)   # round result: solid, not see-through (Austin, 2026-12-08)
 	_joker_hud = JokerHud.new(
@@ -1649,6 +1651,10 @@ func _apply_boss_modifiers() -> void:
 			board.set_wave_threshold_for_ante(RunData.get_ante())
 
 
+const BOSS_BANNER_SECONDS: float = 5.0
+var _boss_banner_token: int = 0
+
+
 func _show_boss_banner() -> void:
 	var boss: Dictionary = Bosses.by_id(RunData.current_boss_id)
 	if boss.is_empty():
@@ -1664,6 +1670,13 @@ func _show_boss_banner() -> void:
 		boss.get("name", ""), boss.get("description", ""), color_note,
 	]
 	boss_banner.show()
+	# Auto-dismiss (#322): besides the first swap, it now hides on a timer; it used to hang over
+	# the board. The token stops an old timer hiding a newer banner.
+	_boss_banner_token += 1
+	var token: int = _boss_banner_token
+	get_tree().create_timer(BOSS_BANNER_SECONDS).timeout.connect(func() -> void:
+		if token == _boss_banner_token:
+			boss_banner.hide())
 
 
 # --- Super candy tooltip ----------------------------------------------------

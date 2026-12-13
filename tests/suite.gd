@@ -34,6 +34,7 @@ func run() -> int:
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_items_hint_underline()
+	_test_boss_banner_popup()
 	_test_debug_win_sticky()
 	_test_single_match_highlight()
 	_test_drag_swap()
@@ -3510,3 +3511,16 @@ func _test_dynamic_music() -> void:
 	mus.on_move_made()
 	mus.end_round()
 	mus.free()
+
+# --- Boss modifier pop-up is solid and times out (#322) ----------------------
+
+func _test_boss_banner_popup() -> void:
+	var panel := Panel.new()
+	GameUI.make_panel_opaque(panel)
+	var sb = panel.get_theme_stylebox("panel")
+	_check(sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.a == 1.0, "boss banner: opaque panel style has a solid background")
+	panel.free()
+	var src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
+	_check(src.contains("GameUI.make_panel_opaque(boss_banner)"), "boss banner: Main makes the pop-up opaque")
+	_check(src.contains("boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP"), "boss banner: pop-up swallows clicks")
+	_check(src.contains("get_tree().create_timer(BOSS_BANNER_SECONDS)"), "boss banner: pop-up auto-dismisses on a timer")
