@@ -3632,6 +3632,15 @@ func _test_blackout_candy() -> void:
 	b._apply_blast_upgrade([{"cells": [Vector2i(1, 1)], "type": 3}], bwave)
 	_check(bwave.extra_destroys.has(Vector2i(1, 1)) and bwave.extra_destroys.has(Vector2i(2, 2)), "blackout candy: blast still hits other colors")
 	_check(not bwave.extra_destroys.has(Vector2i(0, 1)) and not bwave.extra_destroys.has(Vector2i(0, 0)) and not bwave.extra_destroys.has(Vector2i(0, 2)), "blackout candy: blast skips it above the zone")
+	# #313: a blast records its centre for the explosion animation, and the overlay's pure helpers hold.
+	_check(bwave.get("blast_centers", []) == [Vector2i(1, 1)], "blast: the wave records the blast centre for the explosion animation (#313)")
+	_check(BlastOverlay.fade(0.0) == 1.0 and BlastOverlay.fade(1.0) == 0.0 and BlastOverlay.fade(2.0) == 0.0, "blast overlay: fades from 1 to 0 and clamps")
+	_check(is_equal_approx(BlastOverlay.ring_radius(0.0, 72.0), BlastOverlay.RING_START * 72.0) and BlastOverlay.ring_radius(1.0, 72.0) > BlastOverlay.ring_radius(0.0, 72.0),
+		"blast overlay: the shock ring grows past the 3x3 over the play")
+	var bov: BlastOverlay = BlastOverlay.new()
+	bov.play([Vector2i(1, 1)], func(c: Vector2i) -> Vector2: return Vector2(c), 72.0, 0.4)   # not in the tree: clears at once, never errors
+	_check(not bov.is_playing(), "blast overlay: outside the tree play() is a safe no-op")
+	bov.free()
 	RunData.blackout_color = -1
 	RunData.upgrade_counts = {}
 	_free_board_tiles(b)
