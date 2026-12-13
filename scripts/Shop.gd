@@ -162,6 +162,7 @@ func _ready() -> void:
 # Runs every frame so the joker tooltip hover + sticky logic stays responsive.
 func _process(_delta: float) -> void:
 	_joker_hud.update_tooltip()
+	_update_upgrade_hover(get_viewport().get_mouse_position())
 
 
 # Gathers the child nodes we care about for a single card Panel so we can
@@ -794,6 +795,7 @@ func _build_upgrade_row() -> void:
 		style.set_corner_radius_all(4)
 		panel.add_theme_stylebox_override("panel", style)
 		add_child(panel)
+		panel.add_child(_make_upgrade_hover_frame())
 		var text_w: float = w - 130.0
 		var name_label := _upgrade_label(panel, Vector2(12, 6), Vector2(text_w, 24), 18)
 		var desc_label := _upgrade_label(panel, Vector2(12, 30), Vector2(text_w, 50), 13)
@@ -816,6 +818,38 @@ func _build_upgrade_row() -> void:
 			"root": panel, "name_label": name_label, "desc_label": desc_label,
 			"status_label": status, "cost_label": cost, "buy_button": buy,
 		})
+
+
+# The same white rounded outline a joker slot gets under the mouse (JokerHud's
+# HoverFrame), drawn just outside the panel and hidden until hover (#315).
+func _make_upgrade_hover_frame() -> Panel:
+	var frame := Panel.new()
+	frame.name = "HoverFrame"
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.offset_left = -3.0
+	frame.offset_top = -3.0
+	frame.offset_right = 3.0
+	frame.offset_bottom = 3.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.draw_center = false
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(6)
+	style.border_color = JokerHud.FRAME_HOVER
+	frame.add_theme_stylebox_override("panel", style)
+	frame.hide()
+	return frame
+
+
+# Outline the upgrade panel under the mouse, like a hovered joker. Polled every
+# frame (not mouse_entered/exited) so the Buy button on top never flickers it.
+func _update_upgrade_hover(mouse_pos: Vector2) -> void:
+	for card in _upgrade_cards:
+		var root: Panel = card.root
+		var frame := root.get_node_or_null("HoverFrame") as Panel
+		if frame != null:
+			frame.visible = root.visible and root.get_global_rect().has_point(mouse_pos)
 
 
 func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int) -> RichTextLabel:
@@ -858,6 +892,10 @@ func _refresh_upgrade_row() -> void:
 		card.status_label.text = "[color=#3cc8b4]%s[/color]" % Upgrades.status_line(id, owned)
 		card.cost_label.text = "%dg" % cost
 		card.buy_button.disabled = RunData.gold < cost
+		# Hover text: the full description (the card shrinks long ones) and status.
+		card.root.tooltip_text = "%s
+%s
+%s" % [u.get("name", id), u.get("description", ""), Upgrades.status_line(id, owned)]
 
 
 func _on_upgrade_buy_pressed(i: int) -> void:

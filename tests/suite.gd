@@ -33,6 +33,7 @@ func run() -> int:
 	_test_content_fixes()
 	_test_boss_reroll()
 	_test_boss_ante_tooltip()
+	_test_upgrade_hover_frame()
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_items_hint_underline()
@@ -88,6 +89,32 @@ func _test_boss_ante_tooltip() -> void:
 	_check(Bosses.ante_tooltip(Bosses.BOSS_WAVE, 3, true).contains("(defeated)"), "boss tooltip: post-boss shop marks it defeated")
 	_check(Bosses.ante_tooltip("", 1) == "", "boss tooltip: no boss, no tooltip")
 	_check(Bosses.ante_tooltip("nope", 1) == "", "boss tooltip: unknown boss, no tooltip")
+
+
+# --- Shop upgrade panel hover outline matches a hovered joker (#315) --------
+
+func _test_upgrade_hover_frame() -> void:
+	var shop: Control = load("res://scripts/Shop.gd").new()
+	var frame: Panel = shop._make_upgrade_hover_frame()
+	var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
+	_check(style != null and style.border_color == JokerHud.FRAME_HOVER and not style.draw_center,
+		"upgrade hover: outline uses the joker slot's hover colour, no fill")
+	_check(not frame.visible and frame.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"upgrade hover: frame starts hidden and never takes the mouse")
+	var panel := Panel.new()
+	panel.position = Vector2(100, 100)
+	panel.size = Vector2(200, 100)
+	panel.add_child(frame)
+	shop.add_child(panel)
+	shop._upgrade_cards = [{"root": panel}]
+	shop._update_upgrade_hover(Vector2(150, 150))
+	_check(frame.visible, "upgrade hover: outline shows while the mouse is over the panel")
+	shop._update_upgrade_hover(Vector2(500, 150))
+	_check(not frame.visible, "upgrade hover: outline hides when the mouse leaves")
+	panel.hide()
+	shop._update_upgrade_hover(Vector2(150, 150))
+	_check(not frame.visible, "upgrade hover: a hidden panel never shows the outline")
+	shop.free()
 
 
 # --- Boss preview / Crystal Ball reroll (#93) -------------------------------
