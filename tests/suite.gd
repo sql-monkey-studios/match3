@@ -70,6 +70,7 @@ func run() -> int:
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
+	_test_boss_banner_clears_joker_row()
 	_test_candy_shapes_distinct()
 	for t in _tiles:
 		if is_instance_valid(t):
@@ -89,6 +90,18 @@ func _test_boss_ante_tooltip() -> void:
 	_check(Bosses.ante_tooltip(Bosses.BOSS_WAVE, 3, true).contains("(defeated)"), "boss tooltip: post-boss shop marks it defeated")
 	_check(Bosses.ante_tooltip("", 1) == "", "boss tooltip: no boss, no tooltip")
 	_check(Bosses.ante_tooltip("nope", 1) == "", "boss tooltip: unknown boss, no tooltip")
+
+
+# --- Boss banner never runs under a grown joker row (#327) ---------------------
+
+func _test_boss_banner_clears_joker_row() -> void:
+	var shop_script = load("res://scripts/Shop.gd")
+	for limit in [5, 6, 7, 8]:
+		var row_left: float = shop_script.JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(limit)) / 2.0
+		_check(shop_script.boss_banner_right(limit) <= row_left - shop_script.BOSS_BANNER_GAP + 0.01 or shop_script.boss_banner_right(limit) <= shop_script.BOSS_BANNER_LEFT + 100.0,
+			"327: boss banner ends left of the joker row with %d slots" % limit)
+	_check(shop_script.boss_banner_right(5) == 470.0, "327: five slots keep the full banner width")
+	_check(shop_script.boss_banner_right(6) < shop_script.boss_banner_right(5), "327: a Negative slot narrows the banner")
 
 
 # --- Shop upgrade panel hover outline matches a hovered joker (#315) --------
