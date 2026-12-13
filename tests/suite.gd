@@ -2677,6 +2677,7 @@ func _test_upgrades() -> void:
 		if lb._lightning_upgrade_origins([lg5], {}).size() != 1:
 			five_ok = false
 	_check(five_ok, "325: a 5-match always becomes a bolt origin")
+	lb.upgrade_chance_override = 1.0
 	lb.free()
 	# Counter: every group counts; the group that reaches N gets a wildcard
 	# cell (never a super spawn cell), and the counter carries the remainder.

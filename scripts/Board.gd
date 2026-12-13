@@ -2535,7 +2535,9 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 	var cascade: bool = int(wave.get("cascade_depth", 0)) > 0 and upgrade_chance_override < 0.0
 	for g in groups:
 		var cells: Array = g.cells
-		var p: float = Upgrades.blast_cascade_chance(copies, cells.size()) if cascade 				else _upgrade_chance(copies, cells.size())
+		var p: float = _upgrade_chance(copies, cells.size())
+		if cascade:
+			p = Upgrades.blast_cascade_chance(copies, cells.size())
 		if cells.is_empty() or randf() >= p:
 			continue
 		var center: Vector2i = cells[randi() % cells.size()]
