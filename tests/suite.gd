@@ -2992,6 +2992,7 @@ func _test_lightning_board() -> void:
 	_check(b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a plain candy is valid")
 	RunData.blackout_color = (b.grid[5][1] as Tile).type
 	_check(not b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a Blackout-colour candy above the zone is immune (#311)")
+	(b.grid[5][Board.GRID_HEIGHT - 1] as Tile).type = RunData.blackout_color   # a real Blackout tile inside the zone
 	_check(b._is_bolt_target(Vector2i(5, Board.GRID_HEIGHT - 1), blocked), "bolt target: a Blackout-colour candy in the zone is valid (#311)")
 	RunData.blackout_color = -1
 	_check(not b._is_bolt_target(Vector2i(0, 0), blocked), "bolt target: an empty cell is not")
