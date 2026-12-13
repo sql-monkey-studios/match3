@@ -2991,7 +2991,8 @@ func _test_lightning_board() -> void:
 	var blocked: Dictionary = {Vector2i(6, 1): true}
 	_check(b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a plain candy is valid")
 	RunData.blackout_color = (b.grid[5][1] as Tile).type
-	_check(b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a Blackout-colour candy is valid")
+	_check(not b._is_bolt_target(Vector2i(5, 1), blocked), "bolt target: a Blackout-colour candy above the zone is immune (#311)")
+	_check(b._is_bolt_target(Vector2i(5, Board.GRID_HEIGHT - 1), blocked), "bolt target: a Blackout-colour candy in the zone is valid (#311)")
 	RunData.blackout_color = -1
 	_check(not b._is_bolt_target(Vector2i(0, 0), blocked), "bolt target: an empty cell is not")
 	_check(not b._is_bolt_target(Vector2i(1, 1), blocked), "bolt target: a bomb is not")
@@ -3574,6 +3575,23 @@ func _test_blackout_candy() -> void:
 	b.strip_blackout_effects()
 	_check(not (b.grid[0][0] as Tile).is_shiny and not (b.grid[0][1] as Tile).is_charged, "blackout candy: strip clears shiny and charge")
 	_check((b.grid[1][0] as Tile).is_shiny and (b.grid[1][0] as Tile).is_charged, "blackout candy: strip leaves other colors alone")
+	# #311: above the zone a Blackout tile is immune to bolts and the Blast upgrade;
+	# inside the zone (bottom row, always part of it) it can be hit like any tile.
+	_check(b._is_blackout_shielded(Vector2i(0, 0)), "blackout candy: shielded above the zone")
+	_check(not b._is_blackout_shielded(Vector2i(0, Board.GRID_HEIGHT - 1)), "blackout candy: not shielded in the zone")
+	_check(not b._is_blackout_shielded(Vector2i(1, 0)), "blackout candy: other colors never shielded")
+	(b.grid[4][4] as Tile).free()   # fresh plain tile: the hatch test above may have made others supers
+	var plain: Tile = Tile.new()
+	plain.set_type(3)
+	b.grid[4][4] = plain
+	_check(not b._is_bolt_target(Vector2i(0, 0), {}) and b._is_bolt_target(Vector2i(4, 4), {}), "blackout candy: immune to chain lightning, other colors still targets")
+	_check(b._is_bolt_target(Vector2i(0, Board.GRID_HEIGHT - 1), {}), "blackout candy: bolts may hit it in the zone")
+	RunData.upgrade_counts = {Upgrades.UPGRADE_BLAST: 1}
+	b.upgrade_chance_override = 1.0
+	var bwave: Dictionary = {"extra_destroys": {}}
+	b._apply_blast_upgrade([{"cells": [Vector2i(1, 1)], "type": 3}], bwave)
+	_check(bwave.extra_destroys.has(Vector2i(1, 1)) and bwave.extra_destroys.has(Vector2i(2, 2)), "blackout candy: blast still hits other colors")
+	_check(not bwave.extra_destroys.has(Vector2i(0, 1)) and not bwave.extra_destroys.has(Vector2i(0, 0)) and not bwave.extra_destroys.has(Vector2i(0, 2)), "blackout candy: blast skips it above the zone")
 	RunData.blackout_color = -1
 	RunData.upgrade_counts = {}
 	_free_board_tiles(b)

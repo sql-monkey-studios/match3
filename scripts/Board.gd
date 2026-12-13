@@ -2220,6 +2220,16 @@ func _is_blackout_tile(t: Tile) -> bool:
 	return RunData.blackout_color >= 0 and t != null and t.type == RunData.blackout_color
 
 
+# Blackout candy (#311): a Blackout tile above the clearance zone is immune to the
+# Blast upgrade and to chain lightning; inside the zone it can be hit like any
+# tile (the zone sweep pops it anyway).
+func _is_blackout_shielded(cell: Vector2i) -> bool:
+	if RunData.blackout_color < 0 or not _in_bounds(cell):
+		return false
+	var tile = grid[cell.x][cell.y]
+	return tile != null and _is_blackout_tile(tile as Tile) and cell.y < blackout_defuse_top_row()
+
+
 # Blackout candy (#310), fresh round start: Board._ready built the grid before
 # Main set the Blackout color, so tiles of that color may already be shiny or
 # charged. Strip those effects.
@@ -2497,7 +2507,11 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 		if cells.is_empty() or randf() >= p:
 			continue
 		var center: Vector2i = cells[randi() % cells.size()]
-		_destroy_cells(EffectShapes.area(center, 1), wave)
+		var blast_cells: Array = []
+		for bc in EffectShapes.area(center, 1):
+			if not _is_blackout_shielded(bc):   # Blackout candy is immune until the zone (#311)
+				blast_cells.append(bc)
+		_destroy_cells(blast_cells, wave)
 
 
 # Spark upgrade (#261): every match group in every wave (cascades included)
@@ -2564,6 +2578,8 @@ func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if tile == null:
 		return false
 	var t: Tile = tile as Tile
+	if _is_blackout_shielded(cell):   # immune to bolts until it reaches the zone (#311)
+		return false
 	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone)
 
 
