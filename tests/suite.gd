@@ -2613,6 +2613,13 @@ func _test_upgrades() -> void:
 	# Price: 30g, +50% per copy owned.
 	_check(Upgrades.cost(0) == 30 and Upgrades.cost(1) == 45 and Upgrades.cost(2) == 68,
 		"upgrades: cost 30 / 45 / 68")
+	# #323: Lightning-build upgrades cost more; Blast and the rest keep 30g.
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_BLAST, 0) == 30, "323: Blast still starts at 30g")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_LIGHTNING, 0) == 45 and Upgrades.cost_of(Upgrades.UPGRADE_LIGHTNING, 1) == 68, "323: Lightning 45g, then +50% per copy")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_CHAIN_LENGTH, 0) == 45, "323: Long Bolt starts at 45g")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_FORK, 0) == 90 and Upgrades.cost_of(Upgrades.UPGRADE_FORK, 1) == 135, "323: Forked Bolt is the priciest, 90g then 135g")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_CHARGE_RATE, 0) == 45, "323: Overcharge starts at 45g")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_SPARK, 0) == 30 and Upgrades.cost_of(Upgrades.UPGRADE_HOTTER, 2) == 68, "323: other upgrades keep the default price")
 	# Row: all of them while there are at most ROW_SIZE, never a repeat.
 	var row: Array = Upgrades.roll_row()
 	_check(row.size() == mini(Upgrades.ROW_SIZE, Upgrades.catalog().size()), "upgrades: row size")
