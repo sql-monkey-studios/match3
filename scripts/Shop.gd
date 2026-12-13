@@ -380,6 +380,9 @@ func _refresh_all() -> void:
 		subtitle.text = "Ante %d · Round %d/%d complete. Prepare for Round %d." % [
 			ante, ria, RunData.ROUNDS_PER_ANTE, ria + 1,
 		]
+	# Hover shows this ante's boss (#326). The scene's label ignores the mouse.
+	subtitle.mouse_filter = Control.MOUSE_FILTER_PASS
+	subtitle.tooltip_text = Bosses.ante_tooltip(RunData.ante_boss_id, ante, _is_boss_shop)
 	_refresh_items_label()
 	_joker_hud.refresh_slots()
 	_refresh_reroll_button()

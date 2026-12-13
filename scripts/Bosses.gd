@@ -112,3 +112,17 @@ static func by_id(id: String) -> Dictionary:
 
 static func is_endless_only(id: String) -> bool:
 	return ENDLESS_ONLY.has(id)
+
+
+# Hover text for the "Ante N ..." header label in the shop and during a level
+# (#326): names the ante's boss and what it does. Empty when there is no boss.
+# `cleared` marks the post-boss shop, where that boss is already beaten.
+static func ante_tooltip(id: String, ante: int, cleared: bool = false) -> String:
+	var boss: Dictionary = by_id(id)
+	if boss.is_empty():
+		return ""
+	var head: String = "Ante %d boss: %s" % [ante, boss.get("name", "")]
+	if cleared:
+		head += " (defeated)"
+	return "%s
+%s" % [head, boss.get("description", "")]

@@ -667,6 +667,9 @@ func _refresh_ui(current_score: int) -> void:
 		round_label.text = "Ante %d · BOSS" % ante
 	else:
 		round_label.text = "Ante %d · Round %d/3" % [ante, round_in_ante]
+	# Hover shows this ante's boss (#326). Labels ignore the mouse by default.
+	round_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	round_label.tooltip_text = Bosses.ante_tooltip(RunData.ante_boss_id, ante)
 	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [current_score, target_score]
 	else:

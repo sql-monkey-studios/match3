@@ -31,6 +31,7 @@ func run() -> int:
 	_test_catalogs()
 	_test_content_fixes()
 	_test_boss_reroll()
+	_test_boss_ante_tooltip()
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_items_hint_underline()
@@ -73,6 +74,19 @@ func run() -> int:
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- Boss ante hover tooltip (#326) -----------------------------------------
+
+func _test_boss_ante_tooltip() -> void:
+	var boss: Dictionary = Bosses.by_id(Bosses.BOSS_WAVE)
+	var tip: String = Bosses.ante_tooltip(Bosses.BOSS_WAVE, 3)
+	_check(tip.begins_with("Ante 3 boss: " + str(boss.get("name", ""))), "boss tooltip: names ante and boss")
+	_check(tip.contains(str(boss.get("description", ""))), "boss tooltip: includes the description")
+	_check(not tip.contains("defeated"), "boss tooltip: live boss is not marked defeated")
+	_check(Bosses.ante_tooltip(Bosses.BOSS_WAVE, 3, true).contains("(defeated)"), "boss tooltip: post-boss shop marks it defeated")
+	_check(Bosses.ante_tooltip("", 1) == "", "boss tooltip: no boss, no tooltip")
+	_check(Bosses.ante_tooltip("nope", 1) == "", "boss tooltip: unknown boss, no tooltip")
 
 
 # --- Boss preview / Crystal Ball reroll (#93) -------------------------------
