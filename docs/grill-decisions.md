@@ -125,3 +125,14 @@ Source: the economy grill for #84. Today's numbers: start 0g, every unused swap 
 ## 2026-12-11, Chance upgrade curve (Austin, #302)
 
 - **Q72 Chance curve (replaces Q59's 5% per copy):** chance upgrades (Blast, Lightning) fire at 20% with one copy, +10% per extra copy, capped at 90% (reached at 8 copies; never 100%). A tester found one 5% copy could go a whole ante without firing. Price curve is unchanged. Constants in `Upgrades.gd`.
+
+## 2026-12-13, Score first, optional challenges (Austin, #316 / #317)
+
+Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#3).
+
+- **Q73 Score stays primary (#316):** every non-boss round is a Score round. Rainbow-style goals (the alt win conditions) stop being the round goal; they become optional challenges that pay gold.
+- **Q74 Tiers (#317):** the round intro offers one challenge (two with Branching Path) at three tiers: Bronze, Silver, Gold. Target = the condition's usual target x 0.5 / 0.75 / 1.0 (the full target is the top tier). Placeholders to tune from round stats (#99): the multipliers and the gold.
+- **Q75 Rewards:** Bronze 15g, Silver 30g, Gold 45g plus a free Joker (one the player does not own, rarity-weighted like the shop). Gold grows 25% per ante past the first and goes through Greed Token. A full Joker bar, or no Joker left, pays 40g instead. Paid at round end after interest, so reward gold never earns interest.
+- **Q76 Optional means free to fail:** the challenge must be done before the round ends (the Score win ends it). A missed challenge costs nothing. Boss rounds have no challenge; their forced objectives are unchanged.
+- **Q77 Repeat factor:** picking a challenge type still raises its later targets by 50% per pick (Steady Hand cancels it); Score is never "picked", so its target no longer climbs with repeats.
+- **Saves:** `challenge_type`, `challenge_tier` and the `pending_challenge_*` hand-off are saved fields; progress lives in `win_state`, so no save version bump.

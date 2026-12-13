@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.336"
+const VERSION: String = "0.337"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -338,6 +338,32 @@ var current_round_chosen_type: String = ""
 # (non-boss rounds only). Reset when crossing into a new ante.
 var ante_alt_offers_used: Array = []
 
+# --- Optional challenges (#317) ----------------------------------------------
+# Score is always the round objective (#316). On a non-boss round the player may
+# also take ONE optional challenge: an alt condition (WIN_CONDITIONS "alt") at a
+# tier. Finishing it before the round ends pays gold, and the top tier also a
+# Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
+# beside the Score objective; Board hooks go through tracks_win().
+# Tier target = round(compute_target_for(type) * mult); Gold is the full target.
+const CHALLENGE_TIERS: Array = [
+	{"id": 1, "name": "Bronze", "mult": 0.5,  "gold": 15, "joker": false},  # @balance
+	{"id": 2, "name": "Silver", "mult": 0.75, "gold": 30, "joker": false},  # @balance
+	{"id": 3, "name": "Gold",   "mult": 1.0,  "gold": 45, "joker": true},   # @balance
+]
+# Reward gold grows 25% per ante past the first.
+const CHALLENGE_GOLD_PER_ANTE: float = 0.25  # @balance
+# Paid instead of the Joker when every Joker slot is full or no Joker is left.
+const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
+
+# The challenge in play this round ("" = none) and its tier id (1..3, 0 = none).
+var challenge_type: String = ""
+var challenge_tier: int = 0
+# Set by RoundIntro when the player accepts a challenge; consumed (and cleared)
+# by Main at fresh round entry, like pending_win_condition.
+var pending_challenge_type: String = ""
+var pending_challenge_tier: int = 0
+var pending_challenge_color: int = -1
+
 # Win condition discriminators. Stored on `win_condition_type`; compared with
 # == / match across Main / Board / DebugMenu. Use these constants instead of
 # raw strings so a typo fails at parse time.
@@ -623,6 +649,7 @@ func start_new_run() -> void:
 	pending_win_condition_color = -1
 	debug_win_condition = ""
 	current_round_chosen_type = ""
+	clear_challenge()
 	ante_alt_offers_used = []
 	quick_hands_available = false
 	saving_grace_used = false
@@ -654,6 +681,7 @@ func advance_round() -> void:
 	blackout_color = -1
 	pending_win_condition = ""
 	pending_win_condition_color = -1
+	clear_challenge()
 	debug_win_condition = ""
 	# New ante? Roll fresh voucher + new boss and reset the per-ante alt-offer
 	# history. round_number == 1 is handled by start_new_run.
@@ -963,6 +991,160 @@ func roll_alt_offer() -> String:
 	if available.is_empty():
 		return WIN_COLLECT_COLOR  # fallback
 	return available[randi() % available.size()]
+
+
+# --- Optional challenges (#317) ----------------------------------------------
+
+# True when `type` accrues progress this round: it is the round objective or the
+# accepted challenge. Board's per-condition hooks call this, never compare
+# win_condition_type directly.
+func tracks_win(type: String) -> bool:
+	return win_condition_type == type or (challenge_type != "" and challenge_type == type)
+
+
+func challenge_tier_info(tier: int) -> Dictionary:
+	for t in CHALLENGE_TIERS:
+		if int(t["id"]) == tier:
+			return t
+	return {}
+
+
+# Target for `type` at `tier`; 0 for an unknown tier or a spec-less type.
+func challenge_target(type: String, tier: int) -> int:
+	var info: Dictionary = challenge_tier_info(tier)
+	var base: int = compute_target_for(type)
+	if info.is_empty() or base <= 0:
+		return 0
+	return maxi(1, roundi(float(base) * float(info["mult"])))
+
+
+# RoundIntro goal line for a challenge tier, e.g. "Match 9 cotton candy".
+func challenge_goal_text(type: String, tier: int, color: int) -> String:
+	var goal: String = str(WIN_CONDITIONS.get(type, {}).get("card_goal", ""))
+	goal = goal.replace("{t}", str(challenge_target(type, tier)))
+	return goal.replace("{c}", GameUI.shape_name(color))
+
+
+func challenge_gold(tier: int) -> int:
+	var info: Dictionary = challenge_tier_info(tier)
+	if info.is_empty():
+		return 0
+	return roundi(float(info["gold"]) * (1.0 + CHALLENGE_GOLD_PER_ANTE * float(get_ante() - 1)))
+
+
+func clear_challenge() -> void:
+	if challenge_type != "":
+		win_state.erase(challenge_type)
+	challenge_type = ""
+	challenge_tier = 0
+	pending_challenge_type = ""
+	pending_challenge_tier = 0
+	pending_challenge_color = -1
+
+
+# Start the round's challenge. Call after apply_win_condition (which wipes
+# win_state). Refused (and cleared) on a boss round, for an unknown tier, for a
+# type that is not an alt condition, or when it is already the objective.
+func apply_challenge(type: String, tier: int, color: int = -1) -> bool:
+	clear_challenge()
+	if type == "" or is_boss_round() or type == win_condition_type:
+		return false
+	if not WIN_CONDITIONS.get(type, {}).get("alt", false) or challenge_tier_info(tier).is_empty():
+		return false
+	var entry: Dictionary = {"progress": 0, "target": challenge_target(type, tier)}
+	if type == WIN_COLLECT_COLOR:
+		entry["color"] = color if color >= 0 else randi() % 6
+	if WIN_CONDITIONS[type]["mode"] == "rainbow":
+		entry.erase("progress")
+		entry["counts"] = {0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+	win_state[type] = entry
+	challenge_type = type
+	challenge_tier = tier
+	return true
+
+
+# Consume what RoundIntro stored. Returns true when a challenge started.
+func consume_pending_challenge() -> bool:
+	var type: String = pending_challenge_type
+	var tier: int = pending_challenge_tier
+	var color: int = pending_challenge_color
+	pending_challenge_type = ""
+	pending_challenge_tier = 0
+	pending_challenge_color = -1
+	return apply_challenge(type, tier, color)
+
+
+func challenge_met() -> bool:
+	return challenge_type != "" and win_target(challenge_type) > 0 and win_met(challenge_type)
+
+
+# Compact HUD line for the challenge ("" = none). One short line: the left
+# column has room for a single row under the swaps counter.
+func challenge_hud_text() -> String:
+	if challenge_type == "":
+		return ""
+	var spec: Dictionary = WIN_CONDITIONS.get(challenge_type, {})
+	var progress: int = win_progress(challenge_type)
+	var target: int = win_target(challenge_type)
+	var what: String = str(spec.get("hud", ""))
+	match spec.get("hud_kind", "counter"):
+		"color":
+			what = "Collect %s" % GameUI.shape_name(win_color())
+		"rainbow":
+			what = "Rainbow"
+			progress = 0
+			var counts: Dictionary = win_state.get(challenge_type, {}).get("counts", {})
+			for c in range(6):
+				progress += mini(int(counts.get(c, 0)), target)
+			target *= 6
+	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
+	var check: String = " [x]" if progress >= target else ""
+	return "[color=#ffd966]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check]
+
+
+# Pick a Joker for the top-tier reward: one the player does not own, weighted by
+# rarity like the shop. "" when none is left.
+func pick_reward_joker() -> String:
+	var pool: Array = []
+	var total: int = 0
+	for j in Jokers.catalog():
+		if joker_slots.has(j["id"]):
+			continue
+		pool.append(j)
+		total += int(j.get("weight", 1))
+	if pool.is_empty() or total <= 0:
+		return ""
+	var roll: int = randi() % total
+	for j in pool:
+		roll -= int(j.get("weight", 1))
+		if roll < 0:
+			return str(j["id"])
+	return str(pool[0]["id"])
+
+
+# Pay out the round's challenge (call once, when the round is won). Returns
+# {"met": bool, "tier": name, "gold": int, "joker": id, "joker_name": str}; gold
+# is already added (Greed Token applies). Clears the challenge. A missed or
+# absent challenge returns {"met": false} and pays nothing.
+func settle_challenge() -> Dictionary:
+	if not challenge_met():
+		clear_challenge()
+		return {"met": false}
+	var info: Dictionary = challenge_tier_info(challenge_tier)
+	var gold_base: int = challenge_gold(challenge_tier)
+	var out: Dictionary = {"met": true, "tier": str(info["name"]), "joker": "", "joker_name": ""}
+	if info.get("joker", false):
+		var jid: String = pick_reward_joker() if has_joker_slot_available() else ""
+		if jid != "" and add_joker(jid):
+			out["joker"] = jid
+			out["joker_name"] = str(Jokers.by_id(jid).get("name", jid))
+		else:
+			gold_base += CHALLENGE_JOKER_FALLBACK_GOLD
+	var gold_paid: int = int(float(gold_base) * gold_gain_multiplier())
+	add_gold(gold_paid)
+	out["gold"] = gold_paid
+	clear_challenge()
+	return out
 
 
 # --- Win progress helpers (called by Board) ---------------------------------
@@ -1732,6 +1914,8 @@ const SAVED_FIELDS: Array = [
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
 	"round_stats", "upgrade_counts",
+	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
+	"pending_challenge_color",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).
@@ -1742,6 +1926,7 @@ const SAVE_KEY_OVERRIDES: Dictionary = {"_shop_state": "shop_state"}
 const SAVE_DEFAULTS: Dictionary = {
 	"win_condition_type": WIN_SCORE,
 	"pending_win_condition_color": -1,
+	"pending_challenge_color": -1,
 	"blackout_color": -1,
 }
 

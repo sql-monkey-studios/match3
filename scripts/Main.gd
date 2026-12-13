@@ -48,6 +48,7 @@ var _joker_hud: JokerHud
 var _gravity_arrow_label: Label = null
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
 @onready var wave_progress_label: RichTextLabel = $UI/WaveProgressLabel
+@onready var challenge_label: RichTextLabel = $UI/ChallengeLabel
 # Win-condition HUD labels: type -> RichTextLabel, resolved lazily from
 # RunData.WIN_CONDITIONS[type]["hud_node"] (see _win_label).
 var _win_labels: Dictionary = {}
@@ -327,6 +328,8 @@ func _on_score_changed(new_score: int) -> void:
 		_refresh_win_label(type)
 		if not pending_win and RunData.win_met(type):
 			pending_win = true
+	# The optional challenge (#317) never ends the round; it only tracks.
+	_refresh_challenge_label()
 
 
 # Event-driven conditions (collect color, cotton candy, jelly, bombs): add the
@@ -335,7 +338,9 @@ func _on_score_changed(new_score: int) -> void:
 func _on_win_progress(type: String, amount: int) -> void:
 	RunData.add_win_progress(type, amount)
 	_refresh_win_label(type)
-	if not pending_win and RunData.win_met(type):
+	_refresh_challenge_label()
+	# Only the round objective ends the round; a challenge (#317) just tracks.
+	if type == RunData.win_condition_type and not pending_win and RunData.win_met(type):
 		pending_win = true
 
 
@@ -344,7 +349,7 @@ func _on_tiles_scored(type_counts: Dictionary) -> void:
 	for _c in type_counts.keys():  # round stats (#99), always on
 		RunData.stat_color("colors", int(_c), int(type_counts[_c]))
 		RunData.stat_color("color_waves", int(_c))
-	if round_over or RunData.win_condition_type != RunData.WIN_COLLECT_COLOR:
+	if round_over or not RunData.tracks_win(RunData.WIN_COLLECT_COLOR):
 		return
 	var gained: int = type_counts.get(RunData.win_color(), 0)
 	if gained <= 0:
@@ -354,14 +359,14 @@ func _on_tiles_scored(type_counts: Dictionary) -> void:
 
 func _on_cotton_candy_destroyed(count: int) -> void:
 	RunData.stat_add("cotton", count)  # round stats (#99), always on
-	if round_over or RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
+	if round_over or not RunData.tracks_win(RunData.WIN_COTTON_CANDY):
 		return
 	_on_win_progress(RunData.WIN_COTTON_CANDY, count)
 
 
 func _on_jelly_layer_destroyed(count: int) -> void:
 	RunData.stat_add("jelly", count)  # round stats (#99), always on
-	if round_over or RunData.win_condition_type != RunData.WIN_JELLY:
+	if round_over or not RunData.tracks_win(RunData.WIN_JELLY):
 		return
 	_on_win_progress(RunData.WIN_JELLY, count)
 
@@ -519,7 +524,9 @@ func _end_round(won: bool) -> void:
 		if _win_label(type) != null:
 			_win_label(type).hide()
 	wave_progress_label.hide()
+	challenge_label.hide()
 	score_label.show()
+	var challenge_result: Dictionary = {"met": false}
 	if won:
 		var gold_before: int = RunData.gold
 		var earned: int = int(float(RunData.leftover_swap_gold(RunData.moves_remaining)) * RunData.gold_gain_multiplier())
@@ -540,6 +547,8 @@ func _end_round(won: bool) -> void:
 		# number matches the actual gold delta.
 		var interest: int = int(float(interest_base) * RunData.gold_gain_multiplier())
 		RunData.add_gold(interest)
+		# Optional challenge (#317): paid after interest so it never earns interest itself.
+		challenge_result = RunData.settle_challenge()
 		gold_label.text = "Gold: %d" % RunData.gold
 		# Carry unused banked swaps into the next round. The queued flag means
 		# one was armed but not used — include it in the carry-over count.
@@ -556,6 +565,10 @@ func _end_round(won: bool) -> void:
 			result_text += "\n+%d gold (Orchard Keeper, %d hatched)" % [orchard_gold, RunData.orchard_hatches]
 		if interest > 0:
 			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
+		if challenge_result.get("met", false):
+			result_text += "\n%s challenge done: +%d gold" % [challenge_result["tier"], challenge_result["gold"]]
+			if challenge_result["joker"] != "":
+				result_text += " + Joker: %s" % challenge_result["joker_name"]
 		result_text += "\nTotal: %d gold" % RunData.gold
 		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
 		if win_line != "":
@@ -743,6 +756,19 @@ func _refresh_win_label(type: String) -> void:
 func _refresh_all_win_labels() -> void:
 	for type in RunData.WIN_CONDITIONS.keys():
 		_refresh_win_label(type)
+	_refresh_challenge_label()
+
+
+# Optional challenge row (#317): tier + progress beside the Score line.
+func _refresh_challenge_label() -> void:
+	if challenge_label == null:
+		return
+	var text: String = RunData.challenge_hud_text()
+	if text == "" or round_over:
+		challenge_label.hide()
+		return
+	challenge_label.text = text
+	challenge_label.show()
 
 
 func _refresh_items_label() -> void:
@@ -1557,9 +1583,11 @@ func _consume_pending_win_condition() -> void:
 	if forced != "":
 		RunData.pending_win_condition = ""
 		RunData.pending_win_condition_color = -1
+		RunData.clear_challenge()
 		RunData.apply_win_condition(forced)
 		return
 	if RunData.is_boss_round():
+		RunData.clear_challenge()  # boss rounds have no optional challenge (#317)
 		# Boss rounds skip RoundIntro — roll a random condition. _apply_boss_modifiers
 		# overrides for Minefield / Jelly / Spreading CC. Without this, last round's
 		# win_condition_type + progress carries into the boss round (instant win).
@@ -1596,6 +1624,8 @@ func _consume_pending_win_condition() -> void:
 	RunData.pending_win_condition_color = -1
 	# Empty pending = old save or direct scene jump; default to Score.
 	RunData.apply_win_condition(pending if pending != "" else RunData.WIN_SCORE, color)
+	# After apply_win_condition (it wipes win_state): start the optional challenge (#317).
+	RunData.consume_pending_challenge()
 
 
 # --- Boss modifiers ---------------------------------------------------------

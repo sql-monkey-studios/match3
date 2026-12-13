@@ -28,6 +28,7 @@ func run() -> int:
 	_test_scorer()
 	_test_repeat_pick()
 	_test_win_table()
+	_test_challenges()
 	_test_catalogs()
 	_test_content_fixes()
 	_test_boss_reroll()
@@ -386,6 +387,105 @@ func _test_repeat_pick() -> void:
 	RunData.win_condition_picks = saved_picks
 	RunData.purchased_vouchers = saved_vouchers
 
+
+
+# --- Optional challenges (#317) -----------------------------------------------
+
+func _test_challenges() -> void:
+	var keep: Dictionary = {}
+	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "gold", "round_number",
+			"joker_slots", "joker_modifiers", "bonus_joker_slots", "purchased_vouchers", "permanent_items",
+			"win_condition_picks", "pending_challenge_type", "pending_challenge_tier", "pending_challenge_color"]:
+		var v = RunData.get(f)
+		keep[f] = v.duplicate(true) if (v is Array or v is Dictionary) else v
+	RunData.purchased_vouchers = []
+	RunData.permanent_items = []
+	RunData.round_number = 1  # ante 1, round 1, not a boss round
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+
+	# Targets: Gold tier is the full condition target, lower tiers scale down.
+	var full: int = RunData.compute_target_for(RunData.WIN_COTTON_CANDY)
+	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 3) == full, "challenge: Gold tier = full target")
+	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 1) == maxi(1, roundi(float(full) * 0.5)), "challenge: Bronze = half")
+	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 9) == 0, "challenge: unknown tier has no target")
+	_check(RunData.challenge_gold(1) == 15 and RunData.challenge_gold(3) == 45, "challenge: ante 1 gold")
+	RunData.round_number = 4  # ante 2
+	_check(RunData.challenge_gold(1) == roundi(15.0 * 1.25), "challenge: gold grows 25% per ante")
+	RunData.round_number = 1
+
+	# apply: refused for Score, unknown tier, non-alt types and boss rounds.
+	_check(not RunData.apply_challenge(RunData.WIN_SCORE, 1), "challenge: Score is not a challenge")
+	_check(not RunData.apply_challenge(RunData.WIN_COTTON_CANDY, 0), "challenge: tier 0 refused")
+	_check(not RunData.apply_challenge(RunData.WIN_DEFUSE_BOMBS, 1), "challenge: boss-only type refused")
+	RunData.round_number = 3  # boss round
+	_check(not RunData.apply_challenge(RunData.WIN_COTTON_CANDY, 1), "challenge: boss round refused")
+	RunData.round_number = 1
+
+	# A live challenge tracks beside Score and never replaces it.
+	_check(RunData.apply_challenge(RunData.WIN_LONG_MATCH, 2), "challenge: Silver Long Match starts")
+	_check(RunData.win_condition_type == RunData.WIN_SCORE, "challenge: Score stays the objective")
+	_check(RunData.tracks_win(RunData.WIN_LONG_MATCH) and RunData.tracks_win(RunData.WIN_SCORE), "challenge: tracks_win both")
+	_check(not RunData.tracks_win(RunData.WIN_JELLY), "challenge: other types not tracked")
+	_check(not RunData.challenge_met(), "challenge: not met at 0")
+	_check(RunData.challenge_hud_text().find("Silver") != -1, "challenge: HUD names the tier")
+	var need: int = RunData.win_target(RunData.WIN_LONG_MATCH)
+	RunData.add_win_progress(RunData.WIN_LONG_MATCH, need)
+	_check(RunData.challenge_met(), "challenge: met at target")
+
+	# Settling pays gold (Greed Token applies), clears, and a second call pays nothing.
+	RunData.gold = 0
+	var res: Dictionary = RunData.settle_challenge()
+	_check(res.get("met", false) and RunData.gold == 30 and int(res["gold"]) == 30, "challenge: Silver pays 30g")
+	_check(RunData.challenge_type == "" and RunData.settle_challenge().get("met", true) == false, "challenge: cleared after settle")
+
+	# Missed challenge pays nothing.
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	RunData.apply_challenge(RunData.WIN_LONG_MATCH, 3)
+	RunData.gold = 0
+	_check(not RunData.settle_challenge().get("met", true) and RunData.gold == 0, "challenge: missed pays nothing")
+
+	# Gold tier grants a Joker the player does not own; a full bar pays gold instead.
+	RunData.joker_slots = []
+	RunData.bonus_joker_slots = 0
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	RunData.apply_challenge(RunData.WIN_LONG_MATCH, 3)
+	RunData.add_win_progress(RunData.WIN_LONG_MATCH, RunData.win_target(RunData.WIN_LONG_MATCH))
+	RunData.gold = 0
+	res = RunData.settle_challenge()
+	_check(RunData.joker_slots.size() == 1 and res["joker"] == RunData.joker_slots[0], "challenge: Gold tier grants a Joker")
+	_check(RunData.gold == 45, "challenge: Gold tier gold alongside the Joker")
+	RunData.joker_slots = []
+	for i in range(RunData.JOKER_SLOT_LIMIT):
+		RunData.joker_slots.append(str(Jokers.catalog()[i]["id"]))
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	RunData.apply_challenge(RunData.WIN_LONG_MATCH, 3)
+	RunData.add_win_progress(RunData.WIN_LONG_MATCH, RunData.win_target(RunData.WIN_LONG_MATCH))
+	RunData.gold = 0
+	res = RunData.settle_challenge()
+	_check(res["joker"] == "" and RunData.gold == 45 + RunData.CHALLENGE_JOKER_FALLBACK_GOLD, "challenge: full Joker bar pays fallback gold")
+
+	# Rainbow counts toward the compact HUD tally.
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	RunData.apply_challenge(RunData.WIN_RAINBOW, 1)
+	RunData.bump_rainbow_color(0)
+	_check(RunData.challenge_hud_text().find("1 / ") != -1, "challenge: rainbow tally shown")
+
+	# Pending hand-off from RoundIntro, and refusal clears it.
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	RunData.pending_challenge_type = RunData.WIN_JELLY
+	RunData.pending_challenge_tier = 1
+	_check(RunData.consume_pending_challenge() and RunData.challenge_type == RunData.WIN_JELLY, "challenge: pending consumed")
+	_check(RunData.pending_challenge_type == "", "challenge: pending cleared")
+	RunData.clear_challenge()
+	_check(not RunData.win_state.has(RunData.WIN_JELLY), "challenge: clear drops its win_state entry")
+
+	# Round advance drops a leftover challenge.
+	RunData.apply_challenge(RunData.WIN_JELLY, 1)
+	RunData.advance_round()
+	_check(RunData.challenge_type == "", "challenge: advance_round clears")
+
+	for f in keep.keys():
+		RunData.set(f, keep[f])
 
 
 # --- Win-condition table (#89) ------------------------------------------------

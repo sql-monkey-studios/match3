@@ -82,7 +82,7 @@ match3/
 ├── scenes/              # Godot scene files (.tscn)
 │   ├── Main.tscn        # Gameplay scene (board + HUD)
 │   ├── Shop.tscn        # Between-round shop
-│   ├── RoundIntro.tscn  # Win-condition choice screen between Shop and Main (non-boss rounds)
+│   ├── RoundIntro.tscn  # Round intro between Shop and Main (non-boss rounds): Score + optional tiered challenge
 │   ├── StartMenu.tscn   # Title screen / continue / new game
 │   ├── Board.tscn       # Match-3 board node
 │   ├── Tile.tscn        # Individual candy tile node
