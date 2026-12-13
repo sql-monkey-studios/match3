@@ -453,7 +453,7 @@ func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
 	# Shiny Candy (passive): the starting board also rolls shiny chance per tile
 	# when the joker is owned, so entering a round with shiny_candy equipped gives
 	# you some shiny tiles right away, not just after refills.
-	if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
+	if not _is_blackout_tile(tile as Tile) and (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 		(tile as Tile).set_shiny(true)
 	tile.position = _grid_to_pos(x, y)
 	grid[x][y] = tile
@@ -2213,6 +2213,27 @@ func start_hot_cells() -> void:
 	_spawn_hot_cells(Upgrades.hot_spawn_room(hot_cells.size(), RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)))
 
 
+# Blackout candy (#310): a tile of the active Blackout color is a plain obstacle.
+# It never spawns shiny, charged or as a stone, and never takes a hatched super
+# or a round-start charge.
+func _is_blackout_tile(t: Tile) -> bool:
+	return RunData.blackout_color >= 0 and t != null and t.type == RunData.blackout_color
+
+
+# Blackout candy (#310), fresh round start: Board._ready built the grid before
+# Main set the Blackout color, so tiles of that color may already be shiny or
+# charged. Strip those effects.
+func strip_blackout_effects() -> void:
+	if RunData.blackout_color < 0:
+		return
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t != null and _is_blackout_tile(t as Tile):
+				(t as Tile).set_shiny(false)
+				(t as Tile).set_charged(false)
+
+
 # Charge Rate (#189), fresh round start: charge one random plain candy per copy.
 func charge_round_start() -> void:
 	if not RunData.has_active_joker(Upgrades.CHARGER_JOKER):
@@ -2234,7 +2255,7 @@ func _round_start_charge_cells(n: int) -> Array:
 			if t == null:
 				continue
 			var tile: Tile = t as Tile
-			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_charged:
+			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_charged or _is_blackout_tile(tile):
 				continue
 			free.append(Vector2i(x, y))
 	free.shuffle()
@@ -3082,7 +3103,7 @@ func _hatch_super(res: Dictionary) -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone:
+			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not _is_blackout_tile(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -3310,6 +3331,8 @@ func _apply_gravity(direction: String = "down") -> void:
 
 # Charger (#186): a refilled candy may come in charged.
 func _roll_charge(tile: Tile) -> void:
+	if _is_blackout_tile(tile):
+		return
 	var chance: float = charger_chance_override
 	if chance < 0.0:
 		var copies: int = RunData.count_joker_copies("charger")
@@ -3351,8 +3374,9 @@ func _refill(direction: String = "down") -> void:
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
+			# Blackout candy (#310) takes no effects: no stone, shiny, charge or seed.
 			# Stonemason (#117): a stone takes none of the candy-only rolls below.
-			if not _stonemason_roll(tile as Tile):
+			if not _is_blackout_tile(tile as Tile) and not _stonemason_roll(tile as Tile):
 				# Shiny Candy (passive): each newly spawned tile rolls the shiny
 				# chance if the joker is owned. Visual highlight is driven by
 				# Tile._draw based on the flag.

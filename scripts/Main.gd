@@ -137,6 +137,8 @@ func _ready() -> void:
 			# Sweep them silently now that the color is known. No-op for non-
 			# blackout bosses (Board.clear_blackout_bottom_row_silent early-exits).
 			await board.clear_blackout_bottom_row_silent()
+			# Blackout candy takes no effects (#310): drop shiny/charged from tiles of the color.
+			board.strip_blackout_effects()
 			# Gravity Shift boss: roll the initial pending direction now so the
 			# HUD arrow has a value to display before the player's first swap.
 			board.roll_pending_gravity_direction()
