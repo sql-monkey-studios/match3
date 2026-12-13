@@ -90,6 +90,7 @@ const POP_TIME: float = 0.15
 const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
 const BOLT_TIME: float = 0.25      # chain lightning bolt animation (#185), scaled by _anim
+const BLAST_TIME: float = 0.4       # Blast upgrade explosion burst (#313), scaled by _anim
 
 
 # Scales a base tween duration by RunData.animation_speed_multiplier. Lets the
@@ -266,6 +267,7 @@ var _color_sense_overlay: ColorSenseOverlay = null
 # Chain lightning (#185): bolt overlay child, and the per-swap budget of lightning
 # pops (reset to Lightning.POPS_PER_SWAP_CAP at the top of every _resolve_cascade).
 var _lightning_overlay: LightningOverlay = null
+var _blast_overlay: BlastOverlay = null
 var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
@@ -359,6 +361,10 @@ func _ready() -> void:
 	_lightning_overlay.name = "LightningOverlay"
 	_lightning_overlay.z_index = 4
 	add_child(_lightning_overlay)
+	_blast_overlay = BlastOverlay.new()
+	_blast_overlay.name = "BlastOverlay"
+	_blast_overlay.z_index = 4
+	add_child(_blast_overlay)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -1684,6 +1690,9 @@ func _resolve_cascade() -> void:
 				_direct_cc += 1
 		if not lightning_paths.is_empty() and is_inside_tree() and _lightning_overlay != null:
 			await _lightning_overlay.play(lightning_paths, func(lc: Vector2i) -> Vector2: return _grid_to_pos(lc.x, lc.y), _anim(BOLT_TIME))
+		# Blast explosion (#313): starts as the blasted cells pop and plays over the pop.
+		if wave.has("blast_centers") and is_inside_tree() and _blast_overlay != null:
+			_blast_overlay.play(wave.blast_centers, func(bc: Vector2i) -> Vector2: return _grid_to_pos(bc.x, bc.y), float(TILE_SIZE), _anim(BLAST_TIME))
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
@@ -2517,6 +2526,10 @@ func _apply_blast_upgrade(groups: Array, wave: Dictionary) -> void:
 			wave["blast_cells"] = {}
 		for bcell in blast_cells:
 			wave.blast_cells[bcell] = true
+		# Centre for the explosion animation (#313).
+		if not wave.has("blast_centers"):
+			wave["blast_centers"] = []
+		wave.blast_centers.append(center)
 
 
 # Spark upgrade (#261): every match group in every wave (cascades included)
