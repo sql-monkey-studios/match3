@@ -888,7 +888,7 @@ func add_banked_swaps(n: int) -> void:
 # (deserialize handles that case in item 10). Cotton candy positions are chosen
 # randomly from filled cells; a deadlock-safe reshuffle of non-cotton tiles follows.
 func spawn_cotton_candy_tiles() -> void:
-	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY:
+	if not RunData.tracks_win(RunData.WIN_COTTON_CANDY):
 		return
 	var count: int = RunData.win_target(RunData.WIN_COTTON_CANDY)
 	var all_cells: Array = []
@@ -964,7 +964,7 @@ func _initial_gravity_direction() -> String:
 func _effective_include_squares() -> bool:
 	if RunData.has_joker_for_shape("shape_square"):
 		return true
-	if RunData.win_condition_type == RunData.WIN_LONG_MATCH:
+	if RunData.tracks_win(RunData.WIN_LONG_MATCH):
 		return true
 	return false
 
@@ -985,7 +985,7 @@ func roll_pending_gravity_direction() -> void:
 # each) — same total layers to peel, but the player must steer matches at the
 # same cells repeatedly. JellyLayer renders darker shading for deeper stacks.
 func spawn_jelly_tiles() -> void:
-	if RunData.win_condition_type != RunData.WIN_JELLY:
+	if not RunData.tracks_win(RunData.WIN_JELLY):
 		return
 	var layers_per_cell: int = RunData.JELLY_LAYERS_DEFAULT
 	var cell_count: int = RunData.win_target(RunData.WIN_JELLY)
@@ -1473,7 +1473,7 @@ func _resolve_cascade() -> void:
 		# (spec says Cherry Pick / Barrel Roll / Chromatic Bomb DO count).
 		if cascade_depth > 0:
 			RunData.stat_add("cascades")  # round stats (#99), always on
-		if cascade_depth > 0 and RunData.win_condition_type == RunData.WIN_CASCADE_CHAIN:
+		if cascade_depth > 0 and RunData.tracks_win(RunData.WIN_CASCADE_CHAIN):
 			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
 		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
@@ -1496,7 +1496,7 @@ func _resolve_cascade() -> void:
 		for _grp in groups:
 			if int(_grp.cells.size()) >= 4:
 				RunData.stat_add("long")  # round stats (#99), always on
-		if RunData.win_condition_type == RunData.WIN_LONG_MATCH:
+		if RunData.tracks_win(RunData.WIN_LONG_MATCH):
 			for _grp in groups:
 				if int(_grp.cells.size()) >= 4:
 					RunData.bump_long_matches()
@@ -1659,7 +1659,7 @@ func _resolve_cascade() -> void:
 		if not _type_counts.is_empty():
 			tiles_scored.emit(_type_counts)
 			# Win conditions pack — May 14 2026: track per-color matches for Rainbow.
-			if RunData.win_condition_type == RunData.WIN_RAINBOW:
+			if RunData.tracks_win(RunData.WIN_RAINBOW):
 				for _rc in _type_counts.keys():
 					RunData.bump_rainbow_color(int(_rc))
 		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
@@ -1682,7 +1682,7 @@ func _resolve_cascade() -> void:
 				RunData.add_gold(int(float(patience_copies * idle_supers) * RunData.gold_gain_multiplier()))
 		# Win conditions pack — May 14 2026: track best single-wave score.
 		RunData.stat_max("best_wave", gained)  # round stats (#99)
-		if RunData.win_condition_type == RunData.WIN_WAVE_SCORE:
+		if RunData.tracks_win(RunData.WIN_WAVE_SCORE):
 			RunData.update_best_wave_score(gained)
 		# Cascade Score post-PR: sum across all waves in this cascade chain.
 		cascade_score_total += gained
@@ -1712,7 +1712,7 @@ func _resolve_cascade() -> void:
 		RunData.stat_max("big_pop", pop_cells.size())  # round stats (#99)
 		if not wave.lightning_cells.is_empty():
 			RunData.stat_max("lightning_wave_pop", pop_cells.size())
-		if RunData.win_condition_type == RunData.WIN_BIG_POP:
+		if RunData.tracks_win(RunData.WIN_BIG_POP):
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
 		var _adj_cc: int = await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
@@ -1823,7 +1823,7 @@ func _resolve_cascade() -> void:
 	# score_changed below via Main's _on_score_changed-driven refresh, so the
 	# HUD will pick up the new best if it bumped.
 	RunData.stat_max("best_cascade", cascade_score_total)  # round stats (#99)
-	if RunData.win_condition_type == RunData.WIN_CASCADE_SCORE and cascade_score_total > 0:
+	if RunData.tracks_win(RunData.WIN_CASCADE_SCORE) and cascade_score_total > 0:
 		RunData.update_best_cascade_score(cascade_score_total)
 		score_changed.emit(score)
 	# After cascade settles, check for deadlock and shuffle if needed.
@@ -1925,7 +1925,7 @@ func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void
 	# Increments once per activation regardless of Joker Polish doubling or how
 	# many effects the candy carries.
 	RunData.stat_add("supers")  # round stats (#99)
-	if RunData.win_condition_type == RunData.WIN_SUPER_ACTIVATION:
+	if RunData.tracks_win(RunData.WIN_SUPER_ACTIVATION):
 		RunData.bump_supers_activated()
 	# Free Lookahead: bank two free swaps for EVERY super candy activation while
 	# the joker is owned, regardless of what effects this candy carries.

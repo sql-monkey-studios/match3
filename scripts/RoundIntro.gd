@@ -1,9 +1,10 @@
 extends Control
 
-# Two-card win-condition choice screen shown between shop and Main for
-# non-boss rounds. Card 1 = Score (always). Card 2 = a random alt
-# (collect_color / cotton_candy / jelly) that hasn't been offered this ante.
-# With Branching Path voucher: three cards — Score + 2 distinct alts.
+# Round intro shown between shop and Main for non-boss rounds (#317). Score is
+# always the round goal (card 1: just play). Card 2 = an OPTIONAL challenge: a
+# random alt condition that hasn't been offered this ante, with three tiers
+# (Bronze / Silver / Gold) that each pay gold, Gold also a Joker. Taking one
+# never changes the Score goal. With Branching Path: two challenge cards.
 
 var _alt_type: String = ""
 var _alt_color: int = -1  # pre-rolled color shown on collect_color card
@@ -49,7 +50,7 @@ func _ready() -> void:
 
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
-	round_label.text = "Ante %d · Round %d — Choose your goal" % [ante, ria]
+	round_label.text = "Ante %d · Round %d — Optional challenge" % [ante, ria]
 
 	_populate_boss_preview()
 	_populate_score_card()
@@ -58,14 +59,15 @@ func _ready() -> void:
 		_populate_alt_card2()
 
 	score_btn.pressed.connect(_on_score_chosen)
-	alt_btn.pressed.connect(_on_alt_chosen)
+	_build_tier_buttons(alt_card, alt_btn, _alt_type, _alt_color)
+	if _has_branching_path:
+		_build_tier_buttons(_alt_card2, _alt_card2.get_node("ChooseButton") as Button, _alt_type2, _alt_color2)
 
 
 # Duplicate the existing AltCard node to create a third card.
 func _build_alt_card2() -> void:
 	_alt_card2 = alt_card.duplicate() as Panel
 	add_child(_alt_card2)
-	(_alt_card2.get_node("ChooseButton") as Button).pressed.connect(_on_alt2_chosen)
 
 
 # Three-card layout: Score at 90, Alt1 at 490, Alt2 at 890 (each 300px wide).
@@ -93,7 +95,9 @@ func _populate_boss_preview() -> void:
 func _populate_score_card() -> void:
 	score_name.text = "Score"
 	score_target.text = "Target: %d pts" % RunData.compute_target_for(RunData.WIN_SCORE)
-	_apply_picks_hint(score_picks, score_hint, RunData.WIN_SCORE)
+	score_picks.text = "Always the round goal"
+	score_hint.text = "Or take a challenge for gold >"
+	score_btn.text = "Play"
 
 
 func _populate_alt_card() -> void:
@@ -134,7 +138,8 @@ func _fill_alt_card_nodes(
 	name_lbl.text = card["name"]
 	target_lbl.text = card["goal"]
 	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
-	btn.text = "Choose"
+	target_lbl.text = "Optional challenge"
+	btn.visible = false  # replaced by the three tier buttons
 
 
 func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> void:
@@ -156,27 +161,43 @@ func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> v
 
 
 func _on_score_chosen() -> void:
-	_commit_choice(RunData.WIN_SCORE, -1)
+	_commit_choice("", 0, -1)
 
 
-func _on_alt_chosen() -> void:
-	_commit_choice(_alt_type, _alt_color)
+# One button per tier under the card, in place of the single Choose button.
+func _build_tier_buttons(card: Panel, template: Button, type: String, color: int) -> void:
+	var top: float = 215.0
+	for tier_info in RunData.CHALLENGE_TIERS:
+		var tier: int = int(tier_info["id"])
+		var b: Button = Button.new()
+		b.offset_left = 20.0
+		b.offset_right = 280.0
+		b.offset_top = top
+		b.offset_bottom = top + 62.0
+		b.add_theme_font_size_override("font_size", 14)
+		var reward: String = "+%dg" % RunData.challenge_gold(tier)
+		if tier_info["joker"]:
+			reward += " + Joker"
+		b.text = "%s  (%s)\n%s" % [tier_info["name"], reward, RunData.challenge_goal_text(type, tier, color)]
+		b.pressed.connect(_commit_choice.bind(type, tier, color))
+		card.add_child(b)
+		top += 70.0
 
 
-func _on_alt2_chosen() -> void:
-	_commit_choice(_alt_type2, _alt_color2)
-
-
-# Records the player's choice and transitions to Main. Without Branching Path,
-# the offered alt is recorded regardless of which card was picked — the alt
-# slot was "used up" by being offered, so round 2's alt rolls from the
-# remaining types. With Branching Path, the per-round draw is independent of
-# ante history so nothing is recorded.
-# current_round_chosen_type drives advance_round's pick-bump (decoupled from
-# apply_win_condition so Restart Round / mid-round saves don't double-bump).
-func _commit_choice(type: String, color: int) -> void:
-	RunData.pending_win_condition = type
-	RunData.pending_win_condition_color = color
+# Records the player's choice and transitions to Main. Score is always the round
+# goal; `type` is the optional challenge ("" = none) at `tier`. The offered alt
+# is recorded as used whether or not it was taken, so the next round's alt rolls
+# from the remaining types; with Branching Path the per-round draw is independent
+# of ante history so nothing is recorded.
+# current_round_chosen_type drives advance_round's pick-bump for the challenge
+# type (decoupled from apply_win_condition so Restart Round / mid-round saves
+# don't double-bump the difficulty).
+func _commit_choice(type: String, tier: int, color: int) -> void:
+	RunData.pending_win_condition = RunData.WIN_SCORE
+	RunData.pending_win_condition_color = -1
+	RunData.pending_challenge_type = type
+	RunData.pending_challenge_tier = tier
+	RunData.pending_challenge_color = color
 	RunData.current_round_chosen_type = type
 	if not _has_branching_path:
 		if not RunData.ante_alt_offers_used.has(_alt_type):

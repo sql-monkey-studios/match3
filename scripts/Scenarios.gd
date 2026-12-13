@@ -22,6 +22,8 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
+#   challenge    optional {"type": WIN_*, "tier": 1..3}: the round's optional challenge (#317),
+#                handed to Main as RoundIntro would; read its payout in gold_gain
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
@@ -245,6 +247,32 @@ static func all() -> Array:
 			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
 		},
 		{
+			"name": "challenge_big_pop",
+			"about": "Optional Bronze Big Pop challenge beside Score: the Blast pop meets it and the round pays its gold (#317).",
+			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (79g in all from 0g).",
+			"jokers": [],
+			"gold": 0,
+			"upgrades": {Upgrades.UPGRADE_BLAST: 1},
+			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 1},
+			"target": 20,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"big_pop_min": 9, "gold_gain_min": 79, "gold_gain_max": 79},
+		},
+		{
+			"name": "challenge_missed",
+			"about": "Optional Gold Big Pop challenge the swap cannot meet: Score still wins and no challenge gold is paid (#317).",
+			"try": "Make the highlighted swap: a plain 3-match wins the Score target, the Gold challenge stays undone, and the round pays 64g only.",
+			"jokers": [],
+			"gold": 0,
+			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
+			"target": 20,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
+		},
+		{
 			"name": "blast_upgrade",
 			"about": "Blast upgrade (chance forced to 100%): the match also explodes a 3x3 (#260).",
 			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
@@ -449,6 +477,10 @@ static func apply_setup(sc: Dictionary) -> void:
 			continue
 		for _i in range(int(ups[id])):
 			RunData.add_upgrade(id)
+	var ch: Dictionary = sc.get("challenge", {})
+	if not ch.is_empty():
+		RunData.pending_challenge_type = str(ch["type"])
+		RunData.pending_challenge_tier = int(ch["tier"])
 
 
 # Jump a fresh run to round `n`. start_new_run() rolled ante 1's boss and
