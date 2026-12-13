@@ -46,6 +46,10 @@ var _glossary_layer: CanvasLayer = null
 # scene file stays untouched; refreshed from RunData in _refresh_boss_preview.
 var _boss_banner: RichTextLabel = null
 const BOSS_BANNER_FONT_SIZES: Array = [14, 13, 12, 11]
+const BOSS_BANNER_LEFT: float = 24.0
+const BOSS_BANNER_MAX_RIGHT: float = 470.0
+const BOSS_BANNER_GAP: float = 8.0       # clear space between banner text and the joker row
+const JOKER_ROW_LEFT: float = 482.0      # JokerSlots container left edge in Shop.tscn
 var _boss_reroll_button: Button = null
 
 # Upgrades row (#259): up to Upgrades.ROW_SIZE upgrade ids for this visit,
@@ -737,6 +741,13 @@ func _build_boss_preview() -> void:
 	add_child(_boss_reroll_button)
 
 
+# Right edge of the boss banner (#327): the joker row is centered and grows with
+# bonus (Negative) slots, so the banner stops short of the row's left edge.
+static func boss_banner_right(slot_limit: int) -> float:
+	var row_left: float = JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(slot_limit)) / 2.0
+	return clampf(row_left - BOSS_BANNER_GAP, BOSS_BANNER_LEFT + 100.0, BOSS_BANNER_MAX_RIGHT)
+
+
 # Banner shows this ante's boss in every shop before the boss round (free for
 # all players). Hidden in the post-boss shop: that ante's boss is already beaten.
 func _refresh_boss_preview() -> void:
@@ -747,6 +758,7 @@ func _refresh_boss_preview() -> void:
 		_boss_banner.text = "[color=#ff6655]Boss this ante: [b]%s[/b][/color] - [color=#ddbbaa]%s[/color]" % [
 			boss.get("name", ""), boss.get("description", ""),
 		]
+		_boss_banner.offset_right = boss_banner_right(RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots)
 		# Long boss texts (Drought) wrapped to a 4th line under the cards (#296):
 		# shrink the font until the whole text fits the banner box.
 		_fit_desc(_boss_banner, BOSS_BANNER_FONT_SIZES)

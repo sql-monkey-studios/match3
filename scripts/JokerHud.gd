@@ -34,6 +34,11 @@ const PREFER_BELOW:        String = "below"
 # Width of the shop's joker container, used to center the row.
 const SHOP_CONTAINER_WIDTH: float = 316.0
 
+# Width of a single row of `slot_count` joker slots (60px each, 4px apart).
+static func row_width(slot_count: int) -> float:
+	return slot_count * 60.0 + (slot_count - 1) * 4.0
+
+
 var _slots_root: Control
 var _header: Label
 var _tooltip: Panel
@@ -131,8 +136,7 @@ func refresh_slots() -> void:
 	_header.text = "Jokers (%d/%d)" % [RunData.joker_slots.size(), effective_limit]
 	var start_x: float = 0.0
 	if _layout == LAYOUT_ROW_CENTERED:
-		var total_w: float = effective_limit * 60.0 + (effective_limit - 1) * 4.0
-		start_x = (SHOP_CONTAINER_WIDTH - total_w) / 2.0
+		start_x = (SHOP_CONTAINER_WIDTH - row_width(effective_limit)) / 2.0
 	for i in range(effective_limit):
 		var slot: Panel = _ensure_slot(i, start_x)
 		var name_label: Label = slot.get_node("NameLabel") as Label
