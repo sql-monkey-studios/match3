@@ -47,10 +47,14 @@ static func charge_chance(copies: int, rate_bonus: float = 0.0) -> float:
 # A hit cell that `is_charged` accepts joins the queue as a new origin. Every
 # hit spends one unit of `budget`; at 0 everything stops.
 # is_target / is_charged: Callable(Vector2i) -> bool.
+# is_passable (#312, optional): cells a bolt may step through when no neighbour is
+# a target: it spends the hop but pops nothing and takes no budget (a blast that
+# already covers the origin's whole neighbourhood must not fizzle the bolt). A
+# target is always preferred, and a bolt never revisits a cell it passed through.
 # Returns {"hits": [cell, ...] in hit order, "paths": [[origin, hop1, ...], ...]}
 # with one path per bolt that made at least one hop.
 static func resolve(origins: Array, is_target: Callable, is_charged: Callable,
-		chain_len: int, forks: int, budget: int) -> Dictionary:
+		chain_len: int, forks: int, budget: int, is_passable: Callable = Callable()) -> Dictionary:
 	var hits: Array = []
 	var paths: Array = []
 	# Cells no bolt may step on: every hit so far plus the origins themselves
@@ -65,6 +69,8 @@ static func resolve(origins: Array, is_target: Callable, is_charged: Callable,
 		for _f in range(forks):
 			var path: Array = [origin]
 			var cur: Vector2i = origin
+			var bolt_hit: bool = false
+			var passed: Dictionary = {}
 			for _h in range(chain_len):
 				if left <= 0:
 					break
@@ -74,16 +80,29 @@ static func resolve(origins: Array, is_target: Callable, is_charged: Callable,
 					if not hit_set.has(n) and is_target.call(n):
 						options.append(n)
 				if options.is_empty():
-					break
+					# No target: step through an already-popping cell (#312), if any.
+					if is_passable.is_valid():
+						for d in DIRS8:
+							var pn: Vector2i = cur + d
+							if pn != origin and not passed.has(pn) and not hit_set.has(pn) and is_passable.call(pn):
+								options.append(pn)
+					if options.is_empty():
+						break
+					var step: Vector2i = options[randi() % options.size()]
+					passed[step] = true
+					path.append(step)
+					cur = step
+					continue
 				var pick: Vector2i = options[randi() % options.size()]
 				hit_set[pick] = true
 				hits.append(pick)
 				path.append(pick)
+				bolt_hit = true
 				left -= 1
 				cur = pick
 				if is_charged.call(pick):
 					queue.append(pick)
-			if path.size() > 1:
+			if bolt_hit:
 				paths.append(path)
 			if left <= 0:
 				break
