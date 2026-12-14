@@ -477,7 +477,7 @@ func _refresh_items_label() -> void:
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=#aaddff]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
-	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
+	lines.append_array(Upgrades.owned_lines(false))   # shop upgrades (#259); no hover, the cards say it (#344)
 	# Jokers intentionally omitted here — the JokerSlots HUD below replaces the
 	# old inline jokers line. Keeping both would be redundant.
 

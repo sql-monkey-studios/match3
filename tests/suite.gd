@@ -2658,6 +2658,11 @@ func _test_upgrades() -> void:
 		"upgrades: can't buy when broke")
 	_check(Upgrades.owned_lines().size() == 1 and str(Upgrades.owned_lines()[0]).contains("×2"),
 		"upgrades: inventory line shows the count")
+	_check(Upgrades.owned_lines().size() == 1 and str(Upgrades.owned_lines()[0]).contains("[hint="),
+		"upgrades: Main inventory line keeps the hover (#344)")
+	_check(Upgrades.owned_lines(false).size() == 1 and not str(Upgrades.owned_lines(false)[0]).contains("[hint=")
+		and str(Upgrades.owned_lines(false)[0]).contains("×2"),
+		"upgrades: shop inventory line has the count and no hover (#344)")
 	# Spark (#261): N = 12 at one copy, -1 per extra copy, minimum 4.
 	_check(Upgrades.spark_interval(0) == 0, "spark: 0 copies never fire")
 	_check(Upgrades.spark_interval(1) == 12 and Upgrades.spark_interval(2) == 11

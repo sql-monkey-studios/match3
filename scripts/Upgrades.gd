@@ -333,11 +333,16 @@ static func status_line(id: String, owned: int) -> String:
 
 # Inventory lines for the owned upgrades ("Blast ×2", hover for what it does),
 # for the Items lists in Main and Shop. [hint=] must stay single-line.
-static func owned_lines() -> Array:
+# The shop passes with_hint = false: its upgrade cards already print the
+# description and status (#344).
+static func owned_lines(with_hint: bool = true) -> Array:
 	var lines: Array = []
 	for u in catalog():
 		var n: int = RunData.upgrade_count(u.id)
 		if n > 0:
+			if not with_hint:
+				lines.append("[color=#3cc8b4]%s[/color] ×%d" % [u.name, n])
+				continue
 			var note: String = _needs_note(u)
 			lines.append("[hint=%s · %s%s][color=#3cc8b4]%s[/color] ×%d[/hint]" % [
 				u.description, status_line(u.id, n), note, u.name, n])
