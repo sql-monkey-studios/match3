@@ -246,7 +246,7 @@ static func _build_catalog() -> Array:
 	# Row and column jokers (#131). The lines follow gravity (the edge candies fall toward).
 	list.append(_make("ground_floor",    "Ground Floor",     "Each matched candy on the bottom line adds +15 base points. The bottom is the edge candies fall toward.",
 			40,  "on_match", "common"))
-	list.append(_make("plumb_line",      "Plumb Line",       "When your swap's own match has a run of 3+ along the fall direction through the middle of the board (the 4th or 5th column, or row when candies fall sideways), restores 1 swap. Once per swap.",
+	list.append(_make("plumb_line",      "Plumb Line",       "Match 3+ candies up and down in one of the highlighted middle columns with your swap: get the swap back.",
 			65,  "on_match", "uncommon"))
 	# Hot Cells (#132): cells that glow for a while; matching on one pays.
 	list.append(_make("hot_cells",       "Hot Cells",        "Every 3 swaps, 2 cells start to glow (up to 4 at once). Each candy you match on a glowing cell gives +75 base points and uses up the glow. Hot Cells upgrades appear in the shop while you own it.",
