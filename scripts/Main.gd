@@ -132,6 +132,7 @@ func _ready() -> void:
 			# on the ante's normal rounds.
 			RunData.current_boss_id = RunData.ante_boss_id
 			_apply_boss_modifiers()
+			FeedbackOverlay.call_event("boss")  # dev-call game state (#349)
 			# Board._ready ran before this — at that point RunData.blackout_color
 			# was still -1 (cleared by advance_round / start_new_run), so
 			# _random_type_avoid_match couldn't forbid blackout on the bottom row.
@@ -159,6 +160,7 @@ func _ready() -> void:
 		board.start_hot_cells()
 		# Charge Rate (#189): charged candies at round start (a no-op without Charger).
 		board.charge_round_start()
+		FeedbackOverlay.call_event("round_start")  # dev-call game state (#349)
 	else:
 		# Returning mid-round — pending items were already consumed last session
 		# (they are 0 in the mid-round save). Board deserialization restores the
@@ -502,6 +504,7 @@ func _end_round(won: bool) -> void:
 	round_over = true
 	won_this_round = won
 	RunData.stat_finish_round(won)  # round stats (#99)
+	FeedbackOverlay.call_event("round_end", {"result": "won" if won else "lost", "score": board.score})  # dev-call game state (#349)
 	board.disable()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()

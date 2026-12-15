@@ -623,6 +623,7 @@ func _on_buy_pressed(i: int) -> void:
 		return
 	current_offers[i] = {}  # mark slot as sold
 	status_label.text = "Purchased: %s" % offer.get("name", "item")
+	FeedbackOverlay.call_event("buy", {"item": str(offer.get("id", ""))})  # dev-call game state (#349)
 	_save_shop_state()
 	_refresh_all()
 
@@ -642,6 +643,7 @@ func _on_voucher_buy_pressed() -> void:
 		_refresh_all()
 		return
 	status_label.text = "Purchased voucher: %s" % current_voucher_offer.get("name", "")
+	FeedbackOverlay.call_event("buy", {"item": str(current_voucher_offer.get("id", ""))})  # dev-call game state (#349), before the offer is cleared
 	current_voucher_offer = {}
 	_save_shop_state()
 	_refresh_all()
@@ -919,5 +921,6 @@ func _on_upgrade_buy_pressed(i: int) -> void:
 		status_label.text = "Not enough gold."
 		return
 	status_label.text = "Purchased: %s (%d owned)" % [Upgrades.by_id(id).get("name", id), RunData.upgrade_count(id)]
+	FeedbackOverlay.call_event("buy", {"item": id})  # dev-call game state (#349)
 	_save_shop_state()
 	_refresh_all()

@@ -53,6 +53,10 @@ func run() -> int:
 	_test_hot_cells()
 	_test_jelly_farmer()
 	_test_feedback_payload()
+	_test_call_link()
+	_test_call_link_node()
+	_test_call_state()
+	_test_call_ui_layout()
 	_test_leftover_taper()
 	_test_upgrades()
 	_test_lightning()
@@ -3872,3 +3876,414 @@ func _test_magnet_convert_animation() -> void:
 	_free_board_tiles(b)
 	b.free()
 	RunData.joker_slots = saved_slots
+
+
+# --- Call game state (#349) -----------------------------------------------------
+# CallLink's pure rules (C1-C9), the node through its fake transport (N1-N10), the
+# overlay's state and hook API (S1-S5) and the modal / indicator layout (U1). The
+# suite never lets a real CallLink send: it uses statics or tests/fake_call_link.gd.
+
+const CL = preload("res://scripts/CallLink.gd")
+const CALL_NOW: int = 1_700_000_000_000
+
+
+func _call_state_full(n: int) -> Dictionary:
+	var jokers: Array = []
+	for i in range(10):
+		jokers.append("j%d_%s" % [i, "x".repeat(70)])
+	return {"build": "0.349", "scene": "Main", "ante": 3, "round": n, "gold": 100 + n, "moves": 7,
+		"score": 1000 + n, "target": 5000, "win": "score", "boss": "", "jokers": jokers}
+
+
+func _call_small_state() -> Dictionary:
+	return {"scene": "Shop", "gold": 12}
+
+
+func _call_queue(count: int, state_of: Callable, now: int) -> Array:
+	var out: Array = []
+	for i in range(count):
+		out.append({"id": i, "at": now - (count - i), "kind": "snapshot", "state": state_of.call(i)})
+	return out
+
+
+func _test_call_link() -> void:
+	# C1: codes are trimmed, upper-cased and checked against the hub's alphabet.
+	_check(CL.normalize_code(" abc234 ") == "ABC234", "call: normalize_code trims and upper-cases")
+	_check(CL.normalize_code("ABC12O") == "" and CL.normalize_code("ABCDE") == "" and CL.normalize_code("ABCDEFG") == "" and CL.normalize_code("") == "", "call: normalize_code refuses bad characters and lengths")
+	_check(CL.normalize_code("ABCDEF") == "ABCDEF" and CL.normalize_code("234567") == "234567", "call: normalize_code takes every alphabet character")
+	# C2
+	_check(CL.clean_name("") == "player" and CL.clean_name("   ") == "player", "call: a blank name becomes player")
+	_check(CL.clean_name("x".repeat(60)).length() == 40 and CL.clean_name("  Sam ") == "Sam", "call: names are trimmed and cut to 40")
+	# C3
+	var now: int = CALL_NOW
+	var old_new: Array = [{"id": 1, "at": now - 9 * 60 * 1000 - 1, "kind": "a", "state": {}}, {"id": 2, "at": now - 9 * 60 * 1000, "kind": "b", "state": {}}, {"id": 3, "at": now, "kind": "c", "state": {}}]
+	var kept: Array = CL.prune(old_new, now)
+	_check(kept.size() == 2 and kept[0].id == 2 and kept[1].id == 3, "call: prune drops events older than 9 minutes")
+	var many: Array = _call_queue(230, func(_i): return {}, now)
+	var capped: Array = CL.prune(many, now)
+	_check(capped.size() == 200 and capped[0].id == 30 and capped[199].id == 229, "call: prune keeps the newest 200")
+	# C4
+	var big: Array = _call_queue(200, _call_state_full, now)
+	var batch: Array = CL.next_batch(big, "Sam", "0.349", now)
+	var body: String = CL.build_body("0.349", "Sam", now, batch)
+	_check(batch.size() <= 50 and batch.size() > 1 and batch[0].id == 0, "call: next_batch is oldest first and at most 50", str(batch.size()))
+	_check(body.to_utf8_buffer().size() <= 15000 and batch.size() < 50, "call: next_batch keeps the whole body under 15000 bytes", str(body.to_utf8_buffer().size()))
+	var small: Array = _call_queue(3, func(_i): return _call_small_state(), now)
+	_check(CL.next_batch(small, "Sam", "0.349", now).size() == 3, "call: next_batch returns a short queue whole")
+	_check(CL.next_batch(_call_queue(80, func(_i): return _call_small_state(), now), "Sam", "0.349", now).size() == 50, "call: next_batch stops at 50 events")
+	# C5: the dictionary holds integers (JSON.parse gives floats back, so check before stringifying).
+	var ev: Array = [{"id": 1, "at": now - 5000, "kind": "scene", "state": {"scene": "Shop"}}, {"id": 2, "at": now + 9000, "kind": "round_end", "state": {"result": "won"}}]
+	var d: Dictionary = CL.body_dict("0.349", "Sam", now, ev)
+	var keys: Array = d.keys()
+	keys.sort()
+	_check(keys == ["events", "game", "player", "sentAt", "version"] and d.game == "match3" and d.version == "0.349" and d.player == "Sam", "call: body has exactly the hub's keys")
+	_check(typeof(d.sentAt) == TYPE_INT and typeof(d.events[0].at) == TYPE_INT and typeof(d.events[1].at) == TYPE_INT, "call: sentAt and every at are integers")
+	_check(d.events[1].at == now and d.events[0].at == now - 5000, "call: an event from a later clock is clamped to sentAt")
+	var text: String = CL.build_body("0.349", "Sam", now, ev)
+	_check(not text.contains(".0") and not text.contains("e+") and JSON.parse_string(text) is Dictionary, "call: body text has plain integers and parses back")
+	_check(text.contains('"sentAt":1700000000000'), "call: sentAt is written as an epoch-ms integer")
+	# C6
+	var ok: Dictionary = CL.decide(HTTPRequest.RESULT_SUCCESS, 200, 10, 1, false, false)
+	_check(ok.action == "ok", "call: 200 is ok")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 404, 10, -1, false, true).action == "not_found" and CL.decide(HTTPRequest.RESULT_SUCCESS, 404, 10, -1, false, true).text == "call code not found, check it", "call: 404 before confirmation is not_found")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 404, 10, -1, true, false).action == "ended" and CL.decide(HTTPRequest.RESULT_SUCCESS, 404, 10, -1, true, false).text == "call ended", "call: 404 after confirmation is ended")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 410, 10, -1, false, true).action == "ended" and CL.decide(HTTPRequest.RESULT_SUCCESS, 410, 10, -1, true, false).action == "ended", "call: 410 is always ended")
+	var w: Dictionary = CL.decide(HTTPRequest.RESULT_SUCCESS, 429, 7, -1, true, false)
+	_check(w.action == "wait" and w.wait_s == 7, "call: 429 waits the Retry-After seconds")
+	_check(CL.decide(HTTPRequest.RESULT_CANT_CONNECT, 0, 10, -1, true, false).action == "backoff" and CL.decide(HTTPRequest.RESULT_TIMEOUT, 0, 10, -1, true, false).action == "backoff" and CL.decide(HTTPRequest.RESULT_SUCCESS, 503, 10, -1, true, false).action == "backoff", "call: network error, timeout and 5xx back off")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 400, 10, -1, true, false).action == "drop" and CL.decide(HTTPRequest.RESULT_SUCCESS, 413, 10, -1, true, false).action == "drop" and CL.decide(HTTPRequest.RESULT_SUCCESS, 418, 10, -1, true, false).action == "drop", "call: 400, 413 and other statuses drop the batch")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 400, 10, -1, false, true).action == "refused", "call: a 400 on the join batch refuses the join")
+	_check(CL.decide(HTTPRequest.RESULT_SUCCESS, 200, 10, 0, false, true).action == "full" and CL.decide(HTTPRequest.RESULT_SUCCESS, 200, 10, 0, true, false).action == "ok", "call: accepted 0 on the join batch is a full call, later it is ignored")
+	# C7, C8
+	var steps: Array = []
+	for n in range(6):
+		steps.append(CL.backoff_seconds(n))
+	_check(steps == [5, 10, 20, 40, 60, 60], "call: backoff is 5, 10, 20, 40, 60, 60 seconds")
+	_check(CL.retry_after_seconds(PackedStringArray(["Content-Type: x", "retry-after: 12"])) == 12 and CL.retry_after_seconds(PackedStringArray(["RETRY-AFTER:3"])) == 3, "call: Retry-After is read case-insensitively")
+	_check(CL.retry_after_seconds(PackedStringArray()) == 10 and CL.retry_after_seconds(PackedStringArray(["Retry-After: soon"])) == 10 and CL.retry_after_seconds(PackedStringArray(["Retry-After: 0"])) == 10, "call: a missing or garbled Retry-After is 10 seconds")
+	# C9: every built event passes the hub's silent filters (claude-hive call-game.ts).
+	var kind_re := RegEx.new()
+	kind_re.compile("^[a-z_]{1,24}$")
+	var key_re := RegEx.new()
+	key_re.compile("^[a-z][a-z0-9_]{0,23}$")
+	var overlay = load("res://scripts/FeedbackOverlay.gd").new()
+	var fake9 = _call_fake()
+	overlay.use_call_link(fake9)
+	fake9.pretend_joined()
+	var saved: Array = [RunData.joker_slots.duplicate(), RunData.current_boss_id, RunData.gold]
+	RunData.joker_slots = []
+	for i in range(12):
+		RunData.joker_slots.append("j%d_%s" % [i, "y".repeat(90)])
+	RunData.current_boss_id = "z".repeat(100)
+	overlay.call_event("buy", {"item": "i".repeat(200)})
+	var st: Dictionary = fake9.recorded[0].state
+	var hub_ok: bool = st.size() <= 16 and st.size() >= 11
+	for k in st.keys():
+		hub_ok = hub_ok and key_re.search(str(k)) != null
+		var v = st[k]
+		if v is String:
+			hub_ok = hub_ok and v.length() <= 80
+		elif v is Array:
+			hub_ok = hub_ok and v.size() <= 10
+			for item in v:
+				hub_ok = hub_ok and item is String and item.length() <= 80
+		else:
+			hub_ok = hub_ok and (v is int or v is bool)
+	_check(hub_ok and st.item.length() == 80 and st.boss.length() == 80, "call: every queued state passes the hub's key and value rules")
+	RunData.joker_slots = saved[0]
+	RunData.current_boss_id = saved[1]
+	RunData.gold = saved[2]
+	overlay.free()
+	var kinds_ok: bool = true
+	for k in ["join", "scene", "round_start", "round_end", "boss", "buy", "snapshot", "leave"]:
+		kinds_ok = kinds_ok and kind_re.search(k) != null
+	_check(kinds_ok, "call: every event kind matches the hub's pattern")
+
+
+func _call_fake() -> Node:
+	var link = load("res://tests/fake_call_link.gd").new()
+	link.now_ms_override = CALL_NOW
+	return link
+
+
+func _call_reply(link: Node, code: int, obj: Dictionary = {"ok": true, "accepted": 1}, headers: PackedStringArray = PackedStringArray(), result: int = HTTPRequest.RESULT_SUCCESS) -> void:
+	link._deliver(result, code, headers, JSON.stringify(obj).to_utf8_buffer())
+
+
+func _call_sent_kinds(link: Node, index: int) -> Array:
+	var parsed: Dictionary = JSON.parse_string(link.sent[index].body)
+	var kinds: Array = []
+	for e in parsed.events:
+		kinds.append(e.kind)
+	return kinds
+
+
+# A joined, confirmed fake with one send already recorded (the join batch).
+func _call_confirmed_fake() -> Node:
+	var link = _call_fake()
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_call_reply(link, 200)
+	return link
+
+
+func _test_call_link_node() -> void:
+	# N1: join sends the join batch at once.
+	var link = _call_fake()
+	var statuses: Array = []
+	var changes: Array = [0]
+	link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	link.state_changed.connect(func() -> void: changes[0] += 1)
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_check(link.sent.size() == 1 and link.sent[0].url.ends_with("/calls/game/ABC234") and not link.sent[0].oneshot, "call node: join sends one batch to the code's URL")
+	_check(_call_sent_kinds(link, 0) == ["join"] and JSON.parse_string(link.sent[0].body).player == "Sam", "call node: the join batch holds the join event and the player name")
+	_check(link.is_joined() and not link.is_confirmed() and statuses == ["Joining..."], "call node: joined but not confirmed, status says Joining...")
+	# N2: one request in flight at a time.
+	link.now_ms_override += 5000
+	link.tick()
+	link.queue_event("scene", _call_small_state(), true)
+	_check(link.sent.size() == 1, "call node: nothing more is sent while a request is in flight")
+	link.free()
+	# N3
+	link = _call_fake()
+	link.state_changed.connect(func() -> void: changes[0] += 1)
+	var before: int = changes[0]
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_call_reply(link, 200)
+	_check(link.queued_count() == 0 and link.is_confirmed() and changes[0] > before, "call node: a 200 empties the queue, confirms and signals")
+	link.queue_event("snapshot", _call_small_state(), false)
+	_check(link.sent.size() == 1, "call node: a snapshot waits for the next tick")
+	link.now_ms_override += 5000
+	link.tick()
+	_check(link.sent.size() == 2 and _call_sent_kinds(link, 1) == ["snapshot"], "call node: the tick sends the waiting snapshot")
+	_call_reply(link, 200)
+	link.queue_event("scene", _call_small_state(), true)
+	_check(link.sent.size() == 3, "call node: a scene is sent at once when idle")
+	_call_reply(link, 200)
+	link.queue_event("round_end", _call_small_state(), true)
+	_check(link.sent.size() == 4, "call node: a round_end is sent at once when idle")
+	link.free()
+	# N4: 429 keeps the queue and waits Retry-After.
+	link = _call_confirmed_fake()
+	link.queue_event("scene", _call_small_state(), true)
+	_call_reply(link, 429, {}, PackedStringArray(["Retry-After: 7"]))
+	_check(link.sent.size() == 2 and link.queued_count() == 1, "call node: 429 keeps the events")
+	link.now_ms_override += 5000
+	link.tick()
+	_check(link.sent.size() == 2, "call node: still waiting 5 s into a 7 s Retry-After")
+	link.now_ms_override += 2000
+	link.tick()
+	_check(link.sent.size() == 3, "call node: sends again once Retry-After has passed")
+	link.free()
+	# N5: backoff 5, 10, 20, then a 200 resets it.
+	link = _call_confirmed_fake()
+	link.queue_event("scene", _call_small_state(), true)
+	var t0: int = link.now_ms_override
+	var sent_n: int = link.sent.size()
+	var waits: Array = [[503, 0, 5000], [200, HTTPRequest.RESULT_CANT_CONNECT, 10000], [503, 0, 20000]]
+	var back_ok: bool = true
+	for step in waits:
+		_call_reply(link, step[0], {}, PackedStringArray(), step[1])
+		var at: int = link.now_ms_override
+		link.now_ms_override = at + step[2] - 1
+		link.tick()
+		back_ok = back_ok and link.sent.size() == sent_n
+		link.now_ms_override = at + step[2]
+		link.tick()
+		sent_n += 1
+		back_ok = back_ok and link.sent.size() == sent_n
+	_check(back_ok, "call node: errors hold the next send 5, then 10, then 20 seconds")
+	_call_reply(link, 200)
+	link.queue_event("scene", _call_small_state(), true)
+	_call_reply(link, 503)
+	var at2: int = link.now_ms_override
+	sent_n = link.sent.size()
+	link.now_ms_override = at2 + 4999
+	link.tick()
+	var held: bool = link.sent.size() == sent_n
+	link.now_ms_override = at2 + 5000
+	link.tick()
+	_check(held and link.sent.size() == sent_n + 1, "call node: a 200 resets the backoff to 5 seconds")
+	link.free()
+	# N6: 400 and 413 drop only that batch.
+	for status in [400, 413]:
+		link = _call_confirmed_fake()
+		link.queue_event("scene", _call_small_state(), true)
+		link.queue_event("snapshot", _call_small_state(), false)
+		_call_reply(link, status)
+		var kept_n: int = link.queued_count()
+		link.now_ms_override += 5000
+		link.tick()
+		_check(kept_n == 1 and link.is_joined() and _call_sent_kinds(link, link.sent.size() - 1) == ["snapshot"], "call node: %d drops that batch and carries on" % status)
+		link.free()
+	# N7: 404 on the join batch.
+	link = _call_fake()
+	statuses = []
+	link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_call_reply(link, 404, {})
+	_check(not link.is_joined() and not link.is_confirmed() and link.queued_count() == 0 and statuses.back() == "call code not found, check it", "call node: 404 on join stops with a code-not-found message")
+	var sent_before: int = link.sent.size()
+	link.queue_event("scene", _call_small_state(), true)
+	_check(link.queued_count() == 0 and link.sent.size() == sent_before, "call node: nothing queues once the join was refused")
+	link.free()
+	# N8: 410 and 404 after confirmation end the call.
+	for status in [410, 404]:
+		link = _call_confirmed_fake()
+		statuses = []
+		link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+		link.queue_event("scene", _call_small_state(), true)
+		_call_reply(link, status, {})
+		_check(not link.is_joined() and link.queued_count() == 0 and statuses.back() == "call ended", "call node: %d after confirmation says call ended" % status)
+		link.free()
+	# N9: leave sends one one-shot batch with the queued events, and ignores a late answer.
+	link = _call_confirmed_fake()
+	statuses = []
+	link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	link.queue_event("scene", _call_small_state(), true)
+	link.queue_event("round_end", _call_small_state(), true)
+	var n_before: int = link.sent.size()
+	link.leave(_call_small_state())
+	var kinds: Array = _call_sent_kinds(link, link.sent.size() - 1)
+	_check(link.sent.size() == n_before + 1 and link.sent.back().oneshot and kinds.slice(-2) == ["round_end", "leave"], "call node: leave sends one one-shot batch ending round_end, leave", str(kinds))
+	_check(not link.is_joined() and link.queued_count() == 0, "call node: leave ends the session at once")
+	var count_after: int = statuses.size()
+	_call_reply(link, 410, {})
+	_check(not link.is_joined() and statuses.size() == count_after, "call node: a late answer after leave is ignored")
+	link.free()
+	link = _call_fake()
+	statuses = []
+	link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_call_reply(link, 200, {"ok": true, "accepted": 0})
+	_check(not link.is_joined() and statuses.back() == "this call is full", "call node: a join answered accepted 0 says the call is full")
+	link.free()
+	link = _call_fake()
+	statuses = []
+	link.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	link.join("abc234", "Sam", "0.349", _call_small_state())
+	_call_reply(link, 400, {})
+	_check(not link.is_joined() and statuses.back() == "couldn't join the call (check your device clock)", "call node: a 400 on join says to check the clock")
+	link.free()
+	# N10: liveness, an empty batch after 30 idle seconds.
+	link = _call_confirmed_fake()
+	n_before = link.sent.size()
+	link.now_ms_override += 29999
+	link.tick()
+	var idle_ok: bool = link.sent.size() == n_before
+	link.now_ms_override += 1
+	link.tick()
+	_check(idle_ok and link.sent.size() == n_before + 1 and JSON.parse_string(link.sent.back().body).events == [], "call node: 30 idle seconds send an empty liveness batch")
+	_call_reply(link, 200, {"ok": true, "accepted": 0})
+	_check(link.is_joined() and link.is_confirmed(), "call node: accepted 0 to a liveness batch keeps the call")
+	link.now_ms_override += 30000
+	link.tick()
+	_call_reply(link, 410, {})
+	_check(not link.is_joined(), "call node: 410 to a liveness batch ends the call")
+	link.free()
+
+
+func _test_call_state() -> void:
+	var overlay_script = load("res://scripts/FeedbackOverlay.gd")
+	var overlay = overlay_script.new()
+	var saved: Array = [RunData.joker_slots.duplicate(), RunData.current_boss_id, RunData.gold, RunData.win_condition_type]
+	RunData.joker_slots = []
+	for i in range(12):
+		RunData.joker_slots.append("joker_%d" % i)
+	RunData.current_boss_id = "gold_drain"
+	RunData.gold = 123
+	RunData.win_condition_type = RunData.WIN_SCORE
+	# S1
+	var st: Dictionary = overlay.call_state()
+	var keys: Array = st.keys()
+	keys.sort()
+	_check(keys == ["ante", "boss", "build", "gold", "jokers", "moves", "round", "scene", "score", "target", "win"], "call state: exactly the 11 contract keys")
+	_check(st.gold == 123 and st.boss == "gold_drain" and st.build == RunData.VERSION and st.win == "score", "call state: gold, boss, build and win are read from the run")
+	_check(typeof(st.ante) == TYPE_INT and typeof(st.round) == TYPE_INT and typeof(st.moves) == TYPE_INT and typeof(st.score) == TYPE_INT and typeof(st.target) == TYPE_INT and st.scene is String, "call state: numbers are integers, scene is a string")
+	_check(st.jokers.size() == 10 and st.jokers[0] == "joker_0" and st.jokers[8] == "joker_8" and st.jokers[9] == "+3 more", "call state: twelve jokers send nine ids and +3 more")
+	RunData.joker_slots = ["a", "b"]
+	_check(overlay.call_state().jokers == ["a", "b"], "call state: a short joker list is sent whole")
+	RunData.joker_slots = saved[0]
+	RunData.current_boss_id = saved[1]
+	RunData.gold = saved[2]
+	RunData.win_condition_type = saved[3]
+	# S2: hooks are no-ops unless joined; a missing link is safe.
+	overlay.call_event("scene")
+	var fake = _call_fake()
+	overlay.use_call_link(fake)
+	overlay.call_event("scene")
+	_check(fake.recorded.is_empty(), "call state: call_event records nothing while not joined")
+	fake.pretend_joined()
+	overlay.call_event("scene")
+	_check(fake.recorded.size() == 1 and fake.recorded[0].kind == "scene" and fake.recorded[0].flush, "call state: a joined call_event queues a flushing scene")
+	_check(overlay.is_in_call(), "call state: a confirmed link counts as in a call")
+	# S4: extras ride beside the base keys.
+	overlay.call_event("round_end", {"result": "won", "score": 321})
+	var re: Dictionary = fake.recorded[1].state
+	_check(fake.recorded[1].flush and re.result == "won" and re.score == 321 and re.size() <= 16, "call state: round_end carries result and the final score and flushes")
+	overlay.call_event("buy", {"item": "lucky_seven"})
+	_check(fake.recorded[2].state.item == "lucky_seven" and not fake.recorded[2].flush and fake.recorded[2].state.size() <= 16, "call state: buy carries the item id")
+	overlay.call_event("snapshot")
+	_check(not fake.recorded[3].flush and fake.recorded[3].state.has("jokers"), "call state: a snapshot does not flush")
+	overlay.use_call_link(null)
+	overlay.call_event("scene")
+	_check(overlay.call_link == null and not overlay.is_in_call(), "call state: with no link, call_event does nothing and does not error")
+	overlay.free()
+	# S3: snapshots only on a base-state change.
+	var base: Dictionary = {"gold": 5, "scene": "Main"}
+	_check(not overlay_script.snapshot_due(base.duplicate(), base), "call state: an equal base state is not a snapshot")
+	var richer: Dictionary = base.duplicate()
+	richer.gold = 6
+	_check(overlay_script.snapshot_due(base, richer), "call state: a gold change is a snapshot")
+	_check(overlay_script.snapshot_due({}, base), "call state: the first snapshot is due")
+	# S5: the scene watch.
+	var shop := Node.new()
+	shop.name = "Shop"
+	var menu := Node.new()
+	menu.name = "StartMenu"
+	_check(overlay_script.scene_event_for("Main", null) == "", "call state: a null scene queues nothing")
+	_check(overlay_script.scene_event_for("Shop", shop) == "", "call state: the same scene twice queues nothing")
+	_check(overlay_script.scene_event_for("Shop", menu) == "StartMenu" and overlay_script.scene_event_for("", shop) == "Shop", "call state: a new scene name queues one scene event")
+	shop.free()
+	menu.free()
+	# Playtest keys (PD9).
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "call=abc234", "name=Sam"]))
+	_check(cfg.get("call", "") == "abc234" and cfg.get("name", "") == "Sam", "call: playtest parses call= and name=")
+	_check(PlaytestBoot.parse(PackedStringArray(["--playtest"])).get("call", "") == "", "call: playtest has no call by default")
+
+
+func _test_call_ui_layout() -> void:
+	var o = load("res://scripts/FeedbackOverlay.gd")
+	var rects: Dictionary = o.call_modal_rects()
+	var panel := Rect2(0, 0, o.MODAL_W, o.MODAL_H)
+	var idle: Array = ["call_label", "call_code", "call_name", "call_join", "call_consent", "name_input", "status", "cancel", "send"]
+	var joined: Array = ["call_joined", "call_leave", "name_input", "status", "cancel", "send"]
+	var fits: bool = true
+	var apart: bool = true
+	for group in [idle, joined]:
+		for i in range(group.size()):
+			var a: Rect2 = rects[group[i]]
+			fits = fits and panel.encloses(a)
+			for j in range(i + 1, group.size()):
+				if a.intersects(rects[group[j]]):
+					apart = false
+	_check(fits, "call layout: every modal control sits inside the panel")
+	_check(apart, "call layout: no two modal controls overlap")
+	# The indicator in each scene: on screen, off the Feedback button, clear of Main's corner buttons.
+	var screen := Rect2(0, 0, 1280, 800)
+	var ind_ok: bool = true
+	for scene_name in ["StartMenu", "RoundIntro", "Main", "Shop", "DebugMenu", "SettingsScreen"]:
+		var ir := Rect2(o.call_pos_for(scene_name), Vector2(o.CALL_IND_W, o.CALL_IND_H))
+		var fr := Rect2(o.button_pos_for(scene_name), Vector2(o.BUTTON_W, o.BUTTON_H))
+		ind_ok = ind_ok and screen.encloses(ir) and not ir.intersects(fr)
+		if scene_name == "Main":
+			ind_ok = ind_ok and not ir.intersects(Rect2(940, 740, 316, 42)) and ir.end.y <= 694.0
+		if scene_name == "Shop":
+			ind_ok = ind_ok and not ir.intersects(Rect2(880, 736, 280, 60))
+	_check(ind_ok, "call layout: the indicator is on screen and clear of the Feedback button and Main/Shop buttons")
+	# Web safety: no glyph above U+00FF in any call text.
+	var texts: Array = [o.CALL_CODE_HELP, o.CALL_CONSENT, CL.TEXT_JOINING, CL.TEXT_NOT_FOUND, CL.TEXT_ENDED, CL.TEXT_FULL, CL.TEXT_REFUSED]
+	var latin: bool = true
+	for t in texts:
+		for i in range(str(t).length()):
+			latin = latin and str(t).unicode_at(i) <= 0xFF
+	_check(latin, "call layout: call texts use only characters up to U+00FF")

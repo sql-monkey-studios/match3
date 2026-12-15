@@ -50,8 +50,24 @@ const BUTTON_POS_BY_SCENE: Dictionary = {
 	"Main": Vector2(1256.0 - BUTTON_W, 694.0 - BUTTON_H - 8.0),
 }
 const MODAL_W: float = 520.0
-const MODAL_H: float = 500.0
+const MODAL_H: float = 600.0   # grown for the "Join a call" section (#349)
 const TOAST_SECONDS: float = 3.0
+
+# --- Call game state (#349) ---------------------------------------------------
+# While a tester is joined to a recorded dev call, the run state goes to the hive
+# hub through a CallLink child. This autoload owns the UI (modal section and a
+# small indicator), the scene watch, the 30 s snapshot timer and the state
+# builder; Main and Shop call `call_event` from one appended line each.
+const HIVE_HUB_URL: String = "https://hive-hub.fly.dev"
+const CALL_IND_W: float = 172.0
+const CALL_IND_H: float = 26.0
+const CALL_IND_GAP: float = 6.0
+const CALL_SNAPSHOT_SECONDS: float = 30.0
+const CALL_FLUSH_KINDS: Array = ["scene", "round_end"]   # sent at once, not on the next 5 s tick
+const CALL_VALUE_MAX: int = 80        # the hub drops a string value longer than this
+const CALL_LIST_MAX: int = 10         # ... and a list longer than this
+const CALL_CODE_HELP: String = "call codes are 6 letters and digits (no 0, 1, O, I or L)"
+const CALL_CONSENT: String = "Shares your game state (not your voice or screen) with a recorded studio call."
 
 var _button: Button
 var _modal_layer: CanvasLayer = null
@@ -65,6 +81,22 @@ var _status_label: Label
 var _toast_label: Label = null
 var _placed_for: Node = null   # the scene the button was last placed for
 
+var call_link: CallLink = null    # null when FEEDBACK_ENABLED is off; tests swap it via use_call_link
+var last_call_status: String = ""
+var _call_indicator: Panel = null
+var _call_ind_dot: Control = null
+var _call_ind_label: Label = null
+var _call_label: Label = null
+var _call_code_input: LineEdit = null
+var _call_name_input: LineEdit = null
+var _call_join_button: Button = null
+var _call_consent: Label = null
+var _call_joined_label: Label = null
+var _call_leave_button: Button = null
+var _call_name_memory: String = ""
+var _last_scene_name: String = ""
+var _last_base: Dictionary = {}    # base state of the last queued event (snapshot_due compares to it)
+
 
 func _ready() -> void:
 	if not FEEDBACK_ENABLED:
@@ -75,6 +107,13 @@ func _ready() -> void:
 	_request.timeout = REQUEST_TIMEOUT_SECONDS
 	add_child(_request)
 	_request.request_completed.connect(_on_request_completed)
+	_build_call_indicator()
+	use_call_link(CallLink.new())
+	var snapshot_timer := Timer.new()
+	snapshot_timer.wait_time = CALL_SNAPSHOT_SECONDS
+	snapshot_timer.autostart = true
+	snapshot_timer.timeout.connect(_on_snapshot_tick)
+	add_child(snapshot_timer)
 
 
 func _build_button() -> void:
@@ -95,11 +134,23 @@ func _process(_delta: float) -> void:
 	if scene == _placed_for:
 		return
 	_placed_for = scene
-	_button.position = button_pos_for(scene.name if scene != null else "")
+	var scene_name: String = scene.name if scene != null else ""
+	_button.position = button_pos_for(scene_name)
+	if _call_indicator != null:
+		_call_indicator.position = call_pos_for(scene_name)
+	var changed_to: String = scene_event_for(_last_scene_name, scene)
+	if changed_to != "":
+		_last_scene_name = changed_to
+		call_event("scene")
 
 
 static func button_pos_for(scene_name: String) -> Vector2:
 	return BUTTON_POS_BY_SCENE.get(scene_name, BUTTON_POS_DEFAULT)
+
+
+# The call indicator sits directly above the Feedback button, right-aligned with it.
+static func call_pos_for(scene_name: String) -> Vector2:
+	return button_pos_for(scene_name) + Vector2(BUTTON_W - CALL_IND_W, -(CALL_IND_H + CALL_IND_GAP))
 
 
 func _open_modal() -> void:
@@ -177,6 +228,8 @@ func _open_modal() -> void:
 	_name_input.max_length = HIVE_NAME_MAX   # the hub refuses longer names with a 400
 	panel.add_child(_name_input)
 
+	_build_call_section(panel)
+
 	_status_label = Label.new()
 	_status_label.position = Vector2(16, MODAL_H - 44)
 	_status_label.size = Vector2(MODAL_W - 240, 24)
@@ -199,6 +252,7 @@ func _open_modal() -> void:
 	panel.add_child(_send_button)
 
 	_feedback_input.grab_focus()
+	_refresh_call_section()
 
 
 func _close_modal() -> void:
@@ -341,6 +395,8 @@ func _show_toast(msg: String) -> void:
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
 	_toast_label.size = Vector2(240, 22)
 	_toast_label.position = _button.position + Vector2(BUTTON_W - 240.0, -26.0)   # just above the button
+	if is_in_call():
+		_toast_label.position.y -= CALL_IND_H + CALL_IND_GAP   # and above the call indicator
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
@@ -447,3 +503,300 @@ func _build_context() -> String:
 		lines.append("Vouchers: " + ", ".join(RunData.purchased_vouchers))
 
 	return "\n".join(lines)
+
+
+# --- Call game state (#349) ---------------------------------------------------
+
+# Replace the CallLink child (frees the old one). Tests inject a recording fake;
+# null leaves the overlay without a link, which makes every hook a no-op.
+func use_call_link(link: CallLink) -> void:
+	if call_link != null:
+		if call_link.status_changed.is_connected(_on_call_status):
+			call_link.status_changed.disconnect(_on_call_status)
+		if call_link.state_changed.is_connected(_on_call_state_changed):
+			call_link.state_changed.disconnect(_on_call_state_changed)
+		if call_link.get_parent() == self:
+			remove_child(call_link)
+		call_link.queue_free()
+	call_link = link
+	if link != null:
+		link.hub_url = HIVE_HUB_URL
+		link.status_changed.connect(_on_call_status)
+		link.state_changed.connect(_on_call_state_changed)
+		add_child(link)
+	_on_call_state_changed()
+
+
+# True once the hub took the join batch: the tester is in the call.
+func is_in_call() -> bool:
+	return call_link != null and call_link.is_confirmed()
+
+
+# The hook the game calls (one appended line each in Main and Shop). A no-op
+# unless the tester has joined a call, so it is safe everywhere.
+func call_event(kind: String, extra: Dictionary = {}) -> void:
+	if call_link == null or not call_link.is_joined():
+		return
+	var base: Dictionary = call_state()
+	_last_base = base
+	var state: Dictionary = base.duplicate()
+	for k in extra.keys():
+		state[str(k)] = _call_value(extra[k])
+	call_link.queue_event(kind, state, CALL_FLUSH_KINDS.has(kind))
+
+
+# Join with a code the caller has already checked (Join button, playtest call=).
+func join_call(code: String, who: String) -> void:
+	if call_link == null:
+		return
+	_last_scene_name = _scene_name(_current_scene())
+	var base: Dictionary = call_state()
+	_last_base = base
+	call_link.join(code, who, RunData.VERSION, base)
+
+
+func leave_call() -> void:
+	if call_link == null or not call_link.is_joined():
+		return
+	call_link.leave(call_state())
+
+
+# The run state sent with every event: exactly these 11 keys (the `_build_context`
+# fields, typed for the hub: numbers, strings and one list of strings).
+func call_state() -> Dictionary:
+	var scene: Node = _current_scene()
+	var win: String = RunData.win_condition_type
+	var target: int = RunData.compute_target_for(RunData.WIN_SCORE) if win == RunData.WIN_SCORE else RunData.win_target(win)
+	var score: int = 0
+	if scene != null:
+		var board = scene.get("board")
+		if board is Object and board.get("score") != null:
+			score = int(board.score)
+	return {
+		"build": _call_value(RunData.VERSION),
+		"scene": _call_value(_scene_name(scene)),
+		"ante": RunData.get_ante(),
+		"round": RunData.round_number,
+		"gold": RunData.gold,
+		"moves": RunData.moves_remaining,
+		"score": score,
+		"target": target,
+		"win": _call_value(win),
+		"boss": _call_value(RunData.current_boss_id),
+		"jokers": call_jokers(RunData.joker_slots),
+	}
+
+
+# The hub drops a whole list over 10 entries, so more than 10 jokers send the
+# first nine and "+N more". Each id is cut to the hub's 80-character limit.
+static func call_jokers(ids: Array) -> Array:
+	var out: Array = []
+	if ids.size() <= CALL_LIST_MAX:
+		for id in ids:
+			out.append(str(id).left(CALL_VALUE_MAX))
+		return out
+	for i in range(CALL_LIST_MAX - 1):
+		out.append(str(ids[i]).left(CALL_VALUE_MAX))
+	out.append("+%d more" % (ids.size() - (CALL_LIST_MAX - 1)))
+	return out
+
+
+# A state value the hub keeps whole: strings cut to 80 characters.
+static func _call_value(v):
+	if v is String:
+		return (v as String).left(CALL_VALUE_MAX)
+	return v
+
+
+# A snapshot is only worth sending when the base state changed since the last event.
+static func snapshot_due(last_base: Dictionary, base: Dictionary) -> bool:
+	return last_base.is_empty() or last_base != base
+
+
+# The scene name to emit a `scene` event for, or "" for none: a null scene (the
+# frame while change_scene_to_file swaps) and an unchanged name are ignored.
+static func scene_event_for(last_name: String, scene: Node) -> String:
+	if scene == null:
+		return ""
+	var n: String = _scene_name(scene)
+	return "" if n == last_name else n
+
+
+static func _scene_name(scene: Node) -> String:
+	if scene == null:
+		return ""
+	var path: String = scene.scene_file_path
+	return path.get_file().get_basename() if path != "" else str(scene.name)
+
+
+func _current_scene() -> Node:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	return tree.current_scene if tree != null else null
+
+
+func _on_snapshot_tick() -> void:
+	if call_link == null or not call_link.is_joined():
+		return
+	if snapshot_due(_last_base, call_state()):
+		call_event("snapshot")
+
+
+func _on_call_status(text: String) -> void:
+	last_call_status = text
+	if _modal_open() and _status_label != null:
+		_status_label.text = text
+	# "Joining..." is only for the modal; every end state also toasts when the modal is closed.
+	if text == CallLink.TEXT_ENDED or (text != CallLink.TEXT_JOINING and not _modal_open()):
+		_show_toast(text)
+
+
+func _on_call_state_changed() -> void:
+	if _call_indicator != null and is_instance_valid(_call_indicator):
+		_call_indicator.visible = is_in_call()
+		if call_link != null:
+			_call_ind_label.text = "Call %s" % call_link.code()
+	_refresh_call_section()
+
+
+func _modal_open() -> bool:
+	return _modal_layer != null and is_instance_valid(_modal_layer)
+
+
+# Rectangles of the modal controls that matter for the call section, in panel
+# coordinates. One source for the build code and the layout test (U1).
+static func call_modal_rects() -> Dictionary:
+	var w: float = MODAL_W
+	return {
+		"name_input": Rect2(16, 402, w - 32, 28),
+		"call_label": Rect2(16, 442, w - 32, 20),
+		"call_code": Rect2(16, 466, 130, 28),
+		"call_name": Rect2(154, 466, 240, 28),
+		"call_join": Rect2(402, 464, w - 418, 32),
+		"call_consent": Rect2(16, 502, w - 32, 32),
+		"call_joined": Rect2(16, 466, w - 120, 28),
+		"call_leave": Rect2(w - 100, 464, 84, 32),
+		"status": Rect2(16, MODAL_H - 44, w - 240, 24),
+		"cancel": Rect2(w - 216, MODAL_H - 48, 96, 32),
+		"send": Rect2(w - 112, MODAL_H - 48, 104, 32),
+	}
+
+
+func _build_call_section(panel: Panel) -> void:
+	var r: Dictionary = call_modal_rects()
+	_call_label = Label.new()
+	_call_label.text = "Join a call (optional)"
+	_call_label.add_theme_font_size_override("font_size", 13)
+	_place(_call_label, r.call_label)
+	panel.add_child(_call_label)
+
+	_call_code_input = LineEdit.new()
+	_call_code_input.placeholder_text = "CODE"
+	_call_code_input.max_length = CallLink.CODE_LENGTH
+	_call_code_input.text_changed.connect(_on_call_code_changed)
+	_place(_call_code_input, r.call_code)
+	panel.add_child(_call_code_input)
+
+	_call_name_input = LineEdit.new()
+	_call_name_input.placeholder_text = "player"
+	_call_name_input.max_length = CallLink.NAME_MAX
+	_call_name_input.text = _call_name_memory
+	_place(_call_name_input, r.call_name)
+	panel.add_child(_call_name_input)
+
+	_call_join_button = Button.new()
+	_call_join_button.text = "Join"
+	_call_join_button.pressed.connect(_on_join_pressed)
+	_place(_call_join_button, r.call_join)
+	panel.add_child(_call_join_button)
+
+	_call_consent = Label.new()
+	_call_consent.text = CALL_CONSENT
+	_call_consent.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_call_consent.add_theme_font_size_override("font_size", 11)
+	_call_consent.modulate = Color(1, 1, 1, 0.7)
+	_place(_call_consent, r.call_consent)
+	panel.add_child(_call_consent)
+
+	_call_joined_label = Label.new()
+	_call_joined_label.add_theme_font_size_override("font_size", 13)
+	_call_joined_label.clip_text = true
+	_place(_call_joined_label, r.call_joined)
+	panel.add_child(_call_joined_label)
+
+	_call_leave_button = Button.new()
+	_call_leave_button.text = "Leave"
+	_call_leave_button.pressed.connect(leave_call)
+	_place(_call_leave_button, r.call_leave)
+	panel.add_child(_call_leave_button)
+
+
+static func _place(c: Control, rect: Rect2) -> void:
+	c.position = rect.position
+	c.size = rect.size
+
+
+# Show the join fields or the "In call" row, whichever fits the link's state.
+func _refresh_call_section() -> void:
+	if not _modal_open() or _call_label == null or not is_instance_valid(_call_label):
+		return
+	var joined: bool = call_link != null and call_link.is_joined()
+	var idle_controls: Array = [_call_label, _call_code_input, _call_name_input, _call_join_button, _call_consent]
+	for c in idle_controls:
+		c.visible = not joined
+	_call_joined_label.visible = joined
+	_call_leave_button.visible = joined
+	if call_link == null:
+		for c in idle_controls:
+			c.visible = false
+	if joined:
+		_call_joined_label.text = ("In call %s as %s" if call_link.is_confirmed() else "Joining %s as %s...") % [call_link.code(), call_link.player_name()]
+
+
+func _on_call_code_changed(text: String) -> void:
+	var up: String = text.to_upper()
+	if up != text:
+		var caret: int = _call_code_input.caret_column
+		_call_code_input.text = up
+		_call_code_input.caret_column = caret
+
+
+func _on_join_pressed() -> void:
+	var code: String = CallLink.normalize_code(_call_code_input.text)
+	if code == "":
+		_status_label.text = CALL_CODE_HELP
+		return
+	var who: String = _call_name_input.text.strip_edges()
+	if who == "":
+		who = _name_input.text.strip_edges()
+	_call_name_memory = who
+	join_call(code, who)
+
+
+# The always-visible "Call ABC123" indicator with a Leave button. The dot is
+# drawn (a bullet glyph above U+00FF would tofu on the web build).
+func _build_call_indicator() -> void:
+	_call_indicator = Panel.new()
+	_call_indicator.size = Vector2(CALL_IND_W, CALL_IND_H)
+	_call_indicator.position = call_pos_for("")
+	_call_indicator.visible = false
+	_call_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_call_indicator)
+	_call_ind_dot = Control.new()
+	_call_ind_dot.position = Vector2(8, 6)
+	_call_ind_dot.size = Vector2(14, 14)
+	_call_ind_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_call_ind_dot.draw.connect(func() -> void: _call_ind_dot.draw_circle(Vector2(7, 7), 5.5, Color(0.92, 0.12, 0.12)))
+	_call_indicator.add_child(_call_ind_dot)
+	_call_ind_label = Label.new()
+	_call_ind_label.add_theme_font_size_override("font_size", 13)
+	_call_ind_label.position = Vector2(26, 2)
+	_call_ind_label.size = Vector2(84, 22)
+	_call_ind_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_call_indicator.add_child(_call_ind_label)
+	var leave := Button.new()
+	leave.text = "Leave"
+	leave.add_theme_font_size_override("font_size", 12)
+	leave.position = Vector2(CALL_IND_W - 58, 2)
+	leave.size = Vector2(54, CALL_IND_H - 4)
+	leave.pressed.connect(leave_call)
+	_call_indicator.add_child(leave)

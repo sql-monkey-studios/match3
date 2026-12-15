@@ -10,6 +10,7 @@ const SETTLE_FRAME_LIMIT: int = 2000
 var tree: SceneTree
 var _passed: int = 0
 var _failed: int = 0
+var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
@@ -24,6 +25,9 @@ func _wanted_names() -> PackedStringArray:
 	for a in OS.get_cmdline_user_args():
 		if a == "--all":
 			out = known
+			_call_hooks = true
+		elif a == "--call-hooks":
+			_call_hooks = true
 		elif a == "--list":
 			for n in known:
 				print("%s  %s" % [n, Scenarios.by_name(n).about])
@@ -34,8 +38,10 @@ func _wanted_names() -> PackedStringArray:
 		else:
 			printerr("SCENARIO: unknown argument '%s'" % a)
 			return PackedStringArray()
+	if out.is_empty() and _call_hooks:
+		return PackedStringArray(["call_hooks"])   # only the hooks check was asked for
 	if out.is_empty():
-		printerr("SCENARIO: pass --all, --scenario=<name>, --scenarios=<a,b> or --list (known: %s)" % ", ".join(known))
+		printerr("SCENARIO: pass --all, --scenario=<name>, --scenarios=<a,b>, --call-hooks or --list (known: %s)" % ", ".join(known))
 		return out
 	for n in out:
 		if not known.has(n):
@@ -156,7 +162,19 @@ func run() -> int:
 	if names.is_empty():
 		return 2
 	PlaytestBoot.no_save = true
+	if _call_hooks:
+		var hook_fails: Array[String] = await _run_call_hooks()
+		if hook_fails.is_empty():
+			_passed += 1
+			print("PASS  call_hooks  (round_start, boss, round_end and the three buys reach the call link)")
+		else:
+			_failed += 1
+			print("FAIL  call_hooks")
+			for f in hook_fails:
+				print("      - %s" % f)
 	for name in names:
+		if name == "call_hooks":
+			continue
 		var sc: Dictionary = Scenarios.by_name(name)
 		var fails: Array[String] = await _run_one(sc)
 		if fails.is_empty():
@@ -183,3 +201,89 @@ func _changed_cells(board: Board, data: Dictionary) -> Array:
 				or (t as Tile).is_charged != bool(want.get("ch", false)):
 				out.append(Vector2i(x, y))
 	return out
+
+
+# --- call_hooks (#349) ---------------------------------------------------------
+# The six one-line FeedbackOverlay.call_event hooks in Main and Shop fire at the
+# right moments. A recording CallLink (tests/fake_call_link.gd) is injected into
+# the autoload and marked joined; nothing is sent. The overlay gets a fresh real
+# CallLink back afterwards.
+
+func _kinds(link) -> Array:
+	var out: Array = []
+	for e in link.recorded:
+		out.append(e.kind)
+	return out
+
+
+func _run_call_hooks() -> Array[String]:
+	var fails: Array[String] = []
+	var fake = load("res://tests/fake_call_link.gd").new()
+	FeedbackOverlay.use_call_link(fake)
+	fake.pretend_joined()
+	seed(SEED)
+	# H1: a won round records round_start, then round_end with result and the final score.
+	fake.recorded.clear()
+	var h1: Array[String] = await _run_one(Scenarios.by_name("leftover_taper"))
+	fails.append_array(h1)
+	var kinds: Array = _kinds(fake)
+	var i_start: int = kinds.find("round_start")
+	var i_end: int = kinds.find("round_end")
+	if i_start < 0 or i_end < 0 or i_start > i_end:
+		fails.append("H1: want round_start before round_end, got %s" % str(kinds))
+	else:
+		var st: Dictionary = fake.recorded[i_end].state
+		if st.get("result", "") != "won" or int(st.get("score", 0)) < 20:
+			fails.append("H1: round_end state should have result won and score >= 20, got %s" % str(st))
+	# H2: a boss round records boss (with the boss id) before round_start.
+	fake.recorded.clear()
+	Scenarios.apply_setup({"round": 3})
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+	tree.root.add_child(main)
+	var waited: int = 0
+	while not _kinds(fake).has("round_start") and waited < SETTLE_FRAME_LIMIT:
+		await tree.process_frame
+		waited += 1
+	kinds = _kinds(fake)
+	var i_boss: int = kinds.find("boss")
+	if i_boss < 0 or kinds.find("round_start") < 0 or i_boss > kinds.find("round_start"):
+		fails.append("H2: want boss before round_start on a boss round, got %s" % str(kinds))
+	elif str(fake.recorded[i_boss].state.get("boss", "")) == "":
+		fails.append("H2: the boss event should carry the boss id")
+	main.queue_free()
+	await tree.process_frame
+	# H3: the three Shop buys each record a buy with the bought id.
+	fake.recorded.clear()
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 999
+	var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	tree.root.add_child(shop)
+	await tree.process_frame
+	await tree.process_frame
+	var offer_id: String = ""
+	var offer_index: int = -1
+	for i in range(shop.current_offers.size()):
+		if not shop.current_offers[i].is_empty():
+			offer_index = i
+			offer_id = str(shop.current_offers[i].get("id", ""))
+			break
+	var voucher_id: String = str(shop.current_voucher_offer.get("id", ""))
+	var shown: Array = shop._shown_upgrade_ids()
+	var upgrade_id: String = str(shown[0]) if not shown.is_empty() else ""
+	if offer_index < 0 or voucher_id == "" or upgrade_id == "":
+		fails.append("H3: the shop did not offer an item, a voucher and an upgrade (%d, '%s', '%s')" % [offer_index, voucher_id, upgrade_id])
+	else:
+		shop._on_buy_pressed(offer_index)
+		shop._on_voucher_buy_pressed()
+		shop._on_upgrade_buy_pressed(0)
+		var buys: Array = []
+		for e in fake.recorded:
+			if e.kind == "buy":
+				buys.append(str(e.state.get("item", "")))
+		if buys != [offer_id, voucher_id, upgrade_id]:
+			fails.append("H3: want buy items %s, got %s" % [str([offer_id, voucher_id, upgrade_id]), str(buys)])
+	shop.queue_free()
+	await tree.process_frame
+	FeedbackOverlay.use_call_link(CallLink.new())
+	return fails
