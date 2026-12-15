@@ -645,7 +645,8 @@ func _on_call_status(text: String) -> void:
 	last_call_status = text
 	if _modal_open() and _status_label != null:
 		_status_label.text = text
-	if text == CallLink.TEXT_ENDED:
+	# "Joining..." is only for the modal; every end state also toasts when the modal is closed.
+	if text == CallLink.TEXT_ENDED or (text != CallLink.TEXT_JOINING and not _modal_open()):
 		_show_toast(text)
 
 
