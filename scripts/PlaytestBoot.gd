@@ -19,6 +19,11 @@ class_name PlaytestBoot
 #   save=1            allow saving (default: saving is off, so the real run is safe)
 #   autoplay=1        with a scenario: make its swap automatically (self-playtest)
 #   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more)
+#   call=<CODE>       join that dev-call code right after boot (#349); call=env reads it
+#                     from the CALL_PROBE_CODE environment variable. Debug builds only;
+#                     the code is never printed. With shot= the screenshot waits (up to
+#                     20 s) until the call is confirmed, so the indicator is in the PNG
+#   name=<NAME>       the player name sent with call= (default: player)
 #   shot=<png path>   with autoplay: once things settle (round end if the scenario
 #                     has a target), save a screenshot there and quit. With
 #                     scene=shop: screenshot the shop once it has drawn, then quit
@@ -41,6 +46,9 @@ static var shot_path: String = ""
 # True when the playtest opened the shop (scene=shop): only then does the shop
 # take the shot= screenshot, not any shop reached later from a scenario run.
 static var shop_scene: bool = false
+# True when call= asked to join a dev call: a shot= screenshot then waits for the
+# join to be confirmed first (#349).
+static var call_wanted: bool = false
 
 # True once this process has booted a playtest (see claim_boot). no_save stays
 # on for the rest of the process on purpose: everything after a playtest boot is
@@ -79,6 +87,10 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				cfg.autoplay = val == "1" or val == "true"
 			"shot":
 				cfg.shot = val.strip_edges()
+			"call":
+				cfg.call = val.strip_edges()
+			"name":
+				cfg.name = val.strip_edges()
 	return cfg
 
 
@@ -125,6 +137,12 @@ static func apply(cfg: Dictionary) -> String:
 	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · upgrades %s · saving %s" % [
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
 		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
+	call_wanted = false
+	if str(cfg.get("call", "")) != "":
+		var code: String = OS.get_environment("CALL_PROBE_CODE") if str(cfg.call) == "env" else str(cfg.call)
+		call_wanted = true
+		print("[Playtest] call=<set> name=%s" % CallLink.clean_name(str(cfg.get("name", ""))))
+		FeedbackOverlay.join_call(code, str(cfg.get("name", "")))
 	shop_scene = cfg.scene == "shop"
 	return "res://scenes/Shop.tscn" if shop_scene else "res://scenes/Main.tscn"
 
@@ -185,6 +203,7 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
 	await tree.create_timer(1.2).timeout   # result overlay and toasts settle
 	if shot_path != "":
+		await _await_call(tree)
 		_shoot(board)
 
 
@@ -194,7 +213,21 @@ static func shop_ready(shop: Node) -> void:
 	if shot_path == "" or not _booted or not shop_scene:
 		return
 	await shop.get_tree().create_timer(0.8).timeout
+	await _await_call(shop.get_tree())
 	_shoot(shop)
+
+
+# With call= set, wait up to 20 s for the join to be confirmed (or refused) so the
+# screenshot shows the indicator; on failure print the call's last status and go on.
+static func _await_call(tree: SceneTree) -> void:
+	if not call_wanted:
+		return
+	var settled := func() -> bool:
+		return FeedbackOverlay.is_in_call() or FeedbackOverlay.call_link == null or not FeedbackOverlay.call_link.is_joined()
+	await _wait_until(tree, settled, 20.0)
+	if not FeedbackOverlay.is_in_call():
+		printerr("[Playtest] call not confirmed: %s" % FeedbackOverlay.last_call_status)
+	await tree.create_timer(0.3).timeout   # let the indicator draw
 
 
 # Save the viewport to shot_path and quit: exit 0 when the PNG was written.
