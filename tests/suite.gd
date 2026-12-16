@@ -76,6 +76,8 @@ func run() -> int:
 	_test_joker_hud_bonus_slots_wired()
 	_test_boss_banner_clears_joker_row()
 	_test_candy_shapes_distinct()
+	_test_call_screen()
+	_test_call_screen_node()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -4287,3 +4289,305 @@ func _test_call_ui_layout() -> void:
 		for i in range(str(t).length()):
 			latin = latin and str(t).unicode_at(i) <= 0xFF
 	_check(latin, "call layout: call texts use only characters up to U+00FF")
+
+
+# --- Call screen recording (#350): CallScreen core, shim source and node -------
+
+const SCREEN_NOW: int = 1800000000000
+const SCREEN_SESSION: String = "0123456789abcdef0123456789abcdef"
+
+
+func _screen_meta(seq: int = 0, dur: int = 60000) -> Dictionary:
+	return {"seq": seq, "at": SCREEN_NOW, "dur": dur, "session": SCREEN_SESSION, "type": "video/webm;codecs=vp9"}
+
+
+func _test_call_screen() -> void:
+	var CS = load("res://scripts/CallScreen.gd")
+	# C1: the upload URL.
+	var player: String = "A&B=C? é"
+	var url: String = CS.upload_url("https://hub.example", "ABC234", player, SCREEN_SESSION, 3, 1800000000000, 60000, 1800000060000)
+	_check(url.get_slice("?", 0) == "https://hub.example/calls/screen/ABC234", "screen url: path is /calls/screen/<CODE>")
+	var keys: Array = []
+	var values: Dictionary = {}
+	for pair in url.get_slice("?", 1).split("&"):
+		var kv: PackedStringArray = pair.split("=")
+		keys.append(kv[0])
+		values[kv[0]] = kv[1].uri_decode()
+	_check(keys == ["player", "session", "seq", "at", "dur", "sentAt"], "screen url: query keys are exactly player session seq at dur sentAt", str(keys))
+	_check(values.get("player", "") == player, "screen url: a name with & = ? space and e-acute round-trips through uri_decode")
+	_check(url.ends_with("&seq=3&at=1800000000000&dur=60000&sentAt=1800000060000"), "screen url: integers carry no .0 or exponent", url)
+	_check(values.get("session", "") == SCREEN_SESSION, "screen url: the session id is passed as is")
+	# C2: segment_ok.
+	var ok_all: bool = CS.segment_ok(_screen_meta(0, 1), 1) and CS.segment_ok(_screen_meta(999, 180000), CS.MAX_SEGMENT_BYTES)
+	_check(ok_all, "screen segment_ok: dur 1 and 180000, seq 999 and 6 MB are taken")
+	_check(not CS.segment_ok(_screen_meta(0, 0), 10) and not CS.segment_ok(_screen_meta(0, 180001), 10), "screen segment_ok: dur 0 and 180001 are refused")
+	_check(not CS.segment_ok(_screen_meta(-1), 10) and not CS.segment_ok(_screen_meta(1000), 10), "screen segment_ok: seq -1 and 1000 are refused")
+	_check(not CS.segment_ok(_screen_meta(), 0) and not CS.segment_ok(_screen_meta(), 6 * 1024 * 1024 + 1), "screen segment_ok: size 0 and 6 MB + 1 are refused")
+	var short_session: Dictionary = _screen_meta()
+	short_session.session = SCREEN_SESSION.left(31)
+	var upper_session: Dictionary = _screen_meta()
+	upper_session.session = SCREEN_SESSION.to_upper()
+	_check(not CS.segment_ok(short_session, 10) and not CS.segment_ok(upper_session, 10), "screen segment_ok: a 31-hex or uppercase session is refused")
+	# C3: decide.
+	var d_ok: bool = CS.decide(HTTPRequest.RESULT_SUCCESS, 200, 10).action == "ok" and CS.decide(HTTPRequest.RESULT_SUCCESS, 204, 10).action == "ok"
+	_check(d_ok, "screen decide: 2xx is ok")
+	_check(CS.decide(HTTPRequest.RESULT_SUCCESS, 404, 10).action == "stop" and CS.decide(HTTPRequest.RESULT_SUCCESS, 410, 10).action == "stop", "screen decide: 404 and 410 stop")
+	_check(CS.decide(HTTPRequest.RESULT_SUCCESS, 507, 10).action == "full", "screen decide: 507 is full")
+	var drops: bool = true
+	for status in [413, 400, 411, 418]:
+		drops = drops and CS.decide(HTTPRequest.RESULT_SUCCESS, status, 10).action == "drop"
+	_check(drops, "screen decide: 413, 400, 411 and 418 drop the segment")
+	var seven: Dictionary = CS.decide(HTTPRequest.RESULT_SUCCESS, 429, CS.retry_after_seconds(PackedStringArray(["Retry-After: 7"])))
+	var unread: Dictionary = CS.decide(HTTPRequest.RESULT_SUCCESS, 429, CS.retry_after_seconds(PackedStringArray()))
+	_check(seven.action == "wait" and seven.wait_s == 7 and unread.wait_s == 10, "screen decide: 429 waits Retry-After seconds, 10 without it")
+	var errs: bool = CS.decide(HTTPRequest.RESULT_CANT_CONNECT, 0, 10).action == "backoff" and CS.decide(HTTPRequest.RESULT_TIMEOUT, 0, 10).action == "backoff" and CS.decide(HTTPRequest.RESULT_SUCCESS, 503, 10).action == "backoff"
+	_check(errs, "screen decide: a network error, a timeout and 503 back off")
+	_check(CS.decide(HTTPRequest.RESULT_SUCCESS, 410, 10).text == "screen recording stopped: the call ended" and CS.decide(HTTPRequest.RESULT_SUCCESS, 507, 10).text == "screen recording stopped: the call's limit was reached", "screen decide: the stop texts are the ticket's")
+	# C4: back-off table.
+	var back: Array = []
+	for n in range(6):
+		back.append(CS.backoff_seconds(n))
+	_check(back == [5, 10, 20, 40, 60, 60], "screen backoff: 5, 10, 20, 40, 60, 60", str(back))
+	# C5: prune.
+	var queue: Array = [{"seq": 0, "at": SCREEN_NOW - 540001}, {"seq": 1, "at": SCREEN_NOW - 540000}, {"seq": 2, "at": SCREEN_NOW}]
+	var kept: Array = []
+	for s in CS.prune(queue, SCREEN_NOW):
+		kept.append(s.seq)
+	_check(kept == [1, 2], "screen prune: 9 minutes + 1 ms old is dropped, 9 minutes kept, order kept", str(kept))
+	# C6: the shim source (pins AC3 and the privacy rule).
+	var src: String = CS.shim_source(false)
+	var dbg: String = CS.shim_source(true)
+	var i_vp9: int = src.find("video/webm;codecs=vp9")
+	var i_vp8: int = src.find("video/webm;codecs=vp8")
+	var i_mp4: int = src.find("video/mp4")
+	_check(src.contains("captureStream(15)") and src.contains("videoBitsPerSecond: 500000"), "screen shim: 15 fps and 500000 bit/s")
+	_check(i_vp9 >= 0 and i_vp9 < i_vp8 and i_vp8 < i_mp4, "screen shim: the three types in order vp9, vp8, mp4")
+	_check(src.contains("getRandomValues") and src.contains("visibilitychange"), "screen shim: crypto session id and visibilitychange")
+	_check(src.contains("MAX_BUFFER = 2") and CS.MAX_BUFFER == 2 and CS.MAX_WAITING == 3, "screen shim: the buffer cap is 2 in the JS and in GDScript, 3 waiting in all")
+	var private_ok: bool = true
+	for word in ["getusermedia", "getdisplaymedia", "audio"]:
+		private_ok = private_ok and not src.to_lower().contains(word) and not dbg.to_lower().contains(word)
+	_check(private_ok, "screen shim: never getUserMedia, getDisplayMedia or audio")
+	_check(not src.contains("_debugFirst") and dbg.contains("_debugFirst"), "screen shim: _debugFirst only in the debug source")
+	_check(not src.contains("__DEBUG__") and not dbg.contains("__DEBUG__"), "screen shim: the debug token never reaches the page")
+	var ascii: bool = true
+	for i in range(dbg.length()):
+		ascii = ascii and dbg.unicode_at(i) < 128
+	_check(ascii, "screen shim: pure ASCII")
+	var lines: int = src.split("\n").size()
+	_check(lines >= 60 and lines <= 120, "screen shim: about 80 to 100 lines", str(lines))
+	# The log line never holds the call code or the session id.
+	var line: String = CS.log_line(2, 1800000000000, 200, "ok")
+	_check(line == "[CallScreen] seq=2 at=1800000000000 status=200 action=ok", "screen log: one line per answer", line)
+
+
+func _screen_fake() -> Node:
+	var s = load("res://tests/fake_call_screen.gd").new()
+	s.now_ms_override = SCREEN_NOW
+	return s
+
+
+# A started fake (code ABC234, player Sam) and the offered segments.
+func _screen_started(seg_ms: int = 60000) -> Node:
+	var s = _screen_fake()
+	s.start("abc234", "Sam", seg_ms)
+	return s
+
+
+func _screen_reply(s: Node, code: int, headers: PackedStringArray = PackedStringArray(), result: int = HTTPRequest.RESULT_SUCCESS) -> void:
+	s._deliver(result, code, headers, PackedByteArray())
+
+
+func _screen_query(url: String) -> Dictionary:
+	var out: Dictionary = {}
+	for pair in url.get_slice("?", 1).split("&"):
+		var kv: PackedStringArray = pair.split("=")
+		out[kv[0]] = kv[1].uri_decode()
+	return out
+
+
+func _screen_seqs(s: Node) -> Array:
+	var seqs: Array = []
+	for entry in s.sent:
+		seqs.append(int(_screen_query(entry.url).seq))
+	return seqs
+
+
+func _test_call_screen_node() -> void:
+	var hex_re := RegEx.new()
+	hex_re.compile("^[0-9a-f]{32}$")
+	# N1: an unsupported page.
+	var s = _screen_fake()
+	s.supported_flag = false
+	var statuses: Array = []
+	s.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	_check(not s.available(), "screen node: available() is false when the page says unsupported")
+	_check(not s.start("abc234", "Sam", 60000) and not s.is_recording() and s.sent.is_empty(), "screen node: start on an unsupported page answers false and sends nothing")
+	_check(statuses.has("screen recording isn't available in this browser"), "screen node: the unavailable text is announced")
+	s.free()
+	# N2: start passes seg_ms and gives a new session each time.
+	s = _screen_fake()
+	_check(s.available() and s.start("abc234", "Sam", 10000) and s.is_recording(), "screen node: start on a supported page records")
+	_check(s.last_start_ms == 10000 and s.js_count("m3rec.start(10000)") == 1, "screen node: the shim's start gets seg_ms")
+	s.offer(0, SCREEN_NOW - 10000, 10000)
+	s.tick()
+	var first_session: String = _screen_query(s.sent[0].url).session
+	_screen_reply(s, 200)
+	s.start("abc234", "Sam", 10000)
+	s.offer(0, SCREEN_NOW - 10000, 10000)
+	s.tick()
+	var second_session: String = _screen_query(s.sent[1].url).session
+	_check(hex_re.search(first_session) != null and hex_re.search(second_session) != null and first_session != second_session, "screen node: two starts give two different 32-hex sessions in the URLs")
+	s.free()
+	# N3: one upload at a time, oldest first.
+	s = _screen_started()
+	s.offer(0, SCREEN_NOW - 60000)
+	s.offer(1, SCREEN_NOW - 1000, 59000)
+	s.tick()
+	var q: Dictionary = _screen_query(s.sent[0].url)
+	_check(s.sent.size() == 1 and s.sent[0].url.begins_with("https://hive-hub.fly.dev/calls/screen/ABC234?"), "screen node: tick takes the first segment and sends one upload to the code's URL")
+	_check(q.seq == "0" and q.player == "Sam" and q.dur == "60000" and q.sentAt == str(SCREEN_NOW) and q.at == str(SCREEN_NOW - 60000) and hex_re.search(q.session) != null, "screen node: the query carries player, session, seq, at, dur, sentAt")
+	_check(s.sent[0].headers == PackedStringArray(["Content-Type: video/webm"]) and s.sent[0].size == 1000, "screen node: Content-Type is video/webm (no codecs) and the body is the segment")
+	s.tick()
+	_check(s.sent.size() == 1, "screen node: a second tick while one is in flight sends nothing")
+	_screen_reply(s, 200)
+	s.tick()
+	_check(s.sent.size() == 2 and _screen_seqs(s) == [0, 1], "screen node: after a 200 the next tick sends the second segment", str(_screen_seqs(s)))
+	s.free()
+	# N4: 429 waits Retry-After.
+	s = _screen_started()
+	s.offer(0, SCREEN_NOW - 60000)
+	s.tick()
+	_screen_reply(s, 429, PackedStringArray(["Retry-After: 7"]))
+	s.now_ms_override += 5000
+	s.tick()
+	var held_429: bool = s.sent.size() == 1 and s.held_count() == 1
+	s.now_ms_override += 2000
+	s.tick()
+	_check(held_429 and s.sent.size() == 2 and _screen_seqs(s) == [0, 0], "screen node: a 429 keeps the segment, nothing at +5 s, sent again at +7 s")
+	s.free()
+	# N5: back-off 5, 10, 20 s; a segment first tried 2 minutes ago is dropped.
+	s = _screen_started()
+	s.offer(0, SCREEN_NOW - 60000)
+	s.tick()
+	var sent_n: int = 1
+	var back_ok: bool = true
+	for step in [[503, 0, 5000], [200, HTTPRequest.RESULT_CANT_CONNECT, 10000], [503, 0, 20000]]:
+		_screen_reply(s, step[0], PackedStringArray(), step[1])
+		var at: int = s.now_ms_override
+		s.now_ms_override = at + step[2] - 1
+		s.tick()
+		back_ok = back_ok and s.sent.size() == sent_n
+		s.now_ms_override = at + step[2]
+		s.tick()
+		sent_n += 1
+		back_ok = back_ok and s.sent.size() == sent_n
+	_check(back_ok, "screen node: errors hold the next send 5, then 10, then 20 seconds")
+	s.free()
+	s = _screen_started()
+	s.offer(0, SCREEN_NOW - 60000)
+	s.offer(1, SCREEN_NOW - 1000, 59000)
+	s.tick()
+	_screen_reply(s, 503)
+	s.now_ms_override += 120000
+	s.tick()
+	_check(s.sent.size() == 2 and _screen_seqs(s) == [0, 1], "screen node: a segment first tried 2 minutes ago is dropped and the next one goes", str(_screen_seqs(s)))
+	s.free()
+	# N6: 413 and 400 drop just that segment.
+	for status in [413, 400]:
+		s = _screen_started()
+		s.offer(0, SCREEN_NOW - 60000)
+		s.offer(1, SCREEN_NOW - 1000, 59000)
+		s.tick()
+		_screen_reply(s, status)
+		s.tick()
+		_check(s.is_recording() and _screen_seqs(s) == [0, 1], "screen node: %d drops that segment and the next is sent" % status, str(_screen_seqs(s)))
+		s.free()
+	# N7: 410 stops the video and throws it away.
+	s = _screen_started()
+	statuses = []
+	s.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	s.offer(0, SCREEN_NOW - 60000)
+	s.tick()
+	s.offer(1, SCREEN_NOW - 1000, 59000)
+	_screen_reply(s, 410)
+	var stop_at: int = s.js_calls.find("m3rec.stop()")
+	var discard_at: int = s.js_calls.find("m3rec.discard()")
+	_check(stop_at >= 0 and discard_at > stop_at and s.discarded, "screen node: a 410 calls the shim's stop, then discard")
+	_check(s.js_count("m3rec.stop()") == 1 and s.js_count("m3rec.discard()") == 1, "screen node: stop and discard are called once each")
+	_check(not s.is_recording() and not s.is_draining() and s.held_count() == 0 and s._js("m3rec.peek()") == "", "screen node: after a 410 nothing is recording, held or buffered")
+	_check(statuses.back() == "screen recording stopped: the call ended", "screen node: a 410 says the call ended")
+	s.offer(2, SCREEN_NOW)
+	for i in range(3):
+		s.now_ms_override += 5000
+		s.tick()
+	_check(s.sent.size() == 1, "screen node: after a 410 later ticks send nothing")
+	_check(s.is_blocked() and not s.start("abc234", "Sam", 60000), "screen node: after a 410 a re-tick may not start into the closed call")
+	s.end_call()
+	_check(not s.is_blocked() and s.start("abc234", "Sam", 60000), "screen node: the call ending clears the block, a new call may record")
+	s.free()
+	# N8: 507 stops the video, game state goes on.
+	var link = _call_confirmed_fake()
+	s = _screen_started()
+	statuses = []
+	s.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	s.offer(0, SCREEN_NOW - 60000)
+	s.tick()
+	s.offer(1, SCREEN_NOW - 1000, 59000)
+	_screen_reply(s, 507)
+	_check(s.js_count("m3rec.stop()") == 1 and s.discarded and not s.is_recording() and s.held_count() == 0, "screen node: a 507 stops, discards and empties the queue")
+	_check(statuses.back() == "screen recording stopped: the call's limit was reached", "screen node: a 507 says the limit was reached")
+	s.tick()
+	_check(s.sent.size() == 1 and link.is_joined() and link.is_confirmed(), "screen node: after a 507 nothing more is sent and the call link is still joined")
+	s.free()
+	link.free()
+	# N9: at most 3 waiting in all; stale and invalid segments are never sent.
+	s = _screen_started()
+	var most: int = 0
+	var never_over: bool = true
+	for n in range(5):
+		s.offer(n, SCREEN_NOW - 60000 + n)
+		s.tick()
+		var total: int = s.waiting() + s.held_count()
+		most = maxi(most, total)
+		never_over = never_over and total <= 3
+	_check(never_over and most == 3 and s.sent.size() == 1, "screen node: with 5 finished segments and a stalled upload, the shim buffer plus the held one is 3 at most", str(most))
+	s.free()
+	s = _screen_started()
+	s.offer(7, SCREEN_NOW - 540001 - 60000)
+	s.offer(8, SCREEN_NOW - 1000, 180001)
+	s.tick()
+	s.tick()
+	_check(s.sent.is_empty() and s.held_count() == 0, "screen node: a segment over 9 minutes old or failing segment_ok is never sent")
+	s.offer(9, SCREEN_NOW - 1000, 5000)
+	s.tick()
+	_check(_screen_seqs(s) == [9], "screen node: the next good segment still goes", str(_screen_seqs(s)))
+	s.free()
+	# N10: end_call finishes the last segment, then stops.
+	s = _screen_started()
+	s.final_on_stop = {"seq": 0, "at": SCREEN_NOW - 30000, "dur": 30000}
+	s.end_call()
+	_check(s.js_count("m3rec.stop()") == 1 and not s.is_recording() and s.is_draining(), "screen node: end_call stops the shim once and starts draining")
+	s.busy_flag = true
+	s.tick()
+	_check(s.sent.size() == 1 and s.is_draining(), "screen node: the final segment is uploaded")
+	_screen_reply(s, 200)
+	s.tick()
+	_check(s.is_draining(), "screen node: still draining while the page is busy")
+	s.busy_flag = false
+	s.tick()
+	_check(not s.is_draining() and s.sent.size() == 1, "screen node: once drained nothing more is sent")
+	s.end_call()
+	s.tick()
+	_check(s.js_count("m3rec.stop()") == 1 and s.sent.size() == 1, "screen node: a second end_call does not stop again")
+	s.free()
+	s = _screen_started()
+	s.final_on_stop = {"seq": 0, "at": SCREEN_NOW - 30000, "dur": 30000}
+	s.end_call()
+	s.tick()
+	_screen_reply(s, 410)
+	for i in range(3):
+		s.now_ms_override += 60000
+		s.tick()
+	_check(not s.is_draining() and s.sent.size() == 1, "screen node: a 410 on the final upload ends the drain without a retry")
+	s.free()
