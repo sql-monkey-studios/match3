@@ -4722,18 +4722,18 @@ func _test_call_screen_ui() -> void:
 		var rr := Rect2(OV.rec_pos_for(scene_name), Vector2(OV.REC_IND_W, OV.REC_IND_H))
 		var cr := Rect2(OV.call_pos_for(scene_name), Vector2(OV.CALL_IND_W, OV.CALL_IND_H))
 		var fr := Rect2(OV.button_pos_for(scene_name), Vector2(OV.BUTTON_W, OV.BUTTON_H))
-		rec_ok = rec_ok and screen_rect.encloses(rr) and not rr.intersects(cr) and not rr.intersects(fr)
-		var tr := Rect2(OV.toast_pos_for(OV.button_pos_for(scene_name), true, true), Vector2(OV.TOAST_W, OV.TOAST_H))
+		rec_ok = rec_ok and screen_rect.encloses(rr) and not rr.intersects(cr) and not rr.intersects(fr) and rr.end.y <= 24.0 and rr.position.x >= 940.0
+		var tr := Rect2(OV.toast_pos_for(OV.button_pos_for(scene_name), true), Vector2(OV.TOAST_W, OV.TOAST_H))
 		toast_ok = toast_ok and screen_rect.encloses(tr) and not tr.intersects(rr) and not tr.intersects(cr) and not tr.intersects(fr)
 		if scene_name == "Main":
 			var debug_menu := Rect2(940, 740, 316, 42)
-			rec_ok = rec_ok and not rr.intersects(debug_menu) and rr.end.y <= 694.0
+			rec_ok = rec_ok and not rr.intersects(debug_menu)
 			toast_ok = toast_ok and not tr.intersects(debug_menu) and tr.end.y <= 694.0
 		if scene_name == "Shop":
-			rec_ok = rec_ok and not rr.intersects(Rect2(880, 736, 280, 60))
-	_check(rec_ok, "screen layout: the REC indicator is on screen, clear of the call indicator, the Feedback button and Main's Debug Menu")
-	_check(toast_ok, "screen layout: the call toast is clear of the REC row in every scene")
-	_check(OV.toast_pos_for(Vector2(100, 600), false, false) == Vector2(100.0 + OV.BUTTON_W - OV.TOAST_W, 574.0), "screen layout: the toast does not move when nothing is recording")
+			rec_ok = rec_ok and not rr.intersects(Rect2(940, 24, 316, 40)) and not rr.intersects(Rect2(0, 24, 1280, 56))   # Gold and the title
+	_check(rec_ok, "screen layout: the REC indicator is in the top-right corner, on screen and clear of the call indicator, the Feedback button, Gold and the title")
+	_check(toast_ok, "screen layout: the call toast is clear of the REC row, the call indicator and the Feedback button in every scene")
+	_check(OV.toast_pos_for(Vector2(100, 600), false) == Vector2(100.0 + OV.BUTTON_W - OV.TOAST_W, 574.0), "screen layout: the toast does not move when no call is on")
 	var latin: bool = true
 	for t in [OV.RECORD_TEXT, CallScreen.TEXT_ENDED, CallScreen.TEXT_FULL, CallScreen.TEXT_UNAVAILABLE, "REC", "Stop"]:
 		for i in range(str(t).length()):

@@ -75,7 +75,7 @@ const CALL_CONSENT: String = "Shares your game state (not your voice or screen) 
 # starts and ends (PD6) and what the tester sees (PD8, PD10).
 const RECORD_TEXT: String = "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days."
 const REC_IND_W: float = 172.0
-const REC_IND_H: float = 26.0
+const REC_IND_H: float = 22.0
 const REC_IND_GAP: float = 6.0
 const TOAST_W: float = 240.0
 const TOAST_H: float = 22.0
@@ -182,19 +182,19 @@ static func call_pos_for(scene_name: String) -> Vector2:
 	return button_pos_for(scene_name) + Vector2(BUTTON_W - CALL_IND_W, -(CALL_IND_H + CALL_IND_GAP))
 
 
-# The REC indicator sits directly above the call indicator.
-static func rec_pos_for(scene_name: String) -> Vector2:
-	return call_pos_for(scene_name) - Vector2(0.0, REC_IND_H + REC_IND_GAP)
+# The REC indicator sits in the top-right corner, above every scene's HUD (the
+# lowest HUD box there starts at y 24): the bottom-right corner is crowded (the
+# Shop's last Buy button, the Debug Menu) and V5's screenshot showed REC covering it.
+static func rec_pos_for(_scene_name: String) -> Vector2:
+	return Vector2(1280.0 - REC_IND_W - 8.0, 1.0)
 
 
 # Where the toast goes: just above the Feedback button, and above the call
-# indicator and the REC indicator when those are showing.
-static func toast_pos_for(button_pos: Vector2, in_call: bool, recording: bool) -> Vector2:
+# indicator when that is showing.
+static func toast_pos_for(button_pos: Vector2, in_call: bool) -> Vector2:
 	var p: Vector2 = button_pos + Vector2(BUTTON_W - TOAST_W, -26.0)
-	if in_call or recording:
+	if in_call:
 		p.y -= CALL_IND_H + CALL_IND_GAP
-	if recording:
-		p.y -= REC_IND_H + REC_IND_GAP
 	return p
 
 
@@ -441,7 +441,7 @@ func _show_toast(msg: String) -> void:
 	_toast_label.add_theme_font_size_override("font_size", 13)
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
 	_toast_label.size = Vector2(TOAST_W, TOAST_H)
-	_toast_label.position = toast_pos_for(_button.position, is_in_call(), _is_recording())   # above the button, the call indicator and the REC row
+	_toast_label.position = toast_pos_for(_button.position, is_in_call())   # above the button and the call indicator
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
@@ -1008,6 +1008,12 @@ func _ensure_rec_ui() -> void:
 		stop.add_theme_font_size_override("font_size", 12)
 		stop.position = Vector2(REC_IND_W - 58, 2)
 		stop.size = Vector2(54, REC_IND_H - 4)
+		stop.custom_minimum_size = stop.size
+		for state in ["normal", "hover", "pressed", "focus"]:
+			var box := StyleBoxFlat.new()   # no theme padding: the button must fit the 22 px strip
+			box.bg_color = Color(0.2, 0.2, 0.26, 0.95) if state != "hover" else Color(0.3, 0.3, 0.38, 0.95)
+			box.set_content_margin_all(0.0)
+			stop.add_theme_stylebox_override(state, box)
 		stop.pressed.connect(set_record_wanted.bind(false))
 		rec_indicator.add_child(stop)
 	if pointer_layer == null:

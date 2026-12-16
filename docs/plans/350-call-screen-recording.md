@@ -136,8 +136,7 @@ The ticket leaves these mechanics open. PD7 and PD9 differ in detail from the hu
   - When `available()` is false (no `JavaScriptBridge`, i.e. a native build, or `m3rec.supported()` false), the box is
     disabled and the label reads "screen recording isn't available in this browser" (ticket text; native builds show the
     same text).
-  - While recording: a **REC indicator** above the call indicator (`rec_pos_for(scene_name)` = `call_pos_for` minus the
-    indicator height and gap): a drawn red dot (not the `●` glyph, which tofus on web, CLAUDE.md), the text `REC`, and a
+  - While recording: a **REC indicator** in the top-right corner (`rec_pos_for` = (1280 - width - 8, 1), 22 px high; changed from "above the call indicator" after V5's screenshot showed it covering the Shop's last Buy button; the lowest HUD box in the top 24 px is none): a drawn red dot (not the `●` glyph, which tofus on web, CLAUDE.md), the text `REC`, and a
     **Stop** button. Hidden when not recording.
   - Status texts: "screen recording stopped: the call's limit was reached", "screen recording stopped: the call ended",
     "screen recording isn't available in this browser". All ASCII.

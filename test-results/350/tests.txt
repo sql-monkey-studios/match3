@@ -1,0 +1,3 @@
+PASS  playtest: seg= is clamped to 5..60
+PASS  playtest: record is off by default
+1383 passed, 0 failed
