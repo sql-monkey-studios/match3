@@ -73,12 +73,14 @@ const CALL_CONSENT: String = "Shares your game state (not your voice or screen) 
 # The record box, the REC indicator (above the call indicator) and the pointer
 # ring. CallScreen (a child) owns the recording; this autoload owns when it
 # starts and ends (PD6) and what the tester sees (PD8, PD10).
+const RECORD_TYPED_NOTE: String = " Typing here is recorded too."
 const RECORD_TEXT: String = "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days."
 const REC_IND_W: float = 172.0
 const REC_IND_H: float = 22.0
 const REC_IND_GAP: float = 6.0
 const TOAST_W: float = 240.0
 const TOAST_H: float = 22.0
+const REC_LAYER: int = 105           # above the pickers (100) so Stop always works, below the modal (110)
 const RING_LAYER: int = 120          # above the modal (110)
 const RING_RADIUS: float = 10.0
 
@@ -977,7 +979,7 @@ func _refresh_record_row() -> void:
 	if blocked:
 		_call_record_text.text = CallScreen.TEXT_ENDED
 	elif usable:
-		_call_record_text.text = RECORD_TEXT
+		_call_record_text.text = RECORD_TEXT + (RECORD_TYPED_NOTE if _record_wanted else "")
 	else:
 		_call_record_text.text = CallScreen.TEXT_UNAVAILABLE
 
@@ -989,7 +991,10 @@ func _ensure_rec_ui() -> void:
 		rec_indicator.position = rec_pos_for("")
 		rec_indicator.visible = false
 		rec_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
-		add_child(rec_indicator)
+		var rec_layer := CanvasLayer.new()
+		rec_layer.layer = REC_LAYER
+		add_child(rec_layer)
+		rec_layer.add_child(rec_indicator)
 		var dot := Control.new()
 		dot.position = Vector2(8, 6)
 		dot.size = Vector2(14, 14)

@@ -79,6 +79,7 @@ func run() -> int:
 	_test_call_screen()
 	_test_call_screen_node()
 	_test_call_screen_ui()
+	_test_call_screen_page_gave_up()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -4606,6 +4607,17 @@ func _screen_starts(s: Node) -> int:
 	return n
 
 
+func _test_call_screen_page_gave_up() -> void:
+	# The page's recorder died (it cannot restart): REC must not stay lit over nothing.
+	var s = _screen_started()
+	var texts: Array = []
+	s.status_changed.connect(func(t: String) -> void: texts.append(t))
+	s._page_recording = false
+	s.tick()
+	_check(not s.is_recording() and not s.is_draining() and s.discarded, "screen: a page that stopped recording by itself ends the recording", str(s.js_calls))
+	_check(texts == [CallScreen.TEXT_UNAVAILABLE], "screen: ...and says so", str(texts))
+
+
 func _test_call_screen_ui() -> void:
 	var OV = load("res://scripts/FeedbackOverlay.gd")
 	# S1: the box is wired to the call and the screen.
@@ -4680,6 +4692,10 @@ func _test_call_screen_ui() -> void:
 	_check(o.pointer_layer.visible and o.rec_indicator.visible, "screen ui: the ring and REC show while recording")
 	_check(o.pointer_layer.layer > 110 and o.pointer_layer.layer == 120, "screen ui: the ring layer is above the modal (110)", str(o.pointer_layer.layer))
 	_check(o.pointer_layer.get_child(0).mouse_filter == Control.MOUSE_FILTER_IGNORE, "screen ui: the ring never takes mouse input")
+	_check(o.rec_indicator.get_parent() is CanvasLayer and o.rec_indicator.get_parent().layer > 100 and o.rec_indicator.get_parent().layer < 110, "screen ui: REC and Stop sit above the pickers (100), below the modal (110)")
+	o._open_modal()
+	_check(OV.RECORD_TYPED_NOTE in o._call_record_text.text, "screen ui: while recording, the box text says typing is recorded too")
+	o._close_modal()
 	o.set_record_wanted(false)
 	_check(not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: the ring and REC are gone after Stop")
 	o.free()

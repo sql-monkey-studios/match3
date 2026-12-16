@@ -84,17 +84,18 @@ const SHIM_SRC: String = """(function () {
     clearTimeout(s.timer);
     var r = s.rec;
     s.rec = null;
-    if (r && r.state !== 'inactive') { s.pending++; r.stop(); }
+    if (r && r.state !== 'inactive') { s.pending++; r._counted = true; r.stop(); }
   }
   function begin(s) {
     if (S !== s || !s.on || s.rec) { return; }
     var rec;
     try {
       rec = new MediaRecorder(s.stream, { mimeType: s.type, videoBitsPerSecond: 500000 });
-    } catch (e) { return; }
+    } catch (e) { s.on = false; release(s); return; }
     var chunks = [], at = Date.now(), seq = s.seq++;
     rec.ondataavailable = function (e) { if (e.data && e.data.size) { chunks.push(e.data); } };
     rec.onstop = function () {
+      if (!rec._counted) { s.pending++; }   // it stopped by itself: count it so finish() balances
       if (!s.on) { release(s); }
       finish(s, seq, at, Date.now() - at, new Blob(chunks, { type: s.type }));
     };
@@ -336,6 +337,10 @@ func end_call() -> void:
 # Called by the 1 s Timer (and by tests).
 func tick() -> void:
 	if not _recording and not _draining:
+		return
+	if _recording and not _js_bool("m3rec.recording()"):
+		# The page gave up (a recorder that cannot start): do not show REC over nothing.
+		_hard_stop(TEXT_UNAVAILABLE)
 		return
 	if _in_flight or now_ms() < _wait_until_ms:
 		return
