@@ -46,6 +46,7 @@ func run() -> int:
 	_test_playtest_boot()
 	_test_relay()
 	_test_edge_corner_jokers()
+	_test_deep_pockets()
 	_test_row_column_jokers()
 	_test_hot_upgrades()
 	_test_long_bolt()
@@ -1896,6 +1897,53 @@ func _test_edge_corner_jokers() -> void:
 	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
 	board.free()
 	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Deep Pockets (#148): base points = 2 x floor(sqrt(gold)) per copy, per match group.
+func _test_deep_pockets() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_gold: int = RunData.gold
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	_check(BoardScorer.deep_pockets_chips(0, 1) == 0, "deep pockets: no gold, no chips")
+	_check(BoardScorer.deep_pockets_chips(-5, 1) == 0, "deep pockets: negative gold, no chips")
+	_check(BoardScorer.deep_pockets_chips(1, 1) == 2, "deep pockets: 1 gold = 2")
+	_check(BoardScorer.deep_pockets_chips(99, 1) == 18, "deep pockets: 99 gold = 18 (rounds down)")
+	_check(BoardScorer.deep_pockets_chips(100, 1) == 20, "deep pockets: 100 gold = 20")
+	_check(BoardScorer.deep_pockets_chips(400, 2) == 80, "deep pockets: 400 gold, 2 copies = 80")
+	_check(BoardScorer.deep_pockets_chips(100, 0) == 0, "deep pockets: no copies, no chips")
+	var j: Dictionary = Jokers.by_id("deep_pockets")
+	var ascii_ok: bool = true
+	for ch in String(j.name) + String(j.description):
+		if ch.unicode_at(0) > 0xFF:
+			ascii_ok = false
+	_check(not j.is_empty() and j.category == "on_match" and j.rarity == "rare" and ascii_ok, "catalog: deep_pockets is a rare on_match joker with Latin-1 text")
+	var board: Board = Board.new()
+	var own: Dictionary = {"deep_pockets": true}
+	var g: Dictionary = {"cells": [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4)]}
+	RunData.joker_slots = ["deep_pockets"]
+	RunData.gold = 100
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 20, "deep pockets: +20 chips at 100 gold")
+	_check(int(RunData.round_stats["cur"].get("pocket_points", 0)) == 20, "deep pockets: pocket_points stat counts")
+	RunData.gold = 0
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 0, "deep pockets: nothing at 0 gold")
+	RunData.joker_slots = ["mirror", "deep_pockets"]
+	RunData.gold = 100
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 40, "deep pockets: Mirror doubles it")
+	_check(board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets with gold")
+	RunData.gold = 0
+	_check(not board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets without gold does not")
+	_check(RunData.stats_new().has("pocket_points"), "stats_new has pocket_points")
+	board.free()
+	RunData.joker_slots = saved_slots
+	RunData.gold = saved_gold
 	RunData.round_stats = saved_stats
 
 

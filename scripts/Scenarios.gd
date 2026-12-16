@@ -147,6 +147,16 @@ static func all() -> Array:
 			"expect": {"edge_points_min": 30},
 		},
 		{
+			"name": "deep_pockets_match",
+			"about": "Deep Pockets: a plain 3-match at 400 gold adds 2 x sqrt(400) = 40 base points (#148).",
+			"try": "Swap the highlighted candies to make a plain 3-match: Deep Pockets adds 40 base points on top of the match.",
+			"jokers": ["deep_pockets"],
+			"gold": 400,
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"pocket_points_min": 40},
+		},
+		{
 			"name": "corner_pocket_swap",
 			"about": "Corner Pocket: a match that ends in the top-left corner restores 1 swap (#130).",
 			"try": "Swap the highlighted candies: the match reaches the corner, so the swap counter does not drop.",

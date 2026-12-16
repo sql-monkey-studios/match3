@@ -117,6 +117,8 @@ static func _build_catalog() -> Array:
 
 	list.append(_make("portfolio",      "Portfolio",        "Every match earns base points equal to 1/10th of the total sell value of your other owned jokers.",
 			75,  "on_match", "rare"))
+	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 2x the square root of your current gold (rounded down). 100 gold: +20, 400 gold: +40.",
+			100, "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
 	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke and Color Hoarder (max +3.0x total).",

@@ -2193,6 +2193,8 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return false
 		"lone_wolf":
 			return BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1) > 0.0
+		"deep_pockets":
+			return RunData.gold > 0
 		"portfolio":
 			var sell_total: int = 0
 			for other in RunData.joker_slots:
@@ -2430,6 +2432,13 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 		if extra_tiles > 0:
 			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize")
+	# Deep Pockets (#148) — base points scale with sqrt(current gold). Penny, which
+	# runs just above, pays first, so its gold from this match already counts.
+	if owned.has("deep_pockets"):
+		var pocket_chips: int = BoardScorer.deep_pockets_chips(RunData.gold, RunData.count_joker_copies("deep_pockets"))
+		if pocket_chips > 0:
+			wave.bonus_chips += pocket_chips
+			RunData.stat_add("pocket_points", pocket_chips)
 	# Edge Case (#130) — +10 base points per matched edge candy, +30 per corner.
 	if owned.has("edge_case"):
 		var edge_pts: int = BoardScorer.edge_points(group.cells, RunData.count_joker_copies("edge_case"))
