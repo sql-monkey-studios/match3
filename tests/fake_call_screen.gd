@@ -40,8 +40,9 @@ func waiting() -> int:
 
 func _js(expr: String) -> Variant:
 	js_calls.append(expr)
+	# Godot's web bridge returns a JavaScript boolean as the integer 1 or 0, so the fake does too.
 	if expr == "m3rec.supported()":
-		return supported_flag
+		return 1 if supported_flag else 0
 	if expr.begins_with("m3rec.start("):
 		last_start_ms = int(expr.trim_prefix("m3rec.start(").trim_suffix(")"))
 		if not supported_flag:
@@ -77,9 +78,9 @@ func _js(expr: String) -> Variant:
 	if expr == "m3rec.waiting()":
 		return _page.size()
 	if expr == "m3rec.busy()":
-		return busy_flag
+		return 1 if busy_flag else 0
 	if expr == "m3rec.recording()":
-		return _page_recording
+		return 1 if _page_recording else 0
 	return null   # the shim source itself
 
 

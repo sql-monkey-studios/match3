@@ -4304,6 +4304,8 @@ func _screen_meta(seq: int = 0, dur: int = 60000) -> Dictionary:
 
 func _test_call_screen() -> void:
 	var CS = load("res://scripts/CallScreen.gd")
+	# C7 (found by V5, the real-browser run): Godot's web bridge returns a JS boolean as int 1 or 0.
+	_check(CS.js_truthy(true) and CS.js_truthy(1) and not CS.js_truthy(0) and not CS.js_truthy(false) and not CS.js_truthy(null) and not CS.js_truthy("1"), "screen js bool: bool and int 1/0 are read, null and strings are false")
 	# C1: the upload URL.
 	var player: String = "A&B=C? é"
 	var url: String = CS.upload_url("https://hub.example", "ABC234", player, SCREEN_SESSION, 3, 1800000000000, 60000, 1800000060000)

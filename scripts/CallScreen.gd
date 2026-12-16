@@ -391,8 +391,17 @@ func _ensure_shim() -> void:
 
 
 func _js_bool(expr: String) -> bool:
-	var v: Variant = _js(expr)
-	return typeof(v) == TYPE_BOOL and v
+	return js_truthy(_js(expr))
+
+
+# Godot's web bridge hands a JavaScript boolean back as the integer 1 or 0
+# (found by the real-browser run, V5), so accept both a bool and an int.
+static func js_truthy(v: Variant) -> bool:
+	if typeof(v) == TYPE_BOOL:
+		return v
+	if typeof(v) == TYPE_INT:
+		return int(v) != 0
+	return false
 
 
 func _is_session(id: String) -> bool:
