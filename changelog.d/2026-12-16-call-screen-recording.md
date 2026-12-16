@@ -1,0 +1,6 @@
+## [Claude Hive: tommykneeland] Dec 16, 2026 — Record the game screen for a recorded dev call (#350)
+
+- A tester joined to a recorded dev call can tick a new box, "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days." The web build then records only its own canvas (15 fps, 500 kbit/s, no audio) in one-minute pieces and uploads them to the hub (`POST /calls/screen/<CODE>`); members open the video at any `[mm:ss]` of the call notes.
+- While recording the game shows a `REC` strip with a Stop button in the top-right corner and a ring at the pointer. The box is disabled in native builds and in browsers that are not Chromium ("screen recording isn't available in this browser"); Firefox and Safari are widened by a follow-up once checked by hand.
+- New `scripts/CallScreen.gd` (a small JS shim in the page plus the upload queue, answer rules, back-off and "at most 3 waiting" in GDScript), wired into `FeedbackOverlay`. Playtest keys `record=1` and `seg=<5..60>`, and a web build now reads `?playtest&...` from its URL in debug exports.
+- Found by the real-browser run: Godot's web bridge returns a JavaScript `true` as the integer 1, so `CallScreen.js_truthy` reads both.

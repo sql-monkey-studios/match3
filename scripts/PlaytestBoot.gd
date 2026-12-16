@@ -24,11 +24,17 @@ class_name PlaytestBoot
 #                     the code is never printed. With shot= the screenshot waits (up to
 #                     20 s) until the call is confirmed, so the indicator is in the PNG
 #   name=<NAME>       the player name sent with call= (default: player)
+#   record=1          with call=: tick the "record the game screen" box once the call is
+#                     confirmed (#350). Debug builds only
+#   seg=<5..60>       the recording's segment length in seconds (default 60)
 #   shot=<png path>   with autoplay: once things settle (round end if the scenario
 #                     has a target), save a screenshot there and quit. With
 #                     scene=shop: screenshot the shop once it has drawn, then quit
 #
 # Unknown ids are skipped with a warning so a typo never blocks the launch.
+#
+# In a web debug export the same keys come from the page URL, for example
+# index.html?playtest&scene=shop&call=ABC234&record=1&seg=10 (see web_args).
 
 # True while a playtest boot without save=1 is running: RunData.save_game does
 # nothing, so a dev playtest never overwrites the player's real saved run. Lives
@@ -91,6 +97,10 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				cfg.call = val.strip_edges()
 			"name":
 				cfg.name = val.strip_edges()
+			"record":
+				cfg.record = val == "1" or val == "true"
+			"seg":
+				cfg.seg = clampi(int(val), CallScreen.MIN_SEG_MS / 1000, CallScreen.MAX_SEG_MS / 1000)
 	return cfg
 
 
@@ -143,6 +153,9 @@ static func apply(cfg: Dictionary) -> String:
 		call_wanted = true
 		print("[Playtest] call=<set> name=%s" % CallLink.clean_name(str(cfg.get("name", ""))))
 		FeedbackOverlay.join_call(code, str(cfg.get("name", "")))
+		FeedbackOverlay.record_seg_ms = int(cfg.get("seg", CallScreen.DEFAULT_SEG_MS / 1000)) * 1000
+		if bool(cfg.get("record", false)):
+			FeedbackOverlay.set_record_wanted(true)   # starts once the call is confirmed
 	shop_scene = cfg.scene == "shop"
 	return "res://scenes/Shop.tscn" if shop_scene else "res://scenes/Main.tscn"
 
@@ -257,9 +270,31 @@ static func _wait_until(tree: SceneTree, done: Callable, timeout: float) -> bool
 	return true
 
 
+# The playtest args in a page URL's query string: "?playtest&scene=shop&call=ABC234"
+# gives ["--playtest", "scene=shop", "call=ABC234"]. A query without `playtest` (or an
+# empty one) gives []. Keys and values are percent-decoded; the order is kept.
+static func web_args(search: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var wanted: bool = false
+	for part in search.trim_prefix("?").split("&", false):
+		var eq: int = part.find("=")
+		var key: String = (part if eq < 0 else part.substr(0, eq)).uri_decode()
+		if key == "playtest":
+			wanted = true
+			out.append("--playtest")
+		elif eq < 0:
+			out.append(key)
+		else:
+			out.append(key + "=" + part.substr(eq + 1).uri_decode())
+	return out if wanted else PackedStringArray()
+
+
 # Called first thing by StartMenu._ready. True when it took over the launch.
 static func try_boot(tree: SceneTree) -> bool:
-	var cfg: Dictionary = claim_boot(OS.get_cmdline_user_args())
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if OS.has_feature("web"):
+		args.append_array(web_args(str(JavaScriptBridge.eval("window.location.search", true))))
+	var cfg: Dictionary = claim_boot(args)
 	if cfg.is_empty():
 		return false
 	var scene: String = apply(cfg)

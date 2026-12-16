@@ -1,0 +1,17 @@
+V5 web end-to-end, real hub, headless Chrome 159 (macOS), debug web export
+date: 2026-12-16
+first_phase_200_lines=2
+shim={"supported":true,"recording":true,"canvas":"1280x800"}
+[Playtest] shop · round 1 · 500g · jokers [] · items [] · upgrades {  } · saving off
+[Playtest] call=<set> name=agent
+[CallScreen] seq=0 at=1797382226901 status=200 action=ok
+[CallScreen] seq=1 at=1797382236910 status=200 action=ok
+[CallScreen] seq=2 at=1797382246913 status=200 action=ok
+[CallScreen] seq=3 at=1797382256929 status=410 action=stop
+ASSERT ok: at_close_segment=2 status=200; after_close=410
+recording_after_close=false
+stream|codec_name=vp9|codec_type=video
+seek_result={"duration":9.906299,"openedAt":5,"seekTo7":7}
+seek=ok
+ffprobe: one video stream, no audio stream
+PASS
