@@ -74,12 +74,13 @@ The ticket leaves these mechanics open. PD7 and PD9 differ in detail from the hu
   - `recording() -> bool`.
   - Rotation: a `setTimeout(seg_ms)` (not Godot's loop) stops the recorder and starts the next at once; on stop the
     shim records `dur = Date.now() - at`, reads `blob.arrayBuffer()` and buffers the segment. A segment under 1,000 ms
-    is discarded. The buffer holds at most 3 finished segments, dropping the oldest (ticket: "keep at most 3 waiting").
+    is discarded. **The ticket's "at most 3 waiting" is one bound over both places a segment can wait**: the shim buffer
+    holds at most 2 finished segments (dropping the oldest) and GDScript holds at most 1 segment (the one being sent or
+    retried), so 3 wait in all. `waiting() -> int` answers the shim buffer's count.
 - **PD3. One new module, `scripts/CallScreen.gd`** (`class_name CallScreen extends Node`), a child of `FeedbackOverlay`
   like `CallLink`, swappable with `use_call_screen(screen)` for tests. No `RunData` reference (the code, player and
   version are passed in), so it loads in a `-s` script.
-  - **Seams.** `func _js(expr: String) -> Variant` (default: `JavaScriptBridge.eval(expr, true)`, or `null` when the
-    singleton is missing), `func _send(url: String, headers: PackedStringArray, body: PackedByteArray) -> int`
+  - **Seams.** `func _js(expr: String) -> Variant` (default: `JavaScriptBridge.eval(expr, true)` only when `OS.has_feature("web")`, else `null`: the bridge class exists on native builds too), `func _send(url: String, headers: PackedStringArray, body: PackedByteArray) -> int`
     (default: `request_raw` with `HTTPClient.METHOD_POST` on its own `HTTPRequest`, timeout 90 s), and
     `func _deliver(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void`. A test subclass
     `tests/fake_call_screen.gd` overrides `_js` with a scripted fake page and `_send` to record calls, and drives
@@ -92,16 +93,16 @@ The ticket leaves these mechanics open. PD7 and PD9 differ in detail from the hu
     (`String.uri_encode` on every value), `decide(result, code, retry_after) -> Dictionary` (PD5), `backoff_seconds(n)`,
     `retry_after_seconds(headers)` (reuse `CallLink.retry_after_seconds`), `prune(queue, now_ms)`, `segment_ok(meta,
     size) -> bool` (`1 <= dur <= 180000`, `0 <= seq <= 999`, `0 < size <= 6 MB`, a 32-hex session).
-- **PD4. Uploading.** One upload in flight at a time, oldest segment first. `tick()` pulls at most one segment from the
-  shim per tick into a GDScript queue (`peek` then `take`) only while that queue holds fewer than 3, so at most 3
-  segments wait in all. Before each send: drop segments whose `at` is more than 9 minutes old (the hub refuses over 10)
+- **PD4. Uploading.** One upload in flight at a time, oldest segment first. GDScript holds **one** segment (`_held`): `tick()`
+  pulls the next from the shim (`peek` then `take`) only when `_held` is empty, so the shim buffer (at most 2, PD2) plus
+  `_held` (at most 1) is the ticket's "at most 3 waiting", counted in total. Before each send: drop segments whose `at` is more than 9 minutes old (the hub refuses over 10)
   and any that fail `segment_ok` (logged, never sent). Headers: `Content-Type: <the segment's type without codecs>`
   (`video/webm` or `video/mp4`). `sentAt` is taken at send time; `at` is clamped to at most `sentAt`. The browser sets
   `Content-Length` itself from the body (Godot's web `HTTPRequest` passes the bytes to `fetch`); V5 proves it on the real
   hub.
 - **PD5. Answers** (`CallScreen.decide`):
   - 2xx: drop the segment, clear the back-off.
-  - 404 or 410: stop the video at once (no new segment), empty the queue, status "screen recording stopped: the call
+  - 404 or 410: stop the video at once (no new segment), empty the queue, untick the box and keep it disabled until `CallLink` leaves the call or rejoins (a re-tick must not restart into a closed call), status "screen recording stopped: the call
     ended". The game-state side is untouched (`CallLink` handles its own 404/410).
   - 413 or 400 (and 411 or any other 4xx): drop that segment, log the status (never the body), carry on.
   - 429: keep it; wait `Retry-After` seconds (10 when missing or unreadable).
@@ -139,7 +140,7 @@ The ticket leaves these mechanics open. PD7 and PD9 differ in detail from the hu
     **Stop** button. Hidden when not recording.
   - Status texts: "screen recording stopped: the call's limit was reached", "screen recording stopped: the call ended",
     "screen recording isn't available in this browser". All ASCII.
-- **PD9. The WebM duration-and-index step is decided by V-S0, not built blind.** Chrome already writes Duration, SeekHead
+- **PD9. The WebM duration-and-index step is not built in this PR.** (Red-team W3: it could not be proved here, since Chrome seeks even a stripped file and no Firefox is available locally.) A browser that needs it is found by V-S0 or V6 and gets its own follow-up ticket with a real-browser proof. Original reasoning kept below for that ticket. Chrome already writes Duration, SeekHead
   and Cues and seeks over `Range` (F4). If V-S0 shows a supported browser whose WebM segment has `duration` `Infinity`
   or does not seek to `#t=` over HTTP, step 6 builds `scripts/WebmIndex.gd` (below); otherwise step 6 records the V-S0
   evidence and the ticket item is met by the browser itself, which the PR states. `WebmIndex.index(bytes, dur_ms) ->
@@ -169,9 +170,9 @@ The ticket leaves these mechanics open. PD7 and PD9 differ in detail from the hu
 | File | Change | Hot? |
 | --- | --- | --- |
 | `scripts/CallScreen.gd` | new: PD1 to PD6, the JS shim string, statics, seams | no |
-| `scripts/FeedbackOverlay.gd` | `CallScreen` child and `use_call_screen`; the record row in the modal; `MODAL_H`; `call_modal_rects()` entries; REC indicator and `rec_pos_for`; the pointer ring layer; wiring to `call_link.state_changed` (start when confirmed, `end_call` when no longer joined); status texts | no (owned by the call tickets) |
+| `scripts/FeedbackOverlay.gd` | `CallScreen` child and `use_call_screen`; the record row in the modal; `MODAL_H`; `call_modal_rects()` entries; REC indicator and `rec_pos_for`; the pointer ring layer; the call toast (`FeedbackOverlay.gd` ~397) moves clear of the REC row; wiring to `call_link.state_changed` (start when confirmed, `end_call` when no longer joined); status texts | no (owned by the call tickets) |
 | `scripts/PlaytestBoot.gd` | `record=`, `seg=` keys; `web_args` and its use in `try_boot` on web | no |
-| `scripts/WebmIndex.gd` | new, **only if V-S0 needs it** (PD9) | no |
+| `scripts/WebmIndex.gd` | **not in this PR** (PD9: follow-up ticket if a browser needs it) | no |
 | `tests/suite.gd` | `_test_call_screen`, `_test_call_screen_node`, `_test_call_screen_ui` (and `_test_webm_index` if built) registered in `run()` | shared, append only |
 | `tests/fake_call_screen.gd` | new: the fake page and recording transport | no |
 | `tests/fixtures/screen/*.webm` | new, only with `WebmIndex`: a 6 s Chrome segment (about 30 KB, game footage only) and its stripped copy | no |
@@ -188,8 +189,8 @@ minute), "REC indicator". They do not collide with `CLAUDE.md`'s game vocabulary
 ## 4. Ordered steps
 
 0. **V-S0 spike** (human-gated for the browsers an agent can't run; Chrome desktop is done, F4). It gates step 6 only,
-   so steps 1 to 5 can start; the PR is not opened until it is recorded (§6).
-1. **`CallScreen` pure core**: constants (6 MB, 180,000 ms, 999, 3 waiting, 9-minute prune, 2-minute retry window,
+   so steps 1 to 5 can start. **The PR does not wait for the human browsers**: it opens with Chrome desktop recorded (F4, V5) and the other browsers listed in `spike.md` as "not run (human)". Recording is opt-in (the box) and `supported()` gates every browser, so an untested browser is only reachable by a tester who ticks the box. The member running V6 (the owner, tkneeland) does the other browsers before the first live call; a browser that fails is filed as a follow-up ticket.
+1. **`CallScreen` pure core**: constants (6 MB, 180,000 ms, 999, 3 waiting in all (2 in the shim buffer + 1 held), 9-minute prune, 2-minute retry window,
    back-off table, 10 s default `Retry-After`, 90 s timeout, the status texts), `upload_url`, `decide`, `backoff_seconds`,
    `prune`, `segment_ok`. Tests C1 to C6 written first.
 2. **`CallScreen` node and shim**: the JS source string, `available`, `start`, `stop`, `end_call`, `tick`, the queue,
@@ -199,8 +200,7 @@ minute), "REC indicator". They do not collide with `CLAUDE.md`'s game vocabulary
 4. **`PlaytestBoot`**: `record=`, `seg=`, `web_args`. Test P1.
 5. **Agent verification** (§6): boot, suite, scenarios, the native layout screenshot, then the web end-to-end run (V5)
    against the real hub.
-6. **PD9 decision** from V-S0: build `WebmIndex` with fixtures and tests W1 to W3 and re-run V5, or record that no
-   supported browser needs it.
+6. **PD9**: no `WebmIndex` in this PR. Record V-S0's Chrome evidence; file a follow-up ticket if V-S0/V6 finds a browser that needs it.
 7. `/wrapup` (CLAUDE.md paragraph, changelog fragment), PR (`Refs #350`), version stamp after the PR exists.
 
 ## 5. Acceptance criteria and test design
@@ -217,14 +217,12 @@ Acceptance criteria (derived from the ticket; each maps to §6):
   `visibilitychange`; each carries `session, seq, at, dur`.
 - **AC5** Each segment is uploaded as `POST <hub>/calls/screen/<CODE>` with its bytes, a `Content-Length`, at most 6 MB,
   and the query `player, session, seq, at, dur, sentAt` the hub accepts.
-- **AC6** The answers are handled as the ticket says: 200 drop; network/5xx retry with back-off for up to 2 minutes, at
-  most 3 waiting; 404/410 stop; 413 drop; 429 wait `Retry-After`; 507 stop the video with the ticket's message and keep
+- **AC6** The answers are handled as the ticket says: 200 drop; network/5xx retry with back-off for up to 2 minutes, at most 3 waiting in all (shim buffer and the held segment together); 404/410 stop; 413 drop; 429 wait `Retry-After`; 507 stop the video with the ticket's message and keep
   sending game state.
 - **AC7** While recording, `REC` with a red dot and a Stop button is shown; Stop ends the recording.
 - **AC8** While recording, a ring is drawn at the pointer or touch point on the top layer, and only then.
 - **AC9** The last segment of a call is not lost when the call ends first (grace, PD6).
-- **AC10** A WebM segment opens at a transcript time (`#t=`) in each supported browser: by the browser's own index, or
-  by `WebmIndex` (PD9).
+- **AC10** A WebM segment opens at a transcript time (`#t=`): proved in Chrome here (V5, F4) by the browser's own index; Firefox and Safari by the human V-S0/V6 steps (PD9: a follow-up ticket if one fails).
 - **AC11** Not recording, the game behaves exactly as before: the #349 tests, the scenarios and the call flow pass
   unchanged.
 
@@ -255,10 +253,10 @@ Headless suite (`tests/suite.gd`; all pure or through the fakes, injected clock,
   - **N7** a 410: `stop` is called on the shim, the queue is empty, `is_recording()` false, status "screen recording
     stopped: the call ended"; later `tick()`s send nothing.
   - **N8** a 507: as N7 with the limit message, and the fake `CallLink` is still joined (game state goes on).
-  - **N9** with 5 finished segments in the page and uploads stalled (no answer), the GDScript queue never holds more than
-    3; a segment older than 9 minutes is never sent; a segment failing `segment_ok` is never sent.
+  - **N9** with 5 finished segments offered to the fake page and uploads stalled (no answer), `fake.waiting()` plus the held
+  segment is never more than 3 at any tick (the total across the shim buffer and `_held`, not the GDScript side alone); a segment older than 9 minutes is never sent; a segment failing `segment_ok` is never sent.
   - **N10** `end_call()` while recording: the shim's `stop` is called once, the final segment is still uploaded, then
-    `is_draining()` goes false and nothing more is sent; a 410 on that final upload ends the drain without a retry.
+    `is_draining()` goes false and nothing more is sent; a 410 on that final upload ends the drain without a retry. (After `end_call()` the shim's `stop()` is called at once, so no segment starts after it; the late-detection case is the real-hub V5 case only.)
 - **S1** overlay wiring with both fakes injected: box ticked before Join, join not yet confirmed: no shim `start`; on
   confirmation: one `start`. Unticked: `stop`. `CallLink` leaves the joined state: `end_call`, and the box is unticked.
 - **S2** pointer ring: hidden when not recording, visible while recording, on a layer above 110.
@@ -266,8 +264,7 @@ Headless suite (`tests/suite.gd`; all pure or through the fakes, injected clock,
   behaviour (`call_event` no-op) is unchanged (AC11).
 - **U2** layout: in the grown modal, the idle and the joined control sets (with `call_record`, `call_record_text`) sit
   inside the panel and do not overlap; the REC indicator rect for each of `StartMenu`, `RoundIntro`, `Main`, `Shop`,
-  `DebugMenu`, `SettingsScreen` is on screen, clear of the call indicator and the Feedback button, and in `Main` clear
-  of the Debug Menu (940..1256 x 740..782) and ends above y 694; every new text is at most U+00FF. (The existing U1
+  `DebugMenu`, `SettingsScreen` is on screen, clear of the call indicator and the Feedback button, the call toast rect is clear of the REC rect, and in `Main` clear of the Debug Menu (940..1256 x 740..782) and ends above y 694; every new text is at most U+00FF. (The existing U1
   checks move to the new rects; U1 itself must still pass.)
 - **P1** `web_args`: the example query gives the five args; `""`, `?x=1` and `?scene=shop` give `[]`; a value with
   `%20` is decoded.
@@ -290,7 +287,7 @@ is sanitized: **no call code, no session id, no GitHub token, no transcript text
 | V2 | AC1, AC2, AC4 to AC9, AC11 (C1 to C6, N1 to N10, S1 to S3, U2, P1, and W1 to W3 if built) | `godot --headless --path . -s tests/run.gd` | none | `N passed, 0 failed`, no `SCRIPT ERROR` | `test-results/350/tests.txt` | steps 1 to 4 | `CallScreen.gd`, `FeedbackOverlay.gd`, `PlaytestBoot.gd`, `WebmIndex.gd`, `suite.gd` |
 | V3 | AC11 (gameplay and the #349 `call_hooks` unchanged) | `godot --headless --path . -s tools/scenario_runner.gd -- --all` | none | `N passed, 0 failed`, `call_hooks` among them | `test-results/350/scenarios.txt` | step 5 | `FeedbackOverlay.gd` |
 | V4 | AC2 and AC7 visually: the native build shows the box disabled with the unavailable text | `godot --path . -- --playtest scene=shop`, open Feedback, screenshot the modal | none | the disabled box and text, no overlap, no tofu | `test-results/350/modal-native.png` | step 3 | UI code |
-| V5 | AC1, AC3 to AC7, AC9, AC10 (Chrome) end to end: the **real web build** in headless Chrome joins a test code, records, and uploads to the **real hub** | the fixture script below | deployed hub, a member `gh` token, local Chrome 159, Web export templates | `open=200`; game `join` confirmed; at least two `[CallScreen] seq=<n> status=200 action=ok`; after the close, the final segment `status=200` (grace) and then no further upload; a screenshot shows `REC`, the dot, Stop and the pointer ring; the first segment downloaded from the page is `video/webm`, has no audio stream (`ffprobe`) and opens at `#t=5` over `Range` | `test-results/350/web-e2e.txt` (statuses, sizes, `ffprobe` stream list, seek result), `test-results/350/web-rec.png` | step 5 (re-run after step 6 if `WebmIndex` is built) | `CallScreen.gd`, `FeedbackOverlay.gd`, `PlaytestBoot.gd`, a Chrome major update, a hub redeploy of `call-screen.ts`/`app.ts` |
+| V5 | AC1, AC3 to AC7, AC9, AC10 (Chrome) end to end: the **real web build** in headless Chrome joins a test code, records, and uploads to the **real hub** | the fixture script below | deployed hub, a member `gh` token, local Chrome 159, Web export templates | `open=200`; game `join` confirmed; at least two `[CallScreen] seq=<n> status=200 action=ok`; the segment that was running when the code was closed (the driver notes the close time and matches by `at`) answers 200 (grace); any segment that started after the close answers 410 with `action=stop`, and nothing is uploaded after the first 410; a screenshot, **cropped with `Page.captureScreenshot` `clip` to the board and the REC row, never the call indicator** (it shows the call code), shows `REC`, the dot, Stop and the pointer ring; the first segment downloaded from the page is `video/webm`, has no audio stream (`ffprobe`) and opens at `#t=5` over `Range` | `test-results/350/web-e2e.txt` (statuses, sizes, `ffprobe` stream list, seek result), `test-results/350/web-rec.png` | step 5 (re-run after step 6 if `WebmIndex` is built) | `CallScreen.gd`, `FeedbackOverlay.gd`, `PlaytestBoot.gd`, a Chrome major update, a hub redeploy of `call-screen.ts`/`app.ts` |
 | V-S0 | AC2, AC3, AC10 per browser (human-gated, below) | the console snippet, on the itch.io game page | the live itch.io build, each browser | per browser: version, type, canvas size, bytes per 20 s, frame rate drop yes/no, not black, `duration` finite, seeks to 10 s | `test-results/350/spike.md` | before step 6; before the PR | a Godot or export-setting change; a browser major update |
 | V6 | AC1 to AC10 on a real call (human-gated, H1) | below | real Discord recorder, deployed hub, the itch.io build, real GitHub | below | `test-results/350/live.md` (stamps and offsets only) | after merge and the itch deploy | `CallScreen.gd`, `FeedbackOverlay.gd`, a hub redeploy |
 | V7 | Playtest (testing.md, any UI change) | `godot --path . -- --playtest scene=shop`, open Feedback, check the record row in both layouts, close; play one round | none | as described, no overlap, no tofu | described in the PR | step 5 | UI code |
@@ -300,7 +297,9 @@ is sanitized: **no call code, no session id, no GitHub token, no transcript text
 `$TMPDIR/call350-e2e/run.sh`, with its Node CDP driver beside it, both uncommitted), shaped as:
 
 ```bash
-set -u
+set -euo pipefail
+fail() { echo "FAIL: $*"; exit 1; }
+expect() { grep -q -- "$2" "$1" || fail "missing: $2"; }   # every expected line is asserted, none is only printed
 cd "$REPO_ROOT" || exit 2
 OUT="$TMPDIR/call350-e2e"; WEB="$OUT/web"; mkdir -p "$WEB"
 godot --headless --path . --export-debug "Web" "$WEB/index.html" >/dev/null 2>&1 || exit 4   # debug: PlaytestBoot boots
@@ -321,21 +320,24 @@ sleep 4
 # collects console lines matching ^\[CallScreen\]|^\[Playtest\] (prints them, never the URL), waits 35 s,
 # screenshots to test-results/350/web-rec.png (Page.captureScreenshot), saves the first segment's bytes from
 # the page (m3rec test copy, debug builds only) to $OUT/seg.webm, then exits; run.sh closes the code and the
-# driver re-attaches for 45 s to collect the final upload's status (CallLink learns of the close from its next
-# batch or its 30 s liveness poll, then CallScreen finishes and uploads the last segment inside the 3-minute grace).
-node "$OUT/driver.mjs" phase1 "$CODE"
+# driver re-attaches for 45 s to collect the post-close uploads. CallLink learns of the close from its next batch or
+# its 30 s liveness poll, while the JS timer keeps rotating every 10 s, so up to three segments that started after the
+# close may be sent and answered 410: the first 410 stops the video (PD5), and the run asserts (not just prints) that the
+# segment running at close answered 200 and no upload follows a 410.
+node "$OUT/driver.mjs" phase1 "$CODE" > "$OUT/p1.txt" || fail "driver phase1"
+expect "$OUT/p1.txt" 'seq=0 status=200 action=ok'; expect "$OUT/p1.txt" 'seq=1 status=200 action=ok'
 close; trap 'kill $SRV $CHR 2>/dev/null' EXIT
-node "$OUT/driver.mjs" phase2
-ffprobe -v error -show_entries stream=codec_type,codec_name -of compact "$OUT/seg.webm"   # one video stream, no audio
-node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5                                             # opens at #t=5 over Range
+node "$OUT/driver.mjs" phase2 > "$OUT/p2.txt" || fail "driver phase2"   # asserts: at-close segment 200, nothing after a 410
+ffprobe -v error -show_entries stream=codec_type,codec_name -of compact "$OUT/seg.webm" > "$OUT/probe.txt" || fail ffprobe
+expect "$OUT/probe.txt" 'codec_type=video'; ! grep -q 'codec_type=audio' "$OUT/probe.txt" || fail "audio stream present"
+node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5 > "$OUT/seek.txt" || fail seek; expect "$OUT/seek.txt" 'seek=ok'
+echo PASS
 ```
 
 - The planning run's drivers (`/tmp/m3spike-scripts/spike.mjs`, `seek.mjs`, `range.mjs`, `hubcheck.sh`) are the
   working starting point for `driver.mjs`: CDP over Node's global `WebSocket`, `Runtime.evaluate` with `awaitPromise`,
   and a small `Range` server. To read console lines, enable `Runtime` and listen for `Runtime.consoleAPICalled`.
-- Keeping a copy of the first segment's bytes for the check: in debug builds only, the shim keeps the first finished
-  segment's bytes in `m3rec._debugFirst` as well; the driver reads it with `Runtime.evaluate`. Release builds never
-  keep it.
+- Keeping a copy of the first segment's bytes for the check: in debug builds only, the shim keeps the first finished segment's bytes in `m3rec._debugFirst` as well; the driver reads it with `Runtime.evaluate`. The gate: the shim string has a `__DEBUG__` token that GDScript replaces with `true` or `false` from `OS.is_debug_build()` before the one `eval`; C6 pins that the release substitution never defines `_debugFirst`.
 - Only the script's stdout (statuses, `ffprobe` stream list, seek result) is saved to `web-e2e.txt`. The code is only in
   the script's variables and the page URL; neither is saved.
 - **Cleanup:** the `close` (or the `EXIT` trap on any abort) answers 200. The call never files, so no notes issue is
@@ -357,7 +359,7 @@ node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5                                   
   `chrome://inspect`, Safari's Develop menu).
 - **Expected:** a type and canvas size are logged; each of the three videos shows the game (not black) and logs a
   `duration` near 20 and `seeked to` near 10.
-- **Post-check:** in `spike.md` record per browser: version, type, canvas size, bytes per 20 s (times 3 for a minute,
+- **Post-check:** in `spike.md` record per browser (and flag any 60 s segment over about 4 MB: 500 kbit/s is a target, not a cap, and a large or HiDPI canvas could push a segment past the hub's 6 MB, so every one would 413): version, type, canvas size, bytes per 20 s (times 3 for a minute,
   under 6 MB), whether the game's frame rate visibly dropped, not black yes/no, `duration` finite yes/no, seeks yes/no.
   A browser where capture fails is fine: the box is disabled there by `supported()` (AC2). A browser whose WebM has an
   infinite duration or does not seek triggers `WebmIndex` (PD9, step 6). An MP4 browser that does not seek is recorded,
@@ -415,7 +417,7 @@ node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5                                   
 | WebM duration and seek index before upload | PD9 (by the browser in Chrome; `WebmIndex` if V-S0 needs it) | F4, V-S0, W1 to W3, V5, V6 |
 | Pointer ring while recording | PD10 | S2, V5 screenshot, V6 |
 | Upload `POST /calls/screen/<CODE>`, `Content-Length`, at most 6 MB, the query | PD3, PD4 | C1, C2, N3, V5 |
-| 200 drop; network/5xx back-off up to 2 minutes, at most 3 waiting; 404/410 stop; 413 drop; 429 `Retry-After`; 507 stop video with the message, keep game state | PD5 | C3, N3 to N9, V5 |
+| 200 drop; network/5xx back-off up to 2 minutes, at most 3 waiting in all (shim buffer and the held segment together); 404/410 stop; 413 drop; 429 `Retry-After`; 507 stop video with the message, keep game state | PD5 | C3, N3 to N9, V5 |
 | The hub's `screen-clock.html` is the reference for the capture | PD2 mirrors it (rotation, types, query) | C6, V5 |
 | Depends on claude-hive#555 and #349 | merged (F1, F7); the volume is grown (F3) | candidate evidence, V5 |
 | Touches `scripts/FeedbackOverlay.gd`, plus a new recorder script and its JS bridge | §3: `CallScreen.gd` (with the shim), `FeedbackOverlay.gd`, `PlaytestBoot.gd`, maybe `WebmIndex.gd` | §3 |
@@ -428,6 +430,7 @@ node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5                                   
 - Persisting a recording across a reload or tab close, and uploading from a hidden tab (PD7).
 - Any hub, recorder or claude-hive change; any change to the hub's limits.
 - Changing `CallLink` or the game-state contract.
+- Masking the Feedback modal: the game's own canvas includes it when open, so a tester's typed name and feedback text appear in the video if they type while recording. The PR states this to the owner (the owner-approved consent text says "only the game"; the modal is part of the game).
 - Downscaling the canvas before encoding (V-S0 reports canvas size and frame rate; a follow-up ticket if it matters).
 
 ## 9. Red-team
@@ -435,4 +438,9 @@ node "$OUT/driver.mjs" seek "$OUT/seg.webm" 5                                   
 Required by `docs/agents/planning.md` (the ticket adds a network upload of video from the game, and the V5 fixture uses a
 member's token).
 
-(Filled in by the review cycles below.)
+**Cycle 1** (`/atlas-red-team`, 2026-12-15): `ATLAS_RED_TEAM_BLOCKED`, 2 blocking, 4 warnings, 6 minor. Resolved above:
+B1 (V5's expected post-close result: the at-close segment 200, later ones 410 then stop), B2 ("3 waiting" is one bound over the
+shim buffer (2) and the held segment (1); N9 counts the total), W1 (screenshot cropped away from the call code), W2 (the PR does not
+wait for the human browsers), W3 (`WebmIndex` out of this PR), W4 (V5 asserts every expected line, `set -euo pipefail`), M1 to M6
+(size flag in V-S0, toast moves, debug-gate token, 404/410 disables the box, modal-in-video stated, `OS.has_feature("web")`).
+**Cycle 2:** pending (run before `/atlas-implement`).
