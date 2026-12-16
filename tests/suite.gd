@@ -78,6 +78,7 @@ func run() -> int:
 	_test_candy_shapes_distinct()
 	_test_call_screen()
 	_test_call_screen_node()
+	_test_call_screen_ui()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -4591,3 +4592,158 @@ func _test_call_screen_node() -> void:
 		s.tick()
 	_check(not s.is_draining() and s.sent.size() == 1, "screen node: a 410 on the final upload ends the drain without a retry")
 	s.free()
+
+
+# --- Call screen recording (#350): overlay wiring, layout and playtest keys -----
+
+func _screen_starts(s: Node) -> int:
+	var n: int = 0
+	for c in s.js_calls:
+		if str(c).begins_with("m3rec.start("):
+			n += 1
+	return n
+
+
+func _test_call_screen_ui() -> void:
+	var OV = load("res://scripts/FeedbackOverlay.gd")
+	# S1: the box is wired to the call and the screen.
+	var o = OV.new()
+	var link = _call_fake()
+	var screen = _screen_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	o.set_record_wanted(true)
+	link.join("abc234", "Sam", "0.350", _call_small_state())
+	_check(o.record_wanted() and _screen_starts(screen) == 0 and not screen.is_recording(), "screen ui: ticked before the join is confirmed, nothing starts")
+	_call_reply(link, 200)
+	_check(_screen_starts(screen) == 1 and screen.is_recording() and screen.js_count("m3rec.start(60000)") == 1, "screen ui: on confirmation the recording starts once, with the default segment")
+	screen.offer(0, SCREEN_NOW - 5000, 5000)
+	screen.tick()
+	_check(screen.sent.size() == 1 and screen.sent[0].url.begins_with(CallScreen.HUB_URL + "/calls/screen/ABC234?"), "screen ui: segments go to the confirmed call's code")
+	_screen_reply(screen, 200)
+	_check(_screen_starts(screen) == 1, "screen ui: a later answer from the call does not start a second session")
+	o.set_record_wanted(false)
+	_check(screen.js_count("m3rec.stop()") == 1 and not screen.is_recording() and not o.record_wanted(), "screen ui: unticking stops the recording")
+	screen.busy_flag = false
+	screen.tick()   # the drain ends
+	o.set_record_wanted(true)
+	_check(_screen_starts(screen) == 2 and screen.is_recording(), "screen ui: ticking again while confirmed starts at once")
+	o.set_record_wanted(false)
+	o.set_record_wanted(true)
+	screen.busy_flag = true
+	screen.tick()
+	_check(screen.is_draining() and _screen_starts(screen) == 2, "screen ui: a re-tick during the drain waits")
+	screen.busy_flag = false
+	screen.tick()
+	_check(_screen_starts(screen) == 3 and screen.is_recording(), "screen ui: the re-tick starts once the drain has ended")
+	link.leave(_call_small_state())
+	_check(screen.js_count("m3rec.stop()") == 3 and not screen.is_recording() and not o.record_wanted(), "screen ui: leaving the call ends the recording and unticks the box")
+	_check(not o.is_in_call(), "screen ui: the call is over")
+	# A 410 from the screen route: the box stays disabled until the call ends.
+	screen.busy_flag = false
+	screen.tick()
+	link.join("abc234", "Sam", "0.350", _call_small_state())
+	_call_reply(link, 200)
+	o.set_record_wanted(true)
+	screen.offer(0, SCREEN_NOW - 5000, 5000)
+	screen.tick()
+	_screen_reply(screen, 410)
+	_check(screen.is_blocked() and not screen.is_recording() and not o.record_wanted(), "screen ui: a screen 410 stops the recording and unticks the box")
+	var starts: int = _screen_starts(screen)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and _screen_starts(screen) == starts, "screen ui: while blocked the box cannot be ticked again")
+	link.leave(_call_small_state())
+	_check(not screen.is_blocked(), "screen ui: the call ending lifts the block")
+	link.join("abc234", "Sam", "0.350", _call_small_state())
+	_call_reply(link, 200)
+	o.set_record_wanted(true)
+	_check(_screen_starts(screen) == starts + 1 and screen.is_recording(), "screen ui: a rejoined call can record again")
+	# A page that cannot record: the box refuses.
+	var bare = _screen_fake()
+	bare.supported_flag = false
+	o.use_call_screen(bare)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and bare.sent.is_empty(), "screen ui: an unsupported page refuses the box")
+	o.free()
+	# S2: the pointer ring.
+	o = OV.new()
+	link = _call_fake()
+	screen = _screen_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	_check(o.pointer_layer != null and not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: no ring and no REC while not recording")
+	link.join("abc234", "Sam", "0.350", _call_small_state())
+	_call_reply(link, 200)
+	o.set_record_wanted(true)
+	_check(o.pointer_layer.visible and o.rec_indicator.visible, "screen ui: the ring and REC show while recording")
+	_check(o.pointer_layer.layer > 110 and o.pointer_layer.layer == 120, "screen ui: the ring layer is above the modal (110)", str(o.pointer_layer.layer))
+	_check(o.pointer_layer.get_child(0).mouse_filter == Control.MOUSE_FILTER_IGNORE, "screen ui: the ring never takes mouse input")
+	o.set_record_wanted(false)
+	_check(not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: the ring and REC are gone after Stop")
+	o.free()
+	# S3: nothing recording, nothing joined: the screen node is quiet and call_event is a no-op.
+	o = OV.new()
+	link = _call_fake()
+	screen = _screen_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	screen.tick()
+	screen.tick()
+	var other: Array = screen.js_calls.filter(func(c): return c != "m3rec.supported()")
+	_check(other.is_empty() and screen.sent.is_empty(), "screen ui: an idle CallScreen makes no page call but supported()", str(other))
+	o.call_event("scene")
+	_check(link.recorded.is_empty(), "screen ui: call_event is still a no-op while not joined")
+	o.use_call_screen(null)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted(), "screen ui: with no screen the box does nothing and does not error")
+	o.free()
+	# U2: layout.
+	var rects: Dictionary = OV.call_modal_rects()
+	var panel := Rect2(0, 0, OV.MODAL_W, OV.MODAL_H)
+	_check(OV.MODAL_H > 600.0 and OV.MODAL_H <= 700.0, "screen layout: the modal grew for the record row", str(OV.MODAL_H))
+	var idle: Array = ["call_label", "call_code", "call_name", "call_join", "call_consent", "call_record", "call_record_text", "name_input", "status", "cancel", "send"]
+	var joined: Array = ["call_joined", "call_leave", "call_record", "call_record_text", "name_input", "status", "cancel", "send"]
+	var fits: bool = true
+	var apart: bool = true
+	for group in [idle, joined]:
+		for i in range(group.size()):
+			var a: Rect2 = rects[group[i]]
+			fits = fits and panel.encloses(a)
+			for j in range(i + 1, group.size()):
+				if a.intersects(rects[group[j]]):
+					apart = false
+	_check(fits and apart, "screen layout: the record row sits inside the panel and overlaps nothing, idle or joined")
+	var screen_rect := Rect2(0, 0, 1280, 800)
+	var rec_ok: bool = true
+	var toast_ok: bool = true
+	for scene_name in ["StartMenu", "RoundIntro", "Main", "Shop", "DebugMenu", "SettingsScreen"]:
+		var rr := Rect2(OV.rec_pos_for(scene_name), Vector2(OV.REC_IND_W, OV.REC_IND_H))
+		var cr := Rect2(OV.call_pos_for(scene_name), Vector2(OV.CALL_IND_W, OV.CALL_IND_H))
+		var fr := Rect2(OV.button_pos_for(scene_name), Vector2(OV.BUTTON_W, OV.BUTTON_H))
+		rec_ok = rec_ok and screen_rect.encloses(rr) and not rr.intersects(cr) and not rr.intersects(fr)
+		var tr := Rect2(OV.toast_pos_for(OV.button_pos_for(scene_name), true, true), Vector2(OV.TOAST_W, OV.TOAST_H))
+		toast_ok = toast_ok and screen_rect.encloses(tr) and not tr.intersects(rr) and not tr.intersects(cr) and not tr.intersects(fr)
+		if scene_name == "Main":
+			var debug_menu := Rect2(940, 740, 316, 42)
+			rec_ok = rec_ok and not rr.intersects(debug_menu) and rr.end.y <= 694.0
+			toast_ok = toast_ok and not tr.intersects(debug_menu) and tr.end.y <= 694.0
+		if scene_name == "Shop":
+			rec_ok = rec_ok and not rr.intersects(Rect2(880, 736, 280, 60))
+	_check(rec_ok, "screen layout: the REC indicator is on screen, clear of the call indicator, the Feedback button and Main's Debug Menu")
+	_check(toast_ok, "screen layout: the call toast is clear of the REC row in every scene")
+	_check(OV.toast_pos_for(Vector2(100, 600), false, false) == Vector2(100.0 + OV.BUTTON_W - OV.TOAST_W, 574.0), "screen layout: the toast does not move when nothing is recording")
+	var latin: bool = true
+	for t in [OV.RECORD_TEXT, CallScreen.TEXT_ENDED, CallScreen.TEXT_FULL, CallScreen.TEXT_UNAVAILABLE, "REC", "Stop"]:
+		for i in range(str(t).length()):
+			latin = latin and str(t).unicode_at(i) <= 0xFF
+	_check(latin, "screen layout: every new text uses only characters up to U+00FF")
+	_check(OV.RECORD_TEXT == "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days.", "screen layout: the record box carries the ticket's text")
+	# P1: playtest keys and web_args.
+	var web: PackedStringArray = PlaytestBoot.web_args("?playtest&scene=shop&call=ABC234&record=1&seg=10")
+	_check(web == PackedStringArray(["--playtest", "scene=shop", "call=ABC234", "record=1", "seg=10"]), "playtest web: the example query gives the five args", str(web))
+	_check(PlaytestBoot.web_args("").is_empty() and PlaytestBoot.web_args("?x=1").is_empty() and PlaytestBoot.web_args("?scene=shop").is_empty(), "playtest web: no playtest key gives no args")
+	_check(PlaytestBoot.web_args("?playtest&name=Sam%20Lee").has("name=Sam Lee"), "playtest web: %20 is decoded")
+	var cfg: Dictionary = PlaytestBoot.parse(web)
+	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
+	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
+	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")

@@ -50,7 +50,7 @@ const BUTTON_POS_BY_SCENE: Dictionary = {
 	"Main": Vector2(1256.0 - BUTTON_W, 694.0 - BUTTON_H - 8.0),
 }
 const MODAL_W: float = 520.0
-const MODAL_H: float = 600.0   # grown for the "Join a call" section (#349)
+const MODAL_H: float = 650.0   # grown for the "Join a call" section (#349) and its record row (#350)
 const TOAST_SECONDS: float = 3.0
 
 # --- Call game state (#349) ---------------------------------------------------
@@ -68,6 +68,19 @@ const CALL_VALUE_MAX: int = 80        # the hub drops a string value longer than
 const CALL_LIST_MAX: int = 10         # ... and a list longer than this
 const CALL_CODE_HELP: String = "call codes are 6 letters and digits (no 0, 1, O, I or L)"
 const CALL_CONSENT: String = "Shares your game state (not your voice or screen) with a recorded studio call."
+
+# --- Call screen recording (#350) ---------------------------------------------
+# The record box, the REC indicator (above the call indicator) and the pointer
+# ring. CallScreen (a child) owns the recording; this autoload owns when it
+# starts and ends (PD6) and what the tester sees (PD8, PD10).
+const RECORD_TEXT: String = "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days."
+const REC_IND_W: float = 172.0
+const REC_IND_H: float = 26.0
+const REC_IND_GAP: float = 6.0
+const TOAST_W: float = 240.0
+const TOAST_H: float = 22.0
+const RING_LAYER: int = 120          # above the modal (110)
+const RING_RADIUS: float = 10.0
 
 var _button: Button
 var _modal_layer: CanvasLayer = null
@@ -93,6 +106,18 @@ var _call_join_button: Button = null
 var _call_consent: Label = null
 var _call_joined_label: Label = null
 var _call_leave_button: Button = null
+var call_screen: CallScreen = null   # swapped by tests via use_call_screen
+var record_seg_ms: int = CallScreen.DEFAULT_SEG_MS   # playtest seg= changes it
+var rec_indicator: Panel = null
+var pointer_layer: CanvasLayer = null
+var _pointer_ring: Control = null
+var _ring_last: Vector2 = Vector2(-1, -1)
+var _ring_held: bool = false
+var _call_record_box: CheckBox = null
+var _call_record_text: Label = null
+var _record_wanted: bool = false     # the box is ticked
+var _rec_started: bool = false       # this overlay started the current CallScreen session
+var _joined_code: String = ""        # the call code while joined, else ""
 var _call_name_memory: String = ""
 var _last_scene_name: String = ""
 var _last_base: Dictionary = {}    # base state of the last queued event (snapshot_due compares to it)
@@ -109,6 +134,7 @@ func _ready() -> void:
 	_request.request_completed.connect(_on_request_completed)
 	_build_call_indicator()
 	use_call_link(CallLink.new())
+	use_call_screen(CallScreen.new())
 	var snapshot_timer := Timer.new()
 	snapshot_timer.wait_time = CALL_SNAPSHOT_SECONDS
 	snapshot_timer.autostart = true
@@ -128,6 +154,7 @@ func _build_button() -> void:
 
 # The autoload outlives scene changes: re-place the button when the scene does.
 func _process(_delta: float) -> void:
+	_update_ring()
 	if _button == null:
 		return
 	var scene: Node = get_tree().current_scene
@@ -138,6 +165,8 @@ func _process(_delta: float) -> void:
 	_button.position = button_pos_for(scene_name)
 	if _call_indicator != null:
 		_call_indicator.position = call_pos_for(scene_name)
+	if rec_indicator != null:
+		rec_indicator.position = rec_pos_for(scene_name)
 	var changed_to: String = scene_event_for(_last_scene_name, scene)
 	if changed_to != "":
 		_last_scene_name = changed_to
@@ -151,6 +180,22 @@ static func button_pos_for(scene_name: String) -> Vector2:
 # The call indicator sits directly above the Feedback button, right-aligned with it.
 static func call_pos_for(scene_name: String) -> Vector2:
 	return button_pos_for(scene_name) + Vector2(BUTTON_W - CALL_IND_W, -(CALL_IND_H + CALL_IND_GAP))
+
+
+# The REC indicator sits directly above the call indicator.
+static func rec_pos_for(scene_name: String) -> Vector2:
+	return call_pos_for(scene_name) - Vector2(0.0, REC_IND_H + REC_IND_GAP)
+
+
+# Where the toast goes: just above the Feedback button, and above the call
+# indicator and the REC indicator when those are showing.
+static func toast_pos_for(button_pos: Vector2, in_call: bool, recording: bool) -> Vector2:
+	var p: Vector2 = button_pos + Vector2(BUTTON_W - TOAST_W, -26.0)
+	if in_call or recording:
+		p.y -= CALL_IND_H + CALL_IND_GAP
+	if recording:
+		p.y -= REC_IND_H + REC_IND_GAP
+	return p
 
 
 func _open_modal() -> void:
@@ -387,16 +432,16 @@ func _on_request_completed(result: int, code: int, _resp_headers: PackedStringAr
 
 
 func _show_toast(msg: String) -> void:
+	if _button == null:
+		return   # no UI built (the headless suite builds the overlay without _ready)
 	if _toast_label != null and is_instance_valid(_toast_label):
 		_toast_label.queue_free()
 	_toast_label = Label.new()
 	_toast_label.text = msg
 	_toast_label.add_theme_font_size_override("font_size", 13)
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
-	_toast_label.size = Vector2(240, 22)
-	_toast_label.position = _button.position + Vector2(BUTTON_W - 240.0, -26.0)   # just above the button
-	if is_in_call():
-		_toast_label.position.y -= CALL_IND_H + CALL_IND_GAP   # and above the call indicator
+	_toast_label.size = Vector2(TOAST_W, TOAST_H)
+	_toast_label.position = toast_pos_for(_button.position, is_in_call(), _is_recording())   # above the button, the call indicator and the REC row
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
@@ -655,6 +700,7 @@ func _on_call_state_changed() -> void:
 		_call_indicator.visible = is_in_call()
 		if call_link != null:
 			_call_ind_label.text = "Call %s" % call_link.code()
+	_sync_recording()
 	_refresh_call_section()
 
 
@@ -673,6 +719,8 @@ static func call_modal_rects() -> Dictionary:
 		"call_name": Rect2(154, 466, 240, 28),
 		"call_join": Rect2(402, 464, w - 418, 32),
 		"call_consent": Rect2(16, 502, w - 32, 32),
+		"call_record": Rect2(16, 542, 32, 28),
+		"call_record_text": Rect2(52, 540, w - 68, 40),
 		"call_joined": Rect2(16, 466, w - 120, 28),
 		"call_leave": Rect2(w - 100, 464, 84, 32),
 		"status": Rect2(16, MODAL_H - 44, w - 240, 24),
@@ -729,6 +777,17 @@ func _build_call_section(panel: Panel) -> void:
 	_place(_call_leave_button, r.call_leave)
 	panel.add_child(_call_leave_button)
 
+	_call_record_box = CheckBox.new()
+	_call_record_box.toggled.connect(_on_record_toggled)
+	_place(_call_record_box, r.call_record)
+	panel.add_child(_call_record_box)
+
+	_call_record_text = Label.new()
+	_call_record_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_call_record_text.add_theme_font_size_override("font_size", 11)
+	_place(_call_record_text, r.call_record_text)
+	panel.add_child(_call_record_text)
+
 
 static func _place(c: Control, rect: Rect2) -> void:
 	c.position = rect.position
@@ -750,6 +809,7 @@ func _refresh_call_section() -> void:
 			c.visible = false
 	if joined:
 		_call_joined_label.text = ("In call %s as %s" if call_link.is_confirmed() else "Joining %s as %s...") % [call_link.code(), call_link.player_name()]
+	_refresh_record_row()
 
 
 func _on_call_code_changed(text: String) -> void:
@@ -800,3 +860,183 @@ func _build_call_indicator() -> void:
 	leave.size = Vector2(54, CALL_IND_H - 4)
 	leave.pressed.connect(leave_call)
 	_call_indicator.add_child(leave)
+
+
+# --- Call screen recording (#350) ---------------------------------------------
+
+# Replace the CallScreen child (frees the old one). Tests inject a fake page.
+func use_call_screen(screen: CallScreen) -> void:
+	if call_screen != null:
+		if call_screen.recording_changed.is_connected(_on_recording_changed):
+			call_screen.recording_changed.disconnect(_on_recording_changed)
+		if call_screen.status_changed.is_connected(_on_call_status):
+			call_screen.status_changed.disconnect(_on_call_status)
+		if call_screen.get_parent() == self:
+			remove_child(call_screen)
+		call_screen.queue_free()
+	call_screen = screen
+	_rec_started = false
+	_record_wanted = false
+	if screen != null:
+		screen.recording_changed.connect(_on_recording_changed)
+		screen.status_changed.connect(_on_call_status)
+		add_child(screen)
+	_ensure_rec_ui()
+	_refresh_record_row()
+
+
+func _is_recording() -> bool:
+	return call_screen != null and call_screen.is_recording()
+
+
+# True while the record box is ticked.
+func record_wanted() -> bool:
+	return _record_wanted
+
+
+# Tick or untick the record box (the modal's box, the REC Stop button and the
+# playtest key all come here). Ticking waits for the call to be confirmed.
+func set_record_wanted(on: bool) -> void:
+	if not on:
+		_record_wanted = false
+		if _rec_started:
+			_rec_started = false
+			call_screen.stop()   # the current segment is finished and uploaded, then off
+		_refresh_record_row()
+		return
+	if call_screen == null or call_screen.is_blocked() or not call_screen.available():
+		_record_wanted = false
+		if call_screen != null and not call_screen.is_blocked():
+			_on_call_status(CallScreen.TEXT_UNAVAILABLE)
+		_refresh_record_row()
+		return
+	_record_wanted = true
+	_sync_recording()
+	_refresh_record_row()
+
+
+func _on_record_toggled(on: bool) -> void:
+	set_record_wanted(on)
+
+
+# The call state changed: end the recording when the call is over (or is another
+# call), start it once the join is confirmed and the box is ticked.
+func _sync_recording() -> void:
+	if call_screen == null:
+		return
+	var joined: bool = call_link != null and call_link.is_joined()
+	var code: String = call_link.code() if joined else ""
+	var ended: bool = _joined_code != "" and code != _joined_code
+	_joined_code = code
+	if ended:
+		# The call ended (or the tester joined another): consent is per call.
+		_record_wanted = false
+		_rec_started = false
+		call_screen.end_call()
+		_refresh_record_row()
+	if not joined or not call_link.is_confirmed() or not _record_wanted:
+		return
+	if call_screen.is_recording() or call_screen.is_draining() or call_screen.is_blocked():
+		return   # a re-tick during the drain starts when the drain ends
+	if call_screen.start(call_link.code(), call_link.player_name(), record_seg_ms):
+		_rec_started = true
+	else:
+		_record_wanted = false
+		_refresh_record_row()
+
+
+func _on_recording_changed() -> void:
+	if _rec_started and not call_screen.is_recording():
+		# The node stopped itself (a closed call, the call's limit).
+		_rec_started = false
+		_record_wanted = false
+	_sync_recording()
+	_refresh_record_row()
+
+
+# The record box, its text, the REC indicator and the pointer ring follow the state.
+func _refresh_record_row() -> void:
+	var recording: bool = _is_recording()
+	if rec_indicator != null and is_instance_valid(rec_indicator):
+		rec_indicator.visible = recording
+	if pointer_layer != null and is_instance_valid(pointer_layer):
+		pointer_layer.visible = recording
+		if _pointer_ring != null:
+			_pointer_ring.queue_redraw()
+	if not _modal_open() or _call_record_box == null or not is_instance_valid(_call_record_box):
+		return
+	var shown: bool = call_link != null
+	_call_record_box.visible = shown
+	_call_record_text.visible = shown
+	if not shown:
+		return
+	var blocked: bool = call_screen != null and call_screen.is_blocked()
+	var usable: bool = call_screen != null and not blocked and call_screen.available()
+	_call_record_box.disabled = not usable
+	_call_record_box.set_pressed_no_signal(_record_wanted)
+	if blocked:
+		_call_record_text.text = CallScreen.TEXT_ENDED
+	elif usable:
+		_call_record_text.text = RECORD_TEXT
+	else:
+		_call_record_text.text = CallScreen.TEXT_UNAVAILABLE
+
+
+func _ensure_rec_ui() -> void:
+	if rec_indicator == null:
+		rec_indicator = Panel.new()
+		rec_indicator.size = Vector2(REC_IND_W, REC_IND_H)
+		rec_indicator.position = rec_pos_for("")
+		rec_indicator.visible = false
+		rec_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+		add_child(rec_indicator)
+		var dot := Control.new()
+		dot.position = Vector2(8, 6)
+		dot.size = Vector2(14, 14)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.draw.connect(func() -> void: dot.draw_circle(Vector2(7, 7), 5.5, Color(0.92, 0.12, 0.12)))
+		rec_indicator.add_child(dot)
+		var label := Label.new()
+		label.text = "REC"
+		label.add_theme_font_size_override("font_size", 13)
+		label.position = Vector2(26, 2)
+		label.size = Vector2(84, 22)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rec_indicator.add_child(label)
+		var stop := Button.new()
+		stop.text = "Stop"
+		stop.add_theme_font_size_override("font_size", 12)
+		stop.position = Vector2(REC_IND_W - 58, 2)
+		stop.size = Vector2(54, REC_IND_H - 4)
+		stop.pressed.connect(set_record_wanted.bind(false))
+		rec_indicator.add_child(stop)
+	if pointer_layer == null:
+		pointer_layer = CanvasLayer.new()
+		pointer_layer.layer = RING_LAYER
+		pointer_layer.visible = false
+		add_child(pointer_layer)
+		_pointer_ring = Control.new()
+		_pointer_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_pointer_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pointer_ring.draw.connect(_draw_ring)
+		pointer_layer.add_child(_pointer_ring)
+
+
+# The ring is drawn by Godot, so it is part of the canvas the video records.
+func _draw_ring() -> void:
+	var p: Vector2 = _pointer_ring.get_local_mouse_position()
+	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, Color(0, 0, 0, 0.8), 4.0, true)
+	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, Color(1.0, 0.9, 0.2), 2.0, true)
+	if _ring_held:
+		_pointer_ring.draw_circle(p, RING_RADIUS - 3.0, Color(1.0, 0.9, 0.2, 0.9))
+
+
+func _update_ring() -> void:
+	if pointer_layer == null or not pointer_layer.visible or _pointer_ring == null or not _pointer_ring.is_inside_tree():
+		return
+	var mouse: Vector2 = _pointer_ring.get_local_mouse_position()
+	var held: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if mouse != _ring_last or held != _ring_held:
+		_ring_last = mouse
+		_ring_held = held
+		_pointer_ring.queue_redraw()
