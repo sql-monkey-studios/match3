@@ -4921,6 +4921,29 @@ func _test_glass_board() -> void:
 	RunData.blackout_color = -1
 	_free_board_tiles(b)
 
+	# A deadlock shuffle re-rolls colors: a glass candy that turns Blackout loses its shell.
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+			(b.grid[x][y] as Tile).set_glass(true)
+	_check(not BoardMatcher.has_valid_move(b.grid, false), "glass: the shuffle test board starts deadlocked")
+	RunData.blackout_color = 5
+	seed(122)
+	b._resolve_deadlock()
+	var blacked: int = 0
+	var blacked_glass: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var shuffled: Tile = b.grid[x][y] as Tile
+			if shuffled.type == RunData.blackout_color:
+				blacked += 1
+				blacked_glass += 1 if shuffled.is_glass else 0
+	_check(blacked > 0 and blacked_glass == 0, "glass: a deadlock shuffle leaves no shell on Blackout candy",
+		"%d blacked, %d still glass" % [blacked, blacked_glass])
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
 	# x2 per tile, stacking with Sweet Spot.
 	b.grid = _grid([])
 	var plain: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())

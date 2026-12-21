@@ -925,6 +925,7 @@ func spawn_cotton_candy_tiles() -> void:
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		_seed_or_crumble()
+	_strip_blackout_glass()
 
 
 # Spreading Cotton Candy boss helper: pick a random eligible tile and convert
@@ -2729,7 +2730,7 @@ func _fire_lightning(origins: Array, wave: Dictionary, blocked: Dictionary) -> A
 # --- Glass (#122) -----------------------------------------------------------
 
 # A shard may hit this cell: any candy (glass, super and wildcard included) or a
-# stone. Not a bomb, cotton candy (the adjacent clear already takes it), Blackout
+# stone. Not a bomb, cotton candy (only the adjacent clear removes it), Blackout
 # candy above its zone, or a cell in `blocked` (already popping).
 func _is_shard_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if not _in_bounds(cell) or blocked.has(cell):
@@ -4043,6 +4044,7 @@ func _resolve_deadlock() -> void:
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
 		_seed_or_crumble()
+	_strip_blackout_glass()
 	board_shuffled.emit()
 
 
