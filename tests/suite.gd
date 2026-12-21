@@ -4947,6 +4947,17 @@ func _test_glass_board() -> void:
 	_check(wave.get("shard_paths", []).size() == hits.size(), "glass wave: records one path per shard for the overlay")
 	_check(b._shatter_glass(matches, wave).is_empty() and b._glass_budget == 9, "glass wave: a shell shatters once")
 	_free_board_tiles(b)
+	# A recolor can turn a glass candy into Blackout candy: the shell goes.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(1, 1))
+	b.spawn_glass(Vector2i(2, 2))
+	(b.grid[1][1] as Tile).set_type(0)
+	RunData.blackout_color = 0
+	b._strip_blackout_glass()
+	_check(not (b.grid[1][1] as Tile).is_glass and (b.grid[2][2] as Tile).is_glass,
+		"glass: a candy recolored to the Blackout color loses its shell")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
 	# A blast or super clear breaks a shell; an unscored (Void) destroy throws nothing.
 	b.grid = _grid([])
 	b.spawn_glass(Vector2i(1, 1))
@@ -4966,7 +4977,9 @@ func _test_glass_board() -> void:
 		b.spawn_stone(c, 3)
 	wave = _lightning_wave()
 	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	var shard_pops_before: int = int(RunData._stats_cur().get("shard_pops", 0))
 	hits = b._shatter_glass([Vector2i(0, 0)], wave)
+	_check(int(RunData._stats_cur().get("shard_pops", 0)) == shard_pops_before, "glass wave: a shard on a stone is not counted as a shard pop")
 	var cells: Array = hits.duplicate()
 	var direct: Array = b._extract_stones(cells)
 	_check(cells.is_empty() and direct.size() == hits.size(), "glass wave: a shard on a stone is a hit, not a pop")

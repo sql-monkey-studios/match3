@@ -136,3 +136,16 @@ Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#3).
 - **Q76 Optional means free to fail:** the challenge must be done before the round ends (the Score win ends it). A missed challenge costs nothing. Boss rounds have no challenge; their forced objectives are unchanged.
 - **Q77 Repeat factor:** picking a challenge type still raises its later targets by 50% per pick (Steady Hand cancels it); Score is never "picked", so its target no longer climbs with repeats.
 - **Saves:** `challenge_type`, `challenge_tier` and the `pending_challenge_*` hand-off are saved fields; progress lives in `win_state`, so no save version bump.
+
+## 2026-12-21, Glass candy (#122)
+
+Owner answer (decision on the ticket, via the site):
+
+- **Q78 Chain cap:** at most 10 glass shatters per move (one swap or one consumable use, cascades included).
+
+Choices made in the build plan for the ticket's other open questions (not owner-answered; change them on review):
+
+- **Q79 Shards:** 1 to 3 per shatter, rolled evenly, at distinct cells among the 8 neighbours.
+- **Q80 Credit:** shard pops score and count for Big Pop, Collect Color and Rainbow; supers they pop activate. Shards from a consumable that cannot set supers off (Cherry Pick, Detonator, Chromatic Bomb, Sugar Crusher) skip supers.
+- **Q81 Cascades:** shards resolve inside the wave that broke the glass, adding no depth and no loop iterations.
+- **Q82 x2:** per tile in the wave base, like Sweet Spot.

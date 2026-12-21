@@ -1829,6 +1829,7 @@ func _resolve_cascade() -> void:
 	if last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS or gravity_frozen:
 		await _settle_board(gravity_direction, wave_boss_active)
 	_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+	_strip_blackout_glass()
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
 	# unchanged from previous emit but threshold may have moved).
@@ -2780,8 +2781,9 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 		wave.extra_destroys[h] = true
 	wave.shard_paths.append_array(res.paths)
 	RunData.stat_add("shatters", res.shattered.size())
-	if not res.hits.is_empty():
-		RunData.stat_add("shard_pops", res.hits.size())
+	var pops: int = res.hits.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
+	if pops > 0:
+		RunData.stat_add("shard_pops", pops)
 	return res.hits
 
 
@@ -2802,6 +2804,19 @@ func _play_shards(paths: Array) -> void:
 	if paths.is_empty() or not is_inside_tree() or _glass_overlay == null:
 		return
 	_glass_overlay.play(paths, func(c: Vector2i) -> Vector2: return _grid_to_pos(c.x, c.y), _anim(SHARD_TIME))
+
+
+# Blackout candy takes no shell, but a recolor (Magnet, Transmute, Color Convert,
+# a reshuffle) can turn a glass candy into one: drop it. Not done at the moment of
+# the recolor, so a glass candy already popping in that wave keeps its x2.
+func _strip_blackout_glass() -> void:
+	if RunData.blackout_color < 0:
+		return
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t != null and _is_blackout_tile(t as Tile):
+				(t as Tile).set_glass(false)
 
 
 # Wrap the plain candy at `cell` in a glass shell. Producers (#123), scenarios and
@@ -3837,6 +3852,8 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
+	for c in pop_cells:
+		(grid[c.x][c.y] as Tile).set_glass(false)   # no shell on Blackout candy (#122)
 	# Silent mode (used by the round-init sweep — see clear_blackout_bottom_row_silent)
 	# skips score + tiles_scored so the round-start cleanup of stale blackout tiles
 	# from the prior round's grid doesn't credit progress on collect-color etc.
