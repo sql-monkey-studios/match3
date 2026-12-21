@@ -1181,6 +1181,7 @@ func stats_new() -> Dictionary:
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0,
+		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 	}
 
 

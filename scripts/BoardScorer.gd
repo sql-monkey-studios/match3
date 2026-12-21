@@ -37,6 +37,11 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 	return 1.0
 
 
+# Glass candy (#122): the shell doubles its own tile, per tile like Sweet Spot.
+static func glass_mult(tile: Tile) -> float:
+	return Glass.SCORE_MULT if tile.is_glass else 1.0
+
+
 # Cascade multiplier for the given (virtual) depth:
 #   depth 0           → 1.0 (first match of a swap, never bonused)
 #   else              → 1 + 0.25 × cascade_bonus_stacks × depth + cascade_flat_bonus()

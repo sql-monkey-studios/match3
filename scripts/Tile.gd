@@ -51,6 +51,23 @@ func set_charged(on: bool) -> void:
 	queue_redraw()
 
 
+# --- Glass state -------------------------------------------------------------
+# A glass shell on a plain candy (#122): it swaps, matches and falls like the
+# candy, scores x2 and shatters into shards when popped (Glass.gd, Board). Visual:
+# a clear pane with two glints over the shape. Never on a super, wildcard, stone,
+# bomb or cotton candy: becoming any of those drops the shell.
+var is_glass: bool = false
+
+
+func set_glass(on: bool) -> void:
+	if on and (is_super or is_wildcard or is_stone or is_bomb or is_cotton_candy):
+		return
+	if is_glass == on:
+		return
+	is_glass = on
+	queue_redraw()
+
+
 # True when some state needs _process to keep redrawing (pulses, sparkles).
 func _wants_process() -> bool:
 	return is_super or is_shiny or is_cotton_candy or is_bomb or is_wildcard or is_selected or is_charged
@@ -75,6 +92,7 @@ func set_cotton_candy(on: bool) -> void:
 	is_cotton_candy = on
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
+		is_glass = false
 	_refresh_process()
 	queue_redraw()
 
@@ -92,6 +110,7 @@ func set_bomb(on: bool, timer: int = 5) -> void:
 	bomb_timer = timer
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
+		is_glass = false
 	_refresh_process()
 	queue_redraw()
 
@@ -116,6 +135,7 @@ func set_stone(on: bool, hp: int = 1) -> void:
 		stone_hp = stone_max
 		# A tile that becomes an obstacle drops every candy-only state.
 		is_charged = false
+		is_glass = false
 		is_shiny = false
 		is_super = false
 		is_wildcard = false
@@ -158,6 +178,8 @@ func set_wildcard(on: bool) -> void:
 	if is_wildcard == on:
 		return
 	is_wildcard = on
+	if on:
+		is_glass = false
 	_refresh_process()
 	queue_redraw()
 
@@ -200,6 +222,7 @@ func set_type(t: int) -> void:
 func mark_super(shape: String, effect_ids: Array) -> void:
 	is_super = true
 	is_wildcard = true
+	is_glass = false
 	shape_type = shape
 	effects = effect_ids.duplicate()
 	set_process(true)              # wake pulse animation
@@ -258,6 +281,8 @@ func _draw() -> void:
 		_draw_shape_of_type(type, COLORS[type])
 		if _convert_t < 1.0:
 			_draw_convert_effect()
+		if is_glass:
+			_draw_glass_shell()
 		if is_shiny:
 			_draw_shiny_sparkle()
 		if RunData.blackout_color >= 0 and type == RunData.blackout_color:
@@ -282,6 +307,21 @@ func _draw_super_glow() -> void:
 	# Sharp inner ring.
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32,
 			Color(1.0, 0.88, 0.25, alpha), 3.0, true)
+
+
+# Glass shell (#122): a clear, slightly oversized pane with a bright rim and two
+# diagonal glints. The candy shape stays readable underneath. Lines and rects
+# only (no glyphs), so it renders on web.
+func _draw_glass_shell() -> void:
+	var r: float = HALF * 1.07
+	var pane := Rect2(-r, -r, r * 2.0, r * 2.0)
+	draw_rect(pane, Color(0.80, 0.94, 1.0, 0.26))
+	draw_rect(pane, Color(0.10, 0.20, 0.35, 0.75), false, 4.0)
+	draw_rect(pane, Color(0.92, 0.98, 1.0, 0.95), false, 2.0)
+	var glint := Color(1.0, 1.0, 1.0, 0.85)
+	draw_line(Vector2(-r * 0.78, -r * 0.18), Vector2(-r * 0.18, -r * 0.78), glint, 3.5, true)
+	draw_line(Vector2(-r * 0.74, r * 0.12), Vector2(r * 0.12, -r * 0.74), glint, 1.5, true)
+	draw_line(Vector2(r * 0.36, r * 0.76), Vector2(r * 0.76, r * 0.36), glint, 2.0, true)
 
 
 # Small gold sparkle in the top-right of the tile — clear enough to signal
