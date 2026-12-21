@@ -4857,6 +4857,7 @@ func _test_geode() -> void:
 	_check(rb.geode_chance_override == 1.0 and rb.geode_kind_override == "seed", "geode: scenarios set the hooks through board_state")
 	_free_board_tiles(b)
 	_free_board_tiles(rb)
+	rb.free()
 
 	# The deadlock crumble turns stones into candy. That is not a break: no drop.
 	b.grid = _grid([])
