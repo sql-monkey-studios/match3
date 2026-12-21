@@ -81,6 +81,18 @@ const STONEMASON_STONE_CAP: int = 4             # @balance: placeholder, tune af
 const STONEMASON_HP_WEIGHTS: Array = [60, 30, 10]   # @balance: hits 1, 2, 3
 
 
+# Glassblower (#123): each copy rolls GLASSBLOWER_CHANCE_PER_COPY per refilled candy to
+# arrive wrapped in glass (about 1 in 12, owner decision via #123; the name is a placeholder).
+const GLASSBLOWER_CHANCE_PER_COPY: float = 1.0 / 12.0  # @balance: owner decision via #123
+
+
+# Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
+static func glassblower_chance(copies: int) -> float:
+	if copies <= 0:
+		return 0.0
+	return 1.0 - pow(1.0 - GLASSBLOWER_CHANCE_PER_COPY, copies)
+
+
 # Chance a refilled candy becomes a stone: each copy is its own roll. 0 without copies.
 static func stonemason_chance(copies: int) -> float:
 	if copies <= 0:
@@ -1180,7 +1192,7 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0,
+		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0,
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 	}

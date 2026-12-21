@@ -282,6 +282,11 @@ static func _build_catalog() -> Array:
 			"Each new candy that falls onto the board has a 10% chance per copy to arrive as a stone, up to 4 stones on the board. Most stones take 1 hit to break, some take 2 or 3.",
 			60,  "passive", "uncommon"))
 
+	# Glassblower (#123): refilled candies may arrive wrapped in glass (Board._glassblower_roll).
+	list.append(_make("glassblower",     "Glassblower",
+			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops.",
+			65,  "passive", "uncommon"))
+
 	return list
 
 
