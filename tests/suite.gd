@@ -71,6 +71,7 @@ func run() -> int:
 	_test_charger()
 	_test_orchard_keeper()
 	_test_stonemason()
+	_test_glassblower()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -3609,6 +3610,64 @@ func _test_stonemason() -> void:
 	b2.grid = _empty_board_grid()
 	b2.deserialize({"grid": [], "jelly": [], "stone_chance": 1.0, "stone_hp": 2})
 	_check(b2.stone_chance_override == 1.0 and b2.stone_hp_override == 2, "stonemason: board_state test hooks are read by deserialize")
+	b.free()
+	b2.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Glassblower (#123): refilled candies may arrive wrapped in glass, about 1 in 12 per copy.
+func _test_glassblower() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	var j: Dictionary = Jokers.by_id("glassblower")
+	_check(not j.is_empty() and j.name == "Glassblower" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "glassblower: catalog entry (passive, uncommon, 65g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("1 in 12"), "glassblower: ASCII description naming 1 in 12")
+	_check(RunData.glassblower_chance(0) == 0.0, "glassblower chance: 0 copies = 0")
+	_check(is_equal_approx(RunData.glassblower_chance(1), 1.0 / 12.0), "glassblower chance: 1 copy = 1 in 12")
+	_check(is_equal_approx(RunData.glassblower_chance(2), 1.0 - pow(11.0 / 12.0, 2.0)), "glassblower chance: 2 copies roll separately")
+	_check(RunData.stats_new().has("glass_spawned"), "glassblower: stat key")
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	RunData.joker_slots = []
+	var made: int = 0
+	for i in range(200):
+		var t: Tile = Tile.new()
+		if b._glassblower_roll(t):
+			made += 1
+		t.free()
+	_check(made == 0, "glassblower: no copies, no glass")
+	b.glass_chance_override = 1.0
+	var t1: Tile = Tile.new()
+	_check(b._glassblower_roll(t1) and t1.is_glass, "glassblower: override 1.0 wraps the candy in glass")
+	_check(int(RunData.round_stats["cur"].get("glass_spawned", 0)) == 1, "glassblower: glass_spawned counts it")
+	t1.free()
+	var st: Tile = Tile.new()
+	st.set_stone(true, 1)
+	_check(not b._glassblower_roll(st) and not st.is_glass, "glassblower: a stone takes no shell and is not counted")
+	_check(int(RunData.round_stats["cur"].get("glass_spawned", 0)) == 1, "glassblower: a refused shell is not counted")
+	st.free()
+	b.glass_chance_override = -1.0
+	RunData.joker_slots = ["glassblower"]
+	seed(123)
+	made = 0
+	for i in range(1200):
+		var t: Tile = Tile.new()
+		if b._glassblower_roll(t):
+			made += 1
+		t.free()
+	_check(made >= 70 and made <= 135, "glassblower: about 1 in 12 refills arrive as glass (got %d/1200)" % made)
+	RunData.joker_slots = ["mirror", "glassblower"]
+	_check(RunData.count_joker_copies("glassblower") == 2, "glassblower: a Mirror counts as a second copy")
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "glass_chance": 1.0})
+	_check(b2.glass_chance_override == 1.0, "glassblower: board_state test hook is read by deserialize")
 	b.free()
 	b2.free()
 	RunData.joker_slots = saved_slots

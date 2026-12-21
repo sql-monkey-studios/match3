@@ -189,6 +189,9 @@ var stone_hp_override: int = 0
 # and "geode_kind", never saved.
 var geode_chance_override: float = -1.0
 var geode_kind_override: String = ""
+# Test hook (#123): >= 0 replaces the Glassblower chance. Read from board_state
+# "glass_chance" in deserialize, never saved.
+var glass_chance_override: float = -1.0
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
@@ -3603,6 +3606,20 @@ func _stonemason_roll(tile: Tile) -> bool:
 	return true
 
 
+# Glassblower (#123): a refilled candy may arrive wrapped in glass. Returns true when it did.
+func _glassblower_roll(tile: Tile) -> bool:
+	var chance: float = glass_chance_override
+	if chance < 0.0:
+		chance = RunData.glassblower_chance(RunData.count_joker_copies("glassblower"))
+	if chance <= 0.0 or randf() >= chance:
+		return false
+	tile.set_glass(true)
+	if not tile.is_glass:
+		return false
+	RunData.stat_add("glass_spawned", 1)
+	return true
+
+
 func _refill(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
@@ -3626,6 +3643,7 @@ func _refill(direction: String = "down") -> void:
 				if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 					(tile as Tile).set_shiny(true)
 				_roll_charge(tile as Tile)
+				_glassblower_roll(tile as Tile)
 				_gardener_roll(Vector2i(x, y))
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:
@@ -3831,6 +3849,7 @@ func deserialize(data: Dictionary) -> void:
 	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	charger_chance_override = float(data.get("charger_chance", -1.0))
+	glass_chance_override = float(data.get("glass_chance", -1.0))
 	stone_chance_override = float(data.get("stone_chance", -1.0))
 	stone_hp_override = int(data.get("stone_hp", 0))
 	geode_chance_override = float(data.get("geode_chance", -1.0))
