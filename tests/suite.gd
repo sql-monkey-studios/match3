@@ -64,6 +64,7 @@ func run() -> int:
 	_test_lightning_board()
 	_test_stone()
 	_test_glass()
+	_test_geode()
 	_test_seeds()
 	_test_seed_packets()
 	_test_gardener()
@@ -4766,6 +4767,148 @@ func _test_call_screen_ui() -> void:
 	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
 	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
 	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")
+
+
+# --- Geode (#120): a broken stone may leave a glass candy or a common seed ------
+
+# A Board.new() grid with `cell` empty, as it is right after a stone breaks.
+func _geode_board(cell: Vector2i) -> Board:
+	var b: Board = _stone_board()
+	_empty_cell(b, cell)
+	return b
+
+
+func _empty_cell(b: Board, cell: Vector2i) -> void:
+	if b.grid[cell.x][cell.y] != null:
+		b.grid[cell.x][cell.y].free()
+		b.grid[cell.x][cell.y] = null
+
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so
+# the geode_* scenarios cover it on the real board.
+func _test_geode() -> void:
+	var saved_black: int = RunData.blackout_color
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
+	RunData.blackout_color = -1
+	RunData.permanent_items = []
+	RunData.round_stats = {}
+	var c := Vector2i(3, 3)
+
+	var item: Dictionary = Items.by_id("geode")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "geode"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"geode: an uncommon 45g permanent item, not a joker", str(item))
+	_check(RunData.geode_chance() == 0.0, "geode: no chance without the item")
+	_check(not item.is_empty() and RunData.apply_purchase(item) and RunData.count_permanent("geode") == 1
+		and is_equal_approx(RunData.geode_chance(), 0.30), "geode: one copy drops at 30%")
+	RunData.permanent_items = ["geode", "geode"]
+	_check(is_equal_approx(RunData.geode_chance(), 0.60), "geode: copies add up")
+	RunData.permanent_items = ["geode", "geode", "geode", "geode"]
+	_check(is_equal_approx(RunData.geode_chance(), 0.90), "geode: the chance caps at 90%")
+
+	# Without the item nothing drops, even with the test hook forcing the chance.
+	RunData.permanent_items = []
+	var b: Board = _geode_board(c)
+	b.geode_chance_override = 1.0
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] == null and b.seeds.is_empty(), "geode: without the item nothing drops")
+
+	RunData.permanent_items = ["geode"]
+	b.geode_kind_override = "glass"
+	b._geode_drop(c)
+	var t = b.grid[c.x][c.y]
+	_check(t != null and (t as Tile).is_glass and not (t as Tile).is_stone and not (t as Tile).is_super
+		and b.seeds.is_empty(), "geode: a glass drop puts a glass candy in the cell")
+	_check(t != null and (t as Tile).position == b._grid_to_pos(c.x, c.y), "geode: the glass candy sits in the stone's cell")
+	_check(int(RunData._stats_cur().get("geode_glass", 0)) == 1, "geode: glass drops are counted")
+	_empty_cell(b, c)
+
+	b.geode_kind_override = "seed"
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] == null and b.seeds.has(c) and str(b.seeds[c].rarity) == SeedData.COMMON
+		and int(b.seeds[c].timer) == SeedData.timer_for(SeedData.COMMON),
+		"geode: a seed drop plants a fresh common seed and leaves the cell to gravity")
+	_check(int(RunData._stats_cur().get("geode_seeds", 0)) == 1, "geode: seed drops are counted")
+	b.seeds[c] = {"rarity": SeedData.RARE, "timer": 4}
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] != null and (b.grid[c.x][c.y] as Tile).is_glass
+		and str(b.seeds[c].rarity) == SeedData.RARE and int(b.seeds[c].timer) == 4,
+		"geode: a cell that already holds a seed gets glass and keeps its seed")
+
+	# Mid-round save: the drop is ordinary board state; the test hooks are never saved.
+	var other := Vector2i(5, 5)
+	_empty_cell(b, other)
+	b._geode_drop(other)
+	for x in range(Board.GRID_WIDTH):   # a Board.new() grid has no jelly layer yet
+		var jelly_col: Array = []
+		jelly_col.resize(Board.GRID_HEIGHT)
+		jelly_col.fill(0)
+		b.jelly_grid.append(jelly_col)
+	var data: Dictionary = b.serialize()
+	_check(not data.has("geode_chance") and not data.has("geode_kind"), "geode save: the test hooks are never written")
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	rb.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb.grid[c.x][c.y] as Tile).is_glass and rb.seeds.has(c) and rb.seeds.has(other),
+		"geode save: the glass candy and the seeds round-trip")
+	_check(rb.geode_chance_override < 0.0 and rb.geode_kind_override == "", "geode save: a real save leaves the hooks off")
+	rb.deserialize({"grid": [], "jelly": [], "geode_chance": 1.0, "geode_kind": "seed"})
+	_check(rb.geode_chance_override == 1.0 and rb.geode_kind_override == "seed", "geode: scenarios set the hooks through board_state")
+	_free_board_tiles(b)
+	_free_board_tiles(rb)
+	rb.free()
+
+	# The deadlock crumble turns stones into candy. That is not a break: no drop.
+	b.grid = _grid([])
+	b.seeds.clear()
+	b.geode_chance_override = 1.0
+	b.geode_kind_override = ""
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	b._crumble_all_stones()
+	_check(b.count_stones() == 0 and b.count_glass() == 0 and b.seeds.is_empty(), "geode: a deadlock crumble drops nothing")
+
+	# Blackout candy takes no effects, so a dropped glass candy is never that color.
+	b.geode_kind_override = "glass"
+	seed(120)
+	var clean: bool = true
+	for color in range(Board.NUM_TYPES):
+		RunData.blackout_color = color
+		for _i in range(40):
+			_empty_cell(b, c)
+			b._geode_drop(c)
+			var g: Tile = b.grid[c.x][c.y] as Tile
+			clean = clean and g != null and g.is_glass and g.type != color
+	_check(clean, "geode: a glass drop is never the Blackout color")
+	RunData.blackout_color = -1
+
+	# The real rolls: about 30% of breaks drop with one copy, both kinds happen.
+	b.geode_chance_override = -1.0
+	b.geode_kind_override = ""
+	seed(121)
+	var glass_n: int = 0
+	var seed_n: int = 0
+	for _i in range(1000):
+		_empty_cell(b, c)
+		b.seeds.clear()
+		b._geode_drop(c)
+		if b.grid[c.x][c.y] != null:
+			glass_n += 1
+		elif b.seeds.has(c):
+			seed_n += 1
+	_check(glass_n + seed_n > 240 and glass_n + seed_n < 360, "geode: one copy drops about 30% of the time", "%d drops" % (glass_n + seed_n))
+	_check(glass_n > 100 and seed_n > 100, "geode: glass and seeds are picked about evenly", "%d glass, %d seeds" % [glass_n, seed_n])
+
+	# Scenario runner keys exist and name the item.
+	for n in ["geode_glass_drop", "geode_seed_drop"]:
+		_check(Scenarios.by_name(n).get("items", []).has("geode"), "geode: scenario %s owns the item" % n)
+
+	_free_board_tiles(b)
+	b.free()
+	RunData.blackout_color = saved_black
+	RunData.permanent_items = saved_items
+	RunData.round_stats = saved_rs
 
 
 # --- Glass (#122) ------------------------------------------------------------

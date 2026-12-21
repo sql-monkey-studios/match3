@@ -149,3 +149,17 @@ Choices made in the build plan for the ticket's other open questions (not owner-
 - **Q80 Credit:** shard pops score and count for Big Pop, Collect Color and Rainbow; supers they pop activate. Shards from a consumable that cannot set supers off (Cherry Pick, Detonator, Chromatic Bomb, Sugar Crusher) skip supers.
 - **Q81 Cascades:** shards resolve inside the wave that broke the glass, adding no depth and no loop iterations.
 - **Q82 x2:** per tile in the wave base, like Sweet Spot.
+
+## 2026-12-21, Stone candy drop (#120)
+
+Owner answer (decision on the ticket, via the site):
+
+- **Q83 Joker or item:** a permanent item, not a joker, even though it puts tiles on the board.
+
+Choices made by the hive for the ticket's other open questions (not owner-answered; change them on review). The item is called Geode, a placeholder name.
+
+- **Q84 Drop chance:** 30% per broken stone per copy.
+- **Q85 Which candy:** 50/50 glass candy or common seed. A cell that already holds a seed gets glass. A shiny candy as a third drop waits on the shiny decision (Q33). Under the Drought boss a glass drop still adds the candy, though refills are suppressed.
+- **Q86 Stacking:** copies add up, capped at 90%. No separate limit on how many glass candies or seeds it leaves on the board; the 10 shatters per move (Q78) still applies.
+- **Q87 Cost:** 45g, uncommon.
+- **Q88 Which breaks count:** every break from hits (adjacent matches, blasts, shards, hatch explosions, consumables, bomb blasts). The deadlock crumble is not a break.

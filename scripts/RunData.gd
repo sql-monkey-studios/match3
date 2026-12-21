@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.356"
+const VERSION: String = "0.357"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1182,6 +1182,7 @@ func stats_new() -> Dictionary:
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0,
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
+		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 	}
 
 
@@ -1426,6 +1427,17 @@ const BUFFER_CHANCE_CAP: float = 0.75
 
 func buffer_chance() -> float:
 	return minf(BUFFER_CHANCE_CAP, BUFFER_CHANCE_PER_COPY * float(count_permanent("buffer")))
+
+
+# Geode (#120): each owned copy adds GEODE_CHANCE_PER_COPY to the chance that a
+# broken stone leaves something in its cell, capped at GEODE_CHANCE_CAP. A drop
+# is a glass candy with chance GEODE_GLASS_SHARE, otherwise a common seed.
+const GEODE_CHANCE_PER_COPY: float = 0.30   # @balance: placeholder, tune after playtest
+const GEODE_CHANCE_CAP: float = 0.90        # @balance: placeholder
+const GEODE_GLASS_SHARE: float = 0.50       # @balance: placeholder
+
+func geode_chance() -> float:
+	return minf(GEODE_CHANCE_CAP, GEODE_CHANCE_PER_COPY * float(count_permanent("geode")))
 
 
 # Cached map: tile_type (0..5) → spawn_tilt item id. Built lazily once because

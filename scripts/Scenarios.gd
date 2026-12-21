@@ -45,6 +45,8 @@ class_name Scenarios
 #                cell (0 = no stone there). Stones fall with gravity, so name
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
+#   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
+#   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
 #   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
@@ -74,6 +76,11 @@ static func all() -> Array:
 		Vector2i(3, 4): 0,
 		Vector2i(5, 5): 0,
 	}
+	# Geode (#120): a 1-hit stone under the row-4 match, so a glass candy dropped in
+	# its cell stays there; (3,5) and (4,6) keep any dropped color from matching.
+	var geode_board: Dictionary = plain_match_board.duplicate()
+	geode_board[Vector2i(3, 5)] = 2
+	geode_board[Vector2i(4, 6)] = 3
 	# Chain lightning (#185): the plain 3-match on row 4, with every candy charged
 	# (a charged super at (0,0): no jokers, so it carries no effects).
 	var lightning_cap_board: Dictionary = plain_match_board.duplicate()
@@ -435,6 +442,37 @@ static func all() -> Array:
 			"stones": {Vector2i(4, 3): 1},
 			"swap": swap_row4,
 			"expect_stone_count": 0,
+		},
+		{
+			"name": "geode_glass_drop",
+			"about": "Geode: a broken stone leaves a glass candy in its cell (#120).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a glass candy appears in its place.",
+			"jokers": [],
+			"items": ["geode"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "glass"},
+			"swap": swap_row4,
+			"expect": {"geode_glass_min": 1, "geode_glass_max": 1},
+			"expect_glass": [Vector2i(4, 5)],
+			"expect_seeds": [],
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "geode_seed_drop",
+			"about": "Geode: a broken stone leaves a common seed in its cell (#120).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a seed with timer 6 stays in that cell while candies fill it.",
+			"jokers": [],
+			"items": ["geode"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1},
+			"expect_seeds": [Vector2i(4, 5)],
+			"expect_glass": [],
+			"expect_stone_count": 0,
+			"expect_no_holes": true,
 		},
 		{
 			"name": "stone_ignores_far_match",
