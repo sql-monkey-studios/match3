@@ -401,6 +401,19 @@ static func _build_catalog() -> Array:
 		"rarity": "rare",
 		"weight": WEIGHT_RARE,
 	})
+	# Geode (#120): a broken stone may leave a glass candy or a common seed
+	# (Board._geode_drop). Name, cost and odds are placeholders; the odds live in
+	# RunData.GEODE_*.
+	list.append({
+		"id": "geode",
+		"name": "Geode",
+		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "geode",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	return list
 
 

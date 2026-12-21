@@ -184,6 +184,11 @@ var charger_chance_override: float = -1.0
 # points (1-3). Read from board_state "stone_chance" and "stone_hp", never saved.
 var stone_chance_override: float = -1.0
 var stone_hp_override: int = 0
+# Test hooks (#120): >= 0 replaces the Geode drop chance (only while a Geode is
+# owned) / "glass" or "seed" picks the drop. Read from board_state "geode_chance"
+# and "geode_kind", never saved.
+var geode_chance_override: float = -1.0
+var geode_kind_override: String = ""
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
@@ -3123,10 +3128,12 @@ func _hit_stones(cleared_cells: Array, direct_cells: Array = []) -> int:
 	return broken.size()
 
 
-# Take the stones at `cells` out of the grid now and shrink them away.
+# Take the stones at `cells` out of the grid now and shrink them away. Geode drops
+# (#120) land before the first await: the consumables don't wait for this and run
+# gravity right after, so a later drop would miss the fall or overwrite a refill.
 func _break_stones(cells: Array) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
-	var any: bool = false
+	var removed: Array = []
 	for c in cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
@@ -3134,11 +3141,46 @@ func _break_stones(cells: Array) -> void:
 		grid[c.x][c.y] = null
 		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
-		any = true
-	if any:
+		removed.append(c)
+	for c in removed:
+		_geode_drop(c)
+	if not removed.is_empty():
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Geode (#120): a stone just broke at `cell`, which is now empty. With the item,
+# roll to leave a glass candy (it falls like any candy) or a common seed (it stays
+# in the cell). A cell that already holds a seed gets glass instead. Only real
+# breaks come here: the deadlock crumble (_crumble_all_stones) does not.
+func _geode_drop(cell: Vector2i) -> void:
+	if RunData.count_permanent("geode") <= 0:
+		return   # no roll, so the RNG stream is untouched without the item
+	var chance: float = geode_chance_override if geode_chance_override >= 0.0 else RunData.geode_chance()
+	if randf() >= chance:
+		return
+	var glass: bool = randf() < RunData.GEODE_GLASS_SHARE
+	if geode_kind_override != "":
+		glass = geode_kind_override == "glass"
+	if not glass and place_seed(cell, SeedData.COMMON):
+		RunData.stat_add("geode_seeds", 1)
+		return
+	# Blackout candy takes no effects (#310), so the candy under the shell is never
+	# the Blackout color. It is not a refill: no shiny, charge or stone roll.
+	var type: int = _weighted_random_type()
+	while type == RunData.blackout_color:
+		type = _weighted_random_type()
+	var tile: Node2D = TileScene.instantiate()
+	add_child(tile)
+	tile.set_type(type)
+	tile.position = _grid_to_pos(cell.x, cell.y)
+	grid[cell.x][cell.y] = tile
+	spawn_glass(cell)
+	RunData.stat_add("geode_glass", 1)
+	if is_inside_tree():
+		tile.scale = Vector2.ZERO
+		create_tween().tween_property(tile, "scale", Vector2.ONE, _anim(POP_TIME))
 
 
 # Turn the plain candy at `cell` into a stone with `hp` hit points (1 to 3). Producers
@@ -3791,6 +3833,8 @@ func deserialize(data: Dictionary) -> void:
 	charger_chance_override = float(data.get("charger_chance", -1.0))
 	stone_chance_override = float(data.get("stone_chance", -1.0))
 	stone_hp_override = int(data.get("stone_hp", 0))
+	geode_chance_override = float(data.get("geode_chance", -1.0))
+	geode_kind_override = str(data.get("geode_kind", ""))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.

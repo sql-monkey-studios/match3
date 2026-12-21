@@ -143,6 +143,25 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			fails.append("stone at %s: has %d hit points, want %d" % [str(cell), got_hp, int(want_stones[cell])])
 	if sc.has("expect_stone_count") and board.count_stones() != int(sc.expect_stone_count):
 		fails.append("stones left: %d, want %d" % [board.count_stones(), int(sc.expect_stone_count)])
+	# Geode drops (#120): exactly these cells hold glass candies / seeds.
+	if sc.has("expect_glass"):
+		var got_glass: Array = []
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_glass:
+					got_glass.append(Vector2i(gx, gy))
+		var want_glass: Array = Array(sc.expect_glass).duplicate()
+		want_glass.sort()
+		got_glass.sort()
+		if got_glass != want_glass:
+			fails.append("glass candies at %s, want %s" % [str(got_glass), str(want_glass)])
+	if sc.has("expect_seeds"):
+		var got_seeds: Array = board.seeds.keys()
+		var want_seeds: Array = Array(sc.expect_seeds).duplicate()
+		want_seeds.sort()
+		got_seeds.sort()
+		if got_seeds != want_seeds:
+			fails.append("seeds at %s, want %s" % [str(got_seeds), str(want_seeds)])
 	if sc.get("expect_no_holes", false):
 		var holes: int = 0
 		for gx in range(board.GRID_WIDTH):
