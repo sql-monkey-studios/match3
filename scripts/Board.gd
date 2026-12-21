@@ -91,6 +91,7 @@ const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
 const BOLT_TIME: float = 0.25      # chain lightning bolt animation (#185), scaled by _anim
 const BLAST_TIME: float = 0.4       # Blast upgrade explosion burst (#313), scaled by _anim
+const SHARD_TIME: float = 0.3       # glass shard flight (#122), scaled by _anim
 const CONVERT_TIME: float = 0.45    # Magnet recolor flash (#320), scaled by _anim
 
 
@@ -270,6 +271,10 @@ var _color_sense_overlay: ColorSenseOverlay = null
 var _lightning_overlay: LightningOverlay = null
 var _blast_overlay: BlastOverlay = null
 var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
+var _glass_overlay: GlassOverlay = null
+# Glass shatters left in this move (#122): restored when the move's cascade ends
+# (and when a consumable use starts), never saved.
+var _glass_budget: int = Glass.SHATTERS_PER_MOVE
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -366,6 +371,10 @@ func _ready() -> void:
 	_blast_overlay.name = "BlastOverlay"
 	_blast_overlay.z_index = 4
 	add_child(_blast_overlay)
+	_glass_overlay = GlassOverlay.new()
+	_glass_overlay.name = "GlassOverlay"
+	_glass_overlay.z_index = 4
+	add_child(_glass_overlay)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -916,6 +925,7 @@ func spawn_cotton_candy_tiles() -> void:
 		attempts += 1
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		_seed_or_crumble()
+	_strip_blackout_glass()
 
 
 # Spreading Cotton Candy boss helper: pick a random eligible tile and convert
@@ -1582,6 +1592,10 @@ func _resolve_cascade() -> void:
 					activated_cells[c] = true
 					_activate_super_candy(ct, c, wave)
 					keep_chaining = true  # new destroys may have been added
+			# Glass (#122): shells among the popping cells shatter. Their shards may
+			# hit supers or be followed by blasts over more glass, so go round again.
+			if not _shatter_glass(matches, wave).is_empty():
+				keep_chaining = true
 		# Merge activation carry-forward state into cascade-scoped vars.
 		if wave.combo_seed_added > 0:
 			combo_seed_bonus += wave.combo_seed_added
@@ -1704,6 +1718,7 @@ func _resolve_cascade() -> void:
 		# Blast explosion (#313): starts as the blasted cells pop and plays over the pop.
 		if wave.has("blast_centers") and is_inside_tree() and _blast_overlay != null:
 			_blast_overlay.play(wave.blast_centers, func(bc: Vector2i) -> Vector2: return _grid_to_pos(bc.x, bc.y), float(TILE_SIZE), _anim(BLAST_TIME))
+		_play_shards(wave.get("shard_paths", []))
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
@@ -1814,6 +1829,8 @@ func _resolve_cascade() -> void:
 	# settles too (#321).
 	if last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS or gravity_frozen:
 		await _settle_board(gravity_direction, wave_boss_active)
+	_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+	_strip_blackout_glass()
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
 	# unchanged from previous emit but threshold may have moved).
@@ -2270,6 +2287,7 @@ func strip_blackout_effects() -> void:
 			if t != null and _is_blackout_tile(t as Tile):
 				(t as Tile).set_shiny(false)
 				(t as Tile).set_charged(false)
+				(t as Tile).set_glass(false)
 
 
 # Charge Rate (#189), fresh round start: charge one random plain candy per copy.
@@ -2612,8 +2630,8 @@ func _place_spark_wildcards(cells: Array) -> void:
 # --- Chain lightning (#185) -------------------------------------------------
 
 # A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb, cotton
-# candy or stone, and not in `blocked` (cells already popping this wave, super
-# spawn cells). Stones are excluded; future obstacles (glass, seeds) extend this one predicate.
+# candy, stone or glass (grill Q41), and not in `blocked` (cells already popping this
+# wave, super spawn cells). Future obstacles (seeds) extend this one predicate.
 func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if not _in_bounds(cell) or blocked.has(cell):
 		return false
@@ -2623,7 +2641,7 @@ func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	var t: Tile = tile as Tile
 	if _is_blackout_shielded(cell):   # immune to bolts until it reaches the zone (#311)
 		return false
-	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone)
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass)
 
 
 # Charged candies popping in this wave's cascade (matched, in extra_destroys or in
@@ -2707,6 +2725,122 @@ func _fire_lightning(origins: Array, wave: Dictionary, blocked: Dictionary) -> A
 	if not hits.is_empty():
 		RunData.stat_add("lightning", hits.size())
 	return res.paths
+
+
+# --- Glass (#122) -----------------------------------------------------------
+
+# A shard may hit this cell: any candy (glass, super and wildcard included) or a
+# stone. Not a bomb, cotton candy (only the adjacent clear removes it), Blackout
+# candy above its zone, or a cell in `blocked` (already popping).
+func _is_shard_target(cell: Vector2i, blocked: Dictionary) -> bool:
+	if not _in_bounds(cell) or blocked.has(cell):
+		return false
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return false
+	var t: Tile = tile as Tile
+	if not t.is_stone and _is_blackout_shielded(cell):
+		return false
+	return not (t.is_bomb or t.is_cotton_candy)
+
+
+# Shatter every not-yet-shattered shell among `matches` and wave.extra_destroys
+# (the scored pops; void_destroys throw nothing), as far as the move's cap goes.
+# Shard hits join wave.extra_destroys, so they score like matched tiles and reach
+# stones, jelly and seeds through the wave. skip_supers: for consumables, which
+# pop without setting supers off. Adds wave.shattered and wave.shard_paths.
+# Returns the new hits.
+func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false) -> Array:
+	if not wave.has("shattered"):
+		wave["shattered"] = {}
+		wave["shard_paths"] = []
+	var shattered: Dictionary = wave.shattered
+	var blocked: Dictionary = {}
+	var origins: Array = []
+	for pool in [matches, wave.extra_destroys.keys()]:
+		for c in pool:
+			if blocked.has(c):
+				continue
+			blocked[c] = true
+			var tile = grid[c.x][c.y]
+			if tile != null and (tile as Tile).is_glass and not shattered.has(c):
+				origins.append(c)
+	for c in wave.void_destroys.keys():
+		blocked[c] = true
+	if origins.is_empty() or _glass_budget <= 0:
+		return []
+	var is_target: Callable = func(c: Vector2i) -> bool:
+		return _is_shard_target(c, blocked) and not (skip_supers and (grid[c.x][c.y] as Tile).is_super)
+	var is_glass: Callable = func(c: Vector2i) -> bool:
+		var t = grid[c.x][c.y]
+		return t != null and (t as Tile).is_glass
+	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget)
+	for c in res.shattered:
+		shattered[c] = true
+	_glass_budget -= res.shattered.size()
+	for h in res.hits:
+		wave.extra_destroys[h] = true
+	wave.shard_paths.append_array(res.paths)
+	RunData.stat_add("shatters", res.shattered.size())
+	var pops: int = res.hits.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
+	if pops > 0:
+		RunData.stat_add("shard_pops", pops)
+	return res.hits
+
+
+# Glass for the consumables that destroy candies themselves, outside the cascade
+# resolver. A use is a move, so it starts a fresh cap (the cascade that follows
+# shares it). Returns {"cells": `cells` plus the shard pops, "stones": stones the
+# shards hit (pass to _damage_jelly_for_consumable), "paths": for the overlay}.
+func _shatter_for_consumable(cells: Array) -> Dictionary:
+	_glass_budget = Glass.SHATTERS_PER_MOVE
+	var wave: Dictionary = {"extra_destroys": {}, "void_destroys": {}}
+	var out: Array = cells.duplicate()
+	out.append_array(_shatter_glass(cells, wave, true))
+	var stones: Array = _extract_stones(out)
+	return {"cells": out, "stones": stones, "paths": wave.shard_paths}
+
+
+func _play_shards(paths: Array) -> void:
+	if paths.is_empty() or not is_inside_tree() or _glass_overlay == null:
+		return
+	_glass_overlay.play(paths, func(c: Vector2i) -> Vector2: return _grid_to_pos(c.x, c.y), _anim(SHARD_TIME))
+
+
+# Blackout candy takes no shell, but a recolor (Magnet, Transmute, Color Convert,
+# a reshuffle) can turn a glass candy into one: drop it. Not done at the moment of
+# the recolor, so a glass candy already popping in that wave keeps its x2.
+func _strip_blackout_glass() -> void:
+	if RunData.blackout_color < 0:
+		return
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t != null and _is_blackout_tile(t as Tile):
+				(t as Tile).set_glass(false)
+
+
+# Wrap the plain candy at `cell` in a glass shell. Producers (#123), scenarios and
+# tests call this. False when the cell is empty or holds something that takes no
+# shell (super, wildcard, bomb, cotton candy, stone, Blackout candy, glass).
+func spawn_glass(cell: Vector2i) -> bool:
+	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
+		return false
+	var t: Tile = grid[cell.x][cell.y] as Tile
+	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t):
+		return false
+	t.set_glass(true)
+	_idle_seconds = 0.0
+	return true
+
+
+func count_glass() -> int:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and (grid[x][y] as Tile).is_glass:
+				n += 1
+	return n
 
 
 # The pop set without lightning-only cells: bolts don't peel jelly or clear
@@ -3169,7 +3303,7 @@ func _hatch_super(res: Dictionary) -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not _is_blackout_tile(t as Tile):
+			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -3251,6 +3385,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		var tile_score: float = BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color)
 		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
 		tile_score *= BoardScorer.sweet_spot_mult(c)
+		tile_score *= BoardScorer.glass_mult(tile)
 		base_total += tile_score
 	base_total += float(wave.bonus_chips)
 	# First Strike: first match of the round scores ×(1 + 0.75 × copies),
@@ -3483,6 +3618,7 @@ func _refill(direction: String = "down") -> void:
 #                                      "cc": cotton_candy }
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
 #   "ch": true marks a charged candy (#185, chain lightning); omitted when false
+#   "gl": true marks a glass candy (#122); omitted when false
 #   "sn" / "sm": a stone's hit points left / starting hit points (#116); omitted for candies
 #   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
@@ -3511,6 +3647,8 @@ func serialize() -> Dictionary:
 					cell["wc"] = true
 				if t.is_charged:
 					cell["ch"] = true
+				if t.is_glass:
+					cell["gl"] = true
 				if t.is_stone:
 					cell["sn"] = t.stone_hp      # hit points left (#116)
 					cell["sm"] = t.stone_max     # starting toughness, for the crack stage
@@ -3619,6 +3757,9 @@ func deserialize(data: Dictionary) -> void:
 			if cell.has("sn"):
 				var sn_hp: int = int(cell.get("sn", 1))
 				(tile as Tile).set_stone_state(sn_hp, int(cell.get("sm", sn_hp)))
+			# Last, so set_glass can refuse a save that puts a shell on a non-candy.
+			if cell.get("gl", false):
+				(tile as Tile).set_glass(true)
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 
@@ -3712,6 +3853,8 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
+	for c in pop_cells:
+		(grid[c.x][c.y] as Tile).set_glass(false)   # no shell on Blackout candy (#122)
 	# Silent mode (used by the round-init sweep — see clear_blackout_bottom_row_silent)
 	# skips score + tiles_scored so the round-start cleanup of stale blackout tiles
 	# from the prior round's grid doesn't credit progress on collect-color etc.
@@ -3901,6 +4044,7 @@ func _resolve_deadlock() -> void:
 	if not BoardMatcher.has_valid_move(grid, include_squares):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
 		_seed_or_crumble()
+	_strip_blackout_glass()
 	board_shuffled.emit()
 
 

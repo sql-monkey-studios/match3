@@ -28,6 +28,7 @@ class_name Scenarios
 #   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
+#   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
@@ -81,6 +82,8 @@ static func all() -> Array:
 	for cx in range(8):
 		for cy in range(8):
 			lightning_cap_charged.append(Vector2i(cx, cy))
+	# Glass (#122): every candy glass, so one swap chains to the cap.
+	var all_cells: Array = lightning_cap_charged
 	return [
 		{
 			"name": "row_clearer_baseline",
@@ -380,6 +383,39 @@ static func all() -> Array:
 			"expect": {"lightning_min": 24, "lightning_max": 24},
 		},
 		{
+			"name": "glass_shatter",
+			"about": "A glass candy in a match scores x2 and shatters into 1 to 3 shards (#122).",
+			"try": "Make the highlighted swap: the glass candy (clear pane) shatters and its shards pop up to 3 of its neighbours with the match.",
+			"jokers": [],
+			"glass": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1, "shatters_max": 1, "shard_pops_min": 1, "shard_pops_max": 3, "big_pop_min": 4},
+		},
+		{
+			"name": "glass_chain_cap",
+			"about": "Every candy is glass: one swap chains shatters until the cap of 10 per move (#122).",
+			"try": "Make the highlighted swap: shards break shell after shell and stop at 10. The rest of the board keeps its glass.",
+			"jokers": [],
+			"glass": all_cells,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 10, "shatters_max": 10, "shard_pops_min": 7},
+		},
+		{
+			"name": "glass_shards_crack_stone",
+			"about": "Shards are one hit on a stone they strike, diagonals included (#122).",
+			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters. Every candy its shards can reach is a stone, so the diagonal stones at the far left can only be cracked by a shard.",
+			"jokers": [],
+			"glass": [Vector2i(3, 4)],
+			"stones": {Vector2i(2, 3): 3, Vector2i(2, 4): 3, Vector2i(2, 5): 3, Vector2i(3, 3): 3,
+				Vector2i(3, 5): 3, Vector2i(4, 3): 3, Vector2i(4, 5): 3},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1},
+			"expect_stones": {Vector2i(2, 3): 2},
+		},
+		{
 			"name": "stone_cracks_and_falls",
 			"about": "A 2-hit stone above a match takes one hit and falls into the gap (#116).",
 			"try": "Make the highlighted swap: the 3-match on row 4 pops, the stone above it cracks once, then drops into the row-4 gap. It stays on the board.",
@@ -516,6 +552,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 		effect_ids.append(j.id)
 	var cells: Dictionary = sc.get("cells", {})
 	var charged: Array = sc.get("charged", [])
+	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
 	var grid: Array = []
 	for x in range(8):
@@ -528,6 +565,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				col.append({"t": int(v)})
 			if charged.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["ch"] = true
+			if glass.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["gl"] = true
 			if stones.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])

@@ -63,6 +63,7 @@ func run() -> int:
 	_test_charged_tile()
 	_test_lightning_board()
 	_test_stone()
+	_test_glass()
 	_test_seeds()
 	_test_seed_packets()
 	_test_gardener()
@@ -4765,3 +4766,295 @@ func _test_call_screen_ui() -> void:
 	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
 	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
 	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")
+
+
+# --- Glass (#122) ------------------------------------------------------------
+
+func _all_neighbours_plain(c: Vector2i) -> bool:
+	return c.x >= 0 and c.x < 8 and c.y >= 0 and c.y < 8
+
+
+func _is_neighbour8(a: Vector2i, b: Vector2i) -> bool:
+	return a != b and absi(a.x - b.x) <= 1 and absi(a.y - b.y) <= 1
+
+
+func _test_glass() -> void:
+	var saved_black: int = RunData.blackout_color
+	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_fs: bool = RunData.first_strike_used
+	var saved_sr: int = RunData.sugar_rush_charges
+	var saved_jokers: Array = RunData.joker_slots.duplicate()
+	var saved_ups: Dictionary = RunData.upgrade_counts.duplicate()
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	_test_glass_tile()
+	_test_glass_resolve()
+	_test_glass_board()
+	_test_glass_save()
+	RunData.blackout_color = saved_black
+	RunData.round_stats = saved_rs
+	RunData.first_strike_used = saved_fs
+	RunData.sugar_rush_charges = saved_sr
+	RunData.joker_slots = saved_jokers
+	RunData.upgrade_counts = saved_ups
+
+
+# The shell on a Tile: a candy still matches and swaps; anything that stops being a
+# plain candy drops the shell.
+func _test_glass_tile() -> void:
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	_check(not t.is_glass, "glass: tiles start without a shell")
+	t.set_glass(true)
+	_check(t.is_glass and not Board._is_unswappable(t), "glass: a glass candy can still be swapped")
+	var g: Array = _grid(["000"])
+	(g[1][0] as Tile).set_glass(true)
+	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "glass: a glass candy matches like the candy inside")
+	var drops: Dictionary = {
+		"stone": func(x: Tile) -> void: x.set_stone(true, 1),
+		"bomb": func(x: Tile) -> void: x.set_bomb(true, 5),
+		"cotton candy": func(x: Tile) -> void: x.set_cotton_candy(true),
+		"super": func(x: Tile) -> void: x.mark_super("4", []),
+		"wildcard": func(x: Tile) -> void: x.set_wildcard(true),
+	}
+	for kind in drops.keys():
+		var d: Tile = Tile.new()
+		_tiles.append(d)
+		d.set_glass(true)
+		(drops[kind] as Callable).call(d)
+		_check(not d.is_glass, "glass: becoming a %s drops the shell" % kind)
+
+
+# The pure shard and chain resolver.
+func _test_glass_resolve() -> void:
+	_check(Glass.SHATTERS_PER_MOVE == 10 and Glass.SHARDS_MIN == 1 and Glass.SHARDS_MAX == 3 and Glass.SCORE_MULT == 2.0,
+		"glass: 10 shatters per move, 1 to 3 shards, x2 score")
+	var rolls_ok: bool = true
+	var seen_rolls: Dictionary = {}
+	seed(5)
+	for _i in range(200):
+		var n: int = Glass.roll_shards()
+		seen_rolls[n] = true
+		rolls_ok = rolls_ok and n >= 1 and n <= 3
+	_check(rolls_ok and seen_rolls.size() == 3, "glass: the shard roll covers 1, 2 and 3 and nothing else")
+	var never: Callable = func(_c: Vector2i) -> bool: return false
+	var three: Callable = func() -> int: return 3
+	var origin := Vector2i(3, 3)
+	var res: Dictionary = Glass.resolve([origin], _all_neighbours_plain, never, 10, three)
+	var ok: bool = res.shattered == [origin] and res.hits.size() == 3 and res.paths.size() == 3
+	var distinct: Dictionary = {}
+	for h in res.hits:
+		distinct[h] = true
+		ok = ok and _is_neighbour8(origin, h)
+	_check(ok and distinct.size() == 3, "glass: one shatter throws its shards at distinct neighbours", str(res))
+	# Diagonals are neighbours: over many seeds a shard reaches one.
+	var diagonal: bool = false
+	for sd in range(1, 21):
+		seed(sd)
+		for h in Glass.resolve([origin], _all_neighbours_plain, never, 10, three).hits:
+			diagonal = diagonal or (h.x != origin.x and h.y != origin.y)
+	_check(diagonal, "glass: shards reach diagonal neighbours")
+	_check(Glass.resolve([Vector2i(0, 0)], _all_neighbours_plain, never, 10, func() -> int: return 9).hits.size() == 3,
+		"glass: a corner shatter has only its 3 neighbours to hit")
+	var none: Dictionary = Glass.resolve([origin], never, never, 10, three)
+	_check(none.shattered == [origin] and none.hits.is_empty(), "glass: a shell with no target still shatters")
+	# Chains: every candy glass stops at the cap, whatever the seed.
+	var capped: bool = true
+	for sd in range(1, 31):
+		seed(sd)
+		var all_glass: Dictionary = Glass.resolve([origin], _all_neighbours_plain, _all_neighbours_plain, 10, three)
+		var shells: Dictionary = {origin: true}
+		for h in all_glass.hits:
+			shells[h] = true
+		# Every shell a shard breaks is one of the 10: none is broken past the cap.
+		capped = capped and all_glass.shattered.size() == 10 and shells.size() == 10
+	_check(capped, "glass: a chain stops at 10 shatters and no shard breaks an 11th shell")
+	var line: Array = []
+	for x in range(8):
+		line.append(Vector2i(x, 0))
+		line.append(Vector2i(x, 7))
+	var over: Dictionary = Glass.resolve(line, _all_neighbours_plain, _all_neighbours_plain, 10,
+		func() -> int: return 1)
+	var over_glass: int = 0
+	for h in over.hits:
+		if not line.has(h):
+			over_glass += 1
+	_check(over.shattered.size() == 10 and over.shattered == line.slice(0, 10) and over_glass == 0,
+		"glass: with more matched shells than the cap, only the first 10 throw shards and no new shell is targeted")
+	var spent: Dictionary = Glass.resolve([origin], _all_neighbours_plain, never, 0, three)
+	_check(spent.shattered.is_empty() and spent.hits.is_empty(), "glass: nothing is thrown once the cap is spent")
+
+
+# Board side on a Board.new() grid: placement, targets, the wave step, scoring.
+func _test_glass_board() -> void:
+	var b: Board = _stone_board()
+	(b.grid[0][0] as Tile).mark_super("4", [])
+	(b.grid[1][0] as Tile).set_bomb(true, 5)
+	(b.grid[2][0] as Tile).set_cotton_candy(true)
+	(b.grid[3][0] as Tile).set_wildcard(true)
+	b.spawn_stone(Vector2i(4, 0), 2)
+	_check(b.spawn_glass(Vector2i(4, 4)) and (b.grid[4][4] as Tile).is_glass, "glass: spawn_glass wraps a plain candy")
+	var refused: bool = true
+	for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0), Vector2i(4, 4), Vector2i(-1, 0)]:
+		refused = refused and not b.spawn_glass(c)
+	_check(refused and b.count_glass() == 1, "glass: spawn_glass refuses supers, bombs, cotton candy, wildcards, stones, glass and off board")
+	# Shard targets.
+	var blocked: Dictionary = {Vector2i(6, 6): true}
+	_check(b._is_shard_target(Vector2i(5, 5), blocked) and b._is_shard_target(Vector2i(4, 4), blocked)
+		and b._is_shard_target(Vector2i(4, 0), blocked) and b._is_shard_target(Vector2i(0, 0), blocked)
+		and b._is_shard_target(Vector2i(3, 0), blocked), "shard target: candy, glass, stone, super and wildcard")
+	_check(not b._is_shard_target(Vector2i(1, 0), blocked) and not b._is_shard_target(Vector2i(2, 0), blocked)
+		and not b._is_shard_target(Vector2i(6, 6), blocked) and not b._is_shard_target(Vector2i(8, 0), blocked),
+		"shard target: not a bomb, cotton candy, a popping cell or off board")
+	_check(not b._is_bolt_target(Vector2i(4, 4), {}), "glass: chain lightning skips a glass candy (Q41)")
+	# Blackout candy takes no effects.
+	RunData.blackout_color = (b.grid[5][2] as Tile).type
+	_check(not b.spawn_glass(Vector2i(5, 2)) and not b._is_shard_target(Vector2i(5, 2), {}),
+		"glass: Blackout candy takes no shell and is immune to shards above the zone")
+	(b.grid[4][4] as Tile).type = RunData.blackout_color
+	b.strip_blackout_effects()
+	_check(not (b.grid[4][4] as Tile).is_glass, "glass: a fresh Blackout round strips shells from the blacked-out color")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
+	# A deadlock shuffle re-rolls colors: a glass candy that turns Blackout loses its shell.
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+			(b.grid[x][y] as Tile).set_glass(true)
+	_check(not BoardMatcher.has_valid_move(b.grid, false), "glass: the shuffle test board starts deadlocked")
+	RunData.blackout_color = 5
+	seed(122)
+	b._resolve_deadlock()
+	var blacked: int = 0
+	var blacked_glass: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var shuffled: Tile = b.grid[x][y] as Tile
+			if shuffled.type == RunData.blackout_color:
+				blacked += 1
+				blacked_glass += 1 if shuffled.is_glass else 0
+	_check(blacked > 0 and blacked_glass == 0, "glass: a deadlock shuffle leaves no shell on Blackout candy",
+		"%d blacked, %d still glass" % [blacked, blacked_glass])
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
+	# x2 per tile, stacking with Sweet Spot.
+	b.grid = _grid([])
+	var plain: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	b.spawn_glass(Vector2i(0, 0))
+	_check(plain == 10 and b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 20, "glass: a glass candy scores x2")
+	_check(b._score_wave([Vector2i(0, 0), Vector2i(1, 0)], _lightning_wave()) == 30, "glass: only the glass tile is doubled")
+	_free_board_tiles(b)
+
+	# The wave step: a matched shell throws shards into extra_destroys.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(3, 3))
+	var matches: Array = [Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3)]
+	var wave: Dictionary = _lightning_wave()
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	RunData.round_stats = {}
+	seed(3)
+	var hits: Array = b._shatter_glass(matches, wave)
+	var ok: bool = hits.size() >= 1 and hits.size() <= 3
+	for h in hits:
+		ok = ok and wave.extra_destroys.has(h) and not matches.has(h) and _is_neighbour8(Vector2i(3, 3), h)
+	_check(ok and wave.extra_destroys.size() == hits.size(), "glass wave: shard pops join extra_destroys and skip matched cells", str(hits))
+	_check(b._glass_budget == 9 and int(RunData._stats_cur().get("shatters", 0)) == 1
+		and int(RunData._stats_cur().get("shard_pops", 0)) == hits.size(), "glass wave: spends one of the 10 and counts the stats")
+	_check(wave.get("shard_paths", []).size() == hits.size(), "glass wave: records one path per shard for the overlay")
+	_check(b._shatter_glass(matches, wave).is_empty() and b._glass_budget == 9, "glass wave: a shell shatters once")
+	_free_board_tiles(b)
+	# A recolor can turn a glass candy into Blackout candy: the shell goes.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(1, 1))
+	b.spawn_glass(Vector2i(2, 2))
+	(b.grid[1][1] as Tile).set_type(0)
+	RunData.blackout_color = 0
+	b._strip_blackout_glass()
+	_check(not (b.grid[1][1] as Tile).is_glass and (b.grid[2][2] as Tile).is_glass,
+		"glass: a candy recolored to the Blackout color loses its shell")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+	# A blast or super clear breaks a shell; an unscored (Void) destroy throws nothing.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(1, 1))
+	b.spawn_glass(Vector2i(6, 6))
+	wave = _lightning_wave()
+	wave.extra_destroys[Vector2i(1, 1)] = true
+	wave.void_destroys[Vector2i(6, 6)] = true
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([], wave)
+	_check(b._glass_budget == 9 and wave.shattered.has(Vector2i(1, 1)) and not wave.shattered.has(Vector2i(6, 6)),
+		"glass wave: a blasted shell shatters, a Voided one does not")
+	_free_board_tiles(b)
+	# A shard on a stone is one hit; shard cells peel jelly like matched ones.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(0, 0))
+	for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		b.spawn_stone(c, 3)
+	wave = _lightning_wave()
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	var shard_pops_before: int = int(RunData._stats_cur().get("shard_pops", 0))
+	hits = b._shatter_glass([Vector2i(0, 0)], wave)
+	_check(int(RunData._stats_cur().get("shard_pops", 0)) == shard_pops_before, "glass wave: a shard on a stone is not counted as a shard pop")
+	var cells: Array = hits.duplicate()
+	var direct: Array = b._extract_stones(cells)
+	_check(cells.is_empty() and direct.size() == hits.size(), "glass wave: a shard on a stone is a hit, not a pop")
+	b._hit_stone_cells([Vector2i(0, 0)], direct)
+	_check((b.grid[1][0] as Tile).stone_hp == 2, "glass wave: shatter plus shard is still one hit per stone per wave")
+	_check(b._layer_cells(hits, wave) == hits, "glass wave: shard cells peel jelly, water seeds and clear cotton candy")
+	_free_board_tiles(b)
+
+	# Consumables: shells among the destroyed cells shatter; a fresh budget per use; supers are left alone.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(3, 3))
+	for d in Lightning.DIRS8:
+		(b.grid[3 + d.x][3 + d.y] as Tile).mark_super("4", [])
+	(b.grid[4][4] as Tile).clear_super()
+	b._glass_budget = 0
+	var used: Dictionary = b._shatter_for_consumable([Vector2i(3, 3)])
+	_check(used.cells == [Vector2i(3, 3), Vector2i(4, 4)] and used.stones.is_empty() and b._glass_budget == 9,
+		"glass consumable: starts a fresh 10 and shards skip supers it could not set off", str(used))
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	used = b._shatter_for_consumable([Vector2i(3, 3)])
+	_check(used.cells == [Vector2i(3, 3)], "glass consumable: no shell, no shards")
+	_free_board_tiles(b)
+	b.free()
+
+
+# The shell survives the mid-round save; old saves load as plain candy.
+func _test_glass_save() -> void:
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			col.append(null)
+		cols.append(col)
+	cols[0][0] = {"t": 1}
+	cols[0][1] = {"t": 2, "gl": true, "ch": true, "sh": true}
+	rb.deserialize({"grid": cols, "jelly": []})
+	_check((rb.grid[0][1] as Tile).is_glass and (rb.grid[0][1] as Tile).is_charged and (rb.grid[0][1] as Tile).is_shiny
+		and not (rb.grid[0][0] as Tile).is_glass, "glass save: the shell loads with the candy; a save without the key has none")
+	var data: Dictionary = rb.serialize()
+	_check(data.grid[0][1].get("gl", false) == true and not data.grid[0][0].has("gl"), "glass save: gl is written only for glass candies")
+	var rb2: Board = Board.new()
+	rb2.grid = _empty_board_grid()
+	rb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb2.grid[0][1] as Tile).is_glass and (rb2.grid[0][1] as Tile).type == 2 and not (rb2.grid[0][0] as Tile).is_glass,
+		"glass save: round-trips through JSON")
+	# Scenario boards place shells with the `glass` key.
+	var sd: Dictionary = Scenarios.board_data({"glass": [Vector2i(2, 3)]})
+	_check(sd.grid[2][3].get("gl", false) == true and not sd.grid[0][0].has("gl"), "glass: the scenario `glass` key places shells")
+	_free_board_tiles(rb)
+	_free_board_tiles(rb2)
+	rb.free()
+	rb2.free()

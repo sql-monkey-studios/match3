@@ -1,0 +1,83 @@
+# godot --headless --path . -s tests/run.gd (glass checks and total)
+PASS  glass: tiles start without a shell
+PASS  glass: a glass candy can still be swapped
+PASS  glass: a glass candy matches like the candy inside
+PASS  glass: becoming a stone drops the shell
+PASS  glass: becoming a bomb drops the shell
+PASS  glass: becoming a cotton candy drops the shell
+PASS  glass: becoming a super drops the shell
+PASS  glass: becoming a wildcard drops the shell
+PASS  glass: 10 shatters per move, 1 to 3 shards, x2 score
+PASS  glass: the shard roll covers 1, 2 and 3 and nothing else
+PASS  glass: one shatter throws its shards at distinct neighbours
+PASS  glass: shards reach diagonal neighbours
+PASS  glass: a corner shatter has only its 3 neighbours to hit
+PASS  glass: a shell with no target still shatters
+PASS  glass: a chain stops at 10 shatters and no shard breaks an 11th shell
+PASS  glass: with more matched shells than the cap, only the first 10 throw shards and no new shell is targeted
+PASS  glass: nothing is thrown once the cap is spent
+PASS  glass: spawn_glass wraps a plain candy
+PASS  glass: spawn_glass refuses supers, bombs, cotton candy, wildcards, stones, glass and off board
+PASS  glass: chain lightning skips a glass candy (Q41)
+PASS  glass: Blackout candy takes no shell and is immune to shards above the zone
+PASS  glass: a fresh Blackout round strips shells from the blacked-out color
+PASS  glass: a glass candy scores x2
+PASS  glass: only the glass tile is doubled
+PASS  glass wave: shard pops join extra_destroys and skip matched cells
+PASS  glass wave: spends one of the 10 and counts the stats
+PASS  glass wave: records one path per shard for the overlay
+PASS  glass wave: a shell shatters once
+PASS  glass: a candy recolored to the Blackout color loses its shell
+PASS  glass wave: a blasted shell shatters, a Voided one does not
+PASS  glass wave: a shard on a stone is not counted as a shard pop
+PASS  glass wave: a shard on a stone is a hit, not a pop
+PASS  glass wave: shatter plus shard is still one hit per stone per wave
+PASS  glass wave: shard cells peel jelly, water seeds and clear cotton candy
+PASS  glass consumable: starts a fresh 10 and shards skip supers it could not set off
+PASS  glass consumable: no shell, no shards
+PASS  glass save: the shell loads with the candy; a save without the key has none
+PASS  glass save: gl is written only for glass candies
+PASS  glass save: round-trips through JSON
+PASS  glass: the scenario `glass` key places shells
+1430 passed, 0 failed
+
+# godot --headless --path . -s tools/scenario_runner.gd -- --all
+PASS  call_hooks  (round_start, boss, round_end and the three buys reach the call link)
+PASS  row_clearer_baseline  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  mirror_row_clearer  (score 160, big_pop 16, supers 1, swaps 1, gold_gain 0)
+PASS  polish_row_clearer  (score 160, big_pop 16, supers 1, swaps 1, gold_gain 0)
+PASS  mirror_incompatible  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  relay_super_to_super  (score 170, big_pop 14, supers 1, swaps 1, gold_gain 0)
+PASS  relay_on_match_to_super  (score 240, big_pop 9, supers 0, swaps 1, gold_gain 3)
+PASS  edge_case_row  (score 120, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  corner_pocket_swap  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  ground_floor_row  (score 130, big_pop 4, supers 0, swaps 1, gold_gain 0)
+PASS  plumb_line_swap  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  jelly_farmer_peel  (score 105, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  charger_refill  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  stonemason_refill  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  hot_cells_pile_up  (score 135, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  hot_cells_upgrades  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  hot_cells_matchless  (score 0, big_pop 0, supers 0, swaps 1, gold_gain 0)
+PASS  leftover_taper  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 64)
+PASS  challenge_big_pop  (score 100, big_pop 10, supers 0, swaps 1, gold_gain 79)
+PASS  challenge_missed  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 64)
+PASS  blast_upgrade  (score 100, big_pop 10, supers 0, swaps 1, gold_gain 0)
+PASS  spark_upgrade  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  spark_upgrade_not_yet  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_upgrade  (score 60, big_pop 6, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_basic  (score 60, big_pop 6, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_long_bolt  (score 80, big_pop 8, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_fork  (score 200, big_pop 15, supers 0, swaps 1, gold_gain 0)
+PASS  charge_rate_start  (score 120, big_pop 9, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_chain  (score 90, big_pop 9, supers 0, swaps 1, gold_gain 0)
+PASS  lightning_cap  (score 380, big_pop 27, supers 0, swaps 1, gold_gain 0)
+PASS  glass_shatter  (score 100, big_pop 6, supers 0, swaps 1, gold_gain 0)
+PASS  glass_chain_cap  (score 200, big_pop 10, supers 0, swaps 1, gold_gain 0)
+PASS  glass_shards_crack_stone  (score 60, big_pop 5, supers 0, swaps 1, gold_gain 0)
+PASS  stone_cracks_and_falls  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  stone_breaks  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  stone_ignores_far_match  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  freeze_frame_settles  (score 60, big_pop 3, supers 1, swaps 1, gold_gain 0)
+PASS  relay_inactive  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+38 passed, 0 failed, 38 total
