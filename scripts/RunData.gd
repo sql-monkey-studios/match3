@@ -1235,7 +1235,8 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0, "paint_repainted": 0, "paint_cascades": 0,
+		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0,
+		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier

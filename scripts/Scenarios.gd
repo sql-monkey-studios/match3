@@ -85,6 +85,11 @@ static func all() -> Array:
 	var paint_instant_board: Dictionary = paint_board.duplicate()
 	paint_instant_board[Vector2i(2, 7)] = 5
 	paint_instant_board[Vector2i(3, 7)] = 5
+	# Paint (#136): the repaint at (0,7) completes a 3-match in the bottom-left corner.
+	var paint_corner_board: Dictionary = paint_board.duplicate()
+	paint_corner_board[Vector2i(1, 7)] = 5
+	paint_corner_board[Vector2i(2, 7)] = 5
+	paint_corner_board[Vector2i(3, 7)] = 0   # its base color is 5, which would pre-match
 	# Geode (#120): a 1-hit stone under the row-4 match, so a glass candy dropped in
 	# its cell stays there; (3,5) and (4,6) keep any dropped color from matching.
 	var geode_board: Dictionary = plain_match_board.duplicate()
@@ -263,6 +268,16 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
 			"expect": {"paint_repainted_min": 1, "paint_repainted_max": 1, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
+			"name": "paint_cascade_not_swap_match",
+			"about": "Paint + Corner Pocket: the swap's own match is mid-board, so no swap comes back; the repaint's corner match is a follow-up, so it earns no refund either (#136).",
+			"try": "Make the highlighted swap. The repaint completes a 3-match in the bottom-left corner and it pops, but Corner Pocket pays nothing: only the swap's own match counts.",
+			"jokers": ["paint", "corner_pocket"],
+			"cells": paint_corner_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "corner_refunds_max": 0},
 		},
 		{
 			"name": "hot_cells_pile_up",

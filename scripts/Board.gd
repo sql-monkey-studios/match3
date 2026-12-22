@@ -291,6 +291,9 @@ var _glass_overlay: GlassOverlay = null
 # Glass shatters left in this move (#122): restored when the move's cascade ends
 # (and when a consumable use starts), never saved.
 var _glass_budget: int = Glass.SHATTERS_PER_MOVE
+# Paint (#136): true from a match swap's first cascade until _paint_after_swap ends, so the
+# glass shatter cap (above) is shared with the repaint cascade instead of reset between them.
+var _swap_budget_hold: bool = false
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
@@ -782,6 +785,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# Idle hint: clear on any successful swap.
 		_clear_idle_hint()
 		_swap_in_progress = true
+		_swap_budget_hold = RunData.count_joker_copies("paint") > 0
 		await _resolve_cascade()
 		_swap_in_progress = false
 		# Paint (#136): only on this match branch, before the move is spent.
@@ -1402,7 +1406,7 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 
 # --- Cascade resolution -----------------------------------------------------
 
-func _resolve_cascade() -> void:
+func _resolve_cascade(start_depth: int = 0) -> void:
 	# cascade_depth is 0-based: depth 0 is the first match resolution after
 	# the player's swap, depth 1 is the first cascading follow-up, etc.
 	# Cascade Bonus (if owned) scales only depth >= 1 — the initial match
@@ -1424,8 +1428,11 @@ func _resolve_cascade() -> void:
 	#                        (intersection) starts a spin (gravity_spin) that
 	#                        rotates it one step after every wave; resets when
 	#                        the cascade ends (local var).
-	var cascade_depth: int = 0
-	_lightning_budget = Lightning.POPS_PER_SWAP_CAP   # chain lightning cap is per swap (#185)
+	# start_depth > 0 continues a swap's chain (Paint's repaint cascade, #136): the matches it
+	# pops are follow-ups, not the swap's own match, and the per-swap lightning budget carries on.
+	var cascade_depth: int = start_depth
+	if start_depth == 0:
+		_lightning_budget = Lightning.POPS_PER_SWAP_CAP   # chain lightning cap is per swap (#185)
 	var combo_seed_bonus: int = 0
 	var mult_surge_bonus: int = 0
 	var gravity_frozen: bool = false
@@ -1450,7 +1457,7 @@ func _resolve_cascade() -> void:
 	# one step after EVERY wave for the rest of this cascade. Consumable waves
 	# (Cherry Pick etc.) never set it, so they do not spin.
 	var gravity_spin: bool = false
-	if _gravity_flip_carry > 0:
+	if _gravity_flip_carry > 0 and start_depth == 0:   # the next swap's, not the repaint cascade's
 		# Carried over from a polished Gravity Flip: the spin starts this cascade.
 		gravity_spin = true
 		gravity_direction = next_spin_direction(gravity_direction)
@@ -1847,7 +1854,8 @@ func _resolve_cascade() -> void:
 	# settles too (#321).
 	if last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS or gravity_frozen:
 		await _settle_board(gravity_direction, wave_boss_active)
-	_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+	if not _swap_budget_hold:
+		_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
 	_strip_blackout_glass()
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
@@ -1864,8 +1872,10 @@ func _resolve_cascade() -> void:
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 	# Re-roll the pending gravity direction so the HUD arrow updates before
-	# the player's next swap. No-op for non-gravity-shift rounds.
-	roll_pending_gravity_direction()
+	# the player's next swap. No-op for non-gravity-shift rounds. A repaint cascade (Paint,
+	# #136) keeps the arrow the HUD already shows for the next swap.
+	if start_depth == 0:
+		roll_pending_gravity_direction()
 
 
 # Gravity, blackout and bomb passes, then refill: the full settle that leaves the
@@ -3686,7 +3696,10 @@ func _paint_repaint() -> int:
 	var color: int = paint_color_override if paint_color_override >= 0 else RunData.paint_color_for_run()
 	var cells: Array = _paint_pick(color, RunData.paint_candy_count(copies))
 	for c in cells:
-		(grid[c.x][c.y] as Tile).set_type(color)
+		var t: Tile = grid[c.x][c.y] as Tile
+		var old_type: int = t.type
+		t.set_type(color)
+		t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Magnet (#320)
 	if not cells.is_empty():
 		RunData.stat_add("paint_repainted", cells.size())
 	return cells.size()
@@ -3696,14 +3709,21 @@ func _paint_repaint() -> int:
 # those matches pop and score through one more cascade, run the way the swap path runs it.
 # One repaint per swap; the extra cascade never repaints again.
 func _paint_after_swap() -> void:
+	await _paint_after_swap_inner()
+	_swap_budget_hold = false
+	_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+
+
+func _paint_after_swap_inner() -> void:
 	if _paint_repaint() == 0:
 		return
 	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
 		await _resolve_deadlock()
 		return
+	await get_tree().create_timer(_anim(CONVERT_TIME)).timeout   # let the recolor flash play
 	RunData.stat_add("paint_cascades", 1)   # the repaint set off a match
 	_swap_in_progress = true
-	await _resolve_cascade()
+	await _resolve_cascade(1)   # a follow-up of the swap, so "not via cascade" jokers do not fire again
 	_swap_in_progress = false
 
 
