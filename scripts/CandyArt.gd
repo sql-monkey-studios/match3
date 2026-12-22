@@ -188,7 +188,7 @@ static func icon_svg(type: int, c: Color) -> String:
 	var shine: String = ""
 	for p in gloss(pts):
 		shine += "  <path d=\"%s\" fill=\"url(#s)\"/>\n" % _svg_path(p)
-	return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+	var svg: String = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
     <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60">
       <stop offset="0" stop-color="#%s"/>
@@ -205,6 +205,7 @@ static func icon_svg(type: int, c: Color) -> String:
 %s</svg>
 """ % [top_color(c).to_html(false), mid_color(c).to_html(false), low_color(c).to_html(false),
 		mid_color(c).lerp(top_color(c), 0.45).to_html(false), _svg_path(pts), rim_color(c).to_html(false), shine]
+	return svg.replace("\r", "")   # a Windows checkout of this file adds them
 
 
 static func _svg_path(pts: PackedVector2Array) -> String:
