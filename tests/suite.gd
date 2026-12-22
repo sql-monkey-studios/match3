@@ -62,6 +62,7 @@ func run() -> int:
 	_test_call_ui_layout()
 	_test_leftover_taper()
 	_test_upgrades()
+	_test_wider_selection()
 	_test_lightning()
 	_test_charged_tile()
 	_test_lightning_board()
@@ -828,8 +829,8 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 
 
 # Catalog ids with no handler reference outside their catalog file (currently none;
-# the scaffolded VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT / WIDER_SELECTION consts
-# are not catalog entries, so they never reach this check).
+# the scaffolded VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT consts are not catalog
+# entries, so they never reach this check).
 # reason; a listed id that DOES have a handler fails (stale entry).
 const NO_HANDLER_ALLOWLIST: Dictionary = {
 }
@@ -2888,6 +2889,54 @@ func _test_upgrades() -> void:
 	sb2.free()
 	RunData.upgrade_counts = saved_counts
 	RunData.gold = saved_gold
+
+
+# --- Wider Selection voucher: shops offer 4 items (#143) ---------------------
+
+func _test_wider_selection() -> void:
+	var saved_vouchers: Array = RunData.purchased_vouchers
+	var v: Dictionary = Vouchers.by_id(Vouchers.VOUCHER_WIDER_SELECTION)
+	_check(not v.is_empty() and v.id == "wider_selection" and v.name == "Wider Selection", "143: Wider Selection is in the voucher catalog")
+	_check(int(v.get("cost", 0)) == 150 and v.get("category", "") == "voucher" and v.get("is_voucher", false) == true,
+		"143: Wider Selection costs 150 and is a voucher")
+	_check(Vouchers.available([]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is offered while unowned")
+	_check(not Vouchers.available(["wider_selection"]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is not offered once owned")
+	var latin: bool = true
+	for t in [str(v.get("name", "")), str(v.get("description", ""))]:
+		for i in range(t.length()):
+			latin = latin and t.unicode_at(i) <= 0xFF
+	_check(latin, "143: Wider Selection text has no glyph above U+00FF")
+	RunData.purchased_vouchers = []
+	_check(RunData.effective_shop_offer_count() == 3, "143: a shop offers 3 items without the voucher")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_WIDER_SELECTION]
+	_check(RunData.effective_shop_offer_count() == 4, "143: a shop offers 4 items with the voucher")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_NEGATIVE_MIRROR, Vouchers.VOUCHER_BARGAIN_HUNTER]
+	_check(RunData.effective_shop_offer_count() == 3, "143: other vouchers leave the shop at 3 items")
+	RunData.purchased_vouchers = saved_vouchers
+	# Layout: 3 cards keep their old places; 4 cards plus the voucher card fit the
+	# 1280-wide screen without overlapping each other.
+	var shop_script = load("res://scripts/Shop.gd")
+	var three: Array = shop_script.card_slots(3)
+	_check(three == [Vector2(50, 280), Vector2(340, 280), Vector2(630, 280), Vector2(920, 280)], "143: three cards keep the old layout")
+	for n in [3, 4]:
+		var slots: Array = shop_script.card_slots(n)
+		var ok: bool = slots.size() == n + 1
+		for i in range(slots.size()):
+			var r := Rect2(slots[i].x, 272.0, slots[i].y, 322.0)
+			ok = ok and r.position.x >= 50.0 and r.end.x <= 1200.0 and slots[i].y >= 200.0
+			if i > 0:
+				ok = ok and slots[i].x >= slots[i - 1].x + slots[i - 1].y   # no overlap with the card on its left
+		_check(ok, "143: %d cards + the voucher card fit side by side" % n)
+	# Card4 exists in the scene with the same child nodes as Card1..3.
+	var packed := load("res://scenes/Shop.tscn") as PackedScene
+	var root: Node = packed.instantiate()
+	var card4: Node = root.get_node_or_null("Card4")
+	var kids_ok: bool = card4 != null
+	if kids_ok:
+		for nm in ["NameLabel", "TypeLabel", "DescLabel", "CostLabel", "BuyButton"]:
+			kids_ok = kids_ok and card4.get_node_or_null(nm) != null
+	_check(kids_ok, "143: Shop.tscn has Card4 with the card child nodes")
+	root.free()
 
 
 func _test_leftover_taper() -> void:
