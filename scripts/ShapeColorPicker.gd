@@ -73,7 +73,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 
 		# Hover: brighten border.
 		card.mouse_entered.connect(func() -> void:
-			sb.border_color = AeroTheme.color("ink")
+			sb.border_color = AeroTheme.color("well_hover")
 			sb.border_width_left = 3
 			sb.border_width_right = 3
 			sb.border_width_top = 3

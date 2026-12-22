@@ -122,7 +122,7 @@ deployable after every PR; a mix of old and new screens in between is accepted.
 | 1 | **Theme foundation** | `AeroStyle` palette (day and night value for every token), stylebox factories, project theme with opt-in type variations, Nunito, saved mood preference (no toggle shown yet). Playtest screenshots of every screen in either mood. Only the font changes on existing screens. | new `scripts/AeroStyle.gd`, `scripts/AeroTheme.gd`, `assets/theme/`, `assets/fonts/`; `project.godot`, `Settings.gd`, `PlaytestBoot.gd` and its hooks, tests | - |
 | 2 | **Glossy candies** | Gloss pass for the 6 shapes and every special, palette retune, HUD SVGs, `shape_color_hex` | `Tile.gd`, `GameUI.gd`, `assets/icons/candies/`, `tests/suite.gd` (pins the hex values) | 1 |
 | 3 | **Backdrop, Settings and title screen** | `AeroBackdrop` (sky, hills, bubbles, night layer); first two screens converted; Day / Night toggle shown; glossary modal, opt-in per caller | new `AeroBackdrop`, `SettingsScreen.gd`, `StartMenu.gd`, `GameUI.gd` | 1 |
-| 4 | **Round screen** | `Main` and `RoundIntro`: backdrop, glass HUD, board well, joker slots, tooltips, result overlay, joker / colour / Joker Wax pickers, Feedback modal, inline HUD text colours | `Main.tscn`, `Main.gd`, `RoundIntro.*`, `JokerHud.gd`, `JokerPicker.gd`, `ShapeColorPicker.gd`, `FeedbackOverlay.gd`, `GameUI.gd`, `RunData.gd` (HUD text), `tests/suite.gd`: conflict-risk | 2, 3 |
+| 4 | **Round screen** | `Main` and `RoundIntro`: backdrop, glass HUD, board well, joker slots, tooltips, result overlay, joker / colour / Joker Wax pickers, inline HUD text colours | `Main.tscn`, `Main.gd`, `RoundIntro.*`, `JokerHud.gd`, `JokerPicker.gd`, `ShapeColorPicker.gd`, `FeedbackOverlay.gd`, `GameUI.gd`, `RunData.gd` (HUD text), `tests/suite.gd`: conflict-risk | 2, 3 |
 | 5 | **Shop** | Backdrop, glass cards with rarity rim, gel buttons, upgrade row | `Shop.tscn`, `Shop.gd`, `GameUI.gd`: conflict-risk | 4, and #143 merged |
 | 6 | **Juice** | Bubble pops, super sparkle, gold shine, score popups, hover tweens, reduce-motion setting | `Board.gd` pop sites, new FX scene, `Settings.gd`: conflict-risk | 4, 5 |
 
@@ -180,3 +180,5 @@ SFX stays separate, next to #171 / #170. `DebugMenu` is out of scope (dev only).
 - **Glyphs.** New decorative text must stay inside Latin-1 (web tofu).
 - **Scope creep.** Keep each phase to its row; art polish beyond it goes
   to new issues.
+
+**Left out:** the Feedback modal and the Debug Menu keep the old dark look. They are tester and developer tools, so #367 left them for a later ticket.

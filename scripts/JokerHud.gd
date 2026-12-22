@@ -67,6 +67,10 @@ var _wired_slots: Dictionary = {}
 
 const FRAME_HOVER:  Color = Color(1.0, 1.0, 1.0, 0.85)   # "you can grab this"
 const FRAME_TARGET: Color = Color(1.0, 0.82, 0.25, 1.0)  # "it lands here"
+# The same two in the new look: dark on the light panel, light on the dark one.
+const HOVER_TOKEN: String = "ink"
+const TARGET_TOKEN: String = "accent_orange"
+const ROW_STEP: float = 114.0   # from one row of slots to the next
 var _reorder_allowed: Callable = Callable()   # optional () -> bool; Main blocks it mid-cascade
 var _on_reordered: Callable = Callable()      # optional () -> void; owners save here
 
@@ -105,6 +109,10 @@ var _aero: bool = false
 func use_aero() -> void:
 	_aero = true
 	_tooltip.remove_theme_stylebox_override("panel")
+
+
+func _frame_color(token: String, old: Color) -> Color:
+	return AeroTheme.color(token) if _aero else old
 	_tooltip.theme_type_variation = "SheetPanel"   # solid: it sits on other text
 
 
@@ -217,7 +225,7 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
 		var x: float = col * 64.0
-		var y: float = row * 114.0
+		var y: float = row * ROW_STEP
 		slot.offset_left = x
 		slot.offset_right = x + 60.0
 		slot.offset_top = y
@@ -299,7 +307,7 @@ func _end_drag() -> void:
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_ghost = null
-	_show_frames(-1, FRAME_HOVER)
+	_show_frames(-1, _frame_color(HOVER_TOKEN, FRAME_HOVER))
 
 
 # Where a drop at `pos` would land: the slot under it, the end of the row for
@@ -361,12 +369,12 @@ func _update_drag_and_hover(mouse_pos: Vector2) -> bool:
 		if _ghost != null and is_instance_valid(_ghost):
 			_ghost.global_position = mouse_pos - _grab_offset
 		var target: int = _drop_index_at(mouse_pos)
-		_show_frames(target if target != _drag_from else -1, FRAME_TARGET)
+		_show_frames(target if target != _drag_from else -1, _frame_color(TARGET_TOKEN, FRAME_TARGET))
 		return true
 	var hovered: int = slot_index_at(mouse_pos)
 	if hovered >= RunData.joker_slots.size() or not _can_reorder():
 		hovered = -1
-	_show_frames(hovered, FRAME_HOVER)
+	_show_frames(hovered, _frame_color(HOVER_TOKEN, FRAME_HOVER))
 	return false
 
 

@@ -1600,6 +1600,12 @@ func _test_aero_backdrop() -> void:
 			for sheet in ["sheet_top", "sheet_bottom"]:
 				worst = minf(worst, _contrast(c, AeroStyle.color(sheet, mood)))
 			_check(worst >= 4.5, "aero: %s %s is readable on the HUD" % [mood, token], "%.2f" % worst)
+	# Outlines that show what the mouse is on (3:1 is the target for lines).
+	for mood in AeroStyle.MOODS:
+		for token in [JokerHud.HOVER_TOKEN, JokerHud.TARGET_TOKEN]:
+			for sheet in ["sheet_top", "sheet_bottom"]:
+				_check(_contrast(AeroStyle.color(token, mood), AeroStyle.color(sheet, mood)) >= 3.0, "aero: %s joker outline %s shows on %s" % [mood, token, sheet])
+		_check(_contrast(AeroStyle.color("well_hover", mood), Color(AeroStyle.color("well_bottom", mood), 1.0)) >= 3.0, "aero: %s colour picker outline shows" % mood)
 	_check(AeroStyle.tint("[color=accent_red]a[/color] [color=#123456]b[/color]", AeroStyle.DAY) == "[color=#9c1010]a[/color] [color=#123456]b[/color]", "aero: tint fills in token names only")
 	var hinted := RichTextLabel.new()
 	hinted.bbcode_enabled = true
