@@ -6203,7 +6203,8 @@ func _test_shuffle_no_ready_match() -> void:
 				"reshuffle", "reshuffle blackout":
 					BoardConsumables.new(b)._reshuffle_types()
 				_:
-					_check(i > 0 or not BoardMatcher.has_valid_move(b.grid, squares), "shuffle (%s): the test board starts with no move" % case)
+					if i == 0:
+						_check(not BoardMatcher.has_valid_move(b.grid, squares), "shuffle (%s): the test board starts with no move" % case)
 					b._resolve_deadlock()
 			ready_left += 0 if BoardMatcher.find_all_matches(b.grid, squares).is_empty() else 1
 			stuck += 0 if BoardMatcher.has_valid_move(b.grid, squares) else 1
