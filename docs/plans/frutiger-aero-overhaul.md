@@ -1,7 +1,9 @@
 # Frutiger Aero presentation overhaul (draft plan)
 
-Status: **draft, not approved; on hold (see #298).** Written 2026-12-09 at Austin's request. Answers the
-open art-direction question in #169 and would sit under the presentation epic #210.
+Status: **active (epic #298).** Written 2026-12-09 at Austin's request, taken off hold by Austin on
+2026-12-22 (this replaces the 2026-12-09 "wait until the build waves are done" answer on #210 for this
+epic only). Answers the art-direction question in #169. "Execution" below is the current plan; where it
+differs from the older sections, it wins.
 
 ## Why
 
@@ -108,52 +110,72 @@ candy gets a darker same-hue outline. Decision D3 below.
   done: a small SFX set (bubble pop, glass clink, chime on cascade, soft
   whoosh) is its own ticket next to #171 / #170.
 
-## Phases
+## Execution (2026-12-22)
 
-Each phase is one ticket under #210, shippable on its own, verified with
-`PlaytestBoot` `shot=` screenshots (before/after PNGs in the PR) plus the
-usual boot check, headless tests and scenarios.
+One rule drives the order: **a screen changes its backdrop and its text colours in the same PR.** Today's
+light text is unreadable on a bright sky, and dark text is unreadable on today's navy. So the shared
+pieces land first without changing any screen, then screens convert one at a time. Main is playable and
+deployable after every PR; a mix of old and new screens in between is accepted.
 
-| # | Phase | Scope | Touches | Size |
+| # | Ticket | Scope | Touches | Needs |
 |---|---|---|---|---|
-| 0 | **Look-dev prototype** | A static mockup of the in-round screen and the shop in the Aero style (HTML or a throwaway Godot scene) for Tommy and Austin to react to. Settles D1-D5. No game code. | nothing in `scripts/` | S |
-| 1 | **Theme foundation** | Add `aero_theme.tres`, palette module, font. Replace inline overrides in all scenes and scripts with theme variations. The game may look only slightly different afterwards; the point is that every colour has one home. | every `.tscn`, `GameUI`, `StartMenu`, `Shop`, `Main`, `DebugMenu`, `JokerHud`, ... | L, **conflict-risk** |
-| 2 | **Backdrop + glass** | `AeroBackdrop` scene in every screen; frosted glass panels for HUD columns, tooltips, result overlay; tinted glass board well with soft inner shadow behind the 576×576 board. | scenes, `GameUI`, new `scripts/AeroBackdrop.gd` + shader | M |
-| 3 | **Glossy candies** | Gloss pass in `Tile._draw` for all 6 shapes and every special; candy palette retune; regenerate HUD SVGs; selection ring and idle hint restyled to match. | `Tile.gd`, `GameUI.shape_color_hex`, `assets/icons/candies/*` , `ColorSenseOverlay.gd` | M |
-| 4 | **Widgets** | Gel buttons (primary lime, secondary aqua/silver), shop cards as glass with rarity glow rim, joker slots as glass bubbles, RoundIntro cards, Settings screen. | `Shop`, `JokerHud`, `RoundIntro`, `SettingsScreen`, theme | M |
-| 5 | **Juice** | Pop bubbles, super sparkle, gold shine, score popups, button/card hover tweens. Respect a "reduce motion" toggle in `Settings`. | `Board.gd` (pop sites only), new FX scene, `Settings` | M |
-| 6 | **Title screen** | A proper hero StartMenu: logo, glossy title, backdrop at its showiest. | `StartMenu` | S |
-| - | **SFX (separate)** | Bubble/glass/chime sound set + bus + volume in Settings. | new `Audio` autoload | M |
+| 1 | **Theme foundation** | `AeroStyle` palette (day and night value for every token), stylebox factories, project theme with opt-in type variations, Nunito, saved mood preference (no toggle shown yet). Playtest screenshots of every screen in either mood. Only the font changes on existing screens. | new `scripts/AeroStyle.gd`, `scripts/AeroTheme.gd`, `assets/theme/`, `assets/fonts/`; `project.godot`, `Settings.gd`, `PlaytestBoot.gd` and its hooks, tests | - |
+| 2 | **Glossy candies** | Gloss pass for the 6 shapes and every special, palette retune, HUD SVGs, `shape_color_hex` | `Tile.gd`, `GameUI.gd`, `assets/icons/candies/`, `tests/suite.gd` (pins the hex values) | 1 |
+| 3 | **Backdrop, Settings and title screen** | `AeroBackdrop` (sky, hills, bubbles, night layer); first two screens converted; Day / Night toggle shown; glossary modal, opt-in per caller | new `AeroBackdrop`, `SettingsScreen.gd`, `StartMenu.gd`, `GameUI.gd` | 1 |
+| 4 | **Round screen** | `Main` and `RoundIntro`: backdrop, glass HUD, board well, joker slots, tooltips, result overlay, joker / colour / Joker Wax pickers, Feedback modal, inline HUD text colours | `Main.tscn`, `Main.gd`, `RoundIntro.*`, `JokerHud.gd`, `JokerPicker.gd`, `ShapeColorPicker.gd`, `FeedbackOverlay.gd`, `GameUI.gd`, `RunData.gd` (HUD text), `tests/suite.gd`: conflict-risk | 2, 3 |
+| 5 | **Shop** | Backdrop, glass cards with rarity rim, gel buttons, upgrade row | `Shop.tscn`, `Shop.gd`, `GameUI.gd`: conflict-risk | 4, and #143 merged |
+| 6 | **Juice** | Bubble pops, super sparkle, gold shine, score popups, hover tweens, reduce-motion setting | `Board.gd` pop sites, new FX scene, `Settings.gd`: conflict-risk | 4, 5 |
 
-Order: 0 → 1 → (2, 3 in parallel) → 4 → 5 → 6. Phase 1 is the only one
-that touches nearly every UI file, so it should land in one go while Tommy
-isn't mid-edit on scenes.
+SFX stays separate, next to #171 / #170. `DebugMenu` is out of scope (dev only). Each PR carries before/after `shot=` PNGs in day and night.
 
-## Decisions needed (Tommy + Austin)
+### How the theme works
 
-- **D1. Light or dark Aero?** Leaning **both** (Austin, 2026-12-09): bright
-  daytime Aero by default plus a dark mode that becomes "Aero night" (deep
-  navy-to-teal sky, stars, aurora ribbons, moon glow, glowing bubbles and
-  fireflies, cyan rim on the board well). A Day / Night (maybe "follow the
-  clock") toggle in `Settings`. Costs: every palette token needs a night
-  value, so Phase 1's palette module must be mood-keyed from the start, and
-  the backdrop (Phase 2) gets a night layer. Mockup: both moods side by side.
-- **D2. Procedural or painted candies?** Gloss pass in code now (no art
-  dependency) vs Tommy paints sprite candies. Recommendation: code first,
-  sprites can replace it later behind the same API.
-- **D3. Hexagon colour.** Grey → lime green? (Needs a colorblind check
-  against cyan and yellow; the shapes still carry it.)
-- **D4. Font.** Selawik vs Nunito vs Varela Round.
-- **D5. Timing.** The #210 decision was to wait until the build waves are
-  done. Do we still wait, or pull Phase 0 (and maybe 1) forward now?
+- `assets/theme/aero_theme.tres` is the project theme (`gui/theme/custom`). It is the only theme that
+  reaches controls under a `CanvasLayer`: a theme set on the root window does not pass through a
+  non-Control parent.
+- `AeroStyle` (static, `class_name`) owns the tokens and the stylebox factories. `AeroTheme` (autoload)
+  writes the current mood's values into the project theme's **type variations** (`GlassPanel`,
+  `PrimaryButton`, `SecondaryButton`, `QuietButton`, `HudTitle`, `HudValue`, ...) at boot and when the
+  mood changes. The base `Label` / `Button` / `Panel` types are left alone, so a screen changes only when
+  it opts in with `theme_type_variation`.
+- A variation must not use a built-in class name (`MenuButton` is refused with only an `ERROR`, which CI
+  does not grep for); a test checks that every variation registered.
+- Gel gradients come from small images generated in code and used as 9-slice `StyleBoxTexture`. They are
+  for buttons and plain panels only. Rarity and Negative rims stay `StyleBoxFlat`, because
+  `GameUI.apply_rarity_border` / `paint_negative_border` need one. Tooltips, the boss popup and the
+  result overlay stay fully opaque (Austin's playtests, 2026-12-08).
+- Fonts: the variable Nunito file is pinned to a normal and a bold weight with `FontVariation`, and
+  `RichTextLabel` gets its bold and italics fonts explicitly; with only a default font, `[b]` stops being
+  bold. Text drawn with `ThemeDB.fallback_font` (bomb timer, jelly and seed badges) keeps the engine
+  font until ticket 2 or 4 redraws it.
+- Inline BBCode colours do not follow the theme; a converted screen takes them from `AeroStyle` tokens.
+
+### Rules for the screen tickets
+
+- **Shared helpers are opt-in per caller.** `GameUI` and `JokerHud` styling is used by several screens;
+  the new look is a separate function or argument, so an unconverted screen keeps its old look. Ticket 4
+  includes a Shop check with a joker tooltip open.
+- **Draw order.** The backdrop is a `CanvasLayer` with a negative layer. Board overlays (jelly, seeds,
+  hot cells, line marks) use `z_index = -1`, so the board well sits at `z_index <= -2`. Ticket 4 checks a
+  jelly scenario and `hot_cells_pile_up` by screenshot.
+- **Screenshots.** `--playtest scene=menu|settings|intro|shop|main shot=<png> mood=day|night`; the mood
+  key never writes the player's settings.
+
+## Decisions
+
+- **D1. Mood:** day by default, plain Day / Night toggle in Settings. No clock-following.
+- **D2. Candies:** drawn in code now; painted sprites can replace them later behind the same `Tile` API.
+- **D3. Hexagon:** lime green, checked against yellow and cyan under a colourblind simulation in ticket 2.
+- **D4. Font:** Nunito (OFL, Latin-1 covered).
+- **D5. Timing:** started 2026-12-22.
 
 ## Risks
 
 - **Readability on a bright background.** Mitigated by the dark board
   well and navy text on glass; verify every screen with `shot=` PNGs.
 - **Web performance.** No screen-reading shaders; particles capped; test
-  the web export after Phase 2 and Phase 5.
-- **Merge conflicts.** Phase 1 rewrites most scenes; flag `conflict-risk`
+  the web export after tickets 3 and 6.
+- **Merge conflicts.** Tickets 4 to 6 edit hot files; flag `conflict-risk`
   and coordinate per `docs/agents/collaboration.md`.
 - **Glyphs.** New decorative text must stay inside Latin-1 (web tofu).
 - **Scope creep.** Keep each phase to its row; art polish beyond it goes

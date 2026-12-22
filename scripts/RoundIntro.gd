@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_tier_buttons(alt_card, alt_btn, _alt_type, _alt_color)
 	if _has_branching_path:
 		_build_tier_buttons(_alt_card2, _alt_card2.get_node("ChooseButton") as Button, _alt_type2, _alt_color2)
+	PlaytestBoot.screen_ready(self, "intro")
 
 
 # Duplicate the existing AltCard node to create a third card.

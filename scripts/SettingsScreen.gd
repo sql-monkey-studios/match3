@@ -66,3 +66,4 @@ func _ready() -> void:
 	back.add_theme_font_size_override("font_size", 20)
 	back.pressed.connect(func(): get_tree().change_scene_to_file(BACK_SCENE))
 	vbox.add_child(back)
+	PlaytestBoot.screen_ready(self, "settings")

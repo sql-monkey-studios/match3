@@ -69,7 +69,7 @@ static func copy_note(id: String) -> String:
 		"joker_polish":
 			return "Can't polish: %s, Mirror." % uncopyable_names()
 		"relay":
-			return "Can't fire passive jokers or: %s. Joker Polish can't double Relay, and Mirror can't copy it." % uncopyable_names()
+			return "Can't fire passive jokers or: %s. Joker Polish and Mirror don't work on Relay." % uncopyable_names()
 	if RunData.POLISH_EXCLUDED.has(id):
 		return "Joker Polish can't double this joker, and Mirror can't copy it."
 	return ""
@@ -259,7 +259,7 @@ static func _build_catalog() -> Array:
 	# Relay fires its right neighbour once per wave when its left neighbour
 	# fires (Board._dispatch_relays, RunData.relay_pair).
 	list.append(_make("relay",           "Relay",
-			"Once per wave, when the joker to its left fires, the joker to its right fires too. A super joker can set off an on-match joker, or the other way round. Drag your jokers to wire it up.",
+			"Once per wave, when the joker to its left fires, the one to its right fires too, even between super and on-match jokers. Drag your jokers to wire it up.",
 			110, "passive", "rare"))
 
 	# Jelly Farmer (#127): lays jelly under matches, pays for every layer peeled.

@@ -193,6 +193,8 @@ func run() -> int:
 		return 2
 	PlaytestBoot.no_save = true
 	if _call_hooks:
+		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
+		_report("text_fit", "every shop description fits its card", _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
 			_passed += 1
@@ -232,6 +234,76 @@ func _changed_cells(board: Board, data: Dictionary) -> Array:
 				or (t as Tile).is_glass != bool(want.get("gl", false)):
 				out.append(Vector2i(x, y))
 	return out
+
+
+# --- theme_live (#364) ---------------------------------------------------------
+# On screen, under a CanvasLayer (where a root-window theme would not reach): a
+# control with a type variation follows a mood change, a plain one does not.
+
+func _run_theme_live() -> Array[String]:
+	var fails: Array[String] = []
+	var before: String = AeroTheme.mood
+	var layer := CanvasLayer.new()
+	var hud := Label.new()
+	hud.theme_type_variation = "HudValue"
+	var button := Button.new()
+	button.theme_type_variation = "PrimaryButton"
+	var plain := Label.new()
+	for node in [hud, button, plain]:
+		layer.add_child(node)
+	tree.root.add_child(layer)
+	await tree.process_frame
+	var plain_color: Color = plain.get_theme_color("font_color")
+	for mood in [AeroStyle.NIGHT, AeroStyle.DAY]:
+		AeroTheme.set_mood(mood)
+		await tree.process_frame
+		if hud.get_theme_color("font_color") != AeroStyle.color("ink", mood):
+			fails.append("HUD label did not turn %s" % mood)
+		if not button.get_theme_stylebox("normal") is StyleBoxTexture:
+			fails.append("PrimaryButton has no gel box in %s" % mood)
+		if plain.get_theme_color("font_color") != plain_color:
+			fails.append("a plain label changed in %s" % mood)
+	AeroTheme.set_mood(before)
+	layer.queue_free()
+	return fails
+
+
+# --- text_fit (#364) -----------------------------------------------------------
+# Every shop description, at the smallest font its card may shrink to, fits the
+# card. Jokers are measured with the Negative line, their longest form.
+
+const CARD_DESC_SIZE: Vector2 = Vector2(248, 146)   # DescLabel after Shop._compact_card
+
+func _run_text_fit() -> Array[String]:
+	var fails: Array[String] = []
+	var shop_script: GDScript = load("res://scripts/Shop.gd")
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.size = CARD_DESC_SIZE
+	tree.root.add_child(label)
+	for offer in Jokers.catalog() + Items.catalog() + Vouchers.catalog():
+		var is_joker: bool = not Jokers.by_id(offer.id).is_empty()
+		var text: String = offer.description
+		if is_joker:
+			text = "%s\n[b]Negative:[/b] +1 joker slot" % Jokers.with_copy_note(offer.id, text)
+		label.text = "[center]%s[/center]" % text
+		shop_script._fit_desc(label, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12])
+		var height: int = label.get_content_height()
+		if height <= 0 or height > CARD_DESC_SIZE.y:
+			fails.append("%s: text is %d px tall, the card has %d" % [offer.id, height, CARD_DESC_SIZE.y])
+	label.queue_free()
+	return fails
+
+
+func _report(name: String, about: String, fails: Array[String]) -> void:
+	if fails.is_empty():
+		_passed += 1
+		print("PASS  %s  (%s)" % [name, about])
+		return
+	_failed += 1
+	print("FAIL  %s" % name)
+	for f in fails:
+		print("      " + f)
 
 
 # --- call_hooks (#349) ---------------------------------------------------------

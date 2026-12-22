@@ -1,0 +1,36 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/nunito/Nunito.ttf" id="1_nunito"]
+
+[sub_resource type="FontVariation" id="body"]
+base_font = ExtResource("1_nunito")
+variation_opentype = {
+2003265652: 600
+}
+
+[sub_resource type="FontVariation" id="bold"]
+base_font = ExtResource("1_nunito")
+variation_opentype = {
+2003265652: 800
+}
+
+[sub_resource type="FontVariation" id="italic"]
+base_font = ExtResource("1_nunito")
+variation_opentype = {
+2003265652: 600
+}
+variation_transform = Transform2D(1, 0.2, 0, 1, 0, 0)
+
+[sub_resource type="FontVariation" id="bold_italic"]
+base_font = ExtResource("1_nunito")
+variation_opentype = {
+2003265652: 800
+}
+variation_transform = Transform2D(1, 0.2, 0, 1, 0, 0)
+
+[resource]
+default_font = SubResource("body")
+RichTextLabel/fonts/bold_font = SubResource("bold")
+RichTextLabel/fonts/bold_italics_font = SubResource("bold_italic")
+RichTextLabel/fonts/italics_font = SubResource("italic")
+RichTextLabel/fonts/normal_font = SubResource("body")

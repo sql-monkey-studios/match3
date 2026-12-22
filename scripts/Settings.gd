@@ -9,11 +9,14 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 const SECTION: String = "gameplay"
 const KEY_IDLE_HINT: String = "idle_hint"
 const KEY_DRAG_SWAP: String = "drag_swap"
+const SECTION_LOOK: String = "look"
+const KEY_MOOD: String = "mood"
 
 # Overridable so tests never touch the real settings file.
 static var path: String = DEFAULT_PATH
 static var _idle_hint: bool = true
 static var _drag_swap: bool = false
+static var _mood: String = AeroStyle.DAY
 static var _loaded: bool = false
 
 
@@ -25,6 +28,7 @@ static func _ensure_loaded() -> void:
 	if cfg.load(path) == OK:
 		_idle_hint = bool(cfg.get_value(SECTION, KEY_IDLE_HINT, true))
 		_drag_swap = bool(cfg.get_value(SECTION, KEY_DRAG_SWAP, false))
+		_mood = _valid_mood(cfg.get_value(SECTION_LOOK, KEY_MOOD, AeroStyle.DAY))
 
 
 # (Not named reload(): that collides with the built-in Script.reload() and resets statics.)
@@ -33,6 +37,7 @@ static func clear_cache() -> void:
 	_loaded = false
 	_idle_hint = true
 	_drag_swap = false
+	_mood = AeroStyle.DAY
 
 
 static func idle_hint_enabled() -> bool:
@@ -62,3 +67,22 @@ static func set_drag_swap_enabled(on: bool) -> void:
 	cfg.load(path)
 	cfg.set_value(SECTION, KEY_DRAG_SWAP, on)
 	cfg.save(path)
+
+
+# Day or night look (#298). Day by default; AeroTheme.set_mood shows it.
+static func mood() -> String:
+	_ensure_loaded()
+	return _mood
+
+
+static func set_mood(m: String) -> void:
+	_ensure_loaded()
+	_mood = _valid_mood(m)
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(SECTION_LOOK, KEY_MOOD, _mood)
+	cfg.save(path)
+
+
+static func _valid_mood(m: Variant) -> String:
+	return str(m) if AeroStyle.MOODS.has(str(m)) else AeroStyle.DAY
