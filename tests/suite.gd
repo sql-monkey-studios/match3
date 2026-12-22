@@ -4989,6 +4989,8 @@ func _test_gold_seam() -> void:
 		"gold seam: an uncommon 45g permanent item, not a joker", str(item))
 	_check(RunData.GOLD_SEAM_CHANCE == 0.25 and RunData.GOLD_SEAM_GOLD == 2, "gold seam: 1 in 4 for 2 gold")
 
+	_check(not item.is_empty() and RunData.apply_purchase(item) and RunData.count_permanent("gold_seam") == 1, "gold seam: buying it adds a copy")
+	RunData.permanent_items = []
 	var b: Board = _stone_board()
 	b.stone_gold_chance_override = 1.0
 	b._stone_gold(3)
@@ -5012,7 +5014,10 @@ func _test_gold_seam() -> void:
 	RunData.permanent_items = ["gold_seam", "greed_token"]
 	b.stone_gold_chance_override = 1.0
 	b._stone_gold(2)
-	_check(RunData.gold == int(float(4) * 1.25), "gold seam: the pay is multiplied by the gold gain multiplier", str(RunData.gold))
+	_check(RunData.gold == 5, "gold seam: the pay is multiplied by the gold gain multiplier", str(RunData.gold))
+	RunData.gold = 0
+	b._stone_gold(1)
+	_check(RunData.gold == 2, "gold seam: the multiplied pay rounds down (2 x 1.25 = 2)", str(RunData.gold))
 
 	# The real roll: about 1 in 4 per stone per copy.
 	RunData.permanent_items = ["gold_seam"]
