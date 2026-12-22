@@ -195,6 +195,11 @@ var stone_gold_chance_override: float = -1.0
 # Test hook (#123): >= 0 replaces the Glassblower chance. Read from board_state
 # "glass_chance" in deserialize, never saved.
 var glass_chance_override: float = -1.0
+# Paint (#136) test hooks. paint_color_override >= 0 replaces RunData.paint_color_for_run();
+# a non-empty paint_cells_override lists the exact cells to repaint (still only eligible ones).
+# Read from board_state "paint_color" and "paint_cells", never saved.
+var paint_color_override: int = -1
+var paint_cells_override: Array = []
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
@@ -779,6 +784,8 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		_swap_in_progress = true
 		await _resolve_cascade()
 		_swap_in_progress = false
+		# Paint (#136): only on this match branch, before the move is spent.
+		await _paint_after_swap()
 		# Sugar Rush: consume one charge on each successful swap.
 		if RunData.sugar_rush_charges > 0:
 			RunData.sugar_rush_charges -= 1
@@ -3636,6 +3643,70 @@ func _stonemason_roll(tile: Tile) -> bool:
 	return true
 
 
+# Paint (#136): cells Paint may repaint to `color`: plain candies only (not super, wildcard,
+# bomb, cotton candy, stone or glass), not already that color, never Blackout candy. Nothing
+# at all when `color` is the Blackout color (Paint never paints into it).
+func _paint_eligible_cells(color: int) -> Array:
+	var cells: Array = []
+	if color < 0 or (RunData.blackout_color >= 0 and color == RunData.blackout_color):
+		return cells
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile: Tile = grid[x][y] as Tile
+			if tile == null or tile.type == color:
+				continue
+			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_glass or _is_blackout_tile(tile):
+				continue
+			cells.append(Vector2i(x, y))
+	return cells
+
+
+# Paint (#136): up to `count` distinct eligible cells, random (or the test hook's list).
+func _paint_pick(color: int, count: int) -> Array:
+	var eligible: Array = _paint_eligible_cells(color)
+	var picked: Array = []
+	if count <= 0 or eligible.is_empty():
+		return picked
+	if not paint_cells_override.is_empty():
+		for c in paint_cells_override:
+			if picked.size() >= count:
+				break
+			if eligible.has(c) and not picked.has(c):
+				picked.append(c)
+		return picked
+	eligible.shuffle()
+	return eligible.slice(0, mini(count, eligible.size()))
+
+
+# Paint (#136): repaint the candies, return how many changed. Free when fewer are eligible.
+func _paint_repaint() -> int:
+	var copies: int = RunData.count_joker_copies("paint")
+	if copies <= 0:
+		return 0
+	var color: int = paint_color_override if paint_color_override >= 0 else RunData.paint_color_for_run()
+	var cells: Array = _paint_pick(color, RunData.paint_candy_count(copies))
+	for c in cells:
+		(grid[c.x][c.y] as Tile).set_type(color)
+	if not cells.is_empty():
+		RunData.stat_add("paint_repainted", cells.size())
+	return cells.size()
+
+
+# Paint (#136): after a committed match swap. A repaint can complete a match (decided on #136):
+# those matches pop and score through one more cascade, run the way the swap path runs it.
+# One repaint per swap; the extra cascade never repaints again.
+func _paint_after_swap() -> void:
+	if _paint_repaint() == 0:
+		return
+	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
+		await _resolve_deadlock()
+		return
+	RunData.stat_add("paint_cascades", 1)   # the repaint set off a match
+	_swap_in_progress = true
+	await _resolve_cascade()
+	_swap_in_progress = false
+
+
 # Glassblower (#123): a refilled candy may arrive wrapped in glass. Returns true when it did.
 func _glassblower_roll(tile: Tile) -> bool:
 	var chance: float = glass_chance_override
@@ -3880,6 +3951,11 @@ func deserialize(data: Dictionary) -> void:
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	charger_chance_override = float(data.get("charger_chance", -1.0))
 	glass_chance_override = float(data.get("glass_chance", -1.0))
+	paint_color_override = int(data.get("paint_color", -1))
+	paint_cells_override = []
+	for pc in data.get("paint_cells", []):
+		if pc is Array and pc.size() >= 2:
+			paint_cells_override.append(Vector2i(int(pc[0]), int(pc[1])))
 	stone_chance_override = float(data.get("stone_chance", -1.0))
 	stone_hp_override = int(data.get("stone_hp", 0))
 	geode_chance_override = float(data.get("geode_chance", -1.0))

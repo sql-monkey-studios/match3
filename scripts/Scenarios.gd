@@ -76,6 +76,15 @@ static func all() -> Array:
 		Vector2i(3, 4): 0,
 		Vector2i(5, 5): 0,
 	}
+	# Paint (#136): the plain match plus a second, untouched valid move in the top left
+	# (a 1 at (2,1) next to the pair at (0,0),(1,0)), so the board is never a deadlock
+	# when the cascade ends and the deadlock shuffle cannot scramble the repaint cells.
+	var paint_board: Dictionary = plain_match_board.duplicate()
+	paint_board[Vector2i(0, 0)] = 1
+	paint_board[Vector2i(2, 1)] = 1
+	var paint_instant_board: Dictionary = paint_board.duplicate()
+	paint_instant_board[Vector2i(2, 7)] = 5
+	paint_instant_board[Vector2i(3, 7)] = 5
 	# Geode (#120): a 1-hit stone under the row-4 match, so a glass candy dropped in
 	# its cell stays there; (3,5) and (4,6) keep any dropped color from matching.
 	var geode_board: Dictionary = plain_match_board.duplicate()
@@ -234,6 +243,26 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"shatters_min": 1, "shatters_max": 1},
+		},
+		{
+			"name": "paint_repaint",
+			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies to the Paint color (#136).",
+			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn the Paint color (shown as color 5 here; in a run it is rolled once). The test board names the two cells.",
+			"jokers": ["paint"],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7], [7, 7]]},
+			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
+		},
+		{
+			"name": "paint_instant_match",
+			"about": "Paint: a repaint that completes a match scores through one more cascade (#136, decided on the site).",
+			"try": "Make the highlighted swap. The bottom row holds two Paint-colored candies side by side; the repainted candy joins them and the 3-match pops and scores.",
+			"jokers": ["paint"],
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_repainted_min": 1, "paint_repainted_max": 1, "paint_cascades_min": 1, "paint_cascades_max": 1},
 		},
 		{
 			"name": "hot_cells_pile_up",

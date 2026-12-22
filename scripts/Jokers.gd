@@ -287,6 +287,11 @@ static func _build_catalog() -> Array:
 			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
 			65,  "passive", "uncommon"))
 
+	# Paint (#136): repaints candies to the run's Paint color after each match swap (Board._paint_repaint).
+	list.append(_make("paint",           "Paint",
+			"After every swap that makes a match, repaints 2 random plain candies per copy to your Paint color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies, and does nothing while your Paint color is the Blackout color.",
+			65,  "passive", "uncommon"))
+
 	return list
 
 
