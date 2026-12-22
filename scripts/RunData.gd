@@ -1677,11 +1677,7 @@ func effective_sell_refund_pct() -> float:
 # Number of item/joker offers shown in the shop. Vanilla: 3 (Shop.NUM_OFFERS).
 # Used by: Shop._roll_offers, Shop._ready.
 func effective_shop_offer_count() -> int:
-	# TODO Austin (Wider Selection): return 4 if VOUCHER_WIDER_SELECTION owned.
-	# Deferred — Shop.tscn only has 3 Card panels. Wiring this without scene work
-	# means the 4th rolled offer never renders. Implement alongside the runtime
-	# Card4 duplicate / layout pass.
-	return 3
+	return 4 if purchased_vouchers.has(Vouchers.VOUCHER_WIDER_SELECTION) else 3
 
 
 # Per-offer chance of a "Negative" modifier rolling. Vanilla: NEGATIVE_OFFER_CHANCE (0.08).
