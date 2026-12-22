@@ -133,7 +133,7 @@ func _test_upgrade_hover_frame() -> void:
 	var shop: Control = load("res://scripts/Shop.gd").new()
 	var frame: Panel = shop._make_upgrade_hover_frame()
 	var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
-	_check(style != null and style.border_color == JokerHud.FRAME_HOVER and not style.draw_center,
+	_check(style != null and style.border_color == AeroTheme.color("ink") and not style.draw_center,
 		"upgrade hover: outline uses the joker slot's hover colour, no fill")
 	_check(not frame.visible and frame.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"upgrade hover: frame starts hidden and never takes the mouse")
@@ -1534,7 +1534,7 @@ func _test_aero_theme() -> void:
 		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
 		"SheetPanelContainer": "PanelContainer", "GlassToggle": "CheckButton",
 		"SheetPanel": "Panel", "HudPanel": "Panel", "WellPanel": "Panel", "BannerText": "RichTextLabel",
-		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BareButton": "Button",
+		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BuyButton": "Button", "BareButton": "Button",
 		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
 	}
 	for v in bases:
@@ -1601,6 +1601,10 @@ func _test_aero_backdrop() -> void:
 				worst = minf(worst, _contrast(c, AeroStyle.color(sheet, mood)))
 			_check(worst >= 4.5, "aero: %s %s is readable on the HUD" % [mood, token], "%.2f" % worst)
 	_check(AeroStyle.tint("[color=accent_red]a[/color] [color=#123456]b[/color]", AeroStyle.DAY) == "[color=#9c1010]a[/color] [color=#123456]b[/color]", "aero: tint fills in token names only")
+	# Every rarity's name uses a text colour checked above, never the pale rim colour.
+	for rarity in ["common", "uncommon", "rare"]:
+		_check(AeroStyle.rarity_ink(rarity) in ["ink_soft", "accent_blue", "gold_text"], "aero: %s has a readable text colour" % rarity)
+	_check(AeroStyle.card_box("rare", true, AeroStyle.DAY).texture != AeroStyle.card_box("rare", false, AeroStyle.DAY).texture, "aero: a Negative card has its own rim")
 	var hinted := RichTextLabel.new()
 	hinted.bbcode_enabled = true
 	hinted.text = GameUI.hint("every candy's \"color\"", "Re-shuffle")

@@ -63,23 +63,6 @@ static func shape_color_hex(tile_type: int) -> String:
 	return "#" + Tile.COLORS[tile_type].to_html(false)
 
 
-static func rarity_color(rarity: String) -> Color:
-	match rarity:
-		"uncommon": return Color(0.26, 0.60, 0.90, 1)
-		"rare":     return Color(0.87, 0.70, 0.15, 1)
-		"sold":     return Color(0.25, 0.27, 0.33, 1)
-	return Color(0.55, 0.57, 0.65, 1)
-
-
-# Hex form of rarity_color() — used inline in BBCode strings (shop card name
-# label) where Color() can't go directly. Keep in sync with rarity_color().
-static func rarity_hex(rarity: String) -> String:
-	match rarity:
-		"uncommon": return "#429ae0"
-		"rare":     return "#deb020"
-	return "#8a8fa0"
-
-
 # Stamp a rarity-colored border onto a panel by duplicating its current
 # stylebox (so neighboring panels keep the theme's default look). If the
 # inherited stylebox isn't a StyleBoxFlat, fall back to a freshly-built one
@@ -99,38 +82,6 @@ static func make_panel_opaque(panel: Panel) -> void:
 	style.set_corner_radius_all(6)
 	style.shadow_color = Color(0, 0, 0, 0.45)
 	style.shadow_size = 6
-	panel.add_theme_stylebox_override("panel", style)
-
-
-static func apply_rarity_border(panel: Panel, rarity: String, border_width: int = 2) -> void:
-	var base = panel.get_theme_stylebox("panel")
-	var style: StyleBoxFlat
-	if base is StyleBoxFlat:
-		style = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	else:
-		style = StyleBoxFlat.new()
-		style.bg_color = Color(0.17, 0.19, 0.25, 1)
-		style.corner_radius_top_left     = 4
-		style.corner_radius_top_right    = 4
-		style.corner_radius_bottom_left  = 4
-		style.corner_radius_bottom_right = 4
-	style.border_width_left   = border_width
-	style.border_width_right  = border_width
-	style.border_width_top    = border_width
-	style.border_width_bottom = border_width
-	style.border_color = rarity_color(rarity)
-	panel.add_theme_stylebox_override("panel", style)
-
-
-# Override an existing rarity border with the negative-magenta hue. Run AFTER
-# apply_rarity_border so it wins. No-ops if the panel doesn't already have a
-# StyleBoxFlat — caller should always set the rarity border first.
-static func paint_negative_border(panel: Panel) -> void:
-	var base = panel.get_theme_stylebox("panel")
-	if not (base is StyleBoxFlat):
-		return
-	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	style.border_color = Color(NEGATIVE_HEX)
 	panel.add_theme_stylebox_override("panel", style)
 
 
@@ -184,7 +135,7 @@ static func hint(text: String, body: String) -> String:
 # notified. ASCII / Latin-1 only in the body to dodge the itch.io web build's
 # tofu-on-U+00FF+ font issue. `aero`: the new look, for hosts already converted.
 static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
-		on_closed: Callable = Callable(), aero: bool = false) -> CanvasLayer:
+		on_closed: Callable = Callable()) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	host.add_child(layer)
@@ -207,6 +158,7 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.theme_type_variation = "SheetPanelContainer"
 	panel.custom_minimum_size = Vector2(760, 620)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.offset_left   = -380.0
@@ -228,12 +180,13 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 
 	var title := Label.new()
 	title.text = title_text
-	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
+	title.theme_type_variation = "ScreenTitle"
 	title.add_theme_font_size_override("font_size", 34)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
 	var body := RichTextLabel.new()
+	body.theme_type_variation = "GlassText"
 	body.bbcode_enabled = true
 	body.fit_content = false
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -244,19 +197,13 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 	vbox.add_child(body)
 
 	var close_btn := Button.new()
+	close_btn.theme_type_variation = "PrimaryButton"
 	close_btn.text = "Got it"
 	close_btn.custom_minimum_size = Vector2(0, 48)
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.add_theme_font_size_override("font_size", 20)
 	close_btn.pressed.connect(close_fn)
 	vbox.add_child(close_btn)
-
-	if aero:
-		panel.theme_type_variation = "SheetPanelContainer"
-		title.theme_type_variation = "ScreenTitle"
-		title.remove_theme_color_override("font_color")
-		body.theme_type_variation = "GlassText"
-		close_btn.theme_type_variation = "PrimaryButton"
 
 	return layer
 

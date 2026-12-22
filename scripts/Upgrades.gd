@@ -336,17 +336,17 @@ static func status_line(id: String, owned: int) -> String:
 # The shop passes with_hint = false: its upgrade cards already print the
 # description and status (#344).
 # `color`: the name's BBCode colour (Main passes a theme token, the Shop is still dark).
-static func owned_lines(with_hint: bool = true, color: String = "#3cc8b4") -> Array:
+static func owned_lines(with_hint: bool = true) -> Array:
 	var lines: Array = []
 	for u in catalog():
 		var n: int = RunData.upgrade_count(u.id)
 		if n > 0:
 			if not with_hint:
-				lines.append("[color=%s]%s[/color] ×%d" % [color, u.name, n])
+				lines.append("[color=accent_green]%s[/color] ×%d" % [u.name, n])
 				continue
 			var note: String = _needs_note(u)
 			lines.append(GameUI.hint("%s · %s%s" % [u.description, status_line(u.id, n), note],
-				"[color=%s]%s[/color] ×%d" % [color, u.name, n]))
+				"[color=accent_green]%s[/color] ×%d" % [u.name, n]))
 	return lines
 
 

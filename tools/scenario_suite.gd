@@ -199,8 +199,9 @@ func run() -> int:
 	if _call_hooks:
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
-		_report("round_look", "round pop-ups are solid and fit, no raw tags, Shop slots keep their look", await _run_round_look())
-		_report("text_fit", "every joker, item and voucher text fits its shop card", await _run_text_fit())
+		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
+		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
+		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
 			_passed += 1
@@ -320,10 +321,6 @@ func _run_night_toggle() -> Array[String]:
 			fails.append("a title screen modal kept the old look")
 	fails.append_array(await _confirm_problems(menu))
 	menu.free()
-	var plain: CanvasLayer = GameUI.open_text_modal(tree.root, "Glossary", "text")
-	if plain.find_children("*", "PanelContainer", true, false)[0].theme_type_variation != &"":
-		fails.append("the Shop's glossary should keep the old look until the Shop is converted")
-	plain.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
 	Settings.path = real_path
 	Settings.clear_cache()
@@ -425,19 +422,6 @@ func _run_round_look() -> Array[String]:
 		if intro.boss_preview.get_global_rect().intersects(intro.score_card.get_global_rect()):
 			fails.append("%s: the boss preview covers a card" % mood)
 		intro.free()
-	# The Shop is not converted yet: its slots and tooltip stay dark.
-	Scenarios.apply_setup({"round": 1, "jokers": ["edge_case"]})
-	var shop: Node = load("res://scenes/Shop.tscn").instantiate()
-	tree.root.add_child(shop)
-	await tree.process_frame
-	shop._joker_hud.show_for_slot(0)
-	var tip: StyleBox = shop._joker_hud._tooltip.get_theme_stylebox("panel")
-	if not tip is StyleBoxFlat or (tip as StyleBoxFlat).bg_color != GameUI.TOOLTIP_BG:
-		fails.append("the Shop's joker tooltip changed its look")
-	var slot: StyleBox = shop._joker_hud._slots_root.get_node("Slot1").get_theme_stylebox("panel")
-	if not slot is StyleBoxFlat or (slot as StyleBoxFlat).border_color != GameUI.rarity_color("common"):
-		fails.append("the Shop's joker slots changed their look")
-	shop.free()
 	AeroTheme.set_mood(before)
 	RunData.start_new_run()
 	return fails
@@ -463,7 +447,93 @@ func _run_text_fit() -> Array[String]:
 	var shop: Node = await _open_shop()
 	for f in await _card_text_overflow(shop, 0):
 		fails.append(str(f))
+	# Upgrades: these jokers and Lightning make every one of them offerable.
+	for jid in ["hot_cells", "charger"]:
+		RunData.add_joker(jid)
+	for owned in [0, 3]:
+		for u in Upgrades.catalog():
+			RunData.upgrade_counts = {"lightning": 1}
+			RunData.upgrade_counts[u.id] = owned
+			shop.current_upgrade_ids = [u.id]
+			if shop._shown_upgrade_ids() != [u.id]:
+				if owned > 0:
+					continue   # at its limit, so the row hides it (Quicker)
+				fails.append("upgrade %s could not be shown" % u.id)
+				continue
+			shop._refresh_upgrade_row()
+			await tree.process_frame
+			for key in ["name_label", "desc_label", "status_label"]:
+				var label: RichTextLabel = shop._upgrade_cards[0][key]
+				if label.get_content_height() > label.size.y:
+					fails.append("upgrade %s (%d owned) %s (%d > %d)" % [u.id, owned, key, label.get_content_height(), int(label.size.y)])
+	# The boss banner, next to the normal joker row and a longer one.
+	for bonus in [0, 3]:
+		RunData.bonus_joker_slots = bonus
+		for boss in Bosses.catalog():
+			RunData.ante_boss_id = boss.id
+			shop._refresh_boss_preview()
+			await tree.process_frame
+			if shop._boss_banner.get_content_height() > shop._boss_banner.size.y:
+				fails.append("boss %s banner with %d extra slots (%d > %d)" % [boss.id, bonus, shop._boss_banner.get_content_height(), int(shop._boss_banner.size.y)])
 	await _close_shop(shop)
+	RunData.start_new_run()
+	return fails
+
+
+# --- shop_look (#368) ----------------------------------------------------------
+# The real Shop in both moods, with four offers, eight joker slots, every item
+# owned and the Reroll boss button showing.
+
+func _run_shop_look() -> Array[String]:
+	var fails: Array[String] = []
+	var before: String = AeroTheme.mood
+	for mood in AeroStyle.MOODS:
+		AeroTheme.set_mood(mood)
+		Scenarios.apply_setup({"round": 1, "jokers": ["edge_case", "mirror", "sniper"]})
+		RunData.joker_modifiers["sniper"] = {"is_negative": true}
+		RunData.bonus_joker_slots = 3
+		RunData.gold = 50
+		RunData.purchased_vouchers.append_array([Vouchers.VOUCHER_WIDER_SELECTION, Vouchers.VOUCHER_CRYSTAL_BALL])
+		for item in Items.catalog():
+			(RunData.consumables if item.category == "consumable" else RunData.permanent_items).append(item.id)
+		RunData.set_shop_state(["relay", "reshuffle", "mult_circle", ""], 0, [{"is_negative": true}, {}, {}, {}], ["blast", "spark", "lightning"])
+		var shop: Node = await _open_shop()
+		for label in shop.find_children("*", "RichTextLabel", true, false):
+			var shown: String = label.get_parsed_text()
+			if shown.contains("[hint") or shown.contains("[color") or shown.contains("[/"):
+				fails.append("%s: %s shows a raw tag: %s" % [mood, label.name, shown.left(60)])
+		if shop.find_children("*", "ColorRect", false, false).size() > 0:
+			fails.append("%s: a full-screen background hides the sky" % mood)
+		# Every button keeps its round ends (40 px), stays in its card and off the others.
+		var buttons: Array = []
+		for b in shop.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree():
+				buttons.append(b)
+		for i in range(buttons.size()):
+			var r: Rect2 = buttons[i].get_global_rect()
+			if r.size.y < 40.0:
+				fails.append("%s: '%s' is only %d px high" % [mood, buttons[i].text, int(r.size.y)])
+			if buttons[i].get_parent() is Panel and not buttons[i].get_parent().get_global_rect().grow(-6.0).encloses(r):
+				fails.append("%s: '%s' touches the edge of %s" % [mood, buttons[i].text, buttons[i].get_parent().name])
+			for j in range(i + 1, buttons.size()):
+				if r.intersects(buttons[j].get_global_rect()):
+					fails.append("%s: '%s' and '%s' overlap" % [mood, buttons[i].text, buttons[j].text])
+		var feedback := Rect2(FeedbackOverlay.button_pos_for("Shop"), Vector2(FeedbackOverlay.BUTTON_W, FeedbackOverlay.BUTTON_H))
+		for card in shop._upgrade_cards:
+			if card.root.get_global_rect().intersects(feedback):
+				fails.append("%s: the Feedback button covers an upgrade card" % mood)
+		var row: Rect2 = shop._joker_hud._slots_root.get_node("Slot1").get_global_rect()
+		if not shop.get_node("BossPanel").visible or shop.get_node("BossPanel").get_global_rect().intersects(row):
+			fails.append("%s: the boss banner is hidden or runs under the joker row" % mood)
+		var rim: StyleBoxFlat = shop._joker_hud._slots_root.get_node("Slot3").get_theme_stylebox("panel")
+		if rim.border_color != Color(GameUI.NEGATIVE_HEX):
+			fails.append("%s: a Negative joker lost its magenta rim" % mood)
+		var tip: Panel = shop.joker_tooltip
+		if tip.theme_type_variation != &"SheetPanel" or tip.has_theme_stylebox_override("panel"):
+			fails.append("%s: the joker tooltip is not a solid sheet" % mood)
+		await _close_shop(shop)
+	AeroTheme.set_mood(before)
+	RunData.start_new_run()
 	return fails
 
 

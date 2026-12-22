@@ -71,10 +71,9 @@ var _boss_reroll_button: Button = null
 var current_upgrade_ids: Array = []
 var _upgrade_header: Label = null
 var _upgrade_cards: Array = []   # [{root, name_label, desc_label, status_label, cost_label, buy_button}]
-const UPGRADE_HEADER_TOP: float = 598.0
-const UPGRADE_ROW_TOP: float = 620.0
-const UPGRADE_ROW_BOTTOM: float = 726.0
-const UPGRADE_BORDER: Color = Color(0.24, 0.78, 0.71)   # teal: not a rarity colour
+const UPGRADE_HEADER_TOP: float = 596.0
+const UPGRADE_ROW_TOP: float = 616.0
+const UPGRADE_ROW_BOTTOM: float = 732.0   # the Feedback button starts right below
 
 @onready var gold_label: Label = $GoldLabel
 @onready var items_label: RichTextLabel = $ItemsLabel
@@ -107,6 +106,7 @@ var _voucher_card: Dictionary = {}  # populated after ready
 
 
 func _ready() -> void:
+	add_child(AeroBackdrop.new())
 	randomize()
 	_voucher_card = _card_refs(voucher_card_panel)
 	for i in range(cards.size()):
@@ -533,7 +533,7 @@ func _refresh_items_label() -> void:
 			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
 		# See Main._refresh_items_label() — newline in [hint=...] attribute
 		# breaks BBCode parsing.
-		lines.append("[hint=%s]%s[/hint]" % [" · ".join(hint_parts), line_body])
+		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
 
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
@@ -542,7 +542,7 @@ func _refresh_items_label() -> void:
 			"shape_multiplier", "global_shape_multiplier":
 				continue
 			"cascade_multiplier":
-				line = "[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
+				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
 			"spawn_tilt":
 				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
 				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
@@ -557,30 +557,30 @@ func _refresh_items_label() -> void:
 		if note != "":
 			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
-			lines.append("[hint=%s]%s[/hint]" % [desc, line])
+			lines.append(GameUI.hint(desc, line))
 		else:
 			lines.append(line)
 
 	var consumables_count: int = RunData.count_consumable("score_burst")
 	if consumables_count > 0:
-		lines.append("[color=#ffdd55]Score Burst[/color] ×%d" % consumables_count)
+		lines.append("[color=gold_text]Score Burst[/color] ×%d" % consumables_count)
 	var cherry_count: int = RunData.count_consumable("cherry_pick")
 	if cherry_count > 0:
-		lines.append("[color=#ff9977]Cherry Pick[/color] ×%d" % cherry_count)
+		lines.append("[color=accent_orange]Cherry Pick[/color] ×%d" % cherry_count)
 	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
 	if super_cherry_count > 0:
-		lines.append("[color=#ff5533]Super Cherry Pick[/color] ×%d" % super_cherry_count)
+		lines.append("[color=accent_red]Super Cherry Pick[/color] ×%d" % super_cherry_count)
 	if RunData.pending_banked_swaps > 0:
-		lines.append("[color=#aaddff]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
+		lines.append("[color=accent_blue]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
 	lines.append_array(Upgrades.owned_lines(false))   # shop upgrades (#259); no hover, the cards say it (#344)
 	# Jokers intentionally omitted here — the JokerSlots HUD below replaces the
 	# old inline jokers line. Keeping both would be redundant.
 
 	if lines.is_empty():
-		items_label.text = "[color=#6677aa]Items:\n(none yet)[/color]"
+		items_label.text = AeroTheme.tint("[color=ink_soft]Items:\n(none yet)[/color]")
 	else:
-		items_label.text = "[color=#6677aa]Items:[/color]\n" + "\n".join(lines)
+		items_label.text = AeroTheme.tint("[color=ink_soft]Items:[/color]\n" + "\n".join(lines))
 
 
 func _current_reroll_cost() -> int:
@@ -599,7 +599,7 @@ func _refresh_card(i: int) -> void:
 		return   # the 4th card without Wider Selection
 	var offer: Dictionary = current_offers[i] if i < current_offers.size() else {}
 	if offer.is_empty():
-		GameUI.apply_rarity_border(card.root, "sold", 3)
+		_paint_card(card.root, "")
 		card.name_label.text = "[center]—[/center]"
 		card.type_label.text = ""
 		card.desc_label.text = "[center]Sold out.[/center]"
@@ -608,27 +608,27 @@ func _refresh_card(i: int) -> void:
 		card.buy_button.disabled = true
 		return
 
-	GameUI.apply_rarity_border(card.root, offer.get("rarity", "common"), 3)
+	_paint_card(card.root, offer.get("rarity", "common"), offer.get("is_negative", false))
 
 	var is_joker: bool = offer.get("is_joker", false)
 	var effect: String = offer.get("effect", "")
 	var rarity: String = offer.get("rarity", "common")
-	var rarity_hex: String = GameUI.rarity_hex(rarity)
+	var rarity_ink: String = AeroStyle.rarity_ink(rarity)
 	var rarity_name: String = Jokers.rarity_label(rarity)
 	var is_negative: bool = offer.get("is_negative", false)
-	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_hex, rarity_name]
+	var rarity_line: String = "\n[center][font_size=12][color=%s]%s[/color][/font_size][/center]" % [rarity_ink, rarity_name]
 	if is_negative:
 		# One line, so the name label has room for the rarity (#288).
-		rarity_line = "\n[center][font_size=12][color=%s][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [GameUI.NEGATIVE_HEX, rarity_hex, rarity_name]
+		rarity_line = "\n[center][font_size=12][color=accent_violet][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [rarity_ink, rarity_name]
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
-		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 38)
+		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 32)
 		var icon_small: String = GameUI.shape_icon_bbcode(tile_type, 22)
 		card.name_label.text = "[center]%s  [font_size=18]Boost[/font_size][/center]%s" % [icon_big, rarity_line]
 		card.desc_label.text = "[center]%s matches score [b]+0.25×[/b] per copy.\n(Stacks: ×1.25, ×1.50, ×1.75, ...)[/center]" % [icon_small]
 	elif not is_joker and effect == "spawn_tilt":
 		var tile_type: int = offer.get("tile_type", -1)
-		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 38)
+		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 32)
 		var icon_small: String = GameUI.shape_icon_bbcode(tile_type, 22)
 		card.name_label.text = "[center]%s  [font_size=18]Tilt[/font_size][/center]%s" % [icon_big, rarity_line]
 		card.desc_label.text = "[center]%s tiles spawn slightly more often.\n[b]+5%%[/b] spawn weight per copy. Stacks.[/center]" % [icon_small]
@@ -636,8 +636,10 @@ func _refresh_card(i: int) -> void:
 		card.name_label.text = "[center]%s[/center]%s" % [offer.name, rarity_line]
 		var desc_text: String = Jokers.with_copy_note(str(offer.get("id", "")), offer.description)
 		if is_negative:
-			desc_text += "\n[color=%s][b]Negative:[/b] +1 joker slot[/color]" % GameUI.NEGATIVE_HEX
+			desc_text += "\n[color=accent_violet][b]Negative:[/b] +1 joker slot[/color]"
 		card.desc_label.text = "[center]%s[/center]" % desc_text
+	card.name_label.text = AeroTheme.tint(card.name_label.text)
+	card.desc_label.text = AeroTheme.tint(card.desc_label.text)
 	# Jokers carry the longest text (copy note + Negative line): allow one more step.
 	_fit_desc(card.desc_label, _desc_sizes(card, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12]))
 
@@ -660,9 +662,13 @@ func _refresh_card(i: int) -> void:
 
 
 
+func _paint_card(panel: Panel, rarity: String, negative: bool = false) -> void:
+	panel.add_theme_stylebox_override("panel", AeroStyle.card_box(rarity, negative, AeroTheme.mood))
+
+
 func _refresh_voucher_card() -> void:
 	if current_voucher_offer.is_empty():
-		GameUI.apply_rarity_border(voucher_card_panel, "sold", 3)
+		_paint_card(voucher_card_panel, "")
 		_voucher_card.name_label.text = "[center]—[/center]"
 		_voucher_card.type_label.text = ""
 		var available_left: bool = not Vouchers.available(RunData.purchased_vouchers).is_empty()
@@ -673,8 +679,8 @@ func _refresh_voucher_card() -> void:
 		_voucher_card.buy_button.text = "—"
 		_voucher_card.buy_button.disabled = true
 		return
-	GameUI.apply_rarity_border(voucher_card_panel, "rare", 3)
-	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
+	_paint_card(voucher_card_panel, "rare")
+	_voucher_card.name_label.text = AeroTheme.tint("[center]%s[/center]\n[center][font_size=12][color=gold_text]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher"))
 	_voucher_card.type_label.text = "Voucher"
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
 	_fit_desc(_voucher_card.desc_label, _desc_sizes(_voucher_card, [16, 14, 12]))
@@ -814,9 +820,9 @@ func _build_glossary_button() -> void:
 	btn.anchor_bottom = 0.0
 	btn.offset_left = 1100.0
 	btn.offset_top = 162.0
+	btn.theme_type_variation = "HudButton"
 	btn.offset_right = 1256.0
-	btn.offset_bottom = 200.0
-	btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
+	btn.offset_bottom = 202.0
 	btn.add_theme_font_size_override("font_size", 14)
 	btn.pressed.connect(_on_glossary_pressed)
 	add_child(btn)
@@ -830,18 +836,20 @@ func _build_boss_preview() -> void:
 	_boss_banner.scroll_active = false
 	_boss_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_boss_banner.offset_left = 24.0
-	_boss_banner.offset_top = 204.0
+	_boss_banner.offset_top = 203.0
+	_boss_banner.theme_type_variation = "GlassText"
 	_boss_banner.offset_right = 470.0
-	_boss_banner.offset_bottom = 268.0   # the cards start at 272
+	_boss_banner.offset_bottom = 267.0   # the cards start at 272
 	_boss_banner.add_theme_font_size_override("normal_font_size", 14)
 	add_child(_boss_banner)
 	_boss_reroll_button = Button.new()
 	_boss_reroll_button.name = "BossRerollButton"
 	_boss_reroll_button.text = "Reroll boss"
 	_boss_reroll_button.offset_left = 1100.0
-	_boss_reroll_button.offset_top = 204.0
+	_boss_reroll_button.offset_top = 206.0
+	_boss_reroll_button.theme_type_variation = "HudButton"
 	_boss_reroll_button.offset_right = 1256.0
-	_boss_reroll_button.offset_bottom = 242.0
+	_boss_reroll_button.offset_bottom = 246.0
 	_boss_reroll_button.add_theme_font_size_override("font_size", 14)
 	_boss_reroll_button.pressed.connect(_on_boss_reroll_pressed)
 	add_child(_boss_reroll_button)
@@ -860,11 +868,13 @@ func _refresh_boss_preview() -> void:
 	var boss: Dictionary = Bosses.by_id(RunData.ante_boss_id)
 	var show_banner: bool = not _is_boss_shop and not boss.is_empty()
 	_boss_banner.visible = show_banner
+	$BossPanel.visible = show_banner
 	if show_banner:
-		_boss_banner.text = "[color=#ff6655]Boss this ante: [b]%s[/b][/color] - [color=#ddbbaa]%s[/color]" % [
+		_boss_banner.text = AeroTheme.tint("[color=accent_red]Boss this ante: [b]%s[/b][/color] - %s" % [
 			boss.get("name", ""), boss.get("description", ""),
-		]
-		_boss_banner.offset_right = boss_banner_right(RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots)
+		])
+		_boss_banner.offset_right = boss_banner_right(RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots) - 8.0
+		$BossPanel.offset_right = _boss_banner.offset_right + 12.0
 		# Long boss texts (Drought) wrapped to a 4th line under the cards (#296):
 		# shrink the font until the whole text fits the banner box.
 		_fit_desc(_boss_banner, BOSS_BANNER_FONT_SIZES)
@@ -893,10 +903,10 @@ func _on_glossary_pressed() -> void:
 func _build_upgrade_row() -> void:
 	_upgrade_header = Label.new()
 	_upgrade_header.text = "Upgrades  ·  stack without limit, each copy costs %d%% more" % roundi((Upgrades.COST_GROWTH - 1.0) * 100.0)
-	_upgrade_header.position = Vector2(50.0, UPGRADE_HEADER_TOP)
+	_upgrade_header.position = Vector2(60.0, UPGRADE_HEADER_TOP)
 	_upgrade_header.size = Vector2(1150.0, 20.0)
 	_upgrade_header.add_theme_font_size_override("font_size", 14)
-	_upgrade_header.add_theme_color_override("font_color", UPGRADE_BORDER)
+	_upgrade_header.theme_type_variation = "HudValue"
 	add_child(_upgrade_header)
 	var gap: float = 14.0
 	var w: float = (1150.0 - gap * (Upgrades.ROW_SIZE - 1)) / Upgrades.ROW_SIZE
@@ -906,29 +916,26 @@ func _build_upgrade_row() -> void:
 		panel.name = "UpgradeCard%d" % (i + 1)
 		panel.position = Vector2(50.0 + i * (w + gap), UPGRADE_ROW_TOP)
 		panel.size = Vector2(w, h)
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color(0.11, 0.12, 0.15, 1)
-		style.set_border_width_all(2)
-		style.border_color = UPGRADE_BORDER
-		style.set_corner_radius_all(4)
-		panel.add_theme_stylebox_override("panel", style)
+		_paint_card(panel, "upgrade")
 		add_child(panel)
 		panel.add_child(_make_upgrade_hover_frame())
-		var text_w: float = w - 130.0
-		var name_label := _upgrade_label(panel, Vector2(12, 6), Vector2(text_w, 24), 18)
-		var desc_label := _upgrade_label(panel, Vector2(12, 30), Vector2(text_w, 50), 13)
-		var status := _upgrade_label(panel, Vector2(12, 80), Vector2(text_w, 20), 12)
+		var text_w: float = w - 106.0
+		var name_label := _upgrade_label(panel, Vector2(14, 3), Vector2(text_w, 24), 17)
+		var desc_label := _upgrade_label(panel, Vector2(14, 25), Vector2(text_w, 71), 13)
+		desc_label.add_theme_constant_override("line_separation", -1)   # room for the longest one (Blast)
+		var status := _upgrade_label(panel, Vector2(14, 95), Vector2(w - 28, 18), 12)
 		var cost := Label.new()
-		cost.position = Vector2(w - 112, 10)
-		cost.size = Vector2(100, 30)
+		cost.position = Vector2(w - 90, 10)
+		cost.size = Vector2(78, 30)
 		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cost.add_theme_font_size_override("font_size", 22)
-		cost.add_theme_color_override("font_color", Color(0.95, 0.80, 0.20, 1))
+		cost.theme_type_variation = "HudGold"
 		panel.add_child(cost)
 		var buy := Button.new()
-		buy.position = Vector2(w - 112, 50)
-		buy.size = Vector2(100, 40)
+		buy.position = Vector2(w - 90, 48)
+		buy.size = Vector2(78, 42)
 		buy.text = "Buy"
+		buy.theme_type_variation = "BuyButton"
 		buy.add_theme_font_size_override("font_size", 18)
 		buy.pressed.connect(_on_upgrade_buy_pressed.bind(i))
 		panel.add_child(buy)
@@ -938,7 +945,7 @@ func _build_upgrade_row() -> void:
 		})
 
 
-# The same white rounded outline a joker slot gets under the mouse (JokerHud's
+# The same rounded outline a joker slot gets under the mouse (JokerHud's
 # HoverFrame), drawn just outside the panel and hidden until hover (#315).
 func _make_upgrade_hover_frame() -> Panel:
 	var frame := Panel.new()
@@ -949,12 +956,8 @@ func _make_upgrade_hover_frame() -> Panel:
 	frame.offset_top = -3.0
 	frame.offset_right = 3.0
 	frame.offset_bottom = 3.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0)
-	style.draw_center = false
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(6)
-	style.border_color = JokerHud.FRAME_HOVER
+	var style: StyleBoxFlat = AeroStyle.hover_box(AeroTheme.mood)
+	style.set_corner_radius_all(AeroStyle.PANEL_RADIUS + 2)
 	frame.add_theme_stylebox_override("panel", style)
 	frame.hide()
 	return frame
@@ -972,6 +975,7 @@ func _update_upgrade_hover(mouse_pos: Vector2) -> void:
 
 func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int) -> RichTextLabel:
 	var l := RichTextLabel.new()
+	l.theme_type_variation = "GlassText"
 	l.bbcode_enabled = true
 	l.scroll_active = false
 	l.position = pos
@@ -1007,7 +1011,7 @@ func _refresh_upgrade_row() -> void:
 		card.name_label.text = "[b]%s[/b]" % u.get("name", id)
 		card.desc_label.text = str(u.get("description", ""))
 		_fit_desc(card.desc_label, [13, 12, 11])   # 3-4 lines at 13pt overran the status line
-		card.status_label.text = "[color=#3cc8b4]%s[/color]" % Upgrades.status_line(id, owned)
+		card.status_label.text = AeroTheme.tint("[color=accent_green]%s[/color]" % Upgrades.status_line(id, owned))
 		card.cost_label.text = "%dg" % cost
 		card.buy_button.disabled = RunData.gold < cost
 		# Hover text: the full description (the card shrinks long ones) and status.
