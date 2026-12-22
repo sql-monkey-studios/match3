@@ -189,6 +189,9 @@ var stone_hp_override: int = 0
 # and "geode_kind", never saved.
 var geode_chance_override: float = -1.0
 var geode_kind_override: String = ""
+# Gold Seam (#119): -1 = real chance; 0..1 forces each roll's chance. Read from
+# board_state "stone_gold_chance" (only with a Gold Seam owned), never saved.
+var stone_gold_chance_override: float = -1.0
 # Test hook (#123): >= 0 replaces the Glassblower chance. Read from board_state
 # "glass_chance" in deserialize, never saved.
 var glass_chance_override: float = -1.0
@@ -3147,10 +3150,30 @@ func _break_stones(cells: Array) -> void:
 		removed.append(c)
 	for c in removed:
 		_geode_drop(c)
+	_stone_gold(removed.size())
 	if not removed.is_empty():
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Gold Seam (#119): `count` stones just broke. Each owned copy rolls once per stone
+# and a hit pays GOLD_SEAM_GOLD, times the gold multiplier, at this pay site. Only
+# real breaks come here; the deadlock crumble does not. No copies, no roll, so the
+# RNG stream is untouched without the item.
+func _stone_gold(count: int) -> void:
+	var copies: int = RunData.count_permanent("gold_seam")
+	if copies <= 0 or count <= 0:
+		return
+	var chance: float = stone_gold_chance_override if stone_gold_chance_override >= 0.0 else RunData.GOLD_SEAM_CHANCE
+	var hits: int = 0
+	for _i in range(count * copies):
+		if randf() < chance:
+			hits += 1
+	var pay: int = RunData.gold_seam_pay(hits)
+	if pay > 0:
+		RunData.add_gold(pay)
+		RunData.stat_add("stone_gold", pay)
 
 
 # Geode (#120): a stone just broke at `cell`, which is now empty. With the item,
@@ -3854,6 +3877,7 @@ func deserialize(data: Dictionary) -> void:
 	stone_hp_override = int(data.get("stone_hp", 0))
 	geode_chance_override = float(data.get("geode_chance", -1.0))
 	geode_kind_override = str(data.get("geode_kind", ""))
+	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.

@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.358"
+const VERSION: String = "0.359"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1195,6 +1195,7 @@ func stats_new() -> Dictionary:
 		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0,
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
+		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 	}
 
 
@@ -1450,6 +1451,16 @@ const GEODE_GLASS_SHARE: float = 0.50       # @balance: placeholder
 
 func geode_chance() -> float:
 	return minf(GEODE_CHANCE_CAP, GEODE_CHANCE_PER_COPY * float(count_permanent("geode")))
+
+
+# Gold Seam (#119): every owned copy gives each broken stone its own roll, at
+# GOLD_SEAM_CHANCE, to pay GOLD_SEAM_GOLD gold (before gold_gain_multiplier()).
+const GOLD_SEAM_CHANCE: float = 0.25   # @balance: owner decision on #119, final numbers wait for the economy (#84)
+const GOLD_SEAM_GOLD: int = 2          # @balance: same
+
+# Gold paid for `hits` winning rolls, after the gold multiplier.
+func gold_seam_pay(hits: int) -> int:
+	return int(float(maxi(hits, 0) * GOLD_SEAM_GOLD) * gold_gain_multiplier())
 
 
 # Cached map: tile_type (0..5) → spawn_tilt item id. Built lazily once because

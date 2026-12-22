@@ -65,6 +65,7 @@ func run() -> int:
 	_test_stone()
 	_test_glass()
 	_test_geode()
+	_test_gold_seam()
 	_test_seeds()
 	_test_seed_packets()
 	_test_gardener()
@@ -4968,6 +4969,96 @@ func _test_geode() -> void:
 	RunData.blackout_color = saved_black
 	RunData.permanent_items = saved_items
 	RunData.round_stats = saved_rs
+
+
+# --- Gold Seam (#119): broken stones may pay gold ---------------------------------
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so
+# the gold_seam_* scenario covers it on the real board.
+func _test_gold_seam() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_gold: int = RunData.gold
+	RunData.permanent_items = []
+	RunData.round_stats = {}
+	RunData.gold = 0
+
+	var item: Dictionary = Items.by_id("gold_seam")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "gold_seam"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"gold seam: an uncommon 45g permanent item, not a joker", str(item))
+	_check(RunData.GOLD_SEAM_CHANCE == 0.25 and RunData.GOLD_SEAM_GOLD == 2, "gold seam: 1 in 4 for 2 gold")
+
+	_check(not item.is_empty() and RunData.apply_purchase(item) and RunData.count_permanent("gold_seam") == 1, "gold seam: buying it adds a copy")
+	RunData.permanent_items = []
+	var b: Board = _stone_board()
+	b.stone_gold_chance_override = 1.0
+	b._stone_gold(3)
+	_check(RunData.gold == 0 and int(RunData._stats_cur().get("stone_gold", 0)) == 0, "gold seam: without the item nothing pays")
+
+	RunData.permanent_items = ["gold_seam"]
+	b._stone_gold(3)
+	_check(RunData.gold == 6 and int(RunData._stats_cur().get("stone_gold", 0)) == 6, "gold seam: a sure roll pays 2 gold per stone, counted")
+	RunData.permanent_items = ["gold_seam", "gold_seam"]
+	RunData.gold = 0
+	b._stone_gold(3)
+	_check(RunData.gold == 12, "gold seam: every copy rolls again, so copies stack")
+	RunData.gold = 0
+	b.stone_gold_chance_override = 0.0
+	b._stone_gold(5)
+	_check(RunData.gold == 0, "gold seam: a roll that misses pays nothing")
+	b._stone_gold(0)
+	_check(RunData.gold == 0, "gold seam: no stones, no roll")
+
+	# The pay site multiplies by the gold gain multiplier (Greed Token: x1.25 per copy).
+	RunData.permanent_items = ["gold_seam", "greed_token"]
+	b.stone_gold_chance_override = 1.0
+	b._stone_gold(2)
+	_check(RunData.gold == 5, "gold seam: the pay is multiplied by the gold gain multiplier", str(RunData.gold))
+	RunData.gold = 0
+	b._stone_gold(1)
+	_check(RunData.gold == 2, "gold seam: the multiplied pay rounds down (2 x 1.25 = 2)", str(RunData.gold))
+
+	# The real roll: about 1 in 4 per stone per copy.
+	RunData.permanent_items = ["gold_seam"]
+	RunData.gold = 0
+	b.stone_gold_chance_override = -1.0
+	seed(119)
+	for _i in range(1000):
+		b._stone_gold(1)
+	var hits: int = RunData.gold / RunData.GOLD_SEAM_GOLD
+	_check(hits > 200 and hits < 300, "gold seam: one copy pays on about 25% of stones", "%d hits" % hits)
+
+	# The deadlock crumble turns stones into candy. That is not a break: no roll.
+	b.grid = _grid([])
+	b.stone_gold_chance_override = 1.0
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	RunData.gold = 0
+	b._crumble_all_stones()
+	_check(RunData.gold == 0, "gold seam: a deadlock crumble pays nothing")
+
+	# Save: the test hook is never written, and scenarios set it through board_state.
+	for x in range(Board.GRID_WIDTH):   # a Board.new() grid has no jelly layer yet
+		var jelly_col: Array = []
+		jelly_col.resize(Board.GRID_HEIGHT)
+		jelly_col.fill(0)
+		b.jelly_grid.append(jelly_col)
+	_check(not b.serialize().has("stone_gold_chance"), "gold seam save: the test hook is never written")
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	rb.deserialize({"grid": [], "jelly": [], "stone_gold_chance": 1.0})
+	_check(rb.stone_gold_chance_override == 1.0, "gold seam: scenarios set the hook through board_state")
+	rb.deserialize({"grid": [], "jelly": []})
+	_check(rb.stone_gold_chance_override < 0.0, "gold seam save: a real save leaves the hook off")
+	_check(Scenarios.by_name("gold_seam_pay").get("items", []).has("gold_seam"), "gold seam: the scenario owns the item")
+	rb.free()
+
+	_free_board_tiles(b)
+	b.free()
+	RunData.permanent_items = saved_items
+	RunData.round_stats = saved_rs
+	RunData.gold = saved_gold
 
 
 # --- Glass (#122) ------------------------------------------------------------
