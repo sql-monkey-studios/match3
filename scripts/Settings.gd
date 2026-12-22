@@ -11,12 +11,14 @@ const KEY_IDLE_HINT: String = "idle_hint"
 const KEY_DRAG_SWAP: String = "drag_swap"
 const SECTION_LOOK: String = "look"
 const KEY_MOOD: String = "mood"
+const KEY_REDUCE_MOTION: String = "reduce_motion"
 
 # Overridable so tests never touch the real settings file.
 static var path: String = DEFAULT_PATH
 static var _idle_hint: bool = true
 static var _drag_swap: bool = false
 static var _mood: String = AeroStyle.DAY
+static var _reduce_motion: bool = false
 static var _loaded: bool = false
 
 
@@ -29,6 +31,7 @@ static func _ensure_loaded() -> void:
 		_idle_hint = bool(cfg.get_value(SECTION, KEY_IDLE_HINT, true))
 		_drag_swap = bool(cfg.get_value(SECTION, KEY_DRAG_SWAP, false))
 		_mood = _valid_mood(cfg.get_value(SECTION_LOOK, KEY_MOOD, AeroStyle.DAY))
+		_reduce_motion = bool(cfg.get_value(SECTION_LOOK, KEY_REDUCE_MOTION, false))
 
 
 # (Not named reload(): that collides with the built-in Script.reload() and resets statics.)
@@ -38,6 +41,7 @@ static func clear_cache() -> void:
 	_idle_hint = true
 	_drag_swap = false
 	_mood = AeroStyle.DAY
+	_reduce_motion = false
 
 
 static func idle_hint_enabled() -> bool:
@@ -81,6 +85,21 @@ static func set_mood(m: String) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(path)
 	cfg.set_value(SECTION_LOOK, KEY_MOOD, _mood)
+	cfg.save(path)
+
+
+# Turns off the decoration that moves (#369): AeroFx, AeroMotion, the backdrop.
+static func reduce_motion() -> bool:
+	_ensure_loaded()
+	return _reduce_motion
+
+
+static func set_reduce_motion(on: bool) -> void:
+	_ensure_loaded()
+	_reduce_motion = on
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(SECTION_LOOK, KEY_REDUCE_MOTION, on)
 	cfg.save(path)
 
 

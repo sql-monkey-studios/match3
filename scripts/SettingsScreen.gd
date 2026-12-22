@@ -9,6 +9,7 @@ const BACK_SCENE: String = "res://scenes/StartMenu.tscn"
 var idle_hint_toggle: CheckButton
 var drag_swap_toggle: CheckButton
 var night_toggle: CheckButton
+var motion_toggle: CheckButton
 
 
 func _ready() -> void:
@@ -46,6 +47,8 @@ func _ready() -> void:
 			Settings.drag_swap_enabled(), func(on: bool): Settings.set_drag_swap_enabled(on))
 	night_toggle = _add_toggle(rows, "NightToggle", "Night look",
 			AeroTheme.mood == AeroStyle.NIGHT, _on_night_toggled)
+	motion_toggle = _add_toggle(rows, "MotionToggle", "Reduce motion (no pops, sparkles or drifting sky)",
+			Settings.reduce_motion(), func(on: bool): Settings.set_reduce_motion(on))
 
 	var back := Button.new()
 	back.name = "BackButton"

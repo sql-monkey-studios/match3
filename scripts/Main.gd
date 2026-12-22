@@ -37,6 +37,7 @@ var _joker_hud: JokerHud
 @onready var score_label: Label = $UI/ScoreLabel
 @onready var moves_label: Label = $UI/MovesLabel
 @onready var gold_label: Label = $UI/GoldLabel
+var _shown_gold: int = -1   # last frame's gold, to notice income (-1: none yet)
 @onready var items_label: RichTextLabel = $UI/ItemsLabel
 @onready var jokers_header: Label = $UI/JokersHeader
 @onready var joker_slots_root: Control = $UI/JokerSlots
@@ -288,6 +289,9 @@ func _process(_delta: float) -> void:
 		return   # _ready is still awaiting the blackout sweep before building the HUD
 	_joker_hud.set_enabled(not round_over)
 	_joker_hud.update_tooltip()
+	if _shown_gold >= 0 and RunData.gold > _shown_gold:
+		AeroMotion.shine(gold_label)
+	_shown_gold = RunData.gold
 	# In-round gold can change via Penny, Gold Vein, Gold Cube, Interest Spike,
 	# Jackpot, Gilded (reads gold for chips but doesn't change it), and Shiny
 	# Candy. Rather than wire a gold_changed signal through RunData, we just

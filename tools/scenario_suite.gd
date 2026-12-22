@@ -15,6 +15,9 @@ var _shop_checks: bool = false  # also run the wider_selection_shop check (#143)
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
+var _fx_seen: int = 0   # pop effects the last scenario started (#369)
+
+
 func _init(t: SceneTree) -> void:
 	tree = t
 
@@ -103,6 +106,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		while board.busy and frames < SETTLE_FRAME_LIMIT:
 			await tree.process_frame
 			frames += 1
+		_fx_seen = board._fx.pops
 		if board.busy:
 			fails.append("the board never settled after the swap")
 		if ends_round:
@@ -201,6 +205,7 @@ func run() -> int:
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
+		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
@@ -544,6 +549,68 @@ func _run_shop_look() -> Array[String]:
 
 # Every joker (and its Negative variant), item and voucher whose text does not fit
 # its card, shown one by one in card `slot` of an open shop.
+# --- juice (#369) --------------------------------------------------------------
+# The same swaps with and without effects must end on the same board and score.
+
+func _run_juice() -> Array[String]:
+	var fails: Array[String] = []
+	var real_path: String = Settings.path
+	Settings.path = "user://juice_check_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	for name in ["mirror_row_clearer", "lightning_cap", "glass_chain_cap", "paint_chain_total"]:
+		var ends: Array = []
+		for reduced in [false, true]:
+			Settings.set_reduce_motion(reduced)
+			_fx_seen = 0
+			for f in await _run_one(Scenarios.by_name(name)):
+				fails.append("%s, reduce motion %s: %s" % [name, reduced, f])
+			ends.append(last_detail)
+			if reduced == (_fx_seen > 0):
+				fails.append("%s: %d pop effects with reduce motion %s" % [name, _fx_seen, reduced])
+		if ends[0] != ends[1]:
+			fails.append("%s ends differently with effects (%s) and without (%s)" % [name, ends[0], ends[1]])
+	# Effects clean up after themselves.
+	Settings.set_reduce_motion(false)
+	RunData.animation_speed_multiplier = 0.1
+	var fx := AeroFx.new()
+	tree.root.add_child(fx)
+	for i in range(100):
+		fx.pop(Vector2(200, 200), Color.RED, true)
+		fx.score_popup(Vector2(200, 200), 100)
+	await tree.create_timer(0.4).timeout
+	if fx.count() != 0 or fx.get_child_count() != 0:
+		fails.append("%d effects and %d nodes are left over" % [fx.count(), fx.get_child_count()])
+	fx.queue_free()
+	RunData.animation_speed_multiplier = 1.0
+	# Hover: a Buy button and its card grow, and go back; Reduce motion stops it.
+	for reduced in [false, true]:
+		Settings.set_reduce_motion(reduced)
+		Scenarios.apply_setup({"round": 1, "jokers": []})
+		RunData.gold = 500
+		RunData.set_shop_state(["edge_case", "sniper", "mult_circle"], 0, [{}, {}, {}], ["blast"])
+		var shop: Node = await _open_shop()
+		var card: Panel = shop.get_node("Card1")
+		var buy: Button = card.get_node("BuyButton")
+		var motion := AeroMotion.new()   # not in the tree, so the real mouse stays out of it
+		motion.update(buy)
+		await tree.create_timer(AeroMotion.TIME * 2.0).timeout
+		var grown: bool = buy.scale.x > 1.01 and card.scale.x > 1.005
+		if grown == reduced:
+			fails.append("hover with reduce motion %s: button %.3f, card %.3f" % [reduced, buy.scale.x, card.scale.x])
+		motion.update(null)
+		await tree.create_timer(AeroMotion.TIME * 2.0).timeout
+		if not buy.scale.is_equal_approx(Vector2.ONE) or not card.scale.is_equal_approx(Vector2.ONE):
+			fails.append("a button or card stays grown after the mouse leaves")
+		motion.free()
+		await _close_shop(shop)
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	RunData.start_new_run()
+	return fails
+
+
 func _card_text_overflow(shop: Node, slot: int) -> Array:
 	var card: Dictionary = shop.cards[slot]
 	var pool: Array = []

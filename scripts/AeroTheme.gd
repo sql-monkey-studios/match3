@@ -14,6 +14,7 @@ var mood: String = AeroStyle.DAY
 
 func _ready() -> void:
 	_add_glyph_fallback()
+	add_child(AeroMotion.new())
 	set_mood(Settings.mood())
 
 

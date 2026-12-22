@@ -33,6 +33,8 @@ func _ready() -> void:
 	add_child(AeroBackdrop.new())
 	_has_branching_path = RunData.purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH)
 
+	score_card.add_to_group(AeroMotion.LIFT_GROUP)
+	alt_card.add_to_group(AeroMotion.LIFT_GROUP)   # before Branching Path copies it
 	if _has_branching_path:
 		# Branching Path draws 2 distinct alts every round — ignores ante history
 		# so the player always sees 2 different options. Pool comes from
