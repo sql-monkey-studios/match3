@@ -207,7 +207,14 @@ var upgrade_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
-var busy: bool = false
+var busy: bool = false:
+	set(value):
+		busy = value
+		# A check asked for mid-action runs as soon as the action ends, before
+		# anything saves.
+		if not busy and _deadlock_recheck_pending:
+			recheck_deadlock()
+var _deadlock_recheck_pending: bool = false
 var score: int = 0
 
 # Gravity Shift boss: direction that the NEXT swap's cascade will use. Rolled
@@ -4303,6 +4310,14 @@ func blackout_defuse_top_row() -> int:
 	if ante <= 4:
 		return GRID_HEIGHT - 2
 	return GRID_HEIGHT - 1
+
+
+# Something other than a board action may have removed the last move (a sold
+# Spark Touch, #149): check now, or once the running action ends.
+func recheck_deadlock() -> void:
+	_deadlock_recheck_pending = busy
+	if not busy:
+		_resolve_deadlock()
 
 
 # If no valid move exists, shuffle tile types in-place until one does.

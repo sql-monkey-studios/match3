@@ -150,6 +150,20 @@ func _test_spark_touch() -> void:
 	b._resolve_deadlock()
 	_check(shuffles.size() == 2, "spark touch: without the joker the same board is shuffled")
 
+	# A sale while the board is busy (the Re-shuffle pulse, a swap going back) is
+	# checked once the action ends.
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	b.busy = true
+	b.recheck_deadlock()
+	_check(shuffles.size() == 2, "spark touch: a sale mid-action doesn't shuffle under it")
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: the sale is checked when the action ends")
+	b.busy = true
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: one sale is checked once")
+
 	# A wave with no match groups: Relay may not carry a super joker's firing on
 	# to an on-match joker.
 	RunData.joker_slots = ["row_clearer", "relay", "streak"]
