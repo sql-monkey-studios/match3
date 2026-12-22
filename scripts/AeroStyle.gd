@@ -36,6 +36,7 @@ const TOKENS: Dictionary = {
 	"glass_rim":    [Color(1, 1, 1, 0.90), Color(0.59, 0.90, 1.0, 0.55)],
 	# Dark well behind the board (dark in both moods, so candies keep contrast)
 	"well_top":     [Color(0.04, 0.31, 0.47, 0.78), Color(0.0, 0.10, 0.20, 0.80)],
+	"well_hover":   [Color("ffffff"), Color("ffffff")],   # rim of a card under the mouse: wells are dark in both moods
 	"well_bottom":  [Color(0.02, 0.16, 0.30, 0.86), Color(0.0, 0.05, 0.11, 0.90)],
 	# Sky, top to horizon
 	"sky_top":      [Color("3fb4ea"), Color("041a33")],

@@ -694,9 +694,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
-	# The panel grows with the second row of slots (Negative jokers, extra slot).
-	var slots: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
-	($UI/JokersPanel as Panel).offset_bottom = joker_slots_root.offset_top + 124.0 + 114.0 * ((slots - 1) / RunData.JOKER_SLOT_LIMIT)
+	_fit_joker_panel()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()
 	_refresh_cherry_pick_button()
@@ -937,11 +935,18 @@ Now: every %s, %d cells, up to %d, +%d each. Glowing: %d." % [
 	return ""
 
 
+# The panel grows with the second row of slots (Negative jokers, extra slot).
+func _fit_joker_panel() -> void:
+	var slots: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
+	($UI/JokersPanel as Panel).offset_bottom = joker_slots_root.offset_top + 124.0 + JokerHud.ROW_STEP * ((slots - 1) / RunData.JOKER_SLOT_LIMIT)
+
+
 # JokerHud refreshes slots itself after a sell — Main only needs to update the
 # round HUD bits that aren't owned by the HUD (hint label, gold display).
 func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%d gold." % refund
 	gold_label.text = "Gold: %d" % RunData.gold
+	_fit_joker_panel()   # a sold Negative joker takes its slot with it
 
 
 func _on_board_shuffled() -> void:

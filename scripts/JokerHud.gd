@@ -65,6 +65,10 @@ var _grab_offset: Vector2 = Vector2.ZERO
 # metadata, because duplicate() copies metadata onto the bonus-slot copies.
 var _wired_slots: Dictionary = {}
 
+# Outlines while dragging: "you can grab this" and "it lands here".
+const HOVER_TOKEN: String = "ink"
+const TARGET_TOKEN: String = "accent_orange"
+const ROW_STEP: float = 114.0   # from one row of slots to the next
 var _reorder_allowed: Callable = Callable()   # optional () -> bool; Main blocks it mid-cascade
 var _on_reordered: Callable = Callable()      # optional () -> void; owners save here
 
@@ -196,7 +200,7 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
 		var x: float = col * 64.0
-		var y: float = row * 114.0
+		var y: float = row * ROW_STEP
 		slot.offset_left = x
 		slot.offset_right = x + 60.0
 		slot.offset_top = y
@@ -278,7 +282,7 @@ func _end_drag() -> void:
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_ghost = null
-	_show_frames(-1, AeroTheme.color("ink"))
+	_show_frames(-1, AeroTheme.color(HOVER_TOKEN))
 
 
 # Where a drop at `pos` would land: the slot under it, the end of the row for
@@ -336,12 +340,12 @@ func _update_drag_and_hover(mouse_pos: Vector2) -> bool:
 		if _ghost != null and is_instance_valid(_ghost):
 			_ghost.global_position = mouse_pos - _grab_offset
 		var target: int = _drop_index_at(mouse_pos)
-		_show_frames(target if target != _drag_from else -1, AeroTheme.color("rarity_rare"))
+		_show_frames(target if target != _drag_from else -1, AeroTheme.color(TARGET_TOKEN))
 		return true
 	var hovered: int = slot_index_at(mouse_pos)
 	if hovered >= RunData.joker_slots.size() or not _can_reorder():
 		hovered = -1
-	_show_frames(hovered, AeroTheme.color("ink"))
+	_show_frames(hovered, AeroTheme.color(HOVER_TOKEN))
 	return false
 
 
