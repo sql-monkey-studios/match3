@@ -112,14 +112,14 @@ static func _build_catalog() -> Array:
 			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
-	list.append(_make("lone_wolf",      "Lone Wolf",        "Once per wave, adds +0.5x to the wave multiplier, minus 0.1x for each other joker you own (min 0). Solo: +0.5x. At full 5-joker capacity: +0.1x. Shares one capped bonus pool with Dual Match, Score Nuke and Color Hoarder (max +3.0x total).",
+	list.append(_make("lone_wolf",      "Lone Wolf",        "Once per wave, adds +0.5x to the wave multiplier, minus 0.1x for each other joker you own (min 0). Solo: +0.5x. At full 5-joker capacity: +0.1x. Shares one capped bonus pool with Dual Match, Score Nuke, Color Hoarder and Glassblower (max +3.0x total).",
 			45,  "on_match", "uncommon"))
 
 	list.append(_make("portfolio",      "Portfolio",        "Every match earns base points equal to 1/10th of the total sell value of your other owned jokers.",
 			75,  "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
-	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke and Color Hoarder (max +3.0x total).",
+	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke, Color Hoarder and Glassblower (max +3.0x total).",
 			120, "on_match", "rare"))
 
 	# --- 4-in-a-row (super candy effects) ----------------------------------
@@ -162,7 +162,7 @@ static func _build_catalog() -> Array:
 			110, "shape_5", "uncommon"))
 	list.append(_make("full_cross",     "Full Cross",       "When the super candy activates, clears the entire row AND column of the super candy.",
 			115, "shape_5", "uncommon"))
-	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +1.0x to the wave multiplier (the wave scores double). Shares one capped bonus pool with Dual Match, Lone Wolf and Color Hoarder (max +3.0x total).",
+	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +1.0x to the wave multiplier (the wave scores double). Shares one capped bonus pool with Dual Match, Lone Wolf, Color Hoarder and Glassblower (max +3.0x total).",
 			115, "shape_5", "uncommon"))
 	list.append(_make("demolisher",     "Demolisher",       "When the super candy activates, destroys all tiles in a 5×5 area centered on it.",
 			125, "shape_5", "rare"))
@@ -227,7 +227,7 @@ static func _build_catalog() -> Array:
 			"While you have 3 or fewer swaps remaining, every match earns +50% base points.",
 			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
-			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +0.35x to that wave multiplier (shared capped pool, max +3.0x total).",
+			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +0.35x to that wave multiplier (shared capped pool with Glassblower and the other mult jokers, max +3.0x total).",
 			35,  "on_match", "common"))
 	list.append(_make("sniper",         "Sniper",
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
@@ -284,7 +284,7 @@ static func _build_catalog() -> Array:
 
 	# Glassblower (#123): refilled candies may arrive wrapped in glass (Board._glassblower_roll).
 	list.append(_make("glassblower",     "Glassblower",
-			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops.",
+			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
 			65,  "passive", "uncommon"))
 
 	return list
