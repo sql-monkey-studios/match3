@@ -587,6 +587,17 @@ static func all() -> Array:
 			"expect_stone_count": 0,
 		},
 		{
+			"name": "quarry_break",
+			"about": "Quarry: a broken stone is counted and raises every scored tile (#118).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks, Quarry counts it, and the points/tile line reads 11.",
+			"jokers": ["quarry"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"swap": swap_row4,
+			"expect": {"quarry_stones_min": 1, "quarry_stones_max": 1},
+			"expect_stone_count": 0,
+		},
+		{
 			"name": "geode_seed_drop",
 			"about": "Geode: a broken stone leaves a common seed in its cell (#120).",
 			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a seed with timer 6 stays in that cell while candies fill it.",

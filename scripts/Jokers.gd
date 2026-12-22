@@ -292,6 +292,12 @@ static func _build_catalog() -> Array:
 			"After every swap that makes a match, repaints 2 random plain candies per copy to your Paint color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies, and does nothing while your Paint color is the Blackout color.",
 			65,  "passive", "uncommon"))
 
+	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run
+	# (Board._quarry_count, BoardScorer.tile_base_points). Name, cost and rarity are placeholders.
+	list.append(_make("quarry",          "Quarry",
+			"Every stone you break adds +1 point to the base value of every candy you score, per copy, for the rest of the run, with no cap. The total is saved. Stones come from the Stonemason joker.",
+			65,  "passive", "uncommon"))
+
 	return list
 
 

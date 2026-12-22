@@ -48,7 +48,7 @@ func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
 			continue
 		var tile: Tile = t as Tile
 		var scoring_color: int = -1 if tile.is_wildcard else tile.type
-		var points: float = BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color) * BoardScorer.glass_mult(tile)
+		var points: float = BoardScorer.tile_base_points() * BoardScorer.shape_multiplier(scoring_color) * BoardScorer.glass_mult(tile)
 		if sweet_spot:
 			points *= BoardScorer.sweet_spot_mult(c)
 		gained += int(points)

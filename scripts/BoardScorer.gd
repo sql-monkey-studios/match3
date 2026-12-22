@@ -8,6 +8,13 @@ class_name BoardScorer
 const BASE_SCORE_PER_TILE: int = 10
 
 
+# Base points of one scored tile: BASE_SCORE_PER_TILE plus Quarry's run-long growth
+# (#118). Every place that scores a tile reads this, so the shape, Sweet Spot and glass
+# multipliers apply to the Quarry points too.
+static func tile_base_points() -> int:
+	return BASE_SCORE_PER_TILE + RunData.quarry_bonus(RunData.quarry_stones, RunData.count_joker_copies("quarry"))
+
+
 # Shape multiplier for a given tile type:
 #   1.0 + 0.25 × (count of the type-specific shape-boost item)
 #       + 0.05 × (count of global_boost / Sweet Glaze items)

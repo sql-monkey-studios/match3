@@ -301,7 +301,7 @@ func _process(_delta: float) -> void:
 	var bonus: int = 0
 	if _player_has_joker_id("streak"):
 		bonus += board.get_streak_bonus()
-	var formula: String = "%d points/tile" % BoardScorer.BASE_SCORE_PER_TILE
+	var formula: String = "%d points/tile" % BoardScorer.tile_base_points()
 	if bonus > 0:
 		formula += "  +  %d points" % bonus
 	if _player_has_joker_id("lone_wolf"):
