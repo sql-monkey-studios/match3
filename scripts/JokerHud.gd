@@ -98,6 +98,16 @@ func _init(
 	_tooltip.hide()
 
 
+# The new look (#367), for a screen that has been converted. The other keeps the
+# dark one, so the Shop is untouched until its own ticket.
+var _aero: bool = false
+
+func use_aero() -> void:
+	_aero = true
+	_tooltip.remove_theme_stylebox_override("panel")
+	_tooltip.theme_type_variation = "SheetPanel"   # solid: it sits on other text
+
+
 func set_description_suffix_provider(c: Callable) -> void:
 	_desc_suffix_provider = c
 
@@ -150,17 +160,24 @@ func refresh_slots() -> void:
 			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
-			GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
-			if negative:
-				GameUI.paint_negative_border(slot)
+			if _aero:
+				slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
+			else:
+				GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
+				if negative:
+					GameUI.paint_negative_border(slot)
 			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			if i == _drag_from:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
-			slot.modulate = Color(0.55, 0.58, 0.68, 1)
-			GameUI.apply_rarity_border(slot, "sold")
+			if _aero:
+				slot.modulate = Color.WHITE
+				slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
+			else:
+				slot.modulate = Color(0.55, 0.58, 0.68, 1)
+				GameUI.apply_rarity_border(slot, "sold")
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	# Panels past the limit (it dropped: a Negative joker was sold or removed)
 	# are hidden and lose their index, so they neither show the joker they last
@@ -308,7 +325,7 @@ func _make_frame() -> Panel:
 	style.bg_color = Color(0, 0, 0, 0)
 	style.draw_center = false
 	style.set_border_width_all(3)
-	style.set_corner_radius_all(6)
+	style.set_corner_radius_all(11 if _aero else 6)
 	style.border_color = FRAME_HOVER
 	frame.add_theme_stylebox_override("panel", style)
 	frame.hide()
@@ -441,7 +458,7 @@ func show_for_slot(slot_index: int) -> void:
 		desc += _relay_status(slot_index)
 	if negative:
 		desc += "\n\nNegative — does not count against your joker slot limit."
-	_tip_desc.text = desc
+	_tip_desc.text = AeroTheme.tint(desc)
 	_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
 	_tooltip_index = slot_index
 	_resize_tooltip()
@@ -449,25 +466,31 @@ func show_for_slot(slot_index: int) -> void:
 	_tooltip.show()
 
 
+func _status_color(kind: String) -> String:
+	if _aero:
+		return {"good": "accent_green", "idle": "accent_orange", "bad": "accent_red"}[kind]
+	return {"good": "#7fe08a", "idle": "#e0a060", "bad": "#e07070"}[kind]
+
+
 # Tooltip line for a Mirror (#140): what it copies right now, or why not.
 func _mirror_status(slot_index: int) -> String:
 	var target: String = RunData.mirror_target(slot_index)
 	if target != "":
-		return "\n\n[color=#7fe08a]Copying: %s[/color]" % str(Jokers.by_id(target).get("name", target))
+		return "\n\n[color=%s]Copying: %s[/color]" % [_status_color("good"), str(Jokers.by_id(target).get("name", target))]
 	var i: int = slot_index + 1
 	while i < RunData.joker_slots.size() and RunData.joker_slots[i] == "mirror":
 		i += 1
 	if i >= RunData.joker_slots.size():
-		return "\n\n[color=#e0a060]Copying nothing: no joker to its right.[/color]"
+		return "\n\n[color=%s]Copying nothing: no joker to its right.[/color]" % _status_color("idle")
 	var name: String = str(Jokers.by_id(RunData.joker_slots[i]).get("name", "?"))
-	return "\n\n[color=#e07070]Incompatible: %s can't be copied.[/color]" % name
+	return "\n\n[color=%s]Incompatible: %s can't be copied.[/color]" % [_status_color("bad"), name]
 
 
 # Tooltip line for a Relay (#141): what it wires together, or why it's idle.
 func _relay_status(slot_index: int) -> String:
 	var pair: Array = RunData.relay_pair(slot_index)
 	if not pair.is_empty():
-		return "\n\n[color=#7fe08a]Relaying: %s -> %s[/color]" % [
+		return "\n\n[color=%s]Relaying: %s -> %s[/color]" % [_status_color("good"),
 			str(Jokers.by_id(pair[0]).get("name", pair[0])), str(Jokers.by_id(pair[1]).get("name", pair[1]))]
 	var left: String = RunData.effective_joker_at(slot_index - 1)
 	var right: String = RunData.effective_joker_at(slot_index + 1)
@@ -480,7 +503,7 @@ func _relay_status(slot_index: int) -> String:
 		why = "%s on its right can't be relayed" % str(Jokers.by_id(right).get("name", right))
 	else:
 		why = "%s on its right can't be fired an extra time" % str(Jokers.by_id(right).get("name", right))
-	return "\n\n[color=#e07070]Inactive: %s.[/color]" % why
+	return "\n\n[color=%s]Inactive: %s.[/color]" % [_status_color("bad"), why]
 
 
 # Re-layout so the panel fits the current description text. Children are
@@ -494,16 +517,18 @@ func _resize_tooltip() -> void:
 	const CAT_H: float = 20.0
 	const DESC_MIN_H: float = 30.0
 	const BTN_W: float = 140.0
-	const BTN_H: float = 32.0
-	const BTN_GAP: float = 10.0
+	# The gel pill needs 40 px for its round ends; it takes them from the gaps, so
+	# the tooltip is no taller and still fits above the slots.
+	var btn_h: float = 40.0 if _aero else 32.0
+	var btn_gap: float = 6.0 if _aero else 10.0
 	var panel_w: float = DESC_WIDTH + PAD * 2.0
 	_tip_desc.size.x = DESC_WIDTH
 	var desc_h: float = max(_tip_desc.get_content_height(), DESC_MIN_H)
 	var name_y: float = PAD
 	var cat_y: float = name_y + NAME_H + GAP
 	var desc_y: float = cat_y + CAT_H + GAP
-	var btn_y: float = desc_y + desc_h + BTN_GAP
-	var panel_h: float = btn_y + BTN_H + PAD
+	var btn_y: float = desc_y + desc_h + btn_gap
+	var panel_h: float = btn_y + btn_h + (6.0 if _aero else PAD)
 	_tooltip.size = Vector2(panel_w, panel_h)
 	_tip_name.position = Vector2(PAD, name_y)
 	_tip_name.size = Vector2(DESC_WIDTH, NAME_H)
@@ -511,7 +536,7 @@ func _resize_tooltip() -> void:
 	_tip_category.size = Vector2(DESC_WIDTH, CAT_H)
 	_tip_desc.position = Vector2(PAD, desc_y)
 	_tip_desc.size = Vector2(DESC_WIDTH, desc_h)
-	_sell_button.size = Vector2(BTN_W, BTN_H)
+	_sell_button.size = Vector2(BTN_W, btn_h)
 	_sell_button.position = Vector2((panel_w - BTN_W) * 0.5, btn_y)
 
 

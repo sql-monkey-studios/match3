@@ -203,11 +203,16 @@ static func place_board(board: Node) -> void:
 	note.name = "PlaytestNote"
 	note.text = "PLAYTEST: %s\nTry: %s" % [sc.about, sc.try]
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.position = Vector2(921, 544)
-	note.size = Vector2(316, 160)
+	note.position = Vector2(950, 540)
+	note.size = Vector2(316, 146)
 	note.clip_text = true
 	note.add_theme_font_size_override("font_size", 12)
 	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = GameUI.TOOLTIP_BG
+	backing.set_corner_radius_all(8)
+	backing.set_content_margin_all(6.0)
+	note.add_theme_stylebox_override("normal", backing)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# On Main itself, below the UI CanvasLayer, so tooltips draw over the note.
 	board.get_parent().add_child(note)

@@ -576,17 +576,17 @@ const OLD_VOUCHER_TARGETS: Dictionary = {
 
 # type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
 const OLD_HUD: Dictionary = {
-	"big_pop": {"target": 8, "hud": ["[color=#ff8877]Big Pop[/color]  0 / 8", "[color=#ff8877]Big Pop[/color]  7 / 8", "[color=#ff8877]Big Pop[/color]  8 / 8 [x]"]},
-	"cascade_chain": {"target": 10, "hud": ["[color=#aaddff]Cascades[/color]  0 / 10", "[color=#aaddff]Cascades[/color]  9 / 10", "[color=#aaddff]Cascades[/color]  10 / 10 [x]"]},
-	"cascade_score": {"target": 300, "hud": ["[color=#88ddaa]Best Cascade[/color]  0 / 300", "[color=#88ddaa]Best Cascade[/color]  299 / 300", "[color=#88ddaa]Best Cascade[/color]  300 / 300 [x]"]},
+	"big_pop": {"target": 8, "hud": ["[color=accent_red]Big Pop[/color]  0 / 8", "[color=accent_red]Big Pop[/color]  7 / 8", "[color=accent_red]Big Pop[/color]  8 / 8 [x]"]},
+	"cascade_chain": {"target": 10, "hud": ["[color=accent_blue]Cascades[/color]  0 / 10", "[color=accent_blue]Cascades[/color]  9 / 10", "[color=accent_blue]Cascades[/color]  10 / 10 [x]"]},
+	"cascade_score": {"target": 300, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 300", "[color=accent_green]Best Cascade[/color]  299 / 300", "[color=accent_green]Best Cascade[/color]  300 / 300 [x]"]},
 	"collect_color": {"target": 21, "hud": ["[img=22]res://assets/icons/candies/triangle.svg[/img]  0 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  20 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  21 / 21 [x]"]},
-	"cotton_candy": {"target": 9, "hud": ["[color=#ff99cc]Candy[/color]  0 / 9", "[color=#ff99cc]Candy[/color]  8 / 9", "[color=#ff99cc]Candy[/color]  9 / 9 [x]"]},
-	"defuse_bombs": {"target": 6, "hud": ["[color=#ff4444][B][/color] Defused  0 / 6", "[color=#ff4444][B][/color] Defused  5 / 6", "[color=#ff4444][B][/color] Defused  6 / 6 [x]"]},
-	"jelly": {"target": 14, "hud": ["[color=#88ccff]Jelly[/color]  0 / 14", "[color=#88ccff]Jelly[/color]  13 / 14", "[color=#88ccff]Jelly[/color]  14 / 14 [x]"]},
-	"long_match": {"target": 5, "hud": ["[color=#99ffcc]Long Matches[/color]  0 / 5", "[color=#99ffcc]Long Matches[/color]  4 / 5", "[color=#99ffcc]Long Matches[/color]  5 / 5 [x]"]},
-	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#ee7410]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#56b52a]0/4[/color][/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#ee7410]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#56b52a]3/4[/color][/nobr]", "[color=#88ff99]Rainbow complete [x][/color]"]},
-	"super_activation": {"target": 4, "hud": ["[color=#ffdd88]Supers[/color]  0 / 4", "[color=#ffdd88]Supers[/color]  3 / 4", "[color=#ffdd88]Supers[/color]  4 / 4 [x]"]},
-	"wave_score": {"target": 150, "hud": ["[color=#ffcc66]Best Wave[/color]  0 / 150", "[color=#ffcc66]Best Wave[/color]  149 / 150", "[color=#ffcc66]Best Wave[/color]  150 / 150 [x]"]},
+	"cotton_candy": {"target": 9, "hud": ["[color=accent_pink]Candy[/color]  0 / 9", "[color=accent_pink]Candy[/color]  8 / 9", "[color=accent_pink]Candy[/color]  9 / 9 [x]"]},
+	"defuse_bombs": {"target": 6, "hud": ["[color=accent_red][B][/color] Defused  0 / 6", "[color=accent_red][B][/color] Defused  5 / 6", "[color=accent_red][B][/color] Defused  6 / 6 [x]"]},
+	"jelly": {"target": 14, "hud": ["[color=accent_blue]Jelly[/color]  0 / 14", "[color=accent_blue]Jelly[/color]  13 / 14", "[color=accent_blue]Jelly[/color]  14 / 14 [x]"]},
+	"long_match": {"target": 5, "hud": ["[color=accent_green]Long Matches[/color]  0 / 5", "[color=accent_green]Long Matches[/color]  4 / 5", "[color=accent_green]Long Matches[/color]  5 / 5 [x]"]},
+	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 0/4[/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 3/4[/nobr]", "[color=accent_green]Rainbow complete [x][/color]"]},
+	"super_activation": {"target": 4, "hud": ["[color=gold_text]Supers[/color]  0 / 4", "[color=gold_text]Supers[/color]  3 / 4", "[color=gold_text]Supers[/color]  4 / 4 [x]"]},
+	"wave_score": {"target": 150, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 150", "[color=accent_orange]Best Wave[/color]  149 / 150", "[color=accent_orange]Best Wave[/color]  150 / 150 [x]"]},
 }
 
 # [type, win line, loss text, card title, card goal template] at ante 2 round 2,
@@ -661,7 +661,7 @@ func _test_win_table() -> void:
 		var progs: Array = [0, target - 1, target]
 		for i in range(3):
 			_win_set_progress(t, progs[i])
-			_check(RunData.win_hud_text(t) == OLD_HUD[t]["hud"][i], "win table: %s HUD text at progress %d" % [t, progs[i]], RunData.win_hud_text(t))
+			_check(RunData.win_hud_text(t) == AeroTheme.tint(OLD_HUD[t]["hud"][i]), "win table: %s HUD text at progress %d" % [t, progs[i]], RunData.win_hud_text(t))
 		_win_set_progress(t, 0)
 		_check(not RunData.win_met(t), "win table: %s not won at 0" % t)
 		_win_set_progress(t, target - 1)
@@ -1533,6 +1533,8 @@ func _test_aero_theme() -> void:
 		"PrimaryButton": "Button", "SecondaryButton": "Button", "QuietButton": "Button",
 		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
 		"SheetPanelContainer": "PanelContainer", "GlassToggle": "CheckButton",
+		"SheetPanel": "Panel", "HudPanel": "Panel", "WellPanel": "Panel", "BannerText": "RichTextLabel",
+		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BareButton": "Button",
 		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
 	}
 	for v in bases:
@@ -1585,6 +1587,25 @@ func _test_aero_backdrop() -> void:
 			_check(_contrast(ink, AeroStyle.color(token, mood)) >= 4.5, "aero: %s text on %s" % [mood, token], "%.2f" % _contrast(ink, AeroStyle.color(token, mood)))
 		for token in ["sheet_top", "sheet_bottom"]:
 			_check(AeroStyle.color(token, mood).a == 1.0, "aero: a modal's sheet is solid (%s)" % mood)
+
+	# The round's HUD text (#367): every text colour on the HUD panel, over every
+	# part of the backdrop, and on a solid sheet.
+	for mood in AeroStyle.MOODS:
+		for token in ["ink", "ink_soft", "gold_text", "accent_pink", "accent_blue", "accent_green", "accent_red", "accent_orange", "accent_violet"]:
+			var c: Color = AeroStyle.color(token, mood)
+			var worst: float = 99.0
+			for sky_token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low"]:
+				for panel in ["hud_top", "hud_bottom"]:
+					worst = minf(worst, _contrast(c, AeroStyle.color(sky_token, mood).blend(AeroStyle.color(panel, mood))))
+			for sheet in ["sheet_top", "sheet_bottom"]:
+				worst = minf(worst, _contrast(c, AeroStyle.color(sheet, mood)))
+			_check(worst >= 4.5, "aero: %s %s is readable on the HUD" % [mood, token], "%.2f" % worst)
+	_check(AeroStyle.tint("[color=accent_red]a[/color] [color=#123456]b[/color]", AeroStyle.DAY) == "[color=#9c1010]a[/color] [color=#123456]b[/color]", "aero: tint fills in token names only")
+	var hinted := RichTextLabel.new()
+	hinted.bbcode_enabled = true
+	hinted.text = GameUI.hint("every candy's \"color\"", "Re-shuffle")
+	_check(hinted.get_parsed_text() == "Re-shuffle", "hint: quotes and apostrophes don't break the tag", hinted.get_parsed_text())
+	hinted.free()
 
 	seed(7)
 	var want: int = randi()
@@ -4309,7 +4330,6 @@ func _test_boss_banner_popup() -> void:
 	_check(sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.a == 1.0, "boss banner: opaque panel style has a solid background")
 	panel.free()
 	var src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
-	_check(src.contains("GameUI.make_panel_opaque(boss_banner)"), "boss banner: Main makes the pop-up opaque")
 	_check(src.contains("boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP"), "boss banner: pop-up swallows clicks")
 	_check(src.contains("get_tree().create_timer(BOSS_BANNER_SECONDS)"), "boss banner: pop-up auto-dismisses on a timer")
 

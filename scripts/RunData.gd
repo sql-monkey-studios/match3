@@ -479,7 +479,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_COTTON_CANDY: {
 		"label": "Cotton Candy", "mode": "sum",
 		"target": {"kind": "linear", "base": BASE_COTTON_CANDY_COUNT, "per_ante": COTTON_CANDY_PER_ANTE},
-		"hud": "[color=#ff99cc]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
+		"hud": "[color=accent_pink]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
 		"card_name": "Cotton Candy", "card_goal": "Destroy {t} cotton candy",
 		"win_text": "Destroyed {p} cotton candy",
 		"loss_text": "Out of swaps!\nDestroyed {p} / {t} cotton candy",
@@ -490,7 +490,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_JELLY: {
 		"label": "Jelly", "mode": "sum",
 		"target": {"kind": "linear", "base": BASE_JELLY_COUNT, "per_ante": JELLY_PER_ANTE},
-		"hud": "[color=#88ccff]Jelly[/color]", "hud_node": "JellyProgressLabel",
+		"hud": "[color=accent_blue]Jelly[/color]", "hud_node": "JellyProgressLabel",
 		"card_name": "Jelly", "card_goal": "Clear {t} jelly cells",
 		"win_text": "Cleared {p} jelly cells",
 		"loss_text": "Out of swaps!\nCleared {p} / {t} jelly cells",
@@ -500,7 +500,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_DEFUSE_BOMBS: {
 		"label": "Defuse Bombs", "mode": "sum",
-		"hud": "[color=#ff4444][B][/color] Defused", "hud_node": "BombProgressLabel",
+		"hud": "[color=accent_red][B][/color] Defused", "hud_node": "BombProgressLabel",
 		"win_text": "Defused {p} bombs",
 		"loss_text": "Bombs detonated!\nDefused {p} / {t} bombs",
 		"debug_text": "   {p} / {t}",
@@ -509,7 +509,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_CASCADE_CHAIN: {
 		"label": "Cascade Chain", "mode": "sum",
 		"target": {"kind": "linear", "base": BASE_CASCADE_EVENTS, "per_ante": CASCADE_EVENTS_PER_ANTE},
-		"hud": "[color=#aaddff]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
+		"hud": "[color=accent_blue]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Cascade Chain", "card_goal": "Trigger {t} cascade events",
 		"win_text": "{p} cascade events",
@@ -521,7 +521,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_SUPER_ACTIVATION: {
 		"label": "Super Activation", "mode": "sum",
 		"target": {"kind": "linear", "base": BASE_SUPER_ACTIVATIONS, "per_ante": SUPER_ACTIVATIONS_PER_ANTE},
-		"hud": "[color=#ffdd88]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
+		"hud": "[color=gold_text]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Super Activation", "card_goal": "Activate {t} super candies",
 		"win_text": "{p} supers activated",
@@ -533,7 +533,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_LONG_MATCH: {
 		"label": "Long Match", "mode": "sum",
 		"target": {"kind": "linear", "base": BASE_LONG_MATCHES, "per_ante": LONG_MATCHES_PER_ANTE},
-		"hud": "[color=#99ffcc]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
+		"hud": "[color=accent_green]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Long Match", "card_goal": "Make {t} matches of 4+ tiles",
 		"win_text": "{p} long matches",
@@ -557,7 +557,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_WAVE_SCORE: {
 		"label": "Wave Score", "mode": "max",
 		"target": {"kind": "score_frac", "frac": 0.25, "round_ramp": false},
-		"hud": "[color=#ffcc66]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
+		"hud": "[color=accent_orange]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Wave Score", "card_goal": "Score {t} in one wave",
 		"win_text": "Best wave: {p} pts",
@@ -569,7 +569,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_BIG_POP: {
 		"label": "Big Pop", "mode": "max",
 		"target": {"kind": "linear", "base": BASE_BIG_POP, "per_ante": BIG_POP_PER_ANTE},
-		"hud": "[color=#ff8877]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
+		"hud": "[color=accent_red]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Big Pop", "card_goal": "Destroy {t} tiles in one resolution",
 		"win_text": "Best pop: {p} tiles",
@@ -583,7 +583,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_CASCADE_SCORE: {
 		"label": "Cascade Score", "mode": "max",
 		"target": {"kind": "score_frac", "frac": 0.50, "round_ramp": false},
-		"hud": "[color=#88ddaa]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
+		"hud": "[color=accent_green]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Cascade Score", "card_goal": "Score {t} across one cascade chain",
 		"win_text": "Best cascade: {p} pts",
@@ -1010,12 +1010,12 @@ func win_hud_text(type: String) -> String:
 				var count: int = int(counts.get(c, 0))
 				if count >= target:
 					continue
-				parts.append("[nobr]%s [color=%s]%d/%d[/color][/nobr]" % [
-					GameUI.shape_icon_bbcode(c, 18), GameUI.shape_color_hex(c), count, target])
+				parts.append("[nobr]%s %d/%d[/nobr]" % [
+					GameUI.shape_icon_bbcode(c, 18), count, target])
 			if parts.is_empty():
-				return "[color=#88ff99]Rainbow complete [x][/color]"
+				return AeroTheme.tint("[color=accent_green]Rainbow complete [x][/color]")
 			return "  ".join(parts)
-	return "%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check]
+	return AeroTheme.tint("%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check])
 
 
 # RoundIntro card texts for a condition: {"name": BBCode title, "goal": line}.
@@ -1170,7 +1170,7 @@ func challenge_hud_text() -> String:
 			target *= 6
 	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
 	var check: String = " [x]" if progress >= target else ""
-	return "[color=#ffd966]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check]
+	return AeroTheme.tint("[color=gold_text]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check])
 
 
 # Pick a Joker for the top-tier reward: one the player does not own, weighted by

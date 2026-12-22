@@ -168,6 +168,12 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 	return lines
 
 
+# `body` with a hover text, as BBCode. The quotes matter: without them one
+# apostrophe in the text ("candy's") makes Godot print the tag instead.
+static func hint(text: String, body: String) -> String:
+	return "[hint=\"%s\"]%s[/hint]" % [text.replace("\"", "'"), body]
+
+
 # --- Text modal -------------------------------------------------------------
 # Builds a centered scrollable text panel on its own CanvasLayer, dim-to-close
 # background, "Got it" button at the bottom. Used by the Glossary buttons on
