@@ -99,11 +99,11 @@ For **joker category and rarity breakdowns**, `_make(...)` calls are 2-line — 
 ```bash
 # joker categories — add +1 to on_match for Stonks
 for cat in on_match shape_4 shape_intersection shape_5 shape_square passive; do
-  grep -cE "\"$cat\", \"(common|uncommon|rare)\"\)\)" scripts/Jokers.gd
+  grep -cE "\"$cat\", \"(common|uncommon|rare|legendary)\"\)\)" scripts/Jokers.gd
 done
 
 # joker rarities — add +1 to common for Stonks
-for r in common uncommon rare; do
+for r in common uncommon rare legendary; do
   grep -cE "\"(on_match|shape_4|shape_intersection|shape_5|shape_square|passive)\", \"$r\"\)\)" scripts/Jokers.gd
 done
 ```

@@ -84,6 +84,7 @@ func run() -> int:
 	_test_quarry()
 	_test_paint()
 	_test_paint_after_swap_order()
+	_test_spark_touch()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -101,6 +102,80 @@ func run() -> int:
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- Spark Touch (#149) -------------------------------------------------------
+
+func _test_spark_touch() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+
+	var j: Dictionary = Jokers.by_id("spark_touch")
+	_check(not j.is_empty() and j.name == "Spark Touch" and j.category == "passive" and j.rarity == "legendary" and int(j.cost) == 200,
+		"spark touch: catalog entry (passive, legendary, 200g)")
+	_check(int(j.get("weight", 0)) == 3 and Jokers.WEIGHT_RARE == 10, "spark touch: legendary shop weight is 3, rare stays 10")
+	_check(Jokers.rarity_label("legendary") == "Legendary", "spark touch: rarity label")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "?")):
+		if ch.unicode_at(0) > 0x7F:
+			ascii_ok = false
+	_check(ascii_ok, "spark touch: description is ASCII")
+	_check(AeroStyle.TOKENS.has("rarity_legendary") and AeroStyle.rarity_ink("legendary") == "accent_red", "spark touch: legendary has its own rim and name colour")
+	_check(AeroStyle.color("rarity_legendary", AeroStyle.DAY) != AeroStyle.color("rarity_rare", AeroStyle.DAY), "spark touch: legendary rim differs from rare")
+	_check(not RunData.can_polish("spark_touch") and Jokers.copy_note("spark_touch") != "", "spark touch: Polish can't double it")
+	RunData.joker_slots = ["mirror", "spark_touch"]
+	_check(RunData.count_joker_copies("spark_touch") == 1 and RunData.mirror_target(0) == "", "spark touch: Mirror can't copy it")
+
+	# Deadlock: a board whose only move is a Spark Touch one is not dead. The
+	# (x + 2y) % 6 board has no matching swap, a lone corner super included.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	_check(not BoardMatcher.has_valid_move(b.grid, false), "spark touch: the test board has no matching swap")
+	var shuffles: Array = []
+	b.board_shuffled.connect(func() -> void: shuffles.append(1))
+	RunData.joker_slots = ["spark_touch"]
+	b._resolve_deadlock()
+	_check(shuffles.is_empty(), "spark touch: a board with a touch move is not shuffled")
+	(b.grid[1][0] as Tile).set_stone(true, 1)
+	(b.grid[0][1] as Tile).set_stone(true, 1)
+	b._resolve_deadlock()
+	_check(shuffles.size() == 1, "spark touch: a super walled in by stones is no move")
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).set_stone(false)
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	RunData.joker_slots = []
+	b._resolve_deadlock()
+	_check(shuffles.size() == 2, "spark touch: without the joker the same board is shuffled")
+
+	# A sale while the board is busy (the Re-shuffle pulse, a swap going back) is
+	# checked once the action ends.
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	b.busy = true
+	b.recheck_deadlock()
+	_check(shuffles.size() == 2, "spark touch: a sale mid-action doesn't shuffle under it")
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: the sale is checked when the action ends")
+	b.busy = true
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: one sale is checked once")
+
+	# A wave with no match groups: Relay may not carry a super joker's firing on
+	# to an on-match joker.
+	RunData.joker_slots = ["row_clearer", "relay", "streak"]
+	b._streak_bonus = 4
+	var wave: Dictionary = {"cascade_depth": 0, "bonus_chips": 0, "extra_destroys": {}, "super_fired": {"row_clearer": Vector2i(0, 0)}}
+	b._dispatch_relays([], wave)
+	_check(int(wave.bonus_chips) == 0, "spark touch: Relay fires no on-match joker without a match")
+	b._dispatch_relays([{"cells": [Vector2i(0, 0)], "anchor": Vector2i(0, 0)}], wave)
+	_check(int(wave.bonus_chips) == 4, "spark touch: Relay still fires it on a match")
+	b.free()
+	RunData.joker_slots = saved_slots
 
 
 # --- Boss ante hover tooltip (#326) -----------------------------------------
@@ -1513,6 +1588,21 @@ func _test_single_match_highlight() -> void:
 	_check(board3._color_sense_cells.is_empty() and not board3._single_hint_active, "disable: clears hint highlight")
 	board3.free()
 
+	# Spark Touch (#149): a lone matching swap is not the only move while a Spark
+	# Touch move exists, so it is not highlighted as the only one. Runs last: it
+	# turns a corner candy into a super on the shared grid.
+	RunData.joker_slots = ["spark_touch"]
+	(one_grid[7][7] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	_check(not BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single+touch: the lone matching swap still exists")
+	var touch_board: Board = Board.new()
+	touch_board.grid = one_grid
+	_check(not touch_board._spark_touch_move().is_empty(), "single+touch: a Spark Touch move exists")
+	touch_board._tick_idle_hint(0.016)
+	_check(touch_board._color_sense_cells.is_empty() and not touch_board._single_hint_active,
+		"single+touch: the lone matching swap is not highlighted as the only move")
+	RunData.joker_slots = []
+	touch_board.free()
+
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
@@ -1609,8 +1699,8 @@ func _test_aero_backdrop() -> void:
 		_check(_contrast(AeroStyle.color("well_hover", mood), Color(AeroStyle.color("well_bottom", mood), 1.0)) >= 3.0, "aero: %s colour picker outline shows" % mood)
 	_check(AeroStyle.tint("[color=accent_red]a[/color] [color=#123456]b[/color]", AeroStyle.DAY) == "[color=#9c1010]a[/color] [color=#123456]b[/color]", "aero: tint fills in token names only")
 	# Every rarity's name uses a text colour checked above, never the pale rim colour.
-	for rarity in ["common", "uncommon", "rare"]:
-		_check(AeroStyle.rarity_ink(rarity) in ["ink_soft", "accent_blue", "gold_text"], "aero: %s has a readable text colour" % rarity)
+	for rarity in ["common", "uncommon", "rare", "legendary"]:
+		_check(AeroStyle.rarity_ink(rarity) in ["ink_soft", "accent_blue", "gold_text", "accent_red"], "aero: %s has a readable text colour" % rarity)
 	_check(AeroStyle.card_box("rare", true, AeroStyle.DAY).texture != AeroStyle.card_box("rare", false, AeroStyle.DAY).texture, "aero: a Negative card has its own rim")
 	var hinted := RichTextLabel.new()
 	hinted.bbcode_enabled = true
