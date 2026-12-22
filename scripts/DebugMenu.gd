@@ -615,4 +615,5 @@ func _rarity_color(rarity: String) -> Color:
 	match rarity:
 		"uncommon": return Color(0.45, 0.65, 0.95, 1)
 		"rare":     return Color(0.95, 0.80, 0.30, 1)
+		"legendary": return AeroStyle.color("rarity_legendary", AeroStyle.NIGHT)
 	return Color(0.70, 0.72, 0.78, 1)

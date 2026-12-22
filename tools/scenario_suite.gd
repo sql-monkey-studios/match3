@@ -91,6 +91,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	Scenarios.apply_round_start(sc, board)   # after the reset, so its stats count
 	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
 	var gold_before: int = RunData.gold
+	var swaps_before: int = RunData.moves_remaining
 	var swap: Array = sc.get("swap", [])
 	if swap.size() != 2:
 		fails.append("scenario has no swap")
@@ -125,6 +126,8 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	# Total gold change over the scenario (swap effects, Cash Cascade, and with a
 	# target the whole round-end payout, interest included), not just one source.
 	stats["gold_gain"] = RunData.gold - gold_before
+	# Net swaps the move cost, refunds netted (the `swaps` stat counts commits).
+	stats["swaps_spent"] = swaps_before - RunData.moves_remaining
 	last_detail = "score %d, big_pop %d, supers %d, swaps %d, gold_gain %d" % [board.score, int(stats.get("big_pop", 0)),
 			int(stats.get("supers", 0)), int(stats.get("swaps", 0)), int(stats.gold_gain)]
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
@@ -177,6 +180,10 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		var wgot: int = RunData.win_progress(str(wtype))
 		if wgot < int(want_win[wtype]):
 			fails.append("win progress %s: got %d, want at least %d" % [str(wtype), wgot, int(want_win[wtype])])
+	var want_run: Dictionary = sc.get("expect_run", {})
+	for field in want_run.keys():
+		if RunData.get(str(field)) != want_run[field]:
+			fails.append("RunData.%s is %s, want %s" % [str(field), str(RunData.get(str(field))), str(want_run[field])])
 	if sc.get("expect_no_holes", false):
 		var holes: int = 0
 		for gx in range(board.GRID_WIDTH):

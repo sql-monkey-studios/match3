@@ -39,7 +39,8 @@ class_name Scenarios
 #                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key,
 #                plus gold_gain: the total change in RunData.gold over the
 #                scenario (swap effects, Cash Cascade and, with `target`, the
-#                whole round-end payout including interest)
+#                whole round-end payout including interest). swaps_spent: the
+#                net swaps the move cost, refunds netted (`swaps` counts commits)
 #   expect_stones  optional {Vector2i: hit points}: after the swap settles, the
 #                board must hold a stone with exactly those hit points at the
 #                cell (0 = no stone there). Stones fall with gravity, so name
@@ -51,6 +52,9 @@ class_name Scenarios
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
 #   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
 #   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
+#   wax          optional joker id put on Joker Wax after Main is up
+#   sticky_armed optional bool: Sticky Candy armed for the swap
+#   expect_run   optional {RunData field: value}: the field holds exactly that afterwards
 #   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
@@ -70,6 +74,9 @@ static func all() -> Array:
 	# Row 4 is the test row. A super sits at (3,4) with colour 0 at (4,4); the
 	# swap brings another 0 up from (5,5) into (5,4), so "* 0 0" matches and
 	# the super activates.
+	# Spark Touch (#149): a lone super at (3,4). Swapping it up with (3,3) makes no match.
+	var touch_board: Dictionary = {Vector2i(3, 4): "*"}
+	var touch_swap: Array = [Vector2i(3, 4), Vector2i(3, 3)]
 	var row_clearer_board: Dictionary = {
 		Vector2i(3, 4): "*",
 		Vector2i(5, 5): 0,
@@ -644,6 +651,91 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 12},
 		},
+		{
+			"name": "spark_touch_row",
+			"about": "Spark Touch: a swap with no match fires the super from its own cell and costs 1 swap (#149).",
+			"try": "Swap the super candy with the candy above it: both go back, the super clears its row, and 1 swap is spent.",
+			"jokers": ["row_clearer", "spark_touch"],
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_min": 1, "supers_max": 1, "big_pop_min": 8, "swaps_min": 1, "swaps_max": 1,
+				"swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_without_joker",
+			"about": "The same swap without Spark Touch: Reckless keeps it at 2 swaps and the super does not fire (#149).",
+			"try": "Make the highlighted swap: the super only moves up, nothing fires, and 2 swaps are spent.",
+			"jokers": ["row_clearer", "reckless"],
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_max": 0, "big_pop_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
+		},
+		{
+			"name": "spark_touch_over_reckless",
+			"about": "Spark Touch with Reckless and an armed Sticky Candy: neither runs; 1 swap (#149).",
+			"try": "Make the highlighted swap: the super fires for 1 swap (not Reckless's 2) and Sticky Candy stays armed.",
+			"jokers": ["row_clearer", "spark_touch", "reckless"],
+			"sticky_armed": true,
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_min": 1, "big_pop_min": 8, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_run": {"sticky_candy_armed": true},
+		},
+		{
+			"name": "spark_touch_no_match_effects",
+			"about": "Spark Touch: the swap made no match, so nothing that needs one fires or is used up (#149).",
+			"try": "Make the highlighted swap: only the row clears. No Penny gold, no bolt, no repaint, and First Strike, Apprentice and Joker Wax are all still ready.",
+			"jokers": ["row_clearer", "relay", "penny", "streak", "paint", "jelly_farmer", "spark_touch"],
+			"items": ["first_strike", "apprentice"],
+			"upgrades": {Upgrades.UPGRADE_LIGHTNING: 1, Upgrades.UPGRADE_BLAST: 1},
+			"wax": "penny",
+			# Drought holds the refill back, so no later cascade (a real match) can
+			# fire these and hide what the activation wave did.
+			"boss": Bosses.BOSS_WAVE,
+			"cells": touch_board,
+			"swap": touch_swap,
+			"board_state": {"upgrade_chance": 1.0, "wave_threshold": 1000, "jelly": _jelly_flat([Vector2i(0, 4)])},
+			"expect": {"supers_min": 1, "cascades_max": 0, "gold_gain_max": 0, "lightning_max": 0, "jelly_farmer_pay_max": 0,
+				"paint_repainted_max": 0, "big_pop_min": 8, "big_pop_max": 8, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_run": {"first_strike_used": false, "apprentice_used": false, "wax_joker_id": "penny"},
+		},
+		{
+			"name": "spark_touch_echo",
+			"about": "Spark Touch with Echo: the first super activation of the round fires twice (#149).",
+			"try": "Make the highlighted swap: the row super activates twice.",
+			"jokers": ["row_clearer", "spark_touch"],
+			"items": ["echo"],
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_min": 2, "supers_max": 2, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_sniper",
+			"about": "Spark Touch with Sniper: the touched super also sets off the other super on the board (#149).",
+			"try": "Make the highlighted swap with the lower super: both supers fire and two rows clear.",
+			"jokers": ["row_clearer", "sniper", "spark_touch"],
+			"cells": {Vector2i(3, 4): "*", Vector2i(6, 1): "*"},
+			"swap": touch_swap,
+			"expect": {"supers_min": 2, "big_pop_min": 16, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_diagonal_two_supers",
+			"about": "Spark Touch with Diagonal Hop: a diagonal swap of two supers fires both (#149).",
+			"try": "Swap the two diagonal supers: both fire, for 1 swap.",
+			"jokers": ["row_clearer", "diagonal_hop", "spark_touch"],
+			"cells": {Vector2i(3, 4): "*", Vector2i(4, 3): "*"},
+			"swap": [Vector2i(3, 4), Vector2i(4, 3)],
+			"expect": {"supers_min": 2, "big_pop_min": 16, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_long_reach",
+			"about": "Spark Touch ignores swaps two apart: Long Reach with Reckless keeps the old cost (#149).",
+			"try": "Make the highlighted 2-space swap: nothing fires and Reckless charges 2 swaps.",
+			"jokers": ["row_clearer", "long_reach", "reckless", "spark_touch"],
+			"cells": touch_board,
+			"swap": [Vector2i(3, 4), Vector2i(3, 2)],
+			"expect": {"supers_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
+		},
 	]
 
 
@@ -714,6 +806,10 @@ static func apply_round_state(sc: Dictionary) -> void:
 		RunData.current_boss_id = str(sc.boss)
 	if sc.get("wedge_armed", false):
 		RunData.gravity_wedge_armed = true
+	if sc.has("wax"):
+		RunData.wax_joker_id = str(sc.wax)
+	if sc.get("sticky_armed", false):
+		RunData.sticky_candy_armed = true
 
 
 # Fresh-round start hooks that Main ran before the scenario laid its own board

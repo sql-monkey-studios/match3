@@ -13,9 +13,9 @@ class_name Jokers
 #   category    — "on_match" | "shape_4" | "shape_5" | "shape_intersection"
 #                 | "shape_square" | "passive"
 #   effect      — string dispatch key for Board/RunData hooks. Matches id.
-#   rarity      — "common" | "uncommon" | "rare"
+#   rarity      — "common" | "uncommon" | "rare" | "legendary"
 #   weight      — shop roll frequency, derived from rarity (NOT cost).
-#                 common=100, uncommon=30, rare=10.
+#                 common=100, uncommon=30, rare=10, legendary=3.
 #   is_joker    — always true; lets Shop/UI code distinguish jokers from items.
 #
 # Rarity and cost are intentionally decoupled: a cheap joker can be rare, an
@@ -24,6 +24,7 @@ class_name Jokers
 const WEIGHT_COMMON:   int = 100
 const WEIGHT_UNCOMMON: int = 30
 const WEIGHT_RARE:     int = 10
+const WEIGHT_LEGENDARY: int = 3   # placeholder (#149)
 
 # Memoization. The catalog is immutable static data; we build it once and
 # return the same array (and dicts) on every call. Hot-path joker dispatch
@@ -50,10 +51,11 @@ static var _cached_catalog: Array = []
 
 # Names of the jokers Joker Polish can't double and Mirror can't copy, from
 # RunData.POLISH_EXCLUDED (Mirror itself left out), in catalog order.
-static func uncopyable_names() -> String:
+# skip_passives: for Relay, whose note already rules every passive out.
+static func uncopyable_names(skip_passives: bool = false) -> String:
 	var names: Array = []
 	for j in catalog():
-		if j.id != "mirror" and RunData.POLISH_EXCLUDED.has(j.id):
+		if j.id != "mirror" and RunData.POLISH_EXCLUDED.has(j.id) and not (skip_passives and j.category == "passive"):
 			names.append(str(j.name))
 	return ", ".join(names)
 
@@ -69,7 +71,7 @@ static func copy_note(id: String) -> String:
 		"joker_polish":
 			return "Can't polish: %s, Mirror." % uncopyable_names()
 		"relay":
-			return "Can't fire passive jokers or: %s. Joker Polish and Mirror don't work on Relay." % uncopyable_names()
+			return "Can't fire passive jokers or: %s. Joker Polish and Mirror don't work on Relay." % uncopyable_names(true)
 	if RunData.POLISH_EXCLUDED.has(id):
 		return "Joker Polish can't double this joker, and Mirror can't copy it."
 	return ""
@@ -212,6 +214,12 @@ static func _build_catalog() -> Array:
 			"You may swap two tiles that are exactly 2 spaces apart in a straight line (horizontal or vertical). Must result in a match, unless you also own Reckless. Combos with Diagonal Hop to also unlock 2-space diagonal swaps.",
 			140, "passive", "rare"))
 
+	# Spark Touch (#149): a matchless swap with a super fires it (Board._spark_touch_cells).
+	# Cost and rarity are placeholders.
+	list.append(_make("spark_touch",     "Spark Touch",
+			"Swap a super candy with a neighbour, no match needed, and it fires from where it sat. Costs 1 swap; two supers both fire. On-match jokers and Reckless sit out. Works with Echo and Sniper; Diagonal Hop adds diagonals.",
+			200, "passive", "legendary"))
+
 	# --- Investment ---------------------------------------------------------
 	# Sell price is the live `stonks_value` floored at `RunData.STONKS_SELL_FLOOR`
 	# (= 5). The catalog `sell_price` field below is informational only — the
@@ -254,7 +262,7 @@ static func _build_catalog() -> Array:
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
-			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies. Can't copy jokers that Joker Polish can't double.",
+			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies.",
 			120, "passive", "rare"))
 	# Relay fires its right neighbour once per wave when its left neighbour
 	# fires (Board._dispatch_relays, RunData.relay_pair).
@@ -320,6 +328,7 @@ static func _rarity_weight(rarity: String) -> int:
 	match rarity:
 		"uncommon": return WEIGHT_UNCOMMON
 		"rare":     return WEIGHT_RARE
+		"legendary": return WEIGHT_LEGENDARY
 	return WEIGHT_COMMON
 
 
@@ -379,6 +388,7 @@ static func rarity_label(rarity: String) -> String:
 	match rarity:
 		"uncommon": return "Uncommon"
 		"rare":     return "Rare"
+		"legendary": return "Legendary"
 	return "Common"
 
 
