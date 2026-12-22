@@ -109,11 +109,11 @@ var _aero: bool = false
 func use_aero() -> void:
 	_aero = true
 	_tooltip.remove_theme_stylebox_override("panel")
+	_tooltip.theme_type_variation = "SheetPanel"   # solid: it sits on other text
 
 
 func _frame_color(token: String, old: Color) -> Color:
 	return AeroTheme.color(token) if _aero else old
-	_tooltip.theme_type_variation = "SheetPanel"   # solid: it sits on other text
 
 
 func set_description_suffix_provider(c: Callable) -> void:
