@@ -91,7 +91,7 @@ func _draw_still() -> void:
 	_blob(_still, Vector2(1090, 110), 130.0, Color(AeroTheme.color("sun"), 0.75))
 	if AeroTheme.mood == AeroStyle.NIGHT:
 		for s in _stars:
-			_still.draw_circle(s.pos, s.r, Color(0.88, 0.96, 1.0, s.a), true, -1.0, true)
+			_still.draw_circle(s.pos, s.r, Color(AeroTheme.color("star"), s.a), true, -1.0, true)
 	_draw_hill("hill_far", 650.0, 34.0, 0.0052, 0.6)
 	_draw_hill("hill_near", 718.0, 26.0, 0.0043, 2.7)
 
@@ -117,16 +117,16 @@ func _draw_hill(token: String, base: float, height: float, freq: float, phase: f
 
 func _draw_moving() -> void:
 	if AeroTheme.mood == AeroStyle.NIGHT:
-		_draw_aurora(170.0, 80.0, Color(0.30, 1.0, 0.72, 0.36), 0.0)
-		_draw_aurora(235.0, 60.0, Color(0.35, 0.75, 1.0, 0.30), 2.1)
+		_draw_aurora(170.0, 80.0, Color(AeroTheme.color("aurora_green"), 0.36), 0.0)
+		_draw_aurora(235.0, 60.0, Color(AeroTheme.color("aurora_blue"), 0.30), 2.1)
 		for i in range(TWINKLERS):
 			var s: Dictionary = _stars[i]
 			_blob(_moving, s.pos, 9.0, Color(1, 1, 1, 0.45 + 0.45 * sin(_time * 1.7 + i * 2.3)))
 		for f in _fireflies:
 			var at: Vector2 = f.home + Vector2(sin(_time * f.rate + f.phase), cos(_time * f.rate * 1.3 + f.phase)) * f.reach
 			var lit: float = clampf(0.5 + 0.6 * sin(_time * 1.4 + f.phase * 3.0), 0.0, 1.0)
-			_blob(_moving, at, 15.0, Color(0.80, 1.0, 0.45, 0.55 * lit))
-			_blob(_moving, at, 5.0, Color(1.0, 1.0, 0.80, 0.95 * lit))
+			_blob(_moving, at, 15.0, Color(AeroTheme.color("firefly"), 0.55 * lit))
+			_blob(_moving, at, 5.0, Color(AeroTheme.color("firefly_core"), 0.95 * lit))
 		return
 	for b in _bubbles:
 		var at: Vector2 = bubble_position(b, _time)

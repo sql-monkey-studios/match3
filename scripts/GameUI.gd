@@ -272,7 +272,7 @@ static func open_confirm(host: Node, title_text: String, body_text: String,
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.06, 0.10, 0.78)
+	dim.color = AeroTheme.color("modal_dim")
 	layer.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
