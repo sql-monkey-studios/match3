@@ -75,6 +75,8 @@ func run() -> int:
 	_test_stonemason()
 	_test_glassblower()
 	_test_glassblower_mult()
+	_test_paint()
+	_test_paint_after_swap_order()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -3675,6 +3677,161 @@ func _test_glassblower() -> void:
 	b2.free()
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Paint (#136): after a match swap, repaints plain candies to the run's Paint color.
+func _test_paint() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	var saved_bo: int = RunData.blackout_color
+	var saved_pc: int = RunData.paint_color
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	var j: Dictionary = Jokers.by_id("paint")
+	_check(not j.is_empty() and j.name == "Paint" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "paint: catalog entry (passive, uncommon, 65g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("Paint color"), "paint: ASCII description naming the Paint color")
+	_check(RunData.stats_new().has("paint_repainted") and RunData.stats_new().has("paint_cascades"), "paint: stat keys")
+	_check(RunData.paint_candy_count(0) == 0 and RunData.paint_candy_count(1) == 2 and RunData.paint_candy_count(3) == 6, "paint: 2 candies per copy, 0 without copies")
+	# A board of all color 4, with one cell of each excluded kind on row 0.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = 4
+	(b.grid[0][0] as Tile).is_super = true
+	(b.grid[1][0] as Tile).is_wildcard = true
+	(b.grid[2][0] as Tile).is_bomb = true
+	(b.grid[3][0] as Tile).is_cotton_candy = true
+	(b.grid[4][0] as Tile).is_stone = true
+	(b.grid[5][0] as Tile).is_glass = true
+	(b.grid[6][0] as Tile).type = 5   # Blackout candy below
+	(b.grid[7][0] as Tile).type = 0   # already the Paint color
+	RunData.blackout_color = 5
+	var elig: Array = b._paint_eligible_cells(0)
+	var bad: bool = false
+	for x in range(8):
+		if elig.has(Vector2i(x, 0)):
+			bad = true
+	_check(elig.size() == 56 and not bad, "paint: super, wildcard, bomb, cotton candy, stone, glass, Blackout and already-painted candies are skipped (got %d)" % elig.size())
+	RunData.blackout_color = 0
+	_check(b._paint_eligible_cells(0).is_empty(), "paint: a Paint color equal to the Blackout color repaints nothing")
+	RunData.blackout_color = 5
+	var pick: Array = b._paint_pick(0, 2)
+	var distinct: bool = pick.size() == 2 and pick[0] != pick[1]
+	_check(distinct and elig.has(pick[0]) and elig.has(pick[1]), "paint: picks distinct eligible cells")
+	_check(b._paint_pick(0, 100).size() == 56, "paint: free when fewer eligible candies than wanted, repaints as many as exist")
+	_check(b._paint_pick(0, 0).is_empty(), "paint: a count of 0 picks nothing")
+	# Repaint: copies scale the count, tiles change, the stat counts them.
+	RunData.joker_slots = []
+	_check(b._paint_repaint() == 0, "paint: not owned, nothing repainted")
+	RunData.joker_slots = ["paint"]
+	b.paint_color_override = 0
+	_check(b._paint_repaint() == 2, "paint: one copy repaints 2")
+	var painted: int = 0
+	for x in range(8):
+		for y in range(8):
+			if (b.grid[x][y] as Tile).type == 0:
+				painted += 1
+	_check(painted == 3, "paint: the repainted tiles now hold the Paint color (got %d, expected 1 + 2)" % painted)
+	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 2, "paint: paint_repainted counts them")
+	RunData.joker_slots = ["paint", "paint"]
+	_check(b._paint_repaint() == 4, "paint: two copies repaint 4")
+	RunData.joker_slots = ["mirror", "paint"]
+	_check(b._paint_repaint() == 4, "paint: a Mirror counts as a second copy")
+	# The exact-cell hook only names eligible cells.
+	RunData.joker_slots = ["paint"]
+	b.paint_cells_override = [Vector2i(0, 0), Vector2i(3, 3), Vector2i(7, 7), Vector2i(3, 3)]
+	var hooked: Array = b._paint_pick(1, 5)
+	_check(hooked.has(Vector2i(3, 3)) and hooked.has(Vector2i(7, 7)) and not hooked.has(Vector2i(0, 0)), "paint: cell hook skips an excluded cell")
+	_check(hooked.size() == 2, "paint: cell hook never repeats a cell (got %d)" % hooked.size())
+	# Paint color: rolled once, stable, saved, reset by a new run.
+	RunData.paint_color = -1
+	var c1: int = RunData.paint_color_for_run()
+	var stable: bool = true
+	for i in range(50):
+		if RunData.paint_color_for_run() != c1:
+			stable = false
+	_check(c1 >= 0 and c1 < 6 and stable, "paint: the color is rolled once and stays (got %d)" % c1)
+	RunData.paint_color = 3
+	_check(RunData.paint_color_for_run() == 3, "paint: a stored color is returned unchanged")
+	_check(RunData.SAVED_FIELDS.has("paint_color") and int(RunData.SAVE_DEFAULTS.get("paint_color", 99)) == -1, "paint: the color is a saved field with a -1 default")
+	RunData.start_new_run()
+	_check(RunData.paint_color == -1, "paint: a new run clears the color")
+	# board_state test hooks.
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "paint_color": 4, "paint_cells": [[1, 2], [3, 4]]})
+	_check(b2.paint_color_override == 4 and b2.paint_cells_override == [Vector2i(1, 2), Vector2i(3, 4)], "paint: board_state test hooks are read by deserialize")
+	b.free()
+	b2.free()
+	RunData.paint_color = saved_pc
+	RunData.blackout_color = saved_bo
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Paint (#136): while Paint is pending the swap cascade leaves the arrow roll and the deadlock
+# shuffle for AFTER Paint (the repaint cascade falls this swap's way; a shuffle must not leave
+# a ready match for Paint's follow-up). Matchless cascades run synchronously, so no tree is needed.
+func _test_paint_after_swap_order() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	var saved_boss: String = RunData.current_boss_id
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	RunData.current_boss_id = Bosses.BOSS_GRAVITY_SHIFT
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	var shuffles: Array = [0]
+	var rolls: Array = [0]
+	b.board_shuffled.connect(func() -> void: shuffles[0] += 1)
+	b.gravity_direction_changed.connect(func(_d: String) -> void: rolls[0] += 1)
+	# Control: with no Paint pending, a deadlocked board shuffles and the arrow rolls at once.
+	b.grid = _deadlock_grid()
+	b._resolve_cascade()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: no Paint pending, the cascade shuffles and rolls the arrow (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	# Paint pending: neither happens at the end of the swap cascade ...
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	b._paint_pending = true
+	b._resolve_cascade()
+	_check(shuffles[0] == 0, "paint order: a pending Paint holds the deadlock shuffle back (got %d)" % shuffles[0])
+	_check(rolls[0] == 0, "paint order: a pending Paint holds the Gravity Shift arrow roll back (got %d)" % rolls[0])
+	# ... and a repaint of 0 candies runs both once, after Paint.
+	b._paint_after_swap()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: Paint with nothing to repaint then shuffles and rolls once (got %d, %d)" % [shuffles[0], rolls[0]])
+	_check(not b._paint_pending, "paint order: the pending flag ends with Paint")
+	_free_board_tiles(b)
+	# A repaint that sets off no match: same, once.
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	RunData.joker_slots = ["paint"]
+	b.paint_color_override = 5
+	b.paint_cells_override = [Vector2i(2, 2)]
+	b._paint_pending = true
+	b._resolve_cascade()
+	b._paint_after_swap()
+	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 1, "paint order: the repaint ran")
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: a matchless repaint shuffles and rolls once, after Paint (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	b.free()
+	RunData.current_boss_id = saved_boss
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# An 8x8 board of four colors laid out so that no swap makes a match.
+func _deadlock_grid() -> Array:
+	var g: Array = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(g[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return g
 
 
 # Glassblower mult (#124): every shell shattered while owned adds permanent mult, inside

@@ -47,6 +47,10 @@ class_name Scenarios
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
+#   wedge_armed  optional bool: Gravity Wedge armed for the swap
+#   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
+#   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
 #   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
@@ -76,6 +80,20 @@ static func all() -> Array:
 		Vector2i(3, 4): 0,
 		Vector2i(5, 5): 0,
 	}
+	# Paint (#136): the plain match plus a second, untouched valid move in the top left
+	# (a 1 at (2,1) next to the pair at (0,0),(1,0)), so the board is never a deadlock
+	# when the cascade ends and the deadlock shuffle cannot scramble the repaint cells.
+	var paint_board: Dictionary = plain_match_board.duplicate()
+	paint_board[Vector2i(0, 0)] = 1
+	paint_board[Vector2i(2, 1)] = 1
+	var paint_instant_board: Dictionary = paint_board.duplicate()
+	paint_instant_board[Vector2i(2, 7)] = 5
+	paint_instant_board[Vector2i(3, 7)] = 5
+	# Paint (#136): the repaint at (0,7) completes a 3-match in the bottom-left corner.
+	var paint_corner_board: Dictionary = paint_board.duplicate()
+	paint_corner_board[Vector2i(1, 7)] = 5
+	paint_corner_board[Vector2i(2, 7)] = 5
+	paint_corner_board[Vector2i(3, 7)] = 0   # its base color is 5, which would pre-match
 	# Geode (#120): a 1-hit stone under the row-4 match, so a glass candy dropped in
 	# its cell stays there; (3,5) and (4,6) keep any dropped color from matching.
 	var geode_board: Dictionary = plain_match_board.duplicate()
@@ -234,6 +252,72 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"shatters_min": 1, "shatters_max": 1},
+		},
+		{
+			"name": "paint_repaint",
+			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies to the Paint color (#136).",
+			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn the Paint color (shown as color 5 here; in a run it is rolled once). The test board names the two cells.",
+			"jokers": ["paint"],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7], [7, 7]]},
+			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
+		},
+		{
+			"name": "paint_instant_match",
+			"about": "Paint: a repaint that completes a match scores through one more cascade (#136, decided on the site).",
+			"try": "Make the highlighted swap. The bottom row holds two Paint-colored candies side by side; the repainted candy joins them and the 3-match pops and scores.",
+			"jokers": ["paint"],
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_repainted_min": 1, "paint_repainted_max": 1, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
+			"name": "paint_keeps_shift_direction",
+			"about": "Paint on a Gravity Shift round: the repaint cascade falls the way this swap fell, not the next swap's arrow (#136).",
+			"try": "Make the highlighted swap with the arrow pointing down: the swap's match and the repaint's bottom-row match both drop the board down.",
+			"jokers": ["paint"],
+			"boss": Bosses.BOSS_GRAVITY_SHIFT,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]], "pending_gravity": "down"},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(1, 7): 1, Vector2i(2, 7): 2, Vector2i(3, 7): 3},
+		},
+		{
+			"name": "paint_keeps_wedge_direction",
+			"about": "Paint after an armed Gravity Wedge: the repaint cascade keeps the wedge's flipped gravity (#136).",
+			"try": "Arm Gravity Wedge, make the highlighted swap: gravity runs right for the swap's match and for the repaint's bottom-row match.",
+			"jokers": ["paint"],
+			"wedge_armed": true,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(3, 7): 2},
+		},
+		{
+			"name": "paint_chain_total",
+			"about": "Paint: the swap's match and the repaint's match are ONE chain for the best-chain stat and the Cascade Score goal (#136).",
+			"try": "Make the highlighted swap: the swap's match chain (60) and the repaint's 3-match (30) count as one 90-point chain.",
+			"jokers": ["paint"],
+			"challenge": {"type": RunData.WIN_CASCADE_SCORE, "tier": 1},
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "best_cascade_min": 90},
+			"expect_win_progress": {RunData.WIN_CASCADE_SCORE: 90},
+		},
+		{
+			"name": "paint_cascade_not_swap_match",
+			"about": "Paint + Corner Pocket: the swap's own match is mid-board, so no swap comes back; the repaint's corner match is a follow-up, so it earns no refund either (#136).",
+			"try": "Make the highlighted swap. The repaint completes a 3-match in the bottom-left corner and it pops, but Corner Pocket pays nothing: only the swap's own match counts.",
+			"jokers": ["paint", "corner_pocket"],
+			"cells": paint_corner_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "corner_refunds_max": 0},
 		},
 		{
 			"name": "hot_cells_pile_up",
@@ -612,9 +696,13 @@ static func set_round(n: int) -> void:
 
 
 # Round-scoped state, applied AFTER Main._ready (which clears round flags such
-# as Joker Polish at a fresh round's start): Polish, for now.
+# as Joker Polish at a fresh round's start): Polish, the round's boss and an armed Gravity Wedge.
 static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
+	if sc.has("boss"):
+		RunData.current_boss_id = str(sc.boss)
+	if sc.get("wedge_armed", false):
+		RunData.gravity_wedge_armed = true
 
 
 # Fresh-round start hooks that Main ran before the scenario laid its own board

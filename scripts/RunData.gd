@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.361"
+const VERSION: String = "0.362"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -89,6 +89,18 @@ const GLASSBLOWER_CHANCE_PER_COPY: float = 1.0 / 12.0  # @balance: owner decisio
 # The sum joins the shared per-wave joker mult bucket, so BoardScorer.JOKER_MULT_BONUS_CAP
 # (3.0) caps it together with the other jokers (settled: tkneeland/match3:D32).
 const GLASSBLOWER_MULT_PER_SHATTER: float = 0.05  # @balance: placeholder, tune after playtest
+# Paint (#136): after each committed swap that resolved a cascade, each copy repaints this
+# many random plain candies to the Paint color (the name is a placeholder).
+const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
+# Candy colors a Paint color can roll (same as Board.NUM_TYPES; RunData never reaches into Board).
+const PAINT_COLOR_COUNT: int = 6
+
+
+# Candies Paint repaints per swap: per copy, 0 without copies.
+static func paint_candy_count(copies: int) -> int:
+	if copies <= 0:
+		return 0
+	return copies * PAINT_CANDIES_PER_SWAP_PER_COPY
 
 
 # Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
@@ -224,6 +236,14 @@ const POLISH_EXCLUDED: Array = [
 # Returns true if Joker Polish is allowed to target this joker.
 static func can_polish(joker_id: String) -> bool:
 	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
+
+
+# Paint (#136): the run's Paint color, rolled the first time it is asked for and then kept
+# (and saved). INTERIM stand-in for the per-joker printed colors of #135.
+func paint_color_for_run() -> int:
+	if paint_color < 0 or paint_color >= PAINT_COLOR_COUNT:
+		paint_color = randi() % PAINT_COLOR_COUNT
+	return paint_color
 
 
 # Returns the joker's live copy count: slots holding it, plus Mirrors copying
@@ -628,6 +648,11 @@ var orchard_hatches: int = 0
 # Glassblower (#124): glass shells shattered while the joker was owned this run.
 # Run-scoped like orchard_hatches: reset only in start_new_run, saved.
 var glassblower_shatters: int = 0
+# Paint (#136): the one color Paint repaints to this run. -1 = not rolled yet. INTERIM
+# stand-in: the epic wants a color printed on each joker card, rolled in the shop (#135);
+# until that lands the run rolls one color the first time Paint needs it.
+# Run-scoped like glassblower_shatters: reset in start_new_run, saved.
+var paint_color: int = -1
 
 
 func _ready() -> void:
@@ -694,6 +719,7 @@ func start_new_run() -> void:
 	trickle_match_counter = 0
 	orchard_hatches = 0
 	glassblower_shatters = 0
+	paint_color = -1
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -1210,6 +1236,7 @@ func stats_new() -> Dictionary:
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0,
+		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
@@ -1966,7 +1993,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
-	"glassblower_shatters",
+	"glassblower_shatters", "paint_color",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
 	"pending_challenge_color",
@@ -1982,6 +2009,7 @@ const SAVE_DEFAULTS: Dictionary = {
 	"pending_win_condition_color": -1,
 	"pending_challenge_color": -1,
 	"blackout_color": -1,
+	"paint_color": -1,
 }
 
 # Minimum clamps applied on load.
