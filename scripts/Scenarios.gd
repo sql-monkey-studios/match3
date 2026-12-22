@@ -226,6 +226,16 @@ static func all() -> Array:
 			"expect": {"glass_spawned_min": 3},
 		},
 		{
+			"name": "glassblower_shatter_count",
+			"about": "Glassblower: a glass candy that shatters in a match adds permanent mult to the run (#124).",
+			"try": "Make the highlighted swap: the glass candy (clear pane) shatters. With the Glassblower owned, each shell that breaks adds +0.05 mult for the rest of the run (shared joker mult cap).",
+			"jokers": ["glassblower"],
+			"glass": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1, "shatters_max": 1},
+		},
+		{
 			"name": "hot_cells_pile_up",
 			"about": "Hot Cells: a match on a glowing cell pays +75 and uses it up; the swap is the 3rd, so 1 more cell glows (cap 4) (#132).",
 			"try": "Swap the highlighted candies: the 3-match covers the glowing cell at the top row (+75 base points, the glow goes out) and one new cell starts to glow.",

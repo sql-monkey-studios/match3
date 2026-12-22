@@ -73,6 +73,7 @@ func run() -> int:
 	_test_orchard_keeper()
 	_test_stonemason()
 	_test_glassblower()
+	_test_glassblower_mult()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -3671,6 +3672,77 @@ func _test_glassblower() -> void:
 	_check(b2.glass_chance_override == 1.0, "glassblower: board_state test hook is read by deserialize")
 	b.free()
 	b2.free()
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# Glassblower mult (#124): every shell shattered while owned adds permanent mult, inside
+# the shared joker mult bucket and its cap (settled: tkneeland/match3:D32).
+func _test_glassblower_mult() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	var saved_n: int = RunData.glassblower_shatters
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	_check(String(Jokers.by_id("glassblower").description).contains("mult"), "glassblower mult: the description names the mult")
+	_check(RunData.SAVED_FIELDS.has("glassblower_shatters"), "glassblower mult: counter is a saved field")
+	_check(RunData.glassblower_mult_bonus(0, 1) == 0.0 and RunData.glassblower_mult_bonus(10, 0) == 0.0, "glassblower mult: nothing without shells or copies")
+	_check(_approx(RunData.glassblower_mult_bonus(10, 1), 10.0 * RunData.GLASSBLOWER_MULT_PER_SHATTER), "glassblower mult: grows per shell")
+	_check(_approx(RunData.glassblower_mult_bonus(10, 2), 20.0 * RunData.GLASSBLOWER_MULT_PER_SHATTER), "glassblower mult: pays per copy")
+	# Shared cap: the bucket plus the grower never passes the cap.
+	_check(_approx(BoardScorer.joker_mult_bucket(1.5, 0.5), 2.0), "glassblower mult: joins the bucket additively")
+	_check(_approx(BoardScorer.joker_mult_bucket(2.5, 2.0), BoardScorer.JOKER_MULT_BONUS_CAP), "glassblower mult: shares the +3.0 cap with the other jokers")
+	_check(_approx(BoardScorer.joker_mult_bucket(0.0, 99.0), BoardScorer.JOKER_MULT_BONUS_CAP), "glassblower mult: alone it stops at the cap")
+	# Counting: only while owned, one per shell (not per copy), chains and consumables included.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	RunData.joker_slots = []
+	RunData.glassblower_shatters = 0
+	b.spawn_glass(Vector2i(3, 3))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([Vector2i(3, 3)], _lightning_wave())
+	_check(RunData.glassblower_shatters == 0, "glassblower mult: a shell shattered without the joker is not counted")
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	RunData.joker_slots = ["glassblower", "mirror"]
+	RunData.glassblower_shatters = 0
+	b.spawn_glass(Vector2i(3, 3))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	var wave: Dictionary = _lightning_wave()
+	b._shatter_glass([Vector2i(3, 3)], wave)
+	_check(RunData.glassblower_shatters == 1, "glassblower mult: one shell with two copies counts 1, not 2 (got %d)" % RunData.glassblower_shatters)
+	b._shatter_glass([Vector2i(3, 3)], wave)
+	_check(RunData.glassblower_shatters == 1, "glassblower mult: a shell shatters, and counts, once")
+	_free_board_tiles(b)
+	# A chain: every shell the shards break counts too.
+	b.grid = _grid([])
+	RunData.glassblower_shatters = 0
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	for x in range(8):
+		b.spawn_glass(Vector2i(x, 4))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([Vector2i(0, 4)], _lightning_wave())
+	_check(RunData.glassblower_shatters == int(RunData.round_stats["cur"].get("shatters", 0)) and RunData.glassblower_shatters >= 1,
+		"glassblower mult: the counter follows the shatters stat, chains included (got %d)" % RunData.glassblower_shatters)
+	_free_board_tiles(b)
+	# Scoring: the growth lifts a wave's score; zero shells changes nothing.
+	b.grid = _grid([])
+	RunData.joker_slots = ["glassblower"]
+	RunData.glassblower_shatters = 0
+	var base_score: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	RunData.glassblower_shatters = 20   # +1.0 mult at 0.05 per shell
+	var boosted: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(base_score == 10 and boosted == 20, "glassblower mult: 20 shells make a wave x2 (got %d then %d)" % [base_score, boosted])
+	RunData.glassblower_shatters = 100000
+	var capped: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(capped == 40, "glassblower mult: capped at x4 in the shared bucket (got %d)" % capped)
+	var w2: Dictionary = _lightning_wave()
+	w2["mult_bonus"] = 2.0
+	_check(b._score_wave([Vector2i(0, 0)], w2) == 40, "glassblower mult: another joker's bucket and the grower share one cap")
+	RunData.joker_slots = []
+	_check(b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 10, "glassblower mult: sold, the stored shells add nothing")
+	_free_board_tiles(b)
+	b.free()
+	RunData.glassblower_shatters = saved_n
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
 

@@ -2380,8 +2380,8 @@ func _groups_have_lane_run(groups: Array, direction: String) -> bool:
 	return false
 
 
-# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf
-# and Color Hoarder. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
+# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf,
+# Color Hoarder and (run-long, added in _score_wave) Glassblower. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
 func _add_mult_bonus(wave: Dictionary, amount: float) -> void:
 	wave["mult_bonus"] = float(wave.get("mult_bonus", 0.0)) + amount
 
@@ -2793,6 +2793,8 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 		wave.extra_destroys[h] = true
 	wave.shard_paths.append_array(res.paths)
 	RunData.stat_add("shatters", res.shattered.size())
+	if _player_has_joker("glassblower"):
+		RunData.glassblower_shatters += res.shattered.size()   # Glassblower (#124): 1 per shell, not per copy
 	var pops: int = res.hits.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
 	if pops > 0:
 		RunData.stat_add("shard_pops", pops)
@@ -3475,7 +3477,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
 	# Joker mult bucket (Score Nuke, Dual Match, Lone Wolf, Color Hoarder): additive
 	# inside the bucket, capped, separate from every other multiplier.
-	base_total *= 1.0 + minf(float(wave.get("mult_bonus", 0.0)), BoardScorer.JOKER_MULT_BONUS_CAP)
+	# The Glassblower's run-long mult (#124) sits inside the same bucket and cap.
+	var gb_bonus: float = RunData.glassblower_mult_bonus(RunData.glassblower_shatters, RunData.count_joker_copies("glassblower"))
+	base_total *= 1.0 + BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)), gb_bonus)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).

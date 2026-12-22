@@ -84,6 +84,11 @@ const STONEMASON_HP_WEIGHTS: Array = [60, 30, 10]   # @balance: hits 1, 2, 3
 # Glassblower (#123): each copy rolls GLASSBLOWER_CHANCE_PER_COPY per refilled candy to
 # arrive wrapped in glass (about 1 in 12, owner decision via #123; the name is a placeholder).
 const GLASSBLOWER_CHANCE_PER_COPY: float = 1.0 / 12.0  # @balance: owner decision via #123
+# Glassblower (#124): every glass shell shattered while it is owned adds to
+# glassblower_shatters (run-long, saved); each one is worth this much mult per copy.
+# The sum joins the shared per-wave joker mult bucket, so BoardScorer.JOKER_MULT_BONUS_CAP
+# (3.0) caps it together with the other jokers (settled: tkneeland/match3:D32).
+const GLASSBLOWER_MULT_PER_SHATTER: float = 0.05  # @balance: placeholder, tune after playtest
 
 
 # Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
@@ -91,6 +96,14 @@ static func glassblower_chance(copies: int) -> float:
 	if copies <= 0:
 		return 0.0
 	return 1.0 - pow(1.0 - GLASSBLOWER_CHANCE_PER_COPY, copies)
+
+
+# Mult the Glassblower adds to every wave's joker mult bucket: `shatters` shells so
+# far, per copy. 0 without copies. Uncapped here: _score_wave caps the whole bucket.
+static func glassblower_mult_bonus(shatters: int, copies: int) -> float:
+	if copies <= 0 or shatters <= 0:
+		return 0.0
+	return float(shatters) * GLASSBLOWER_MULT_PER_SHATTER * float(copies)
 
 
 # Chance a refilled candy becomes a stone: each copy is its own roll. 0 without copies.
@@ -612,6 +625,9 @@ var trickle_match_counter: int = 0
 # Orchard Keeper (#114): seeds hatched while the joker was owned this run.
 # Run-scoped like trickle_match_counter: reset only in start_new_run, saved.
 var orchard_hatches: int = 0
+# Glassblower (#124): glass shells shattered while the joker was owned this run.
+# Run-scoped like orchard_hatches: reset only in start_new_run, saved.
+var glassblower_shatters: int = 0
 
 
 func _ready() -> void:
@@ -677,6 +693,7 @@ func start_new_run() -> void:
 	max_cascade_depth_this_round = 0
 	trickle_match_counter = 0
 	orchard_hatches = 0
+	glassblower_shatters = 0
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -1949,6 +1966,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
+	"glassblower_shatters",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
 	"pending_challenge_color",
