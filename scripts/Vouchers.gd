@@ -247,8 +247,6 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_ENDOWMENT,
 		"is_voucher": true,
 	})
-	# Wider Selection deferred — Shop.tscn only has 3 Card panels. Needs a
-	# runtime Card4 duplicate + layout pass. Tracked in #143.
 	list.append({
 		"id": VOUCHER_FREE_REROLL,
 		"name": "Free Reroll",
@@ -283,6 +281,15 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_SKIP_TOKEN,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_WIDER_SELECTION,
+		"name": "Wider Selection",
+		"description": "Shops offer 4 items instead of 3.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_WIDER_SELECTION,
 		"is_voucher": true,
 	})
 	return list

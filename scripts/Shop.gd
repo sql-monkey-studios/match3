@@ -1,10 +1,10 @@
 extends Control
 
 # Shop scene shown between rounds. Reads gold + run state from the RunData
-# singleton, presents 3 randomly-selected offers from the combined Items +
-# Jokers pool. Player can:
+# singleton, presents 3 randomly-selected offers (4 with the Wider Selection
+# voucher) from the combined Items + Jokers pool. Player can:
 #   - Buy any they can afford (jokers require an open joker slot)
-#   - Reroll all 3 for 5 gold
+#   - Reroll all offers for 5 gold
 #   - Skip to the next round at any time
 #
 # On "Start Next Round" → RunData.advance_round() → change scene to Main.
@@ -14,11 +14,23 @@ extends Control
 # expensive ones are rare. Jokers and regular items share one pool.
 #
 # The offering is generated on _ready and held in `current_offers` so that
-# buying a single item doesn't reshuffle the other two.
+# buying a single item doesn't reshuffle the others.
 
 const REROLL_BASE_COST: int = 5
 const REROLL_COST_INCREMENT: int = 2
-const NUM_OFFERS: int = 3
+const NUM_OFFERS: int = 3   # base shop; RunData.effective_shop_offer_count() is the live count
+# Card row geometry (x of the first card, gap between cards, right edge of the
+# row's last card, width of a card in the 3-card shop). Wider Selection fits a
+# fourth card by narrowing all of them; see card_slots().
+const CARD_ROW_LEFT: float = 50.0
+const CARD_ROW_RIGHT: float = 1200.0
+const CARD_GAP_3: float = 10.0
+const CARD_WIDTH_3: float = 280.0
+const CARD_BUY_WIDTH: float = 200.0
+# Narrow (4-card) layout: wider text margins and a taller description area, so the
+# longest joker texts still fit; _fit_desc may also go down to NARROW_MIN_FONT.
+const NARROW_DESC_MARGIN: float = 8.0
+const NARROW_MIN_FONT: int = 9
 
 # Array of dictionaries from Items.catalog() + Jokers.catalog(). Empty slots
 # (after purchase) are stored as {} so indices stay stable across buys.
@@ -88,6 +100,7 @@ const UPGRADE_BORDER: Color = Color(0.24, 0.78, 0.71)   # teal: not a rarity col
 	_card_refs($Card1),
 	_card_refs($Card2),
 	_card_refs($Card3),
+	_card_refs($Card4),
 ]
 @onready var voucher_card_panel: Panel = $VoucherCard
 var _voucher_card: Dictionary = {}  # populated after ready
@@ -120,6 +133,7 @@ func _ready() -> void:
 	_joker_hud.set_on_reordered(_save_shop_state)   # drag-to-reorder (#139)
 	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
+	var padded: bool = false
 	if not saved_shop.is_empty():
 		_reroll_count = int(saved_shop.get("reroll_count", 0))
 		var offer_ids: Array = Array(saved_shop.get("offer_ids", []))
@@ -133,8 +147,10 @@ func _ready() -> void:
 					and bool((offer_mods[i] as Dictionary).get("is_negative", false)):
 				_apply_negative_modifier(offer)
 			current_offers.append(offer)
-		while current_offers.size() < RunData.effective_shop_offer_count():
-			current_offers.append({})
+		# Saved before Wider Selection was bought: the new slot gets a fresh
+		# offer (a sold-out look would be wrong); saved below so a reload
+		# cannot reroll it.
+		padded = _fill_offer_slots()
 		if saved_shop.get("upgrade_ids") is Array:
 			current_upgrade_ids = []
 			for uid in saved_shop.upgrade_ids:
@@ -150,6 +166,8 @@ func _ready() -> void:
 		_roll_negative_offers(current_offers)
 		current_upgrade_ids = Upgrades.roll_row()
 		# Persist the fresh roll so quit + Continue can't reroll it for free.
+		_save_shop_state()
+	if padded:
 		_save_shop_state()
 	# Voucher offer is sourced from RunData (per-ante) every shop, not from
 	# saved shop state. If it's already been purchased this ante, treat as empty.
@@ -170,7 +188,7 @@ func _process(_delta: float) -> void:
 
 
 # Gathers the child nodes we care about for a single card Panel so we can
-# treat all 3 cards uniformly in a loop.
+# treat all the cards uniformly in a loop.
 func _card_refs(root: Panel) -> Dictionary:
 	return {
 		"root": root,
@@ -201,22 +219,80 @@ func _save_shop_state() -> void:
 	RunData.save_game("shop")
 
 
-# Shifts the 3 item cards left to make room for the VoucherCard on the right.
-# Now applied to every shop (voucher card is permanent, refreshes per-ante).
-# Cards at x=50, 340, 630 (280px wide) + VoucherCard at 920. All four are
-# shortened to 272..594 (from 280..720) to make room for the Upgrades row.
+# Cards shown: the 3 base cards, or one per offer up to the 4 Card panels
+# (Wider Selection). A short offer list never hides a base card: it shows
+# "Sold out" instead.
+func _shown_card_count() -> int:
+	return clampi(current_offers.size(), NUM_OFFERS, cards.size())
+
+
+# Left edge and width (Vector2(x, width)) of each item card plus the voucher
+# card last, for `count` item cards. 3 cards: 280 wide at 50/340/630, voucher at
+# 920 (the original layout). 4 cards: all five 222 wide with a 10 px gap, so the
+# row still ends at CARD_ROW_RIGHT and clears the screen edge.
+static func card_slots(count: int) -> Array:
+	var n: int = count + 1   # item cards + voucher card
+	var w: float = CARD_WIDTH_3
+	if count > NUM_OFFERS:
+		w = floorf((CARD_ROW_RIGHT - CARD_ROW_LEFT - CARD_GAP_3 * (n - 1)) / n)
+	var out: Array = []
+	for i in range(n):
+		out.append(Vector2(CARD_ROW_LEFT + i * (w + CARD_GAP_3), w))
+	return out
+
+
+# Shifts the item cards left to make room for the VoucherCard on the right.
+# Applied to every shop (voucher card is permanent, refreshes per-ante). See
+# card_slots() for the x positions; the 4th card is hidden unless it has an
+# offer slot. All cards are shortened to 272..594 to make room for the Upgrades row.
 func _apply_voucher_layout() -> void:
-	var new_lefts: Array = [50.0, 340.0, 630.0]
+	var shown: int = _shown_card_count()
+	var slots: Array = card_slots(shown)
 	for i in range(cards.size()):
-		var panel: Panel = cards[i].root
-		var w: float = panel.offset_right - panel.offset_left
-		panel.offset_left = new_lefts[i]
-		panel.offset_right = new_lefts[i] + w
-	voucher_card_panel.offset_left = 920.0
-	voucher_card_panel.offset_right = 1200.0
+		var card: Dictionary = cards[i]
+		(card.root as Panel).visible = i < shown
+		if i < shown:
+			_layout_card(card, slots[i].x, slots[i].y)
+	_layout_card(_voucher_card, slots[shown].x, slots[shown].y)
 	voucher_card_panel.show()
 	for card in cards + [_voucher_card]:
 		_compact_card(card)
+
+
+# Places one card's panel at `left` with width `w` and stretches its text and
+# button horizontally to match (the scene is authored for w = 280).
+func _layout_card(card: Dictionary, left: float, w: float) -> void:
+	var root: Panel = card.root
+	root.offset_left = left
+	root.offset_right = left + w
+	for key in ["name_label", "type_label", "cost_label"]:
+		_set_x(card[key], 12.0, w - 12.0)
+	_set_x(card.desc_label, 16.0 if w >= CARD_WIDTH_3 else NARROW_DESC_MARGIN, (w - 16.0) if w >= CARD_WIDTH_3 else (w - NARROW_DESC_MARGIN))
+	var margin: float = (w - CARD_BUY_WIDTH) / 2.0
+	_set_x(card.buy_button, margin, w - margin)
+
+
+static func _set_x(c: Control, left: float, right: float) -> void:
+	c.offset_left = left
+	c.offset_right = right
+
+
+# Rolls offers into any slot the shop has room for and does not yet fill (the
+# voucher bought in this shop, or a shop saved before it was bought). Existing
+# offers, sold slots included, are left alone and not rerolled; the new offer
+# never repeats one on display. True when a slot was added.
+func _fill_offer_slots() -> bool:
+	var added: bool = false
+	while current_offers.size() < RunData.effective_shop_offer_count():
+		var shown_ids: Array = []
+		for o in current_offers:
+			if not o.is_empty():
+				shown_ids.append(o.get("id", ""))
+		var extra: Array = _roll_offers(1, shown_ids)
+		_roll_negative_offers(extra)
+		current_offers.append(extra[0] if not extra.is_empty() else {})
+		added = true
+	return added
 
 
 # Card height 322 (was 440): the name block and type line move up a little,
@@ -224,12 +300,30 @@ func _apply_voucher_layout() -> void:
 func _compact_card(card: Dictionary) -> void:
 	(card.root as Panel).offset_top = 272.0
 	(card.root as Panel).offset_bottom = 594.0
-	_set_rect(card.name_label, 8.0, 66.0)
-	_set_rect(card.type_label, 64.0, 86.0)
-	_set_rect(card.desc_label, 90.0, 236.0)
-	_set_rect(card.cost_label, 236.0, 266.0)
-	_set_rect(card.buy_button, 270.0, 312.0)
+	if _is_narrow(card):
+		_set_rect(card.name_label, 4.0, 60.0)
+		_set_rect(card.type_label, 60.0, 80.0)
+		_set_rect(card.desc_label, 82.0, 240.0)
+		_set_rect(card.cost_label, 240.0, 268.0)
+		_set_rect(card.buy_button, 272.0, 312.0)
+	else:
+		_set_rect(card.name_label, 8.0, 66.0)
+		_set_rect(card.type_label, 64.0, 86.0)
+		_set_rect(card.desc_label, 90.0, 236.0)
+		_set_rect(card.cost_label, 236.0, 266.0)
+		_set_rect(card.buy_button, 270.0, 312.0)
 	(card.cost_label as Label).add_theme_font_size_override("font_size", 22)
+
+
+static func _is_narrow(card: Dictionary) -> bool:
+	var root: Panel = card.root
+	return root.offset_right - root.offset_left < CARD_WIDTH_3
+
+
+# Font steps for a card description: the narrow (4-card) layout gets one more,
+# smaller step.
+static func _desc_sizes(card: Dictionary, sizes: Array) -> Array:
+	return sizes + [NARROW_MIN_FONT] if _is_narrow(card) else sizes
 
 
 # Shrink a card description's font (16, then 14, then 12 by default) until it
@@ -308,8 +402,10 @@ func _combined_pool() -> Array:
 
 # Weighted random sample without replacement. Each dict in `pool` must have
 # a positive `weight` field. Returns up to n unique entries.
-func _roll_offers(n: int) -> Array:
+func _roll_offers(n: int, exclude_ids: Array = []) -> Array:
 	var pool: Array = _combined_pool()
+	if not exclude_ids.is_empty():
+		pool = pool.filter(func(e): return not exclude_ids.has(e.get("id", "")))
 	# Shape Library: halve cost of shape_multiplier / spawn_tilt items (round down).
 	# Pool entries are fresh duplicates so mutation is safe.
 	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY):
@@ -499,7 +595,9 @@ func _refresh_reroll_button() -> void:
 
 func _refresh_card(i: int) -> void:
 	var card: Dictionary = cards[i]
-	var offer: Dictionary = current_offers[i]
+	if not (card.root as Panel).visible:
+		return   # the 4th card without Wider Selection
+	var offer: Dictionary = current_offers[i] if i < current_offers.size() else {}
 	if offer.is_empty():
 		GameUI.apply_rarity_border(card.root, "sold", 3)
 		card.name_label.text = "[center]—[/center]"
@@ -541,7 +639,7 @@ func _refresh_card(i: int) -> void:
 			desc_text += "\n[color=%s][b]Negative:[/b] +1 joker slot[/color]" % GameUI.NEGATIVE_HEX
 		card.desc_label.text = "[center]%s[/center]" % desc_text
 	# Jokers carry the longest text (copy note + Negative line): allow one more step.
-	_fit_desc(card.desc_label, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12])
+	_fit_desc(card.desc_label, _desc_sizes(card, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12]))
 
 	card.type_label.text = _category_label(offer)
 	card.cost_label.text = "%dg" % offer.cost
@@ -579,7 +677,7 @@ func _refresh_voucher_card() -> void:
 	_voucher_card.name_label.text = "[center]%s[/center]\n[center][font_size=12][color=#deb020]Run-long Upgrade[/color][/font_size][/center]" % current_voucher_offer.get("name", "Voucher")
 	_voucher_card.type_label.text = "Voucher"
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
-	_fit_desc(_voucher_card.desc_label)
+	_fit_desc(_voucher_card.desc_label, _desc_sizes(_voucher_card, [16, 14, 12]))
 	var cost: int = int(current_voucher_offer.get("cost", 0))
 	_voucher_card.cost_label.text = "%dg" % cost
 	_voucher_card.buy_button.text = "Buy"
@@ -601,6 +699,8 @@ func _category_label(offer: Dictionary) -> String:
 # --- Actions ----------------------------------------------------------------
 
 func _on_buy_pressed(i: int) -> void:
+	if i >= current_offers.size():
+		return
 	var offer: Dictionary = current_offers[i]
 	if offer.is_empty():
 		return
@@ -645,6 +745,9 @@ func _on_voucher_buy_pressed() -> void:
 	status_label.text = "Purchased voucher: %s" % current_voucher_offer.get("name", "")
 	FeedbackOverlay.call_event("buy", {"item": str(current_voucher_offer.get("id", ""))})  # dev-call game state (#349), before the offer is cleared
 	current_voucher_offer = {}
+	# Wider Selection: the new slot opens now (one fresh offer, the rest stay).
+	if _fill_offer_slots():
+		_apply_voucher_layout()
 	_save_shop_state()
 	_refresh_all()
 
@@ -658,6 +761,7 @@ func _on_reroll_pressed() -> void:
 	current_offers = _roll_offers(RunData.effective_shop_offer_count())
 	_roll_negative_offers(current_offers)
 	current_upgrade_ids = Upgrades.roll_row()
+	_apply_voucher_layout()   # the card row always matches the offers
 	status_label.text = "Rerolled."
 	_save_shop_state()
 	_refresh_all()

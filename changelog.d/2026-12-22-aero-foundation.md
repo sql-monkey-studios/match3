@@ -4,4 +4,4 @@
 - `AeroStyle` holds every colour with a day and a night value and builds the glass panels and gel buttons. `AeroTheme` (autoload) writes the current mood into the project theme as type variations. Screens opt in one at a time.
 - The day / night choice is saved in `Settings`; the toggle appears with #366.
 - Playtests can open and screenshot the menu, settings and round intro (`scene=menu|settings|intro`) in either look (`mood=day|night`).
-- Relay's card text is shorter: its Negative version ran past the bottom of the shop card, hiding "+1 joker slot". A new check (`text_fit`) covers every shop description.
+- Relay's and Joker Polish's card texts are shorter: both ran past the bottom of the shop card. A new check (`text_fit`) measures every joker, item and voucher card in the real shop.

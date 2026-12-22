@@ -11,6 +11,7 @@ var tree: SceneTree
 var _passed: int = 0
 var _failed: int = 0
 var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
+var _shop_checks: bool = false  # also run the wider_selection_shop check (#143): --all or --shop-checks
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
@@ -26,8 +27,11 @@ func _wanted_names() -> PackedStringArray:
 		if a == "--all":
 			out = known
 			_call_hooks = true
+			_shop_checks = true
 		elif a == "--call-hooks":
 			_call_hooks = true
+		elif a == "--shop-checks":
+			_shop_checks = true
 		elif a == "--list":
 			for n in known:
 				print("%s  %s" % [n, Scenarios.by_name(n).about])
@@ -38,10 +42,10 @@ func _wanted_names() -> PackedStringArray:
 		else:
 			printerr("SCENARIO: unknown argument '%s'" % a)
 			return PackedStringArray()
-	if out.is_empty() and _call_hooks:
-		return PackedStringArray(["call_hooks"])   # only the hooks check was asked for
+	if out.is_empty() and (_call_hooks or _shop_checks):
+		return PackedStringArray(["call_hooks"])   # only the extra checks were asked for
 	if out.is_empty():
-		printerr("SCENARIO: pass --all, --scenario=<name>, --scenarios=<a,b>, --call-hooks or --list (known: %s)" % ", ".join(known))
+		printerr("SCENARIO: pass --all, --scenario=<name>, --scenarios=<a,b>, --call-hooks, --shop-checks or --list (known: %s)" % ", ".join(known))
 		return out
 	for n in out:
 		if not known.has(n):
@@ -194,7 +198,7 @@ func run() -> int:
 	PlaytestBoot.no_save = true
 	if _call_hooks:
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
-		_report("text_fit", "every shop description fits its card", _run_text_fit())
+		_report("text_fit", "every joker, item and voucher text fits its shop card", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
 			_passed += 1
@@ -203,6 +207,16 @@ func run() -> int:
 			_failed += 1
 			print("FAIL  call_hooks")
 			for f in hook_fails:
+				print("      - %s" % f)
+	if _shop_checks:
+		var shop_fails: Array[String] = await _run_wider_selection_shop()
+		if shop_fails.is_empty():
+			_passed += 1
+			print("PASS  wider_selection_shop  (4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card)")
+		else:
+			_failed += 1
+			print("FAIL  wider_selection_shop")
+			for f in shop_fails:
 				print("      - %s" % f)
 	for name in names:
 		if name == "call_hooks":
@@ -269,30 +283,51 @@ func _run_theme_live() -> Array[String]:
 
 
 # --- text_fit (#364) -----------------------------------------------------------
-# Every shop description, at the smallest font its card may shrink to, fits the
-# card. Jokers are measured with the Negative line, their longest form.
-
-const CARD_DESC_SIZE: Vector2 = Vector2(248, 146)   # DescLabel after Shop._compact_card
+# Every card text fits the normal 3-card shop, measured in the real Shop scene.
+# The 4-card layout has the same check in wider_selection_shop (W8).
 
 func _run_text_fit() -> Array[String]:
 	var fails: Array[String] = []
-	var shop_script: GDScript = load("res://scripts/Shop.gd")
-	var label := RichTextLabel.new()
-	label.bbcode_enabled = true
-	label.size = CARD_DESC_SIZE
-	tree.root.add_child(label)
-	for offer in Jokers.catalog() + Items.catalog() + Vouchers.catalog():
-		var is_joker: bool = not Jokers.by_id(offer.id).is_empty()
-		var text: String = offer.description
-		if is_joker:
-			text = "%s\n[b]Negative:[/b] +1 joker slot" % Jokers.with_copy_note(offer.id, text)
-		label.text = "[center]%s[/center]" % text
-		shop_script._fit_desc(label, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12])
-		var height: int = label.get_content_height()
-		if height <= 0 or height > CARD_DESC_SIZE.y:
-			fails.append("%s: text is %d px tall, the card has %d" % [offer.id, height, CARD_DESC_SIZE.y])
-	label.queue_free()
+	Scenarios.apply_setup({"round": 1})
+	var shop: Node = await _open_shop()
+	for f in await _card_text_overflow(shop, 0):
+		fails.append(str(f))
+	await _close_shop(shop)
 	return fails
+
+
+# Every joker (and its Negative variant), item and voucher whose text does not fit
+# its card, shown one by one in card `slot` of an open shop.
+func _card_text_overflow(shop: Node, slot: int) -> Array:
+	var card: Dictionary = shop.cards[slot]
+	var pool: Array = []
+	for j in Jokers.catalog():
+		pool.append(j.duplicate(true))
+		var neg: Dictionary = j.duplicate(true)
+		shop._apply_negative_modifier(neg)
+		pool.append(neg)
+	for it in Items.catalog():
+		pool.append(it.duplicate(true))
+	var overflow: Array = []
+	for o in pool:
+		shop.current_offers[slot] = o
+		shop._refresh_card(slot)
+		await tree.process_frame
+		var lbl: RichTextLabel = card.desc_label
+		var nlbl: RichTextLabel = card.name_label
+		var tag: String = "%s%s" % [str(o.get("id", "")), " (Negative)" if o.get("is_negative", false) else ""]
+		if lbl.get_content_height() > lbl.size.y:
+			overflow.append("%s desc (%d > %d)" % [tag, lbl.get_content_height(), int(lbl.size.y)])
+		if nlbl.get_content_height() > nlbl.size.y:
+			overflow.append("%s name (%d > %d)" % [tag, nlbl.get_content_height(), int(nlbl.size.y)])
+	for v in Vouchers.catalog():
+		shop.current_voucher_offer = v
+		shop._refresh_voucher_card()
+		await tree.process_frame
+		var vlbl: RichTextLabel = shop._voucher_card.desc_label
+		if vlbl.get_content_height() > vlbl.size.y:
+			overflow.append("voucher %s desc (%d > %d)" % [str(v.id), vlbl.get_content_height(), int(vlbl.size.y)])
+	return overflow
 
 
 func _report(name: String, about: String, fails: Array[String]) -> void:
@@ -317,6 +352,187 @@ func _kinds(link) -> Array:
 	for e in link.recorded:
 		out.append(e.kind)
 	return out
+
+
+# --- wider_selection_shop (#143) -----------------------------------------------
+# The real Shop scene with and without the Wider Selection voucher: card count,
+# layout (no overlap, on screen, clear of the buttons and the upgrade row),
+# buying and rerolling the 4th offer, buying the voucher inside the shop, a
+# shop saved with 3 offers loading after the voucher, and Bargain Hunter's
+# discount on every card. Saving is off (PlaytestBoot.no_save).
+
+func _open_shop() -> Node:
+	var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	tree.root.add_child(shop)
+	await tree.process_frame
+	await tree.process_frame
+	return shop
+
+
+func _close_shop(shop: Node) -> void:
+	shop.queue_free()
+	await tree.process_frame
+
+
+func _shop_card_rects(shop: Node) -> Array:
+	var out: Array = []
+	for card in shop.cards:
+		if (card.root as Control).visible:
+			out.append((card.root as Control).get_global_rect())
+	out.append((shop.voucher_card_panel as Control).get_global_rect())
+	return out
+
+
+func _layout_problems(shop: Node, label: String) -> Array[String]:
+	var fails: Array[String] = []
+	var rects: Array = _shop_card_rects(shop)
+	var screen := Rect2(0, 0, 1280, 800)
+	var blockers: Array = [
+		["Reroll", (shop.get_node("RerollButton") as Control).get_global_rect()],
+		["Next round", (shop.get_node("NextRoundButton") as Control).get_global_rect()],
+		["upgrade header", (shop._upgrade_header as Control).get_global_rect()],
+		["joker slots", (shop.get_node("JokerSlots") as Control).get_global_rect()],
+	]
+	for card in shop._upgrade_cards:
+		blockers.append(["upgrade card", (card.root as Control).get_global_rect()])
+	for i in range(rects.size()):
+		var r: Rect2 = rects[i]
+		if not screen.encloses(r):
+			fails.append("%s: card %d is off screen %s" % [label, i, str(r)])
+		for j in range(i + 1, rects.size()):
+			if r.intersects(rects[j]):
+				fails.append("%s: cards %d and %d overlap" % [label, i, j])
+		for b in blockers:
+			if r.intersects(b[1]):
+				fails.append("%s: card %d overlaps %s" % [label, i, b[0]])
+	return fails
+
+
+func _run_wider_selection_shop() -> Array[String]:
+	var fails: Array[String] = []
+	seed(SEED)
+	# W1: without the voucher the shop is unchanged: 3 cards at 50/340/630, none hidden wrongly.
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 999
+	var shop: Node = await _open_shop()
+	var lefts: Array = []
+	for card in shop.cards:
+		lefts.append((card.root as Control).position.x)
+	if shop.current_offers.size() != 3 or (shop.cards[3].root as Control).visible:
+		fails.append("W1: want 3 offers and a hidden Card4, got %d offers, Card4 visible %s" % [shop.current_offers.size(), str((shop.cards[3].root as Control).visible)])
+	if lefts.slice(0, 3) != [50.0, 340.0, 630.0] or (shop.voucher_card_panel as Control).position.x != 920.0:
+		fails.append("W1: the 3-card layout moved: %s, voucher at %s" % [str(lefts), str((shop.voucher_card_panel as Control).position.x)])
+	fails.append_array(_layout_problems(shop, "W1"))
+	await _close_shop(shop)
+	# W2: with the voucher: 4 distinct offers, Card4 shown and populated, layout clean.
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 999
+	RunData.purchased_vouchers.append(Vouchers.VOUCHER_WIDER_SELECTION)
+	shop = await _open_shop()
+	var ids: Array = []
+	for o in shop.current_offers:
+		ids.append(str(o.get("id", "")))
+	var distinct: Dictionary = {}
+	for id in ids:
+		distinct[id] = true
+	if ids.size() != 4 or ids.has("") or distinct.size() != 4:
+		fails.append("W2: want 4 distinct offers, got %s" % str(ids))
+	var card4: Dictionary = shop.cards[3]
+	if not (card4.root as Control).visible or str(card4.cost_label.text) == "" or str(card4.buy_button.text) == "Sold":
+		fails.append("W2: Card4 should show a live offer (visible %s, cost '%s', button '%s')" % [str((card4.root as Control).visible), str(card4.cost_label.text), str(card4.buy_button.text)])
+	fails.append_array(_layout_problems(shop, "W2"))
+	# W3: the 4th offer can be bought; its slot then reads sold and the other three stay.
+	var gold_before: int = RunData.gold
+	var cost4: int = int(shop.current_offers[3].get("cost", 0))
+	var kept: Array = ids.slice(0, 3)
+	shop._on_buy_pressed(3)
+	var after: Array = []
+	for o in shop.current_offers:
+		after.append(str(o.get("id", "")))
+	if RunData.gold != gold_before - cost4 or after != [kept[0], kept[1], kept[2], ""] or str(card4.buy_button.text) != "Sold":
+		fails.append("W3: buying card 4 should spend %d and leave [3 kept, sold], got gold %d, offers %s, button '%s'" % [cost4, RunData.gold, str(after), str(card4.buy_button.text)])
+	# W4: a reroll rolls 4 offers and saves 4 ids.
+	shop._on_reroll_pressed()
+	var saved_ids: Array = RunData.get_shop_state().get("offer_ids", [])
+	if shop.current_offers.size() != 4 or saved_ids.size() != 4 or saved_ids.has(""):
+		fails.append("W4: reroll should give and save 4 offers, got %d / %s" % [shop.current_offers.size(), str(saved_ids)])
+	await _close_shop(shop)
+	# W5: Bargain Hunter + Wider: every card, the 4th included, is 25% off its catalog price
+	# (doubled again for a Negative joker, which is applied after the discount).
+	Scenarios.apply_setup({"round": 1})
+	RunData.purchased_vouchers.append_array([Vouchers.VOUCHER_WIDER_SELECTION, Vouchers.VOUCHER_BARGAIN_HUNTER])
+	shop = await _open_shop()
+	for i in range(shop.current_offers.size()):
+		var o: Dictionary = shop.current_offers[i]
+		var base: Dictionary = Items.by_id(str(o.get("id", "")))
+		if base.is_empty():
+			base = Jokers.by_id(str(o.get("id", "")))
+		var want: int = int(float(base.get("cost", 0)) * 0.75)
+		if o.get("is_negative", false):
+			want = int(round(float(want) * RunData.NEGATIVE_COST_MULT))
+		if int(o.get("cost", -1)) != want or str(shop.cards[i].cost_label.text) != "%dg" % want:
+			fails.append("W5: card %d (%s) should cost %dg with Bargain Hunter, got %s / '%s'" % [i, str(o.get("id", "")), want, str(o.get("cost", -1)), str(shop.cards[i].cost_label.text)])
+	await _close_shop(shop)
+	# W6: a shop saved with 3 offers loads after the voucher: the 3 stay, a fresh 4th is added and saved.
+	Scenarios.apply_setup({"round": 1})
+	var three: Array = ["score_burst", "cherry_pick", "global_boost"]
+	RunData.set_shop_state(three, 0, [{}, {}, {}], Upgrades.roll_row())
+	RunData.purchased_vouchers.append(Vouchers.VOUCHER_WIDER_SELECTION)
+	shop = await _open_shop()
+	var restored: Array = []
+	for o in shop.current_offers:
+		restored.append(str(o.get("id", "")))
+	var saved4: Array = RunData.get_shop_state().get("offer_ids", [])
+	if restored.size() != 4 or restored.slice(0, 3) != three or restored[3] == "" or three.has(restored[3]) or saved4 != restored:
+		fails.append("W6: want the 3 saved offers plus a fresh saved 4th, got %s (saved %s)" % [str(restored), str(saved4)])
+	if not (shop.cards[3].root as Control).visible:
+		fails.append("W6: Card4 should show after the restore")
+	await _close_shop(shop)
+	# W7: buying the voucher in the shop opens the 4th slot at once, without rerolling the others.
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 999
+	RunData.ante_voucher_id = Vouchers.VOUCHER_WIDER_SELECTION
+	shop = await _open_shop()
+	var before: Array = []
+	for o in shop.current_offers:
+		before.append(str(o.get("id", "")))
+	if before.size() != 3 or (shop.cards[3].root as Control).visible:
+		fails.append("W7: before the purchase the shop should have 3 offers and a hidden Card4, got %s" % str(before))
+	shop._on_voucher_buy_pressed()
+	var now_ids: Array = []
+	for o in shop.current_offers:
+		now_ids.append(str(o.get("id", "")))
+	if now_ids.size() != 4 or now_ids.slice(0, 3) != before or now_ids[3] == "" or before.has(now_ids[3]):
+		fails.append("W7: buying the voucher should keep %s and add a fresh 4th, got %s" % [str(before), str(now_ids)])
+	if not (shop.cards[3].root as Control).visible or str(shop.cards[3].buy_button.text) == "Sold":
+		fails.append("W7: Card4 should be shown and populated right after the purchase")
+	fails.append_array(_layout_problems(shop, "W7"))
+	await _close_shop(shop)
+	# W8: at the 4-card width every joker (and its Negative variant) and item card
+	# description fits its text area, measured in the real Shop scene.
+	Scenarios.apply_setup({"round": 1})
+	RunData.purchased_vouchers.append(Vouchers.VOUCHER_WIDER_SELECTION)
+	shop = await _open_shop()
+	var overflow: Array = await _card_text_overflow(shop, 3)
+	if not overflow.is_empty():
+		fails.append("W8: text overflows the 4-card layout: %s" % ", ".join(overflow))
+	await _close_shop(shop)
+	# W9: a shop saved with 4 offers but loaded without the voucher (Debug Menu) shows 4
+	# cards; the next reroll rolls 3 and the card row goes back to the 3-card layout.
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 999
+	RunData.set_shop_state(["score_burst", "cherry_pick", "global_boost", "tilt_circle"], 0, [{}, {}, {}, {}], Upgrades.roll_row())
+	shop = await _open_shop()
+	if shop.current_offers.size() != 4 or not (shop.cards[3].root as Control).visible:
+		fails.append("W9: the 4-offer saved shop should show Card4, got %d offers" % shop.current_offers.size())
+	shop._on_reroll_pressed()
+	var w9: Array = []
+	for card in shop.cards:
+		w9.append((card.root as Control).position.x)
+	if shop.current_offers.size() != 3 or (shop.cards[3].root as Control).visible or w9.slice(0, 3) != [50.0, 340.0, 630.0]:
+		fails.append("W9: after the reroll want 3 offers, Card4 hidden, 3-card layout; got %d offers, Card4 %s, x %s" % [shop.current_offers.size(), str((shop.cards[3].root as Control).visible), str(w9)])
+	await _close_shop(shop)
+	return fails
 
 
 func _run_call_hooks() -> Array[String]:
