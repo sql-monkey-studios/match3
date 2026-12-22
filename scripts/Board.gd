@@ -1366,7 +1366,8 @@ func _tick_idle_hint(delta: float) -> void:
 	if not _single_hint_checked:
 		_single_hint_checked = true
 		var only: Dictionary = BoardMatcher.find_only_swap(grid, _effective_include_squares())
-		if not only.is_empty():
+		# A Spark Touch move is also legal, so the lone matching swap is not the only move.
+		if not only.is_empty() and _spark_touch_move().is_empty():
 			_single_hint_active = true
 			_apply_hint_cells(only["cells"])
 	if not _color_sense_cells.is_empty():

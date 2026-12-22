@@ -1587,6 +1587,21 @@ func _test_single_match_highlight() -> void:
 	_check(board3._color_sense_cells.is_empty() and not board3._single_hint_active, "disable: clears hint highlight")
 	board3.free()
 
+	# Spark Touch (#149): a lone matching swap is not the only move while a Spark
+	# Touch move exists, so it is not highlighted as the only one. Runs last: it
+	# turns a corner candy into a super on the shared grid.
+	RunData.joker_slots = ["spark_touch"]
+	(one_grid[7][7] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	_check(not BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single+touch: the lone matching swap still exists")
+	var touch_board: Board = Board.new()
+	touch_board.grid = one_grid
+	_check(not touch_board._spark_touch_move().is_empty(), "single+touch: a Spark Touch move exists")
+	touch_board._tick_idle_hint(0.016)
+	_check(touch_board._color_sense_cells.is_empty() and not touch_board._single_hint_active,
+		"single+touch: the lone matching swap is not highlighted as the only move")
+	RunData.joker_slots = []
+	touch_board.free()
+
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
