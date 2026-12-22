@@ -90,7 +90,7 @@ wave_base *= spice_up_mult()          # flat Spice Up multiplier (1.0 if no copi
 wave_base *= 1.4 if sugar_rush active # one charge consumed per wave (was 1.5 pre-EA)
 wave_base *= 1 + wave.risk_taker_bonus                # 0.5 per Risk Taker copy at <= 3 swaps; set per wave in _apply_on_match_per_wave (additive over Wax/Apprentice replays), read here (#82)
 wave_base *= 1 + min(wave.mult_bonus + glassblower_mult_bonus(...), 3.0)  # joker mult bucket, ADDITIVE inside (Score Nuke +1.0, Dual Match +1.5, Lone Wolf +0.5-0.1×other jokers once per wave, Color Hoarder +0.35 per group, each × copies; Glassblower +0.05 per shell shattered this run × copies, #124); cap BoardScorer.JOKER_MULT_BONUS_CAP = 3.0 so at most ×4.0 (#83)
-wave_base *= 1 + 0.75 × first_strike_copies if first_strike   # one-shot per round, additive over copies (was 2× multiplicative)
+wave_base *= 1 + 0.75 × first_strike_copies if first_strike   # one-shot per round, additive over copies (was 2× multiplicative); a Spark Touch activation wave is skipped and keeps it (#149)
 wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock, compound_sweetness_wave_index))
 ```
 - `BASE_SCORE_PER_TILE = 10` const in `BoardScorer.gd`; `tile_base_points()` = 10 + Quarry's `stones × copies` (#118)
@@ -107,7 +107,7 @@ wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock,
 
 **Reckless joker:** `move_refunded(+1)` must emit BEFORE `move_made` when a banked swap absorbs matchless cost — wrong order causes a brief incorrect `moves_remaining`. The bomb-bottom-defuse matchless commit honors the same invariant.
 
-**Last Stand cascade-scoring:** Reads `RunData.moves_remaining` mid-cascade, but the swap that triggered the cascade isn't decremented until after `move_made` fires. Board sets `_swap_in_progress = true` around the cascade in `_try_swap`'s match-success branch only; Last Stand subtracts 1 when the flag is set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false — they don't consume a swap.
+**Last Stand cascade-scoring:** Reads `RunData.moves_remaining` mid-cascade, but the swap that triggered the cascade isn't decremented until after `move_made` fires. Board sets `_swap_in_progress = true` around the cascade in `_try_swap`'s successful-swap branch only (a match, or a Spark Touch activation, #149); Last Stand subtracts 1 when the flag is set. Consumable cascades (Cherry Pick / Barrel Roll) leave the flag false — they don't consume a swap.
 
 **Free Lookahead:** Two-flag system — `_free_move_armed_this_swap` accumulates during a swap, promotes to `_free_move_armed` at END of `_try_swap`. Do not collapse — a swap would consume the bank it just created.
 
