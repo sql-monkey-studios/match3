@@ -65,9 +65,7 @@ var _grab_offset: Vector2 = Vector2.ZERO
 # metadata, because duplicate() copies metadata onto the bonus-slot copies.
 var _wired_slots: Dictionary = {}
 
-const FRAME_HOVER:  Color = Color(1.0, 1.0, 1.0, 0.85)   # "you can grab this"
-const FRAME_TARGET: Color = Color(1.0, 0.82, 0.25, 1.0)  # "it lands here"
-# The same two in the new look: dark on the light panel, light on the dark one.
+# Outlines while dragging: "you can grab this" and "it lands here".
 const HOVER_TOKEN: String = "ink"
 const TARGET_TOKEN: String = "accent_orange"
 const ROW_STEP: float = 114.0   # from one row of slots to the next
@@ -98,22 +96,8 @@ func _init(
 	_layout = layout
 	_tooltip_prefer = tooltip_prefer
 	_sell_button.pressed.connect(_on_sell_pressed)
-	GameUI.make_panel_opaque(_tooltip)
-	_tooltip.hide()
-
-
-# The new look (#367), for a screen that has been converted. The other keeps the
-# dark one, so the Shop is untouched until its own ticket.
-var _aero: bool = false
-
-func use_aero() -> void:
-	_aero = true
-	_tooltip.remove_theme_stylebox_override("panel")
 	_tooltip.theme_type_variation = "SheetPanel"   # solid: it sits on other text
-
-
-func _frame_color(token: String, old: Color) -> Color:
-	return AeroTheme.color(token) if _aero else old
+	_tooltip.hide()
 
 
 func set_description_suffix_provider(c: Callable) -> void:
@@ -168,24 +152,15 @@ func refresh_slots() -> void:
 			name_label.add_theme_font_size_override("font_size", Jokers.slot_font_size_for(raw_name))
 			cat_label.text = Jokers.category_tag(joker.get("category", ""))
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
-			if _aero:
-				slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
-			else:
-				GameUI.apply_rarity_border(slot, joker.get("rarity", "common"))
-				if negative:
-					GameUI.paint_negative_border(slot)
+			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			if i == _drag_from:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
 			name_label.text = "—"
 			cat_label.text = ""
-			if _aero:
-				slot.modulate = Color.WHITE
-				slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
-			else:
-				slot.modulate = Color(0.55, 0.58, 0.68, 1)
-				GameUI.apply_rarity_border(slot, "sold")
+			slot.modulate = Color.WHITE
+			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	# Panels past the limit (it dropped: a Negative joker was sold or removed)
 	# are hidden and lose their index, so they neither show the joker they last
@@ -307,7 +282,7 @@ func _end_drag() -> void:
 	if _ghost != null and is_instance_valid(_ghost):
 		_ghost.queue_free()
 	_ghost = null
-	_show_frames(-1, _frame_color(HOVER_TOKEN, FRAME_HOVER))
+	_show_frames(-1, AeroTheme.color(HOVER_TOKEN))
 
 
 # Where a drop at `pos` would land: the slot under it, the end of the row for
@@ -329,12 +304,8 @@ func _make_frame() -> Panel:
 	frame.offset_top = -3.0
 	frame.offset_right = 3.0
 	frame.offset_bottom = 3.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0)
-	style.draw_center = false
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(11 if _aero else 6)
-	style.border_color = FRAME_HOVER
+	var style: StyleBoxFlat = AeroStyle.hover_box(AeroTheme.mood)   # "you can grab this"
+	style.set_corner_radius_all(11)
 	frame.add_theme_stylebox_override("panel", style)
 	frame.hide()
 	return frame
@@ -369,12 +340,12 @@ func _update_drag_and_hover(mouse_pos: Vector2) -> bool:
 		if _ghost != null and is_instance_valid(_ghost):
 			_ghost.global_position = mouse_pos - _grab_offset
 		var target: int = _drop_index_at(mouse_pos)
-		_show_frames(target if target != _drag_from else -1, _frame_color(TARGET_TOKEN, FRAME_TARGET))
+		_show_frames(target if target != _drag_from else -1, AeroTheme.color(TARGET_TOKEN))
 		return true
 	var hovered: int = slot_index_at(mouse_pos)
 	if hovered >= RunData.joker_slots.size() or not _can_reorder():
 		hovered = -1
-	_show_frames(hovered, _frame_color(HOVER_TOKEN, FRAME_HOVER))
+	_show_frames(hovered, AeroTheme.color(HOVER_TOKEN))
 	return false
 
 
@@ -475,9 +446,7 @@ func show_for_slot(slot_index: int) -> void:
 
 
 func _status_color(kind: String) -> String:
-	if _aero:
-		return {"good": "accent_green", "idle": "accent_orange", "bad": "accent_red"}[kind]
-	return {"good": "#7fe08a", "idle": "#e0a060", "bad": "#e07070"}[kind]
+	return {"good": "accent_green", "idle": "accent_orange", "bad": "accent_red"}[kind]
 
 
 # Tooltip line for a Mirror (#140): what it copies right now, or why not.
@@ -527,16 +496,16 @@ func _resize_tooltip() -> void:
 	const BTN_W: float = 140.0
 	# The gel pill needs 40 px for its round ends; it takes them from the gaps, so
 	# the tooltip is no taller and still fits above the slots.
-	var btn_h: float = 40.0 if _aero else 32.0
-	var btn_gap: float = 6.0 if _aero else 10.0
+	const BTN_H: float = 40.0
+	const BTN_GAP: float = 6.0
 	var panel_w: float = DESC_WIDTH + PAD * 2.0
 	_tip_desc.size.x = DESC_WIDTH
 	var desc_h: float = max(_tip_desc.get_content_height(), DESC_MIN_H)
 	var name_y: float = PAD
 	var cat_y: float = name_y + NAME_H + GAP
 	var desc_y: float = cat_y + CAT_H + GAP
-	var btn_y: float = desc_y + desc_h + btn_gap
-	var panel_h: float = btn_y + btn_h + (6.0 if _aero else PAD)
+	var btn_y: float = desc_y + desc_h + BTN_GAP
+	var panel_h: float = btn_y + BTN_H + BTN_GAP
 	_tooltip.size = Vector2(panel_w, panel_h)
 	_tip_name.position = Vector2(PAD, name_y)
 	_tip_name.size = Vector2(DESC_WIDTH, NAME_H)
@@ -544,7 +513,7 @@ func _resize_tooltip() -> void:
 	_tip_category.size = Vector2(DESC_WIDTH, CAT_H)
 	_tip_desc.position = Vector2(PAD, desc_y)
 	_tip_desc.size = Vector2(DESC_WIDTH, desc_h)
-	_sell_button.size = Vector2(BTN_W, btn_h)
+	_sell_button.size = Vector2(BTN_W, BTN_H)
 	_sell_button.position = Vector2((panel_w - BTN_W) * 0.5, btn_y)
 
 

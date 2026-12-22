@@ -267,7 +267,7 @@ func _on_how_to_play_pressed() -> void:
 	if _how_to_play_layer != null:
 		return  # already open
 	_how_to_play_layer = GameUI.open_text_modal(self, "How to Play", _how_to_play_text(),
-			func(): _how_to_play_layer = null, true)
+			func(): _how_to_play_layer = null)
 
 
 # --- Glossary modal --------------------------------------------------------
@@ -277,7 +277,7 @@ func _on_glossary_pressed() -> void:
 	if _glossary_layer != null:
 		return
 	_glossary_layer = GameUI.open_text_modal(self, "Glossary", GameUI.glossary_text(),
-			func(): _glossary_layer = null, true)
+			func(): _glossary_layer = null)
 
 
 # Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes

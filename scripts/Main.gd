@@ -250,7 +250,6 @@ func _ready() -> void:
 		joker_sell_button, get_viewport(),
 		JokerHud.LAYOUT_GRID, JokerHud.PREFER_ABOVE,
 	)
-	_joker_hud.use_aero()
 	_joker_hud.set_description_suffix_provider(_joker_desc_suffix)
 	_joker_hud.set_on_sold(_on_joker_sold)
 	# Drag-to-reorder (#139): never while a swap or cascade is resolving, since
@@ -839,7 +838,7 @@ func _refresh_items_label() -> void:
 			lines.append(GameUI.hint(desc, line))
 		else:
 			lines.append(line)
-	lines.append_array(Upgrades.owned_lines(true, "accent_green"))   # shop upgrades (#259)
+	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
 
 	if lines.is_empty():
 		items_label.text = AeroTheme.tint("[color=ink_soft](none yet)[/color]")

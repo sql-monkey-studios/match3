@@ -66,6 +66,7 @@ const TOKENS: Dictionary = {
 	"rarity_uncommon": [Color("1fb5d6"), Color("4fd0ee")],
 	"rarity_rare":     [Color("f2b500"), Color("ffcb3a")],
 	"negative":        [Color("a94fdc"), Color("c87df0")],
+	"upgrade_rim":     [Color("1c9a6c"), Color("4fd8a0")],
 }
 
 # Gel button kinds: a glossy band (top, above the gloss line, below it, bottom),
@@ -158,6 +159,40 @@ static func slot_box(rarity: String, negative: bool, mood: String) -> StyleBoxFl
 	return box
 
 
+# A shop card: the HUD panel's fill with a rarity-coloured rim. rarity "" = sold
+# out, "upgrade" = the Upgrades row (green, not a rarity colour).
+static func card_box(rarity: String, negative: bool, mood: String) -> StyleBoxTexture:
+	var kind: String = "negative" if negative else rarity
+	var key: String = "card_%s_%s" % [kind, mood]
+	if not _textures.has(key):
+		var rim: Color = color("slot_line", mood)
+		if negative:
+			rim = Color(GameUI.NEGATIVE_HEX)
+		elif rarity == "upgrade":
+			rim = color("upgrade_rim", mood)
+		elif rarity != "":
+			var token: String = "rarity_" + rarity
+			rim = color(token if TOKENS.has(token) else "rarity_common", mood)
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color("hud_top", mood), color("hud_bottom", mood)], [0.0, 1.0],
+			rim, PANEL_RADIUS, 1.0 if rarity == "" and not negative else 3.0))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(12, 8))
+
+
+# The text colour (a token) for a rarity's name: the rims are too pale to read.
+static func rarity_ink(rarity: String) -> String:
+	return {"uncommon": "accent_blue", "rare": "gold_text"}.get(rarity, "ink_soft")
+
+
+# Outline of the thing under the mouse, just outside a card or joker slot.
+static func hover_box(mood: String) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.draw_center = false
+	box.border_color = color("ink", mood)
+	box.set_border_width_all(3)
+	return box
+
+
 # "[color=accent_red]" -> "[color=#9c1010]". Plain hex colours pass through.
 static func tint(bbcode: String, mood: String) -> String:
 	if bbcode.contains("[color="):
@@ -236,7 +271,7 @@ static func _nine_slice(tex: Texture2D, margin: float, content: Vector2) -> Styl
 # A TEX_SIZE square with rounded corners, a vertical gradient and a 1 px rim,
 # made for 9-slicing: StyleBoxFlat has no gradients, and a shader per button
 # would cost more on the web build.
-static func rounded_gradient(stops: Array, offsets: Array, rim: Color, radius: int) -> Image:
+static func rounded_gradient(stops: Array, offsets: Array, rim: Color, radius: int, rim_width: float = 1.0) -> Image:
 	var gradient := Gradient.new()
 	gradient.offsets = PackedFloat32Array(offsets)
 	gradient.colors = PackedColorArray(stops)
@@ -248,7 +283,7 @@ static func rounded_gradient(stops: Array, offsets: Array, rim: Color, radius: i
 			# Signed distance to the rounded edge: negative inside.
 			var q := Vector2(absf(x + 0.5 - half), absf(y + 0.5 - half)) - Vector2.ONE * (half - radius)
 			var d: float = q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0) - radius
-			var c: Color = fill.lerp(rim, clampf(d + 1.5, 0.0, 1.0))
+			var c: Color = fill.lerp(rim, clampf(d + rim_width + 0.5, 0.0, 1.0))
 			c.a *= clampf(0.5 - d, 0.0, 1.0)
 			img.set_pixel(x, y, c)
 	return img
@@ -297,21 +332,28 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	theme.set_type_variation("HudGold", "Label")
 	theme.set_color("font_color", "HudGold", color("gold_text", mood))
 	theme.set_font("font", "HudGold", bold)
-	# Compact gel button for the crowded round HUD, and a bare one for "x" corners.
+	# Compact gel buttons for crowded places (HudButton, and BuyButton for the main
+	# action on a card), and a bare one for "x" corners.
 	theme.set_type_variation("HudButton", "Button")
+	theme.set_type_variation("BuyButton", "Button")
 	theme.set_type_variation("BareButton", "Button")
 	for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 		var box: StyleBoxTexture = gel_box("SecondaryButton", "pressed" if state == "hover_pressed" else state)
 		box.content_margin_top = 6.0
 		box.content_margin_bottom = 6.0
 		theme.set_stylebox(state, "HudButton", box)
+		var buy: StyleBoxTexture = gel_box("PrimaryButton", "pressed" if state == "hover_pressed" else state)
+		buy.content_margin_top = 6.0
+		buy.content_margin_bottom = 6.0
+		theme.set_stylebox(state, "BuyButton", buy)
 		theme.set_stylebox(state, "BareButton", StyleBoxEmpty.new())
-	for kind in ["HudButton", "BareButton"]:
+	for kind in ["HudButton", "BuyButton", "BareButton"]:
 		theme.set_stylebox("focus", kind, focus_box(mood))
 		theme.set_font("font", kind, bold)
 		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			theme.set_color(item, kind, GEL["SecondaryButton"].text if kind == "HudButton" else color("ink", mood))
+			theme.set_color(item, kind, {"HudButton": GEL["SecondaryButton"].text, "BuyButton": GEL["PrimaryButton"].text}.get(kind, color("ink", mood)))
 	theme.set_color("font_disabled_color", "HudButton", GEL_DISABLED.text)
+	theme.set_color("font_disabled_color", "BuyButton", GEL_DISABLED.text)
 
 	theme.set_type_variation("GlassToggle", "CheckButton")
 	theme.set_icon("checked", "GlassToggle", switch_icon(true))
