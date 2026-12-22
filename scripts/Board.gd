@@ -116,7 +116,7 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # Shape category constants live in BoardMatcher (SHAPE_3, SHAPE_4, SHAPE_5,
 # SHAPE_INTERSECTION, SHAPE_SQUARE) — this file references them as
 # BoardMatcher.SHAPE_* when needed.
-# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, shape_multiplier,
+# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, tile_base_points, shape_multiplier,
 # cascade_multiplier).
 
 # --- Phase 2 effect tuning --------------------------------------------------
@@ -3486,7 +3486,7 @@ func count_super_candies() -> int:
 
 
 # Compute the score for a single wave:
-#   base = Σ (BASE_SCORE_PER_TILE × shape_multiplier) over score_cells
+#   base = Σ (BoardScorer.tile_base_points() × shape_multiplier) over score_cells
 #   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
 #   total = base × cascade_multiplier(wave.virtual_depth)
 #
