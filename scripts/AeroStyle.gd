@@ -28,6 +28,13 @@ const TOKENS: Dictionary = {
 	"sky_mid":      [Color("8fd8f7"), Color("0a3a5e")],
 	"sky_low":      [Color("dff6ff"), Color("0f5a7a")],
 	"sky_horizon":  [Color("c9efb4"), Color("12705f")],
+	# Night sky lights (never drawn by day), and the shade behind a modal
+	"star":          [Color("e0f5ff"), Color("e0f5ff")],
+	"aurora_green":  [Color("4dffb8"), Color("4dffb8")],
+	"aurora_blue":   [Color("59bfff"), Color("59bfff")],
+	"firefly":       [Color("ccff73"), Color("ccff73")],
+	"firefly_core":  [Color("ffffcc"), Color("ffffcc")],
+	"modal_dim":     [Color(0.05, 0.06, 0.10, 0.78), Color(0.05, 0.06, 0.10, 0.78)],
 	# Backdrop: sun or moon, and the two hills (top, foot, bright ridge line)
 	"sun":           [Color("fffbe0"), Color("bfe6ff")],
 	"hill_far_top":  [Color("a5dc84"), Color("0e5048")],
