@@ -30,6 +30,7 @@ var _alt_card2: Panel = null  # dynamically created when Branching Path is owned
 
 
 func _ready() -> void:
+	add_child(AeroBackdrop.new())
 	_has_branching_path = RunData.purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH)
 
 	if _has_branching_path:
@@ -86,10 +87,10 @@ func _populate_boss_preview() -> void:
 	if boss.is_empty():
 		boss_preview.hide()
 		return
-	var text: String = "[center][color=#ff6655][!] Upcoming Boss: [b]%s[/b][/color]\n[color=#ddbbaa]%s[/color][/center]" % [
+	var text: String = "[center][color=accent_red][!] Upcoming Boss: [b]%s[/b][/color]\n%s[/center]" % [
 		boss.get("name", ""), boss.get("description", ""),
 	]
-	boss_preview.text = text
+	boss_preview.text = AeroTheme.tint(text)
 	boss_preview.show()
 
 
@@ -136,7 +137,7 @@ func _fill_alt_card_nodes(
 ) -> void:
 	# Titles and goal lines come from the RunData.WIN_CONDITIONS table.
 	var card: Dictionary = RunData.win_card_texts(alt_type, alt_color)
-	name_lbl.text = card["name"]
+	name_lbl.text = str(card["name"]).replace("[center]", "[center][b]").replace("[/center]", "[/b][/center]")
 	target_lbl.text = card["goal"]
 	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
 	target_lbl.text = "Optional challenge"
@@ -171,6 +172,7 @@ func _build_tier_buttons(card: Panel, template: Button, type: String, color: int
 	for tier_info in RunData.CHALLENGE_TIERS:
 		var tier: int = int(tier_info["id"])
 		var b: Button = Button.new()
+		b.theme_type_variation = "HudButton"
 		b.offset_left = 20.0
 		b.offset_right = 280.0
 		b.offset_top = top

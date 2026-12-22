@@ -38,12 +38,14 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 
 	var panel_h: float = HEADER_H + FOOTER_H + (ROW_H + ROW_PAD) * polishable.size()
 	var panel := Panel.new()
+	panel.theme_type_variation = "SheetPanel"
 	panel.size = Vector2(PANEL_W, panel_h)
 	panel.position = Vector2((1280 - PANEL_W) * 0.5, (800 - panel_h) * 0.5)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(panel)
 
 	var title := Label.new()
+	title.theme_type_variation = "HudValue"
 	title.text = "Polish a joker"
 	title.add_theme_font_size_override("font_size", 16)
 	title.position = Vector2(12, 8)
@@ -53,6 +55,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 		var jid: String = polishable[i]
 		var jdata: Dictionary = Jokers.by_id(jid)
 		var btn := Button.new()
+		btn.theme_type_variation = "HudButton"
 		btn.size = Vector2(PANEL_W - 24, ROW_H)
 		btn.position = Vector2(12, HEADER_H + i * (ROW_H + ROW_PAD))
 		var label: String = jdata.get("name", jid)

@@ -199,6 +199,7 @@ func run() -> int:
 	if _call_hooks:
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
+		_report("round_look", "round pop-ups are solid and fit, no raw tags, Shop slots keep their look", await _run_round_look())
 		_report("text_fit", "every joker, item and voucher text fits its shop card", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
@@ -352,6 +353,109 @@ func _confirm_problems(host: Node) -> Array[String]:
 	if answers != ["Yes"]:
 		fails.append("the confirm box should act on Yes only, got %s" % str(answers))
 	return fails
+
+
+# --- round_look (#367) ---------------------------------------------------------
+# The real round and round-intro screens in both moods, with a full HUD.
+
+func _run_round_look() -> Array[String]:
+	var fails: Array[String] = []
+	var before: String = AeroTheme.mood
+	for mood in AeroStyle.MOODS:
+		AeroTheme.set_mood(mood)
+		Scenarios.apply_setup({"round": 1, "jokers": ["mirror", "sniper", "edge_case"]})
+		RunData.joker_modifiers["sniper"] = {"is_negative": true}
+		for item in Items.catalog():
+			if item.category == "consumable":
+				RunData.consumables.append(item.id)
+			else:
+				RunData.permanent_items.append(item.id)
+		for u in Upgrades.catalog():
+			RunData.upgrade_counts[u.id] = 1
+		var main: Node = await _round_screen()
+		for label in main.find_children("*", "RichTextLabel", true, false):
+			var shown: String = label.get_parsed_text()
+			if shown.contains("[hint") or shown.contains("[color") or shown.contains("[/"):
+				fails.append("%s: %s shows a raw tag: %s" % [mood, label.name, shown.left(60)])
+		for panel in [main.boss_banner, main.sc_tooltip, main.result_overlay, main.joker_tooltip]:
+			if panel.theme_type_variation != &"SheetPanel" or panel.has_theme_stylebox_override("panel"):
+				fails.append("%s: %s is not a solid sheet" % [mood, panel.name])
+		var rim: StyleBoxFlat = main.joker_slots_root.get_node("Slot2").get_theme_stylebox("panel")
+		if rim.border_color != Color(GameUI.NEGATIVE_HEX):
+			fails.append("%s: a Negative joker lost its magenta rim" % mood)
+		if main._gravity_arrow_label.get_global_rect().intersects(main.get_node("BoardWell").get_global_rect()):
+			fails.append("%s: the gravity label sits on the board" % mood)
+		var hint_rect: Rect2 = main.hint_label.get_global_rect()
+		for b in [main.joker_polish_button, main.skip_token_button]:
+			if b.get_global_rect().intersects(hint_rect):
+				fails.append("%s: %s covers the hint" % [mood, b.name])
+		for boss in Bosses.catalog():
+			RunData.current_boss_id = boss.id
+			RunData.blackout_color = 2
+			main._show_boss_banner()
+			await tree.process_frame
+			if main.boss_banner_label.get_content_height() > main.boss_banner_label.size.y + 1.0 or not main.boss_banner.get_global_rect().encloses(main.boss_banner_label.get_global_rect()):
+				fails.append("%s: the %s banner is cut off" % [mood, boss.id])
+		# A tall joker tooltip stays off the slots it describes.
+		main.boss_banner.hide()
+		main.set_process(false)   # it hides the tooltip while no mouse is on the slot
+		main._joker_hud.show_for_slot(0)
+		await tree.process_frame
+		if not main.joker_tooltip.visible or main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
+			fails.append("%s: the joker tooltip is hidden or covers the slots" % mood)
+		main.free()
+		# Beating the game: text and both buttons inside the panel, not on each other.
+		Scenarios.apply_setup({"round": 24})
+		main = await _round_screen()
+		main._end_round(true)
+		await tree.process_frame
+		var label: Label = main.result_label
+		var overlay: Rect2 = main.result_overlay.get_global_rect()
+		if label.get_minimum_size().y > label.size.y + 1.0 or not overlay.encloses(label.get_global_rect()):
+			fails.append("%s: the win text does not fit its panel" % mood)
+		for b in [main.primary_button, main._keep_going_button]:
+			if not overlay.encloses(b.get_global_rect()) or b.get_global_rect().intersects(label.get_global_rect()):
+				fails.append("%s: '%s' is outside the win panel or on its text" % [mood, b.text])
+		main.free()
+		Scenarios.apply_setup({"round": 2})
+		var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+		tree.root.add_child(intro)
+		await tree.process_frame
+		for card in [intro.score_card, intro.alt_card]:
+			for b in card.find_children("*", "Button", true, false):
+				if b.visible and not card.get_global_rect().encloses(b.get_global_rect()):
+					fails.append("%s: '%s' hangs off its card" % [mood, b.text.left(20)])
+		if not intro.alt_name.text.begins_with("[center]") or not intro.alt_name.text.ends_with("[/center]"):
+			fails.append("%s: the challenge title is not centred: %s" % [mood, intro.alt_name.text])
+		if intro.boss_preview.get_global_rect().intersects(intro.score_card.get_global_rect()):
+			fails.append("%s: the boss preview covers a card" % mood)
+		intro.free()
+	# The Shop is not converted yet: its slots and tooltip stay dark.
+	Scenarios.apply_setup({"round": 1, "jokers": ["edge_case"]})
+	var shop: Node = load("res://scenes/Shop.tscn").instantiate()
+	tree.root.add_child(shop)
+	await tree.process_frame
+	shop._joker_hud.show_for_slot(0)
+	var tip: StyleBox = shop._joker_hud._tooltip.get_theme_stylebox("panel")
+	if not tip is StyleBoxFlat or (tip as StyleBoxFlat).bg_color != GameUI.TOOLTIP_BG:
+		fails.append("the Shop's joker tooltip changed its look")
+	var slot: StyleBox = shop._joker_hud._slots_root.get_node("Slot1").get_theme_stylebox("panel")
+	if not slot is StyleBoxFlat or (slot as StyleBoxFlat).border_color != GameUI.rarity_color("common"):
+		fails.append("the Shop's joker slots changed their look")
+	shop.free()
+	AeroTheme.set_mood(before)
+	RunData.start_new_run()
+	return fails
+
+
+func _round_screen() -> Node:
+	var main: Node = load("res://scenes/Main.tscn").instantiate()
+	tree.root.add_child(main)
+	while main._joker_hud == null:
+		await tree.process_frame
+	await tree.process_frame
+	await tree.process_frame
+	return main
 
 
 # --- text_fit (#364) -----------------------------------------------------------

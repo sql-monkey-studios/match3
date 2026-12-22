@@ -15,13 +15,28 @@ const TOKENS: Dictionary = {
 	# Text
 	"ink":          [Color("0d2b45"), Color("e8f8ff")],
 	"ink_soft":     [Color("2f5878"), Color("9fd0ea")],
-	"gold_text":    [Color("8f5c00"), Color("ffd84a")],
+	"gold_text":    [Color("6b4300"), Color("ffd84a")],
+	# Coloured words in BBCode: write [color=accent_red] and pass it through tint()
+	"accent_pink":   [Color("8f0f50"), Color("ff9fd0")],
+	"accent_blue":   [Color("0a4a85"), Color("8fd0ff")],
+	"accent_green":  [Color("0b5230"), Color("8ff0b8")],
+	"accent_red":    [Color("9c1010"), Color("ff9c8c")],
+	"accent_orange": [Color("7d3600"), Color("ffbe85")],
+	"accent_violet": [Color("5b2a9c"), Color("d3b8ff")],
+	# HUD panels: denser than glass, because small coloured text sits on them
+	"hud_top":      [Color(1, 1, 1, 0.82), Color(0.02, 0.13, 0.23, 0.74)],
+	"hud_bottom":   [Color(1, 1, 1, 0.64), Color(0.02, 0.10, 0.18, 0.66)],
+	# Joker slots: filled and empty
+	"slot":         [Color("ffffff"), Color("17486b")],
+	"slot_empty":   [Color(0.05, 0.30, 0.45, 0.14), Color(0.60, 0.88, 1.0, 0.08)],
+	"slot_line":    [Color(0.05, 0.30, 0.45, 0.35), Color(0.60, 0.88, 1.0, 0.30)],
 	# Glass panels: top and bottom of the fill, and the rim
 	"glass_top":    [Color(1, 1, 1, 0.72), Color(0.59, 0.86, 1.0, 0.22)],
 	"glass_bottom": [Color(1, 1, 1, 0.38), Color(0.31, 0.67, 0.90, 0.10)],
 	"glass_rim":    [Color(1, 1, 1, 0.90), Color(0.59, 0.90, 1.0, 0.55)],
 	# Dark well behind the board (dark in both moods, so candies keep contrast)
 	"well_top":     [Color(0.04, 0.31, 0.47, 0.78), Color(0.0, 0.10, 0.20, 0.80)],
+	"well_hover":   [Color("ffffff"), Color("ffffff")],   # rim of a card under the mouse: wells are dark in both moods
 	"well_bottom":  [Color(0.02, 0.16, 0.30, 0.86), Color(0.0, 0.05, 0.11, 0.90)],
 	# Sky, top to horizon
 	"sky_top":      [Color("3fb4ea"), Color("041a33")],
@@ -104,6 +119,51 @@ static func sheet_box(mood: String) -> StyleBoxTexture:
 			[color("sheet_top", mood), color("sheet_bottom", mood)], [0.0, 1.0],
 			color("sheet_rim", mood), PANEL_RADIUS))
 	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+
+
+static func hud_box(mood: String) -> StyleBoxTexture:
+	var key: String = "hud_" + mood
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color("hud_top", mood), color("hud_bottom", mood)], [0.0, 1.0],
+			color("glass_rim", mood), PANEL_RADIUS))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 12))
+
+
+# The dark well the board sits in.
+static func well_box(mood: String) -> StyleBoxTexture:
+	var key: String = "well_" + mood
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color("well_top", mood), color("well_bottom", mood)], [0.0, 1.0],
+			color("glass_rim", mood), PANEL_RADIUS))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(12, 12))
+
+
+# A joker slot. rarity "" = empty. Negative keeps its magenta rim in both moods.
+static func slot_box(rarity: String, negative: bool, mood: String) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(9)
+	if rarity == "":
+		box.bg_color = color("slot_empty", mood)
+		box.border_color = color("slot_line", mood)
+		box.set_border_width_all(1)
+		return box
+	box.bg_color = color("slot", mood)
+	var token: String = "rarity_" + rarity
+	box.border_color = Color(GameUI.NEGATIVE_HEX) if negative else color(token if TOKENS.has(token) else "rarity_common", mood)
+	box.set_border_width_all(4 if negative else 3)
+	box.shadow_color = Color(0, 0, 0, 0.25)
+	box.shadow_size = 3
+	return box
+
+
+# "[color=accent_red]" -> "[color=#9c1010]". Plain hex colours pass through.
+static func tint(bbcode: String, mood: String) -> String:
+	if bbcode.contains("[color="):
+		for token in TOKENS:
+			bbcode = bbcode.replace("[color=%s]" % token, "[color=#%s]" % color(token, mood).to_html(false))
+	return bbcode
 
 
 # On / off switch for a CheckButton: a gel pill (lime when on) with a white knob.
@@ -219,6 +279,39 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 		theme.set_stylebox("panel", panel[0], glass_box(mood))
 	theme.set_type_variation("SheetPanelContainer", "PanelContainer")
 	theme.set_stylebox("panel", "SheetPanelContainer", sheet_box(mood))
+
+	theme.set_type_variation("SheetPanel", "Panel")
+	theme.set_stylebox("panel", "SheetPanel", sheet_box(mood))
+	theme.set_type_variation("HudPanel", "Panel")
+	theme.set_stylebox("panel", "HudPanel", hud_box(mood))
+	theme.set_type_variation("WellPanel", "Panel")
+	theme.set_stylebox("panel", "WellPanel", well_box(mood))
+	# The round's goal line: as heavy as the Score label it stands in for.
+	theme.set_type_variation("GoalText", "RichTextLabel")
+	theme.set_color("default_color", "GoalText", color("ink", mood))
+	theme.set_font("normal_font", "GoalText", bold)
+	# Text that brings its own panel: a banner on the open sky.
+	theme.set_type_variation("BannerText", "RichTextLabel")
+	theme.set_color("default_color", "BannerText", color("ink", mood))
+	theme.set_stylebox("normal", "BannerText", hud_box(mood))
+	theme.set_type_variation("HudGold", "Label")
+	theme.set_color("font_color", "HudGold", color("gold_text", mood))
+	theme.set_font("font", "HudGold", bold)
+	# Compact gel button for the crowded round HUD, and a bare one for "x" corners.
+	theme.set_type_variation("HudButton", "Button")
+	theme.set_type_variation("BareButton", "Button")
+	for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		var box: StyleBoxTexture = gel_box("SecondaryButton", "pressed" if state == "hover_pressed" else state)
+		box.content_margin_top = 6.0
+		box.content_margin_bottom = 6.0
+		theme.set_stylebox(state, "HudButton", box)
+		theme.set_stylebox(state, "BareButton", StyleBoxEmpty.new())
+	for kind in ["HudButton", "BareButton"]:
+		theme.set_stylebox("focus", kind, focus_box(mood))
+		theme.set_font("font", kind, bold)
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(item, kind, GEL["SecondaryButton"].text if kind == "HudButton" else color("ink", mood))
+	theme.set_color("font_disabled_color", "HudButton", GEL_DISABLED.text)
 
 	theme.set_type_variation("GlassToggle", "CheckButton")
 	theme.set_icon("checked", "GlassToggle", switch_icon(true))

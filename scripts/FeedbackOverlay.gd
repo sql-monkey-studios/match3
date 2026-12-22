@@ -220,6 +220,7 @@ func _open_modal() -> void:
 	panel.size = Vector2(MODAL_W, MODAL_H)
 	panel.position = Vector2((1280.0 - MODAL_W) * 0.5, (800.0 - MODAL_H) * 0.5)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	GameUI.make_panel_opaque(panel)   # white text: solid, so a bright sky never shows through (#367)
 	_modal_layer.add_child(panel)
 
 	var title := Label.new()
@@ -442,6 +443,11 @@ func _show_toast(msg: String) -> void:
 	_toast_label.text = msg
 	_toast_label.add_theme_font_size_override("font_size", 13)
 	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
+	var backing := StyleBoxFlat.new()   # its own dark strip, readable on any screen
+	backing.bg_color = GameUI.TOOLTIP_BG
+	backing.set_corner_radius_all(6)
+	backing.content_margin_right = 8.0
+	_toast_label.add_theme_stylebox_override("normal", backing)
 	_toast_label.size = Vector2(TOAST_W, TOAST_H)
 	_toast_label.position = toast_pos_for(_button.position, is_in_call())   # above the button and the call indicator
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -842,6 +848,7 @@ func _build_call_indicator() -> void:
 	_call_indicator.position = call_pos_for("")
 	_call_indicator.visible = false
 	_call_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+	GameUI.make_panel_opaque(_call_indicator)
 	add_child(_call_indicator)
 	_call_ind_dot = Control.new()
 	_call_ind_dot.position = Vector2(8, 6)
@@ -991,6 +998,7 @@ func _ensure_rec_ui() -> void:
 		rec_indicator.position = rec_pos_for("")
 		rec_indicator.visible = false
 		rec_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+		GameUI.make_panel_opaque(rec_indicator)
 		var rec_layer := CanvasLayer.new()
 		rec_layer.layer = REC_LAYER
 		add_child(rec_layer)

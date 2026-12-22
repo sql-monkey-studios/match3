@@ -31,6 +31,11 @@ func color(token: String) -> Color:
 	return AeroStyle.color(token, mood)
 
 
+# BBCode with token names in its colour tags, e.g. "[color=accent_red]BOSS[/color]".
+func tint(bbcode: String) -> String:
+	return AeroStyle.tint(bbcode, mood)
+
+
 # A character Nunito lacks is drawn with the engine font, as before Nunito. The
 # web build has no system fonts to fall back on.
 func _add_glyph_fallback() -> void:

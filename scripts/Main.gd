@@ -98,6 +98,7 @@ var _win_labels: Dictionary = {}
 
 
 func _ready() -> void:
+	add_child(AeroBackdrop.new())
 	# Pull round parameters from persistent run state.
 	target_score   = RunData.compute_target_for(RunData.WIN_SCORE)
 	starting_moves = RunData.get_starting_moves()
@@ -240,16 +241,16 @@ func _ready() -> void:
 	sc_tooltip.hide()
 	boss_banner.hide()
 	boss_banner_close.pressed.connect(boss_banner.hide)
-	GameUI.make_panel_opaque(boss_banner)   # solid, not see-through (Austin, 2026-12-13, #322)
+	# The boss pop-up, tooltips and result are SheetPanels: solid, not see-through
+	# (Austin, 2026-12-08 and 2026-12-13, #322). Set in the scene file.
 	boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP   # clicks on the card never reach the board behind it
-	GameUI.make_panel_opaque(sc_tooltip)   # super-candy tooltip lists joker text too
-	GameUI.make_panel_opaque(result_overlay)   # round result: solid, not see-through (Austin, 2026-12-08)
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
 		joker_sell_button, get_viewport(),
 		JokerHud.LAYOUT_GRID, JokerHud.PREFER_ABOVE,
 	)
+	_joker_hud.use_aero()
 	_joker_hud.set_description_suffix_provider(_joker_desc_suffix)
 	_joker_hud.set_on_sold(_on_joker_sold)
 	# Drag-to-reorder (#139): never while a swap or cascade is resolving, since
@@ -581,41 +582,7 @@ func _end_round(won: bool) -> void:
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
-			# Pre-EA fix (Jory 2026-05-19) — beat ante 8, dumped to main menu
-			# without seeing the win prompt. Root cause: the Keep Going button
-			# was positioned at x=316..516 inside a 400-wide overlay, so it
-			# rendered ~116px past the panel's right edge and was easy to miss.
-			# Widen the overlay to 640x360, recenter, and rebuild both buttons
-			# as a clean side-by-side row with distinct styling.
-			const WIN_OVERLAY_W: float = 640.0
-			const WIN_OVERLAY_H: float = 360.0
-			var vp: Vector2 = get_viewport_rect().size
-			result_overlay.offset_left = (vp.x - WIN_OVERLAY_W) / 2.0
-			result_overlay.offset_top = (vp.y - WIN_OVERLAY_H) / 2.0
-			result_overlay.offset_right = result_overlay.offset_left + WIN_OVERLAY_W
-			result_overlay.offset_bottom = result_overlay.offset_top + WIN_OVERLAY_H
-			# Celebratory title styling — bigger font, gold color.
-			result_label.add_theme_font_size_override("font_size", 28)
-			result_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25, 1))
-			# Secondary CTA: "End Run" — muted gray, stays on the left where
-			# the default primary_button anchor places it.
-			primary_button.text = "End Run"
-			primary_button.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75, 1))
-			# Primary CTA: "Continue (Endless)" — larger, green, sits to the
-			# right of End Run. Both buttons now fit cleanly inside the wider
-			# overlay (button right edge ~636 < panel right edge 640).
-			if _keep_going_button == null:
-				_keep_going_button = Button.new()
-				_keep_going_button.pressed.connect(_on_keep_going_pressed)
-				result_overlay.add_child(_keep_going_button)
-			_keep_going_button.text = "Continue (Endless)"
-			_keep_going_button.add_theme_font_size_override("font_size", 22)
-			_keep_going_button.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55, 1))
-			_keep_going_button.size = Vector2(220, 56)
-			_keep_going_button.position = Vector2(
-				primary_button.position.x + primary_button.size.x + 16,
-				primary_button.position.y - 4,
-			)
+			_layout_win_overlay()
 			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   Gold: %d\n\n" % [
 				RunData.joker_slots.size(), RunData.gold,
 			] + result_text
@@ -630,6 +597,37 @@ func _end_round(won: bool) -> void:
 			]
 		primary_button.text = "Return to Menu"
 	result_overlay.show()
+
+
+# Beating ante 8: a wider result panel with "End Run" and "Continue (Endless)"
+# side by side inside it. Continue is the bright one: the first winner (Jory,
+# 2026-05-19) missed it and ended the run by habit.
+func _layout_win_overlay() -> void:
+	const SIZE := Vector2(640, 470)
+	const BUTTON := Vector2(230, 56)
+	result_overlay.position = (get_viewport_rect().size - SIZE) / 2.0
+	result_overlay.size = SIZE
+	result_label.theme_type_variation = "HudGold"
+	result_label.add_theme_font_size_override("font_size", 24)
+	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_label.position = Vector2(20, 18)
+	result_label.size = Vector2(SIZE.x - 40.0, SIZE.y - BUTTON.y - 60.0)
+	if _keep_going_button == null:
+		_keep_going_button = Button.new()
+		_keep_going_button.pressed.connect(_on_keep_going_pressed)
+		result_overlay.add_child(_keep_going_button)
+	_keep_going_button.text = "Continue (Endless)"
+	_keep_going_button.theme_type_variation = "PrimaryButton"
+	_keep_going_button.add_theme_font_size_override("font_size", 20)
+	primary_button.text = "End Run"
+	primary_button.theme_type_variation = "QuietButton"
+	var y: float = SIZE.y - BUTTON.y - 24.0
+	var x: float = (SIZE.x - BUTTON.x * 2.0 - 20.0) / 2.0
+	for b in [primary_button, _keep_going_button]:
+		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		b.position = Vector2(x, y)
+		b.size = BUTTON
+		x += BUTTON.x + 20.0
 
 
 func _on_primary_pressed() -> void:
@@ -697,6 +695,7 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_items_label()
 	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
+	_fit_joker_panel()
 	_refresh_score_burst_button()
 	_refresh_free_lookahead_button()
 	_refresh_cherry_pick_button()
@@ -725,7 +724,7 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 		threshold = board.get_wave_threshold()
 	if cleared < 0:
 		cleared = board.get_wave_cleared()
-	wave_progress_label.text = "[color=#aaccff]Wave[/color]  %d / %d" % [cleared, threshold]
+	wave_progress_label.text = AeroTheme.tint("[color=accent_blue]Wave[/color]  %d / %d" % [cleared, threshold])
 	wave_progress_label.show()
 
 
@@ -813,7 +812,7 @@ func _refresh_items_label() -> void:
 		# Godot's [hint=...] attribute is single-line — joining hint_parts with
 		# a literal "\n" breaks BBCode parsing on the Sweet-Glaze + shape-boost
 		# combo and the raw [hint=...]...[/hint] markup renders as visible text.
-		lines.append("[hint=%s]%s[/hint]" % [" · ".join(hint_parts), line_body])
+		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
 
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
@@ -822,7 +821,7 @@ func _refresh_items_label() -> void:
 			"shape_multiplier", "global_shape_multiplier":
 				continue  # already rendered in the shape rows above
 			"cascade_multiplier":
-				line = "[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
+				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
 			"spawn_tilt":
 				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
 				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
@@ -837,15 +836,15 @@ func _refresh_items_label() -> void:
 		if note != "":
 			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
-			lines.append("[hint=%s]%s[/hint]" % [desc, line])
+			lines.append(GameUI.hint(desc, line))
 		else:
 			lines.append(line)
-	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
+	lines.append_array(Upgrades.owned_lines(true, "accent_green"))   # shop upgrades (#259)
 
 	if lines.is_empty():
-		items_label.text = "[color=#6677aa](none yet)[/color]"
+		items_label.text = AeroTheme.tint("[color=ink_soft](none yet)[/color]")
 	else:
-		items_label.text = "\n".join(lines)
+		items_label.text = AeroTheme.tint("\n".join(lines))
 
 
 func _refresh_left_items_label() -> void:
@@ -855,14 +854,14 @@ func _refresh_left_items_label() -> void:
 	# items; inline descriptions for cross-system statuses (Polished / Banked
 	# Swaps / Wax).
 	var consumable_items: Array = [
-		["score_burst",       "#ffdd55", "Score Burst"],
-		["cherry_pick",       "#ff9977", "Cherry Pick"],
-		["super_cherry_pick", "#ff5533", "Super Cherry Pick"],
-		["barrel_roll",       "#88ddbb", "Barrel Roll"],
-		["chromatic_bomb",    "#ff77dd", "Chromatic Bomb"],
-		["reshuffle",         "#aaaaff", "Re-shuffle"],
-		["wildcard_candy",    "#ffaadd", "Wildcard Candy"],
-		["joker_polish",      "#ffd070", "Joker Polish"],
+		["score_burst",       "gold_text", "Score Burst"],
+		["cherry_pick",       "accent_orange", "Cherry Pick"],
+		["super_cherry_pick", "accent_red", "Super Cherry Pick"],
+		["barrel_roll",       "accent_green", "Barrel Roll"],
+		["chromatic_bomb",    "accent_pink", "Chromatic Bomb"],
+		["reshuffle",         "accent_violet", "Re-shuffle"],
+		["wildcard_candy",    "accent_pink", "Wildcard Candy"],
+		["joker_polish",      "gold_text", "Joker Polish"],
 	]
 	for entry in consumable_items:
 		var id: String = entry[0]
@@ -875,32 +874,32 @@ func _refresh_left_items_label() -> void:
 		lines.append(_wrap_hint(body, Items.by_id(id).get("description", "")))
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
-		var body_p: String = "[color=#ffd070]Polished:[/color] %s" % jname
+		var body_p: String = "[color=gold_text]Polished:[/color] %s" % jname
 		var polish_hint: String = str(Jokers.by_id(RunData.polished_joker_id).get("polish_text", ""))
 		if polish_hint == "":
 			polish_hint = "Joker Polish is active — %s's effect fires twice this round." % jname
 		lines.append(_wrap_hint(body_p, polish_hint))
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
-		var body_b: String = "[color=#aaddff]Banked Swaps: %d[/color]" % banked
+		var body_b: String = "[color=accent_blue]Banked Swaps: %d[/color]" % banked
 		lines.append(_wrap_hint(body_b, "Free Lookahead bank — these swaps don't draw from your pool."))
 	if RunData.sugar_rush_charges > 0:
-		var body_s: String = "[color=#ffee44]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges
+		var body_s: String = "[color=gold_text]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges
 		lines.append(_wrap_hint(body_s, Items.by_id("sugar_rush").get("description", "")))
 	if RunData.sticky_candy_armed:
-		var body_st: String = "[color=#ffbb88]Sticky: ARMED[/color]"
+		var body_st: String = "[color=accent_orange]Sticky: ARMED[/color]"
 		lines.append(_wrap_hint(body_st, Items.by_id("sticky_candy").get("description", "")))
 	if RunData.gravity_wedge_armed:
-		var body_gw: String = "[color=#88aaff]Gravity Wedge: ARMED[/color]"
+		var body_gw: String = "[color=accent_blue]Gravity Wedge: ARMED[/color]"
 		lines.append(_wrap_hint(body_gw, Items.by_id("gravity_wedge").get("description", "")))
 	if RunData.wax_joker_id != "":
 		var wax_name: String = Jokers.by_id(RunData.wax_joker_id).get("name", RunData.wax_joker_id)
-		var body_w: String = "[color=#ffcc88]Wax: %s[/color]" % wax_name
+		var body_w: String = "[color=accent_orange]Wax: %s[/color]" % wax_name
 		lines.append(_wrap_hint(body_w, "Joker Wax armed — %s's on-match effect fires twice on the next match." % wax_name))
 	if lines.is_empty():
-		left_items_label.text = "[color=#445566](none yet)[/color]"
+		left_items_label.text = AeroTheme.tint("[color=ink_soft](none yet)[/color]")
 	else:
-		left_items_label.text = "\n".join(lines)
+		left_items_label.text = AeroTheme.tint("\n".join(lines))
 
 
 # Wrap a rendered line in [hint=...]...[/hint] BBCode when a description is
@@ -909,7 +908,7 @@ func _refresh_left_items_label() -> void:
 func _wrap_hint(body: String, desc: String) -> String:
 	if desc == "":
 		return body
-	return "[hint=%s]%s[/hint]" % [desc, body]
+	return GameUI.hint(desc, body)
 
 
 # Live tooltip suffix for jokers whose effect depends on current game state.
@@ -937,11 +936,18 @@ Now: every %s, %d cells, up to %d, +%d each. Glowing: %d." % [
 	return ""
 
 
+# The panel grows with the second row of slots (Negative jokers, extra slot).
+func _fit_joker_panel() -> void:
+	var slots: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
+	($UI/JokersPanel as Panel).offset_bottom = joker_slots_root.offset_top + 124.0 + JokerHud.ROW_STEP * ((slots - 1) / RunData.JOKER_SLOT_LIMIT)
+
+
 # JokerHud refreshes slots itself after a sell — Main only needs to update the
 # round HUD bits that aren't owned by the HUD (hint label, gold display).
 func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%d gold." % refund
 	gold_label.text = "Gold: %d" % RunData.gold
+	_fit_joker_panel()   # a sold Negative joker takes its slot with it
 
 
 func _on_board_shuffled() -> void:
@@ -1512,11 +1518,13 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 	var header_h: float = 36.0
 	var panel_h: float = header_h + 12.0 + (row_h + 6.0) * jokers.size()
 	var panel := Panel.new()
+	panel.theme_type_variation = "SheetPanel"
 	panel.size = Vector2(panel_w, panel_h)
 	panel.position = Vector2((1280 - panel_w) * 0.5, (800 - panel_h) * 0.5)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(panel)
 	var title := Label.new()
+	title.theme_type_variation = "HudValue"
 	title.text = "Wax a joker (doubles next match)"
 	title.add_theme_font_size_override("font_size", 16)
 	title.position = Vector2(12, 8)
@@ -1524,6 +1532,7 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 	for i in range(jokers.size()):
 		var jid: String = jokers[i]
 		var btn := Button.new()
+		btn.theme_type_variation = "HudButton"
 		btn.size = Vector2(panel_w - 24, row_h)
 		btn.position = Vector2(12, header_h + i * (row_h + 6.0))
 		btn.text = Jokers.by_id(jid).get("name", jid)
@@ -1704,10 +1713,14 @@ func _show_boss_banner() -> void:
 	if RunData.blackout_color >= 0:
 		var icon: String = GameUI.shape_icon_bbcode(RunData.blackout_color, 18)
 		color_note = "\n%s cannot be matched this round." % icon
-	boss_banner_label.text = "[center][color=#ff6655][!] BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
+	boss_banner_label.text = AeroTheme.tint("[center][color=accent_red][!] BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
 		boss.get("name", ""), boss.get("description", ""), color_note,
-	]
+	])
 	boss_banner.show()
+	# As tall as its text: the longer boss descriptions used to be cut off.
+	var text_h: float = maxf(boss_banner_label.get_content_height(), 60.0)
+	boss_banner_label.size.y = text_h
+	boss_banner.size.y = text_h + 28.0
 	# Auto-dismiss (#322): besides the first swap, it now hides on a timer; it used to hang over
 	# the board. The token stops an old timer hiding a newer banner.
 	_boss_banner_token += 1
@@ -1730,7 +1743,7 @@ func _on_super_candy_hovered(tile: Tile, tile_global_position: Vector2) -> void:
 		var j: Dictionary = Jokers.by_id(id)
 		var name: String = str(j.get("name", id))
 		var desc: String = str(j.get("description", ""))
-		lines.append("[color=#ffe499]%s[/color] — %s" % [name, desc])
+		lines.append(AeroTheme.tint("[color=gold_text]%s[/color] — %s" % [name, desc]))
 	if lines.is_empty():
 		sc_tooltip_desc.text = "[i]No effects assigned.[/i]"
 	else:
@@ -1803,11 +1816,11 @@ func _build_gravity_arrow_label() -> void:
 	_gravity_arrow_label.anchor_right = 0.0
 	_gravity_arrow_label.anchor_bottom = 0.0
 	_gravity_arrow_label.offset_left = 352.0
-	_gravity_arrow_label.offset_top = 84.0
+	_gravity_arrow_label.offset_top = 70.0
 	_gravity_arrow_label.offset_right = 928.0
-	_gravity_arrow_label.offset_bottom = 110.0
+	_gravity_arrow_label.offset_bottom = 96.0
 	_gravity_arrow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gravity_arrow_label.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45, 1))
+	_gravity_arrow_label.theme_type_variation = "HudValue"
 	_gravity_arrow_label.add_theme_font_size_override("font_size", 18)
 	_gravity_arrow_label.text = ""
 	_gravity_arrow_label.visible = false
