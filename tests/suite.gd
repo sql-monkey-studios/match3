@@ -5771,12 +5771,9 @@ func _test_quarry() -> void:
 	_free_board_tiles(b)
 	b.free()
 
-	# Save: the counter round-trips and a new run starts at 0.
+	# A new run starts at 0. The save/load round trip is covered by the generic
+	# test over every RunData field.
 	RunData.quarry_stones = 42
-	var data: Dictionary = {}
-	for f in RunData.SAVED_FIELDS:
-		data[f] = RunData.get(f)
-	_check(int(data.get("quarry_stones", -1)) == 42, "quarry save: the counter is in the saved fields' values")
 	RunData.start_new_run()
 	_check(RunData.quarry_stones == 0, "quarry: a new run resets the counter")
 	_check(Scenarios.by_name("quarry_break").get("jokers", []).has("quarry"), "quarry: the scenario owns the joker")

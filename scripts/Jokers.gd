@@ -295,7 +295,7 @@ static func _build_catalog() -> Array:
 	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run
 	# (Board._quarry_count, BoardScorer.tile_base_points). Name, cost and rarity are placeholders.
 	list.append(_make("quarry",          "Quarry",
-			"Every stone you break adds +1 point to the base value of every candy you score, per copy, for the rest of the run, with no cap. The total is saved. Stones come from the Stonemason joker.",
+			"Each stone that breaks while you own this adds +1 point to the base value of every candy you score, per copy, with no cap. The bonus applies only while you own it; the count is kept for the run. Stones come from the Stonemason joker.",
 			65,  "passive", "uncommon"))
 
 	return list
