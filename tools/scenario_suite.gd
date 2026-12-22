@@ -312,6 +312,11 @@ func _run_night_toggle() -> Array[String]:
 	var menu: Control = load("res://scenes/StartMenu.tscn").instantiate()
 	tree.root.add_child(menu)
 	await tree.process_frame
+	RunData.blackout_color = 0   # still set after leaving a Blackout round
+	for node in menu.find_children("*", "Node2D", true, false):
+		if node is Tile:
+			fails.append("the title uses real Tiles, which show the last run's Blackout cross")
+	RunData.blackout_color = -1
 	menu._on_glossary_pressed()
 	menu._on_how_to_play_pressed()
 	await tree.process_frame

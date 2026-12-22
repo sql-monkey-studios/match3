@@ -1616,6 +1616,7 @@ func _test_aero_backdrop() -> void:
 	seed(7)
 	var sky := AeroBackdrop.new()
 	_check(randi() == want, "backdrop: leaves the game's random numbers alone")
+	randomize()   # later tests must not run on this fixed sequence
 	_check(sky.layer < 0, "backdrop: draws behind the screen")
 	var ok: bool = true
 	for b in sky._bubbles:

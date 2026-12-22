@@ -198,10 +198,13 @@ func _candy_trio(types: Array) -> Control:
 	box.custom_minimum_size = Vector2(196, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for i in range(types.size()):
-		var tile := Tile.new()
-		tile.type = types[i]
-		tile.position = Vector2(30 + 68 * i, 44 if i == 1 else 62)
-		box.add_child(tile)
+		# Drawn, not real Tiles: those also show the run's state, so leaving a
+		# Blackout round crossed out one of the title's candies.
+		var type: int = types[i]
+		var candy := Node2D.new()
+		candy.position = Vector2(30 + 68 * i, 44 if i == 1 else 62)
+		candy.draw.connect(func(): CandyArt.draw_candy(candy, type, Tile.COLORS[type]))
+		box.add_child(candy)
 	return box
 
 
