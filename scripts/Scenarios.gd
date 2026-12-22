@@ -47,6 +47,10 @@ class_name Scenarios
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
+#   wedge_armed  optional bool: Gravity Wedge armed for the swap
+#   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
+#   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
 #   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
@@ -268,6 +272,42 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
 			"expect": {"paint_repainted_min": 1, "paint_repainted_max": 1, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
+			"name": "paint_keeps_shift_direction",
+			"about": "Paint on a Gravity Shift round: the repaint cascade falls the way this swap fell, not the next swap's arrow (#136).",
+			"try": "Make the highlighted swap with the arrow pointing down: the swap's match and the repaint's bottom-row match both drop the board down.",
+			"jokers": ["paint"],
+			"boss": Bosses.BOSS_GRAVITY_SHIFT,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]], "pending_gravity": "down"},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(1, 7): 1, Vector2i(2, 7): 2, Vector2i(3, 7): 3},
+		},
+		{
+			"name": "paint_keeps_wedge_direction",
+			"about": "Paint after an armed Gravity Wedge: the repaint cascade keeps the wedge's flipped gravity (#136).",
+			"try": "Arm Gravity Wedge, make the highlighted swap: gravity runs right for the swap's match and for the repaint's bottom-row match.",
+			"jokers": ["paint"],
+			"wedge_armed": true,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(3, 7): 2},
+		},
+		{
+			"name": "paint_chain_total",
+			"about": "Paint: the swap's match and the repaint's match are ONE chain for the best-chain stat and the Cascade Score goal (#136).",
+			"try": "Make the highlighted swap: the swap's match chain (60) and the repaint's 3-match (30) count as one 90-point chain.",
+			"jokers": ["paint"],
+			"challenge": {"type": RunData.WIN_CASCADE_SCORE, "tier": 1},
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "best_cascade_min": 90},
+			"expect_win_progress": {RunData.WIN_CASCADE_SCORE: 90},
 		},
 		{
 			"name": "paint_cascade_not_swap_match",
@@ -659,6 +699,10 @@ static func set_round(n: int) -> void:
 # as Joker Polish at a fresh round's start): Polish, for now.
 static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
+	if sc.has("boss"):
+		RunData.current_boss_id = str(sc.boss)
+	if sc.get("wedge_armed", false):
+		RunData.gravity_wedge_armed = true
 
 
 # Fresh-round start hooks that Main ran before the scenario laid its own board

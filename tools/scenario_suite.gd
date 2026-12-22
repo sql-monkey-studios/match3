@@ -162,6 +162,17 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		got_seeds.sort()
 		if got_seeds != want_seeds:
 			fails.append("seeds at %s, want %s" % [str(got_seeds), str(want_seeds)])
+	var want_cells: Dictionary = sc.get("expect_cells", {})
+	for cell in want_cells.keys():
+		var ct = board.grid[cell.x][cell.y]
+		var got_color: int = (ct as Tile).type if ct != null else -1
+		if got_color != int(want_cells[cell]):
+			fails.append("color at %s: %d, want %d" % [str(cell), got_color, int(want_cells[cell])])
+	var want_win: Dictionary = sc.get("expect_win_progress", {})
+	for wtype in want_win.keys():
+		var wgot: int = RunData.win_progress(str(wtype))
+		if wgot < int(want_win[wtype]):
+			fails.append("win progress %s: got %d, want at least %d" % [str(wtype), wgot, int(want_win[wtype])])
 	if sc.get("expect_no_holes", false):
 		var holes: int = 0
 		for gx in range(board.GRID_WIDTH):

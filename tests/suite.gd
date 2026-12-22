@@ -76,6 +76,7 @@ func run() -> int:
 	_test_glassblower()
 	_test_glassblower_mult()
 	_test_paint()
+	_test_paint_after_swap_order()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -3770,6 +3771,67 @@ func _test_paint() -> void:
 	RunData.blackout_color = saved_bo
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Paint (#136): while Paint is pending the swap cascade leaves the arrow roll and the deadlock
+# shuffle for AFTER Paint (the repaint cascade falls this swap's way; a shuffle must not leave
+# a ready match for Paint's follow-up). Matchless cascades run synchronously, so no tree is needed.
+func _test_paint_after_swap_order() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	var saved_boss: String = RunData.current_boss_id
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	RunData.current_boss_id = Bosses.BOSS_GRAVITY_SHIFT
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	var shuffles: Array = [0]
+	var rolls: Array = [0]
+	b.board_shuffled.connect(func() -> void: shuffles[0] += 1)
+	b.gravity_direction_changed.connect(func(_d: String) -> void: rolls[0] += 1)
+	# Control: with no Paint pending, a deadlocked board shuffles and the arrow rolls at once.
+	b.grid = _deadlock_grid()
+	b._resolve_cascade()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: no Paint pending, the cascade shuffles and rolls the arrow (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	# Paint pending: neither happens at the end of the swap cascade ...
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	b._paint_pending = true
+	b._resolve_cascade()
+	_check(shuffles[0] == 0, "paint order: a pending Paint holds the deadlock shuffle back (got %d)" % shuffles[0])
+	_check(rolls[0] == 0, "paint order: a pending Paint holds the Gravity Shift arrow roll back (got %d)" % rolls[0])
+	# ... and a repaint of 0 candies runs both once, after Paint.
+	b._paint_after_swap()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: Paint with nothing to repaint then shuffles and rolls once (got %d, %d)" % [shuffles[0], rolls[0]])
+	_check(not b._paint_pending, "paint order: the pending flag ends with Paint")
+	_free_board_tiles(b)
+	# A repaint that sets off no match: same, once.
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	RunData.joker_slots = ["paint"]
+	b.paint_color_override = 5
+	b.paint_cells_override = [Vector2i(2, 2)]
+	b._paint_pending = true
+	b._resolve_cascade()
+	b._paint_after_swap()
+	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 1, "paint order: the repaint ran")
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: a matchless repaint shuffles and rolls once, after Paint (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	b.free()
+	RunData.current_boss_id = saved_boss
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+
+
+# An 8x8 board of four colors laid out so that no swap makes a match.
+func _deadlock_grid() -> Array:
+	var g: Array = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(g[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return g
 
 
 # Glassblower mult (#124): every shell shattered while owned adds permanent mult, inside
