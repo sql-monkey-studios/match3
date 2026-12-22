@@ -951,6 +951,9 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%d gold." % refund
 	gold_label.text = "Gold: %d" % RunData.gold
 	_fit_joker_panel()   # a sold Negative joker takes its slot with it
+	# The sold joker may have been the only way to move (Spark Touch, #149).
+	if not round_over:
+		board.recheck_deadlock()
 
 
 func _on_board_shuffled() -> void:

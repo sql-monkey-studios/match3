@@ -79,6 +79,7 @@ const TOKENS: Dictionary = {
 	"rarity_common":   [Color("b9c8d6"), Color("8fa6ba")],
 	"rarity_uncommon": [Color("1fb5d6"), Color("4fd0ee")],
 	"rarity_rare":     [Color("f2b500"), Color("ffcb3a")],
+	"rarity_legendary": [Color("9c1010"), Color("ff9c8c")],   # accent_red's pair
 	"negative":        [Color("a94fdc"), Color("c87df0")],
 	"upgrade_rim":     [Color("1c9a6c"), Color("4fd8a0")],
 }
@@ -196,7 +197,7 @@ static func card_box(rarity: String, negative: bool, mood: String) -> StyleBoxTe
 
 # The text colour (a token) for a rarity's name: the rims are too pale to read.
 static func rarity_ink(rarity: String) -> String:
-	return {"uncommon": "accent_blue", "rare": "gold_text"}.get(rarity, "ink_soft")
+	return {"uncommon": "accent_blue", "rare": "gold_text", "legendary": "accent_red"}.get(rarity, "ink_soft")
 
 
 # Outline of the thing under the mouse, just outside a card or joker slot.

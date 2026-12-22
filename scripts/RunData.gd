@@ -237,9 +237,11 @@ var polished_joker_id: String = ""
 # bank rate creates an infinite-swap exploit. Freeze Frame: skip_gravity plus the
 # suppressed final-settle pass already look fragile (possible null cells after the
 # cascade); a two-cascade freeze is unsafe until that is confirmed in-game (#82).
+# Spark Touch: passive binary unlock, like Reckless (#149).
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
 	"magpie", "sniper", "free_lookahead", "freeze_frame",
+	"spark_touch",
 	"mirror",   # Mirror copies a neighbour; Polish on it is undefined, and Mirror never copies these (#140)
 	"relay",    # Relay fires a neighbour; doubling or copying it is undefined, and Relay never fires these (#141)
 ]
