@@ -116,7 +116,7 @@ const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 # Shape category constants live in BoardMatcher (SHAPE_3, SHAPE_4, SHAPE_5,
 # SHAPE_INTERSECTION, SHAPE_SQUARE) — this file references them as
 # BoardMatcher.SHAPE_* when needed.
-# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, shape_multiplier,
+# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, tile_base_points, shape_multiplier,
 # cascade_multiplier).
 
 # --- Phase 2 effect tuning --------------------------------------------------
@@ -3200,10 +3200,23 @@ func _break_stones(cells: Array) -> void:
 	for c in removed:
 		_geode_drop(c)
 	_stone_gold(removed.size())
+	_quarry_count(removed.size())
 	if not removed.is_empty():
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Quarry (#118): `count` stones just broke. While the joker is owned each one adds to the
+# run-long counter that raises every scored tile's base points (1 per stone per copy,
+# see RunData.quarry_bonus). The counter counts stones, not copies, so a second copy
+# does not double it, it doubles what each stone is worth. Only real breaks come here:
+# the deadlock crumble (_crumble_all_stones) does not.
+func _quarry_count(count: int) -> void:
+	if count <= 0 or not _player_has_joker("quarry"):
+		return
+	RunData.quarry_stones += count
+	RunData.stat_add("quarry_stones", count)
 
 
 # Gold Seam (#119): `count` stones just broke. Each owned copy rolls once per stone
@@ -3473,7 +3486,7 @@ func count_super_candies() -> int:
 
 
 # Compute the score for a single wave:
-#   base = Σ (BASE_SCORE_PER_TILE × shape_multiplier) over score_cells
+#   base = Σ (BoardScorer.tile_base_points() × shape_multiplier) over score_cells
 #   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
 #   total = base × cascade_multiplier(wave.virtual_depth)
 #
@@ -3499,7 +3512,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		if tile == null:
 			continue
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
-		var tile_score: float = BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color)
+		var tile_score: float = BoardScorer.tile_base_points() * BoardScorer.shape_multiplier(scoring_color)
 		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
 		tile_score *= BoardScorer.sweet_spot_mult(c)
 		tile_score *= BoardScorer.glass_mult(tile)

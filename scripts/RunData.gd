@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.362"
+const VERSION: String = "0.363"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -89,6 +89,10 @@ const GLASSBLOWER_CHANCE_PER_COPY: float = 1.0 / 12.0  # @balance: owner decisio
 # The sum joins the shared per-wave joker mult bucket, so BoardScorer.JOKER_MULT_BONUS_CAP
 # (3.0) caps it together with the other jokers (settled: tkneeland/match3:D32).
 const GLASSBLOWER_MULT_PER_SHATTER: float = 0.05  # @balance: placeholder, tune after playtest
+# Quarry (#118): every stone broken while the joker is owned adds this many points to the
+# base value of every scored tile for the rest of the run, per copy, with no cap
+# (settled: tkneeland/match3:D50).
+const QUARRY_POINTS_PER_STONE: int = 1  # @balance: owner decision on #118
 # Paint (#136): after each committed swap that resolved a cascade, each copy repaints this
 # many random plain candies to the Paint color (the name is a placeholder).
 const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
@@ -101,6 +105,14 @@ static func paint_candy_count(copies: int) -> int:
 	if copies <= 0:
 		return 0
 	return copies * PAINT_CANDIES_PER_SWAP_PER_COPY
+
+
+# Points Quarry adds to the base value of every scored tile: `stones` broken so far, per
+# copy. 0 without copies or stones. No cap.
+static func quarry_bonus(stones: int, copies: int) -> int:
+	if copies <= 0 or stones <= 0:
+		return 0
+	return stones * QUARRY_POINTS_PER_STONE * copies
 
 
 # Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
@@ -648,6 +660,9 @@ var orchard_hatches: int = 0
 # Glassblower (#124): glass shells shattered while the joker was owned this run.
 # Run-scoped like orchard_hatches: reset only in start_new_run, saved.
 var glassblower_shatters: int = 0
+# Quarry (#118): stones broken while the joker was owned this run. Run-scoped like
+# glassblower_shatters: reset only in start_new_run, saved.
+var quarry_stones: int = 0
 # Paint (#136): the one color Paint repaints to this run. -1 = not rolled yet. INTERIM
 # stand-in: the epic wants a color printed on each joker card, rolled in the shop (#135);
 # until that lands the run rolls one color the first time Paint needs it.
@@ -719,6 +734,7 @@ func start_new_run() -> void:
 	trickle_match_counter = 0
 	orchard_hatches = 0
 	glassblower_shatters = 0
+	quarry_stones = 0
 	paint_color = -1
 	_roll_ante_voucher()
 	_roll_boss()
@@ -1235,7 +1251,7 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "glass_spawned": 0,
+		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "quarry_stones": 0, "glass_spawned": 0,
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
@@ -1993,7 +2009,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
-	"glassblower_shatters", "paint_color",
+	"glassblower_shatters", "quarry_stones", "paint_color",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
 	"pending_challenge_color",

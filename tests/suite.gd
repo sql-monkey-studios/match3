@@ -75,6 +75,7 @@ func run() -> int:
 	_test_stonemason()
 	_test_glassblower()
 	_test_glassblower_mult()
+	_test_quarry()
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_blackout_candy()
@@ -5696,3 +5697,87 @@ func _test_shard_seeker() -> void:
 	RunData.permanent_items = saved_items
 	RunData.round_stats = saved_rs
 	RunData.blackout_color = saved_black
+
+
+# --- Quarry (#118): broken stones permanently raise every scored tile -------------
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so the
+# quarry_break scenario covers it on the real board.
+func _test_quarry() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_stats: Dictionary = RunData.round_stats
+	var saved_n: int = RunData.quarry_stones
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	RunData.joker_slots = []
+	RunData.quarry_stones = 0
+
+	var j: Dictionary = Jokers.by_id("quarry")
+	_check(not j.is_empty() and j.name == "Quarry" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65,
+		"quarry: an uncommon 65g passive joker", str(j))
+	var ascii_ok: bool = true
+	for i in range(String(j.description).length()):
+		if String(j.description).unicode_at(i) > 0xFF:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("no cap"), "quarry: web-safe description naming the no cap rule")
+	_check(RunData.SAVED_FIELDS.has("quarry_stones"), "quarry: the counter is a saved field")
+	_check(RunData.stats_new().has("quarry_stones"), "quarry: stat key")
+	_check(RunData.QUARRY_POINTS_PER_STONE == 1, "quarry: 1 point per stone (settled D50)")
+
+	# The pure formula: per stone, per copy, no cap.
+	_check(RunData.quarry_bonus(0, 1) == 0 and RunData.quarry_bonus(5, 0) == 0, "quarry bonus: nothing without stones or copies")
+	_check(RunData.quarry_bonus(5, 1) == 5 and RunData.quarry_bonus(5, 2) == 10, "quarry bonus: 1 per stone per copy")
+	_check(RunData.quarry_bonus(100000, 1) == 100000, "quarry bonus: no cap")
+
+	# Counting: only while owned, only real breaks, one count per stone whatever the copies.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b._quarry_count(3)
+	_check(RunData.quarry_stones == 0, "quarry: stones broken without the joker are not counted")
+	RunData.joker_slots = ["quarry"]
+	b._quarry_count(3)
+	_check(RunData.quarry_stones == 3 and int(RunData.round_stats["cur"].get("quarry_stones", 0)) == 3, "quarry: each broken stone is counted, and in the round stat")
+	b._quarry_count(0)
+	_check(RunData.quarry_stones == 3, "quarry: no stones, no change")
+	RunData.joker_slots = ["mirror", "quarry"]
+	_check(RunData.count_joker_copies("quarry") == 2, "quarry: a Mirror counts as a second copy")
+	b._quarry_count(1)
+	_check(RunData.quarry_stones == 4, "quarry: a stone counts once however many copies")
+	# The deadlock crumble turns stones into candy. That is not a break: nothing counts.
+	RunData.quarry_stones = 0
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	b._crumble_all_stones()
+	_check(RunData.quarry_stones == 0, "quarry: a deadlock crumble counts nothing")
+	_free_board_tiles(b)
+
+	# Scoring: every scored tile is worth 10 + stones x copies before the multipliers.
+	b.grid = _grid([])
+	RunData.joker_slots = []
+	RunData.quarry_stones = 7
+	_check(BoardScorer.tile_base_points() == 10, "quarry scoring: without the joker the base stays 10")
+	var plain: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(plain == 10, "quarry scoring: stones counted but no joker owned scores 10 (got %d)" % plain)
+	RunData.joker_slots = ["quarry"]
+	_check(BoardScorer.tile_base_points() == 17, "quarry scoring: 7 stones, one copy = 17 base points")
+	var one: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(one == 17, "quarry scoring: a scored tile is worth 17 (got %d)" % one)
+	var two_tiles: int = b._score_wave([Vector2i(0, 0), Vector2i(1, 0)], _lightning_wave())
+	_check(two_tiles == 34, "quarry scoring: every scored tile gets it (got %d)" % two_tiles)
+	RunData.joker_slots = ["mirror", "quarry"]
+	_check(BoardScorer.tile_base_points() == 24, "quarry scoring: two copies make each stone worth 2 (10 + 14)")
+	RunData.quarry_stones = 100000
+	RunData.joker_slots = ["quarry"]
+	_check(BoardScorer.tile_base_points() == 100010, "quarry scoring: no cap")
+	_free_board_tiles(b)
+	b.free()
+
+	# A new run starts at 0. The save/load round trip is covered by the generic
+	# test over every RunData field.
+	RunData.quarry_stones = 42
+	RunData.start_new_run()
+	_check(RunData.quarry_stones == 0, "quarry: a new run resets the counter")
+	_check(Scenarios.by_name("quarry_break").get("jokers", []).has("quarry"), "quarry: the scenario owns the joker")
+
+	RunData.joker_slots = saved_slots
+	RunData.round_stats = saved_stats
+	RunData.quarry_stones = saved_n
