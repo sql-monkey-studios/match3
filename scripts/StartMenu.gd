@@ -184,6 +184,7 @@ func _ready() -> void:
 	add_child(build)
 
 	_refresh_continue_button()
+	PlaytestBoot.screen_ready(self, "menu")
 
 
 func _refresh_continue_button() -> void:

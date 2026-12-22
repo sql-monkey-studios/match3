@@ -36,6 +36,9 @@ func run() -> int:
 	_test_upgrade_hover_frame()
 	_test_save_roundtrip()
 	_test_settings_page()
+	_test_aero_theme()
+	_test_aero_text_fit()
+	_test_mood_setting()
 	_test_items_hint_underline()
 	_test_boss_banner_popup()
 	_test_debug_win_sticky()
@@ -1453,6 +1456,110 @@ func _test_single_match_highlight() -> void:
 
 # --- Settings page (#159) -----------------------------------------------------
 
+# --- Aero theme foundation (#364) -------------------------------------------
+
+func _test_aero_theme() -> void:
+	for token in AeroStyle.TOKENS:
+		_check(AeroStyle.TOKENS[token].size() == AeroStyle.MOODS.size(), "aero: %s has a value for every mood" % token)
+	_check(AeroStyle.color("ink", AeroStyle.DAY) != AeroStyle.color("ink", AeroStyle.NIGHT), "aero: day and night differ")
+
+	AeroTheme.set_mood(AeroStyle.NIGHT)   # autoloads are not ready yet in this harness
+	var theme: Theme = ThemeDB.get_project_theme()
+	_check(theme != null and theme.resource_path == "res://assets/theme/aero_theme.tres", "aero: project theme is loaded")
+	var bases: Dictionary = {
+		"PrimaryButton": "Button", "SecondaryButton": "Button", "QuietButton": "Button",
+		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
+		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
+	}
+	for v in bases:
+		_check(theme.get_type_variation_base(v) == bases[v], "aero: variation %s is registered" % v)
+	for t in ["Label", "Button", "Panel", "PanelContainer"]:
+		_check(theme.get_color_list(t).is_empty() and theme.get_stylebox_list(t).is_empty(), "aero: plain %s keeps its look" % t)
+
+	# (The live switch on screen is the scenario runner's theme_live check: this
+	# harness runs before the tree does.)
+	AeroTheme.set_mood("dusk")
+	_check(AeroTheme.mood == AeroStyle.DAY, "aero: unknown mood falls back to day")
+
+	# Button text is readable on every part of the gel (WCAG AA, 4.5:1).
+	var kinds: Dictionary = AeroStyle.GEL.duplicate()
+	kinds["disabled"] = AeroStyle.GEL_DISABLED
+	for kind in kinds:
+		var worst: float = 99.0
+		for stop in kinds[kind].stops:
+			for state in (["normal"] if kind == "disabled" else ["normal", "hover", "pressed"]):
+				worst = minf(worst, _contrast(kinds[kind].text, AeroStyle._state_color(stop, state)))
+		_check(worst >= 4.5, "aero: %s text contrast" % kind, "%.2f" % worst)
+
+	# The 9-slice source: clear corners, solid middle.
+	var img: Image = AeroStyle.gel_box("PrimaryButton", "normal").texture.get_image()
+	_check(img.get_pixel(0, 0).a == 0.0 and img.get_pixel(32, 32).a == 1.0, "aero: gel texture is a rounded shape")
+
+	# Bold must stay bold: with only a default font it silently is not.
+	var normal: Font = theme.get_font("normal_font", "RichTextLabel")
+	var bold: Font = theme.get_font("bold_font", "RichTextLabel")
+	_check(bold.get_string_size("Negative", 0, -1, 32).x > normal.get_string_size("Negative", 0, -1, 32).x, "aero: bold text is bolder")
+
+	# Every character the game's texts may use (printable Latin-1 plus the dashes,
+	# bullet and minus already on the web build) can be drawn.
+	var missing: String = ""
+	for code in range(0x20, 0x100):
+		if (code < 0x7F or code > 0xA0) and not normal.has_char(code):
+			missing += char(code)
+	for ch in "\u2014\u2013\u2022\u2212":
+		if not normal.has_char(ch.unicode_at(0)):
+			missing += ch
+	_check(missing == "", "aero: the font covers Latin-1", missing)
+
+
+func _contrast(a: Color, b: Color) -> float:
+	var la: float = a.srgb_to_linear().get_luminance() + 0.05
+	var lb: float = b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(la, lb) / minf(la, lb)
+
+
+# Every joker name fits its slot in the theme's font. (Card descriptions need a
+# laid-out label: the scenario runner's text_fit check.)
+func _test_aero_text_fit() -> void:
+	var font: Font = ThemeDB.get_project_theme().default_font
+	var wide: Array = []
+	for j in Jokers.catalog():
+		for word in str(j.name).split(" ", false):
+			if font.get_string_size(word, 0, -1, Jokers.slot_font_size_for(j.name)).x > 56.0:
+				wide.append(j.name)
+	_check(wide.is_empty(), "text fit: every joker name fits its slot", str(wide))
+
+
+func _test_mood_setting() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://mood_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.DAY, "mood: day by default")
+	Settings.set_idle_hint_enabled(false)
+	Settings.set_mood(AeroStyle.NIGHT)
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.NIGHT and not Settings.idle_hint_enabled(), "mood: saved next to the other settings")
+	Settings.set_mood("dusk")
+	_check(Settings.mood() == AeroStyle.DAY, "mood: an unknown value is day")
+
+	# mood= in a playtest shows the look without saving it.
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=settings", "mood=night"]))
+	_check(PlaytestBoot.apply(cfg).ends_with("SettingsScreen.tscn") and AeroTheme.mood == AeroStyle.NIGHT, "playtest: scene=settings mood=night")
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.DAY, "playtest: mood= is never saved")
+	for scene in PlaytestBoot.SCENES:
+		_check(ResourceLoader.exists(PlaytestBoot.SCENES[scene]), "playtest: scene %s exists" % scene)
+	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=nope"])).scene == "main", "playtest: unknown scene opens a round")
+	PlaytestBoot.open_scene = ""
+	PlaytestBoot.no_save = false
+
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	AeroTheme.set_mood(Settings.mood())
+
+
 func _test_settings_page() -> void:
 	var test_path: String = "user://settings_page_test_tmp.cfg"
 	DirAccess.remove_absolute(test_path)  # hermetic: ignore leftovers from a crashed run
@@ -1775,11 +1882,11 @@ func _test_playtest_boot() -> void:
 	# shot= only screenshots a shop the playtest opened itself (scene=shop), not
 	# a shop reached later from a scenario or a main-scene boot (#272).
 	var shop_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "shot=x.png"]))
-	_check(PlaytestBoot.apply(shop_cfg).ends_with("Shop.tscn") and PlaytestBoot.shop_scene, "playtest: scene=shop flags the shop shot")
+	_check(PlaytestBoot.apply(shop_cfg).ends_with("Shop.tscn") and PlaytestBoot.open_scene == "shop", "playtest: scene=shop flags the shop shot")
 	var main_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=main", "shot=x.png"]))
-	_check(PlaytestBoot.apply(main_cfg).ends_with("Main.tscn") and not PlaytestBoot.shop_scene, "playtest: scene=main never takes the shop shot")
+	_check(PlaytestBoot.apply(main_cfg).ends_with("Main.tscn") and PlaytestBoot.open_scene == "main", "playtest: scene=main never takes the shop shot")
 	PlaytestBoot.shot_path = ""
-	PlaytestBoot.shop_scene = false
+	PlaytestBoot.open_scene = ""
 	PlaytestBoot.no_save = false
 
 	# Scenario upgrades go through add_upgrade and skip unknown ids (#272).

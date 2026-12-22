@@ -197,6 +197,8 @@ func run() -> int:
 		return 2
 	PlaytestBoot.no_save = true
 	if _call_hooks:
+		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
+		_report("text_fit", "every joker, item and voucher text fits its shop card", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
 			_passed += 1
@@ -246,6 +248,97 @@ func _changed_cells(board: Board, data: Dictionary) -> Array:
 				or (t as Tile).is_glass != bool(want.get("gl", false)):
 				out.append(Vector2i(x, y))
 	return out
+
+
+# --- theme_live (#364) ---------------------------------------------------------
+# On screen, under a CanvasLayer (where a root-window theme would not reach): a
+# control with a type variation follows a mood change, a plain one does not.
+
+func _run_theme_live() -> Array[String]:
+	var fails: Array[String] = []
+	var before: String = AeroTheme.mood
+	var layer := CanvasLayer.new()
+	var hud := Label.new()
+	hud.theme_type_variation = "HudValue"
+	var button := Button.new()
+	button.theme_type_variation = "PrimaryButton"
+	var plain := Label.new()
+	for node in [hud, button, plain]:
+		layer.add_child(node)
+	tree.root.add_child(layer)
+	await tree.process_frame
+	var plain_color: Color = plain.get_theme_color("font_color")
+	for mood in [AeroStyle.NIGHT, AeroStyle.DAY]:
+		AeroTheme.set_mood(mood)
+		await tree.process_frame
+		if hud.get_theme_color("font_color") != AeroStyle.color("ink", mood):
+			fails.append("HUD label did not turn %s" % mood)
+		if not button.get_theme_stylebox("normal") is StyleBoxTexture:
+			fails.append("PrimaryButton has no gel box in %s" % mood)
+		if plain.get_theme_color("font_color") != plain_color:
+			fails.append("a plain label changed in %s" % mood)
+	AeroTheme.set_mood(before)
+	layer.queue_free()
+	return fails
+
+
+# --- text_fit (#364) -----------------------------------------------------------
+# Every card text fits the normal 3-card shop, measured in the real Shop scene.
+# The 4-card layout has the same check in wider_selection_shop (W8).
+
+func _run_text_fit() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1})
+	var shop: Node = await _open_shop()
+	for f in await _card_text_overflow(shop, 0):
+		fails.append(str(f))
+	await _close_shop(shop)
+	return fails
+
+
+# Every joker (and its Negative variant), item and voucher whose text does not fit
+# its card, shown one by one in card `slot` of an open shop.
+func _card_text_overflow(shop: Node, slot: int) -> Array:
+	var card: Dictionary = shop.cards[slot]
+	var pool: Array = []
+	for j in Jokers.catalog():
+		pool.append(j.duplicate(true))
+		var neg: Dictionary = j.duplicate(true)
+		shop._apply_negative_modifier(neg)
+		pool.append(neg)
+	for it in Items.catalog():
+		pool.append(it.duplicate(true))
+	var overflow: Array = []
+	for o in pool:
+		shop.current_offers[slot] = o
+		shop._refresh_card(slot)
+		await tree.process_frame
+		var lbl: RichTextLabel = card.desc_label
+		var nlbl: RichTextLabel = card.name_label
+		var tag: String = "%s%s" % [str(o.get("id", "")), " (Negative)" if o.get("is_negative", false) else ""]
+		if lbl.get_content_height() > lbl.size.y:
+			overflow.append("%s desc (%d > %d)" % [tag, lbl.get_content_height(), int(lbl.size.y)])
+		if nlbl.get_content_height() > nlbl.size.y:
+			overflow.append("%s name (%d > %d)" % [tag, nlbl.get_content_height(), int(nlbl.size.y)])
+	for v in Vouchers.catalog():
+		shop.current_voucher_offer = v
+		shop._refresh_voucher_card()
+		await tree.process_frame
+		var vlbl: RichTextLabel = shop._voucher_card.desc_label
+		if vlbl.get_content_height() > vlbl.size.y:
+			overflow.append("voucher %s desc (%d > %d)" % [str(v.id), vlbl.get_content_height(), int(vlbl.size.y)])
+	return overflow
+
+
+func _report(name: String, about: String, fails: Array[String]) -> void:
+	if fails.is_empty():
+		_passed += 1
+		print("PASS  %s  (%s)" % [name, about])
+		return
+	_failed += 1
+	print("FAIL  %s" % name)
+	for f in fails:
+		print("      " + f)
 
 
 # --- call_hooks (#349) ---------------------------------------------------------
@@ -420,34 +513,7 @@ func _run_wider_selection_shop() -> Array[String]:
 	Scenarios.apply_setup({"round": 1})
 	RunData.purchased_vouchers.append(Vouchers.VOUCHER_WIDER_SELECTION)
 	shop = await _open_shop()
-	var card4w: Dictionary = shop.cards[3]
-	var pool: Array = []
-	for j in Jokers.catalog():
-		pool.append(j.duplicate(true))
-		var neg: Dictionary = j.duplicate(true)
-		shop._apply_negative_modifier(neg)
-		pool.append(neg)
-	for it in Items.catalog():
-		pool.append(it.duplicate(true))
-	var overflow: Array = []
-	for o in pool:
-		shop.current_offers[3] = o
-		shop._refresh_card(3)
-		await tree.process_frame
-		var lbl: RichTextLabel = card4w.desc_label
-		var nlbl: RichTextLabel = card4w.name_label
-		var tag: String = "%s%s" % [str(o.get("id", "")), " (Negative)" if o.get("is_negative", false) else ""]
-		if lbl.get_content_height() > lbl.size.y:
-			overflow.append("%s desc (%d > %d)" % [tag, lbl.get_content_height(), int(lbl.size.y)])
-		if nlbl.get_content_height() > nlbl.size.y:
-			overflow.append("%s name (%d > %d)" % [tag, nlbl.get_content_height(), int(nlbl.size.y)])
-	for v in Vouchers.catalog():
-		shop.current_voucher_offer = v
-		shop._refresh_voucher_card()
-		await tree.process_frame
-		var vlbl: RichTextLabel = shop._voucher_card.desc_label
-		if vlbl.get_content_height() > vlbl.size.y:
-			overflow.append("voucher %s desc (%d > %d)" % [str(v.id), vlbl.get_content_height(), int(vlbl.size.y)])
+	var overflow: Array = await _card_text_overflow(shop, 3)
 	if not overflow.is_empty():
 		fails.append("W8: text overflows the 4-card layout: %s" % ", ".join(overflow))
 	await _close_shop(shop)

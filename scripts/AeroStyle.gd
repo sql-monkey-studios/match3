@@ -1,0 +1,175 @@
+extends RefCounted
+class_name AeroStyle
+
+# The Frutiger Aero look (#298): one palette with a day and a night value for
+# every token, and the styleboxes built from it. Static and stateless apart from
+# the image cache; the AeroTheme autoload owns the current mood and writes these
+# values into the project theme. Colours come from the 2026-12-09 mockup.
+
+const DAY: String = "day"
+const NIGHT: String = "night"
+const MOODS: Array = [DAY, NIGHT]
+
+# token -> [day, night]
+const TOKENS: Dictionary = {
+	# Text
+	"ink":          [Color("0d2b45"), Color("e8f8ff")],
+	"ink_soft":     [Color("2f5878"), Color("9fd0ea")],
+	"gold_text":    [Color("8f5c00"), Color("ffd84a")],
+	# Glass panels: top and bottom of the fill, and the rim
+	"glass_top":    [Color(1, 1, 1, 0.72), Color(0.59, 0.86, 1.0, 0.22)],
+	"glass_bottom": [Color(1, 1, 1, 0.38), Color(0.31, 0.67, 0.90, 0.10)],
+	"glass_rim":    [Color(1, 1, 1, 0.90), Color(0.59, 0.90, 1.0, 0.55)],
+	# Dark well behind the board (dark in both moods, so candies keep contrast)
+	"well_top":     [Color(0.04, 0.31, 0.47, 0.78), Color(0.0, 0.10, 0.20, 0.80)],
+	"well_bottom":  [Color(0.02, 0.16, 0.30, 0.86), Color(0.0, 0.05, 0.11, 0.90)],
+	# Sky, top to horizon
+	"sky_top":      [Color("3fb4ea"), Color("041a33")],
+	"sky_mid":      [Color("8fd8f7"), Color("0a3a5e")],
+	"sky_low":      [Color("dff6ff"), Color("0f5a7a")],
+	"sky_horizon":  [Color("c9efb4"), Color("12705f")],
+	# Rarity rims
+	"rarity_common":   [Color("b9c8d6"), Color("8fa6ba")],
+	"rarity_uncommon": [Color("1fb5d6"), Color("4fd0ee")],
+	"rarity_rare":     [Color("f2b500"), Color("ffcb3a")],
+	"negative":        [Color("a94fdc"), Color("c87df0")],
+}
+
+# Gel button kinds: a glossy band (top, above the gloss line, below it, bottom),
+# rim and text. The same in both moods: buttons are lit objects.
+const GEL: Dictionary = {
+	"PrimaryButton": {
+		"stops": [Color("e2ffb0"), Color("94e244"), Color("5cbc1c"), Color("84dc3e")],
+		"rim": Color("3f8f12"), "text": Color("0a2a02")},
+	# The mockup's white text on aqua is too faint to read, so it is navy here.
+	"SecondaryButton": {
+		"stops": [Color("d6f6ff"), Color("7fd6f7"), Color("4bbbe8"), Color("7fdcf8")],
+		"rim": Color("157aa8"), "text": Color("06304a")},
+	"QuietButton": {
+		"stops": [Color("ffffff"), Color("e8eff5"), Color("cfdae4"), Color("eaf1f7")],
+		"rim": Color("9fb0c0"), "text": Color("23394d")},
+}
+const GEL_DISABLED: Dictionary = {
+	"stops": [Color("f4f7fa"), Color("ebf0f4"), Color("e4eaef"), Color("dde4ea")],
+	"rim": Color("b4c1cc"), "text": Color("4f6172")}
+const GEL_STOPS: Array = [0.0, 0.48, 0.52, 1.0]
+
+const TEX_SIZE: int = 64
+const PANEL_RADIUS: int = 20
+const GEL_RADIUS: int = 22
+
+static var _textures: Dictionary = {}   # "kind" -> ImageTexture
+
+
+static func color(token: String, mood: String) -> Color:
+	return TOKENS[token][1 if mood == NIGHT else 0]
+
+
+# --- Styleboxes -------------------------------------------------------------
+
+# Frosted glass for plain panels. Tooltips and overlays that sit on other text
+# must stay opaque and do not use this.
+static func glass_box(mood: String) -> StyleBoxTexture:
+	var key: String = "glass_" + mood
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color("glass_top", mood), color("glass_bottom", mood)], [0.0, 1.0],
+			color("glass_rim", mood), PANEL_RADIUS))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+
+
+# state: normal, hover, pressed or disabled.
+static func gel_box(kind: String, state: String) -> StyleBoxTexture:
+	var key: String = "gel_disabled" if state == "disabled" else "gel_%s_%s" % [kind, state]
+	if not _textures.has(key):
+		var spec: Dictionary = GEL_DISABLED if state == "disabled" else GEL[kind]
+		var stops: Array = []
+		for c in spec.stops:
+			stops.append(_state_color(c, state))
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			stops, GEL_STOPS, _state_color(spec.rim, state), GEL_RADIUS))
+	return _nine_slice(_textures[key], GEL_RADIUS + 1, Vector2(22, 11))
+
+
+# Keyboard / gamepad focus ring, drawn over the button's own box.
+static func focus_box(mood: String) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.draw_center = false
+	box.border_color = color("ink", mood)
+	box.set_border_width_all(3)
+	box.set_corner_radius_all(GEL_RADIUS)
+	return box
+
+
+static func _state_color(c: Color, state: String) -> Color:
+	match state:
+		"hover":   return c.lightened(0.22)
+		"pressed": return c.darkened(0.14)
+	return c
+
+
+static func _nine_slice(tex: Texture2D, margin: float, content: Vector2) -> StyleBoxTexture:
+	var box := StyleBoxTexture.new()
+	box.texture = tex
+	box.set_texture_margin_all(margin)
+	box.content_margin_left = content.x
+	box.content_margin_right = content.x
+	box.content_margin_top = content.y
+	box.content_margin_bottom = content.y
+	return box
+
+
+# A TEX_SIZE square with rounded corners, a vertical gradient and a 1 px rim,
+# made for 9-slicing: StyleBoxFlat has no gradients, and a shader per button
+# would cost more on the web build.
+static func rounded_gradient(stops: Array, offsets: Array, rim: Color, radius: int) -> Image:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array(offsets)
+	gradient.colors = PackedColorArray(stops)
+	var img := Image.create_empty(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var half: float = TEX_SIZE / 2.0
+	for y in range(TEX_SIZE):
+		var fill: Color = gradient.sample((y + 0.5) / TEX_SIZE)
+		for x in range(TEX_SIZE):
+			# Signed distance to the rounded edge: negative inside.
+			var q := Vector2(absf(x + 0.5 - half), absf(y + 0.5 - half)) - Vector2.ONE * (half - radius)
+			var d: float = q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0) - radius
+			var c: Color = fill.lerp(rim, clampf(d + 1.5, 0.0, 1.0))
+			c.a *= clampf(0.5 - d, 0.0, 1.0)
+			img.set_pixel(x, y, c)
+	return img
+
+
+# --- Theme ------------------------------------------------------------------
+
+# Write `mood` into `theme` as type variations. The base Label / Button / Panel
+# types are left alone on purpose: a screen changes only where it sets
+# theme_type_variation, so unconverted screens keep their look. A variation must
+# not share a built-in class name (Godot refuses it).
+static func fill_theme(theme: Theme, mood: String) -> void:
+	var bold: Font = theme.get_font("bold_font", "RichTextLabel")
+
+	for kind in GEL:
+		theme.set_type_variation(kind, "Button")
+		for state in ["normal", "hover", "pressed", "disabled"]:
+			theme.set_stylebox(state, kind, gel_box(kind, state))
+		theme.set_stylebox("hover_pressed", kind, gel_box(kind, "pressed"))
+		theme.set_stylebox("focus", kind, focus_box(mood))
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(item, kind, GEL[kind].text)
+		theme.set_color("font_disabled_color", kind, GEL_DISABLED.text)
+		theme.set_font("font", kind, bold)
+
+	for panel in [["GlassPanel", "Panel"], ["GlassPanelContainer", "PanelContainer"]]:
+		theme.set_type_variation(panel[0], panel[1])
+		theme.set_stylebox("panel", panel[0], glass_box(mood))
+
+	for label in [["ScreenTitle", "ink", 48], ["HudTitle", "ink_soft", 14], ["HudValue", "ink", 32], ["GlassLabel", "ink", 16]]:
+		theme.set_type_variation(label[0], "Label")
+		theme.set_color("font_color", label[0], color(label[1], mood))
+		theme.set_font_size("font_size", label[0], label[2])
+		if label[0] != "GlassLabel":
+			theme.set_font("font", label[0], bold)
+
+	theme.set_type_variation("GlassText", "RichTextLabel")
+	theme.set_color("default_color", "GlassText", color("ink", mood))

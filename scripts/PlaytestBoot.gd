@@ -11,7 +11,9 @@ class_name PlaytestBoot
 # the round with its exact board and highlights the swap to make; the other
 # keys then add to it. Keys (all optional):
 #   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
-#   scene=main|shop   where to open (default main: a fresh round)
+#   scene=main|shop|menu|settings|intro   where to open (default main: a fresh round;
+#                     intro is the round intro before a round, menu the start menu)
+#   mood=day|night    show that look (default: the saved setting, which is not changed)
 #   jokers=a,b,c      joker ids, added left to right in this slot order
 #   items=x,y         item ids, each applied as if bought (repeat an id for copies)
 #   gold=N            starting gold (default 500)
@@ -30,7 +32,8 @@ class_name PlaytestBoot
 #   seg=<5..60>       the recording's segment length in seconds (default 60)
 #   shot=<png path>   with autoplay: once things settle (round end if the scenario
 #                     has a target), save a screenshot there and quit. With
-#                     scene=shop: screenshot the shop once it has drawn, then quit
+#                     scene=shop|menu|settings|intro: screenshot that screen once it
+#                     has drawn, then quit
 #
 # Unknown ids are skipped with a warning so a typo never blocks the launch.
 #
@@ -50,9 +53,16 @@ static var pending_scenario: Dictionary = {}
 # PNG without a human at the keyboard).
 static var autoplay: bool = false
 static var shot_path: String = ""
-# True when the playtest opened the shop (scene=shop): only then does the shop
-# take the shot= screenshot, not any shop reached later from a scenario run.
-static var shop_scene: bool = false
+# The scene= the playtest opened. Only that screen takes the shot= screenshot,
+# not, say, a shop reached later from a scenario run.
+static var open_scene: String = ""
+const SCENES: Dictionary = {
+	"main": "res://scenes/Main.tscn",
+	"shop": "res://scenes/Shop.tscn",
+	"menu": "res://scenes/StartMenu.tscn",
+	"settings": "res://scenes/SettingsScreen.tscn",
+	"intro": "res://scenes/RoundIntro.tscn",
+}
 # True when call= asked to join a dev call: a shot= screenshot then waits for the
 # join to be confirmed first (#349).
 static var call_wanted: bool = false
@@ -76,7 +86,9 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		var val: String = a.substr(eq + 1)
 		match key:
 			"scene":
-				cfg.scene = "shop" if val == "shop" else "main"
+				cfg.scene = val if SCENES.has(val) else "main"
+			"mood":
+				cfg.mood = val.strip_edges()
 			"jokers", "items", "upgrades", "vouchers":
 				var ids: Array = []
 				for s in val.split(",", false):
@@ -120,7 +132,8 @@ static func apply(cfg: Dictionary) -> String:
 			pending_scenario = sc
 			print("[Playtest] scenario %s: %s\n[Playtest] Try: %s" % [sc.name, sc.about, sc.try])
 			cfg.scene = "main"
-	shop_scene = false
+	if cfg.has("mood"):
+		AeroTheme.set_mood(cfg.mood)
 	if pending_scenario.is_empty():
 		RunData.start_new_run()
 		RunData.gold = int(cfg.gold)
@@ -161,8 +174,8 @@ static func apply(cfg: Dictionary) -> String:
 		FeedbackOverlay.record_seg_ms = int(cfg.get("seg", CallScreen.DEFAULT_SEG_MS / 1000)) * 1000
 		if bool(cfg.get("record", false)):
 			FeedbackOverlay.set_record_wanted(true)   # starts once the call is confirmed
-	shop_scene = cfg.scene == "shop"
-	return "res://scenes/Shop.tscn" if shop_scene else "res://scenes/Main.tscn"
+	open_scene = cfg.scene
+	return SCENES[open_scene]
 
 
 # Called by Main._ready once the round is set up: lay out the pending
@@ -225,14 +238,19 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 		_shoot(board)
 
 
-# Called at the end of Shop._ready: with shot= set, screenshot the shop once it
-# has drawn and quit (the shop's self-playtest; no autoplay needed).
 static func shop_ready(shop: Node) -> void:
-	if shot_path == "" or not _booted or not shop_scene:
+	screen_ready(shop, "shop")
+
+
+# Called at the end of a screen's _ready: with shot= set, screenshot it once it
+# has drawn and quit (its self-playtest; no autoplay needed). The round itself
+# needs a scenario with autoplay=1 instead.
+static func screen_ready(screen: Node, scene: String) -> void:
+	if shot_path == "" or not _booted or open_scene != scene:
 		return
-	await shop.get_tree().create_timer(0.8).timeout
-	await _await_call(shop.get_tree())
-	_shoot(shop)
+	await screen.get_tree().create_timer(0.8).timeout
+	await _await_call(screen.get_tree())
+	_shoot(screen)
 
 
 # With call= set, wait up to 20 s for the join to be confirmed (or refused) so the
