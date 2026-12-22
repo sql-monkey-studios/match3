@@ -208,17 +208,11 @@ static func _build_catalog() -> Array:
 			110, "passive", "uncommon"))
 
 	list.append(_make("diagonal_hop",    "Diagonal Hop",
-			"You may swap diagonally adjacent tiles. The diagonal swap must result in a match, unless you also own Reckless.",
+			"You may swap diagonally adjacent tiles. The diagonal swap must result in a match, unless you own Reckless, or Spark Touch and swap a super.",
 			140, "passive", "rare"))
 	list.append(_make("long_reach",      "Long Reach",
 			"You may swap two tiles that are exactly 2 spaces apart in a straight line (horizontal or vertical). Must result in a match, unless you also own Reckless. Combos with Diagonal Hop to also unlock 2-space diagonal swaps.",
 			140, "passive", "rare"))
-
-	# Spark Touch (#149): a matchless swap with a super fires it (Board._spark_touch_cells).
-	# Cost and rarity are placeholders.
-	list.append(_make("spark_touch",     "Spark Touch",
-			"Swap a super candy with a neighbour, no match needed, and it fires from where it sat. Costs 1 swap; two supers both fire. On-match jokers and Reckless sit out. Works with Echo and Sniper; Diagonal Hop adds diagonals.",
-			200, "passive", "legendary"))
 
 	# --- Investment ---------------------------------------------------------
 	# Sell price is the live `stonks_value` floored at `RunData.STONKS_SELL_FLOOR`
@@ -305,6 +299,12 @@ static func _build_catalog() -> Array:
 	list.append(_make("quarry",          "Quarry",
 			"Each stone that breaks while you own this adds +1 point to the base value of every candy you score, per copy, with no cap. The bonus applies only while you own it; the count is kept for the run. Stones come from the Stonemason joker.",
 			65,  "passive", "uncommon"))
+
+	# Spark Touch (#149): a matchless swap with a super fires it (Board._spark_touch_cells).
+	# Cost and rarity are placeholders.
+	list.append(_make("spark_touch",     "Spark Touch",
+			"Swap a super candy with a neighbour, no match needed, and it fires from where it sat. Costs 1 swap; two supers both fire. Reckless and on-match jokers sit out the activation. Works with Echo and Sniper; Diagonal Hop adds diagonals.",
+			200, "passive", "legendary"))
 
 	return list
 

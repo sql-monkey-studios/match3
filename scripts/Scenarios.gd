@@ -71,12 +71,12 @@ static func base_color(x: int, y: int) -> int:
 
 
 static func all() -> Array:
-	# Row 4 is the test row. A super sits at (3,4) with colour 0 at (4,4); the
-	# swap brings another 0 up from (5,5) into (5,4), so "* 0 0" matches and
-	# the super activates.
 	# Spark Touch (#149): a lone super at (3,4). Swapping it up with (3,3) makes no match.
 	var touch_board: Dictionary = {Vector2i(3, 4): "*"}
 	var touch_swap: Array = [Vector2i(3, 4), Vector2i(3, 3)]
+	# Row 4 is the test row. A super sits at (3,4) with colour 0 at (4,4); the
+	# swap brings another 0 up from (5,5) into (5,4), so "* 0 0" matches and
+	# the super activates.
 	var row_clearer_board: Dictionary = {
 		Vector2i(3, 4): "*",
 		Vector2i(5, 5): 0,
@@ -656,10 +656,13 @@ static func all() -> Array:
 			"about": "Spark Touch: a swap with no match fires the super from its own cell and costs 1 swap (#149).",
 			"try": "Swap the super candy with the candy above it: both go back, the super clears its row, and 1 swap is spent.",
 			"jokers": ["row_clearer", "spark_touch"],
-			"cells": touch_board,
+			# The two 1s up top leave a spare move, so no deadlock shuffle moves the checked cells.
+			"cells": {Vector2i(3, 4): "*", Vector2i(0, 0): 1, Vector2i(2, 1): 1},
 			"swap": touch_swap,
 			"expect": {"supers_min": 1, "supers_max": 1, "big_pop_min": 8, "swaps_min": 1, "swaps_max": 1,
 				"swaps_spent_min": 1, "swaps_spent_max": 1},
+			# The candy above went back and fell into row 4; row 4, not row 3, cleared.
+			"expect_cells": {Vector2i(3, 4): 3, Vector2i(0, 4): 0},
 		},
 		{
 			"name": "spark_touch_without_joker",
