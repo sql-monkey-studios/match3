@@ -19,6 +19,7 @@ class_name PlaytestBoot
 #   save=1            allow saving (default: saving is off, so the real run is safe)
 #   autoplay=1        with a scenario: make its swap automatically (self-playtest)
 #   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more)
+#   vouchers=a,b      voucher ids (Vouchers.gd) already owned, e.g. vouchers=wider_selection
 #   call=<CODE>       join that dev-call code right after boot (#349); call=env reads it
 #                     from the CALL_PROBE_CODE environment variable. Debug builds only;
 #                     the code is never printed. With shot= the screenshot waits (up to
@@ -76,7 +77,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		match key:
 			"scene":
 				cfg.scene = "shop" if val == "shop" else "main"
-			"jokers", "items", "upgrades":
+			"jokers", "items", "upgrades", "vouchers":
 				var ids: Array = []
 				for s in val.split(",", false):
 					ids.append(s.strip_edges())
@@ -139,6 +140,10 @@ static func apply(cfg: Dictionary) -> String:
 			continue
 		if not RunData.apply_purchase(item):
 			push_warning("[Playtest] item '%s' did not apply" % id)
+	for id in cfg.get("vouchers", []):
+		var voucher: Dictionary = Vouchers.by_id(id)
+		if voucher.is_empty() or not RunData.apply_purchase(voucher):
+			push_warning("[Playtest] voucher '%s' skipped" % id)
 	for id in cfg.get("upgrades", []):
 		if Upgrades.by_id(id).is_empty():
 			push_warning("[Playtest] unknown upgrade id '%s' skipped" % id)
