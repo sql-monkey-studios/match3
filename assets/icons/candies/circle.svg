@@ -1,3 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <circle cx="32" cy="32" r="28" fill="#3387e6"/>
+  <defs>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60">
+      <stop offset="0" stop-color="#78b0ef"/>
+      <stop offset="0.5" stop-color="#3387e6"/>
+      <stop offset="0.5" stop-color="#2b71c1"/>
+      <stop offset="1" stop-color="#5299ea"/>
+    </linearGradient>
+    <linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="29.2">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.1"/>
+    </linearGradient>
+  </defs>
+  <path d="M60.00,32.00 L59.66,36.38 L58.63,40.65 L56.95,44.71 L54.65,48.46 L51.80,51.80 L48.46,54.65 L44.71,56.95 L40.65,58.63 L36.38,59.66 L32.00,60.00 L27.62,59.66 L23.35,58.63 L19.29,56.95 L15.54,54.65 L12.20,51.80 L9.35,48.46 L7.05,44.71 L5.37,40.65 L4.34,36.38 L4.00,32.00 L4.34,27.62 L5.37,23.35 L7.05,19.29 L9.35,15.54 L12.20,12.20 L15.54,9.35 L19.29,7.05 L23.35,5.37 L27.62,4.34 L32.00,4.00 L36.38,4.34 L40.65,5.37 L44.71,7.05 L48.46,9.35 L51.80,12.20 L54.65,15.54 L56.95,19.29 L58.63,23.35 L59.66,27.62 Z" fill="url(#b)" stroke="#1b4678" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M35.75,8.31 L39.41,9.19 L42.89,10.63 L46.10,12.59 L48.96,15.04 L51.41,17.90 L53.37,21.11 L54.81,24.59 L55.69,28.25 L55.77,29.20 L8.23,29.20 L8.31,28.25 L9.19,24.59 L10.63,21.11 L12.59,17.90 L15.04,15.04 L17.90,12.59 L21.11,10.63 L24.59,9.19 L28.25,8.31 L32.00,8.01 Z" fill="url(#s)"/>
 </svg>

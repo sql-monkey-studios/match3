@@ -2,17 +2,20 @@ extends Node2D
 class_name Tile
 
 # Each type has a distinct color AND shape for colorblind accessibility.
-# Palette chosen to be distinguishable under deuteranopia/protanopia.
+# Chosen with a colourblind simulation (#365): under protanopia, deuteranopia and
+# tritanopia every pair stays apart (_test_candy_palette). A brighter lime turns
+# into the orange under deuteranopia, so check there before changing one.
+# After a change, regenerate the HUD icons: tools/gen_candy_icons.gd.
 const COLORS: Array[Color] = [
-	Color(0.20, 0.53, 0.90), # blue     — type 0: circle
-	Color(0.95, 0.60, 0.10), # orange   — type 1: square
-	Color(0.88, 0.20, 0.60), # magenta  — type 2: triangle
-	Color(0.20, 0.88, 0.88), # cyan     — type 3: diamond
-	Color(0.95, 0.90, 0.20), # yellow   — type 4: cross
-	Color(0.88, 0.88, 0.88), # light grey — type 5: hexagon
+	Color("3387e6"), # blue    — type 0: circle
+	Color("ee7410"), # orange  — type 1: square
+	Color("e13399"), # magenta — type 2: triangle
+	Color("33e0e0"), # cyan    — type 3: diamond
+	Color("f2e633"), # yellow  — type 4: cross
+	Color("56b52a"), # lime    — type 5: hexagon
 ]
 
-const HALF: float = 28.0   # half-size of the drawable area (fits in 64px cell with padding)
+const HALF: float = CandyArt.HALF   # half-size of the drawable area (fits in 64px cell with padding)
 
 var type: int = 0
 
@@ -278,7 +281,7 @@ func _draw() -> void:
 	elif is_wildcard:
 		_draw_wildcard()
 	else:
-		_draw_shape_of_type(type, COLORS[type])
+		CandyArt.draw_candy(self, type, COLORS[type])
 		if _convert_t < 1.0:
 			_draw_convert_effect()
 		if is_glass:
@@ -314,10 +317,10 @@ func _draw_super_glow() -> void:
 # only (no glyphs), so it renders on web.
 func _draw_glass_shell() -> void:
 	var r: float = HALF * 1.07
-	var pane := Rect2(-r, -r, r * 2.0, r * 2.0)
-	draw_rect(pane, Color(0.80, 0.94, 1.0, 0.26))
-	draw_rect(pane, Color(0.10, 0.20, 0.35, 0.75), false, 4.0)
-	draw_rect(pane, Color(0.92, 0.98, 1.0, 0.95), false, 2.0)
+	var pane: PackedVector2Array = CandyArt.rounded_box(r, 6.0)
+	CandyArt.fade(self, pane, Color(0.86, 0.96, 1.0, 0.32), Color(0.62, 0.86, 1.0, 0.14), -r, r)
+	CandyArt.edge(self, pane, Color(0.06, 0.16, 0.30, 0.75), 4.0)
+	CandyArt.edge(self, pane, Color(0.92, 0.98, 1.0, 0.95), 2.0)
 	var glint := Color(1.0, 1.0, 1.0, 0.85)
 	draw_line(Vector2(-r * 0.78, -r * 0.18), Vector2(-r * 0.18, -r * 0.78), glint, 3.5, true)
 	draw_line(Vector2(-r * 0.74, r * 0.12), Vector2(r * 0.12, -r * 0.74), glint, 1.5, true)
@@ -335,9 +338,14 @@ func _draw_shiny_sparkle() -> void:
 	# Four-point starburst: two crossed lines + a small dot in the middle.
 	var arm: float = HALF * 0.26
 	var col: Color = Color(1.0, 0.92, 0.35, alpha)
-	draw_line(center + Vector2(-arm, 0), center + Vector2(arm, 0), col, 1.8, true)
-	draw_line(center + Vector2(0, -arm), center + Vector2(0, arm), col, 1.8, true)
-	draw_circle(center, 2.0, col)
+	# Dark backing so the gold also shows on the yellow and orange candies.
+	var back: Color = Color(0.30, 0.16, 0.0, 0.75)
+	for pass_i in range(2):
+		var c: Color = back if pass_i == 0 else col
+		var grow: float = 1.4 if pass_i == 0 else 0.0
+		draw_line(center + Vector2(-arm - grow, 0), center + Vector2(arm + grow, 0), c, 1.8 + grow * 2.0, true)
+		draw_line(center + Vector2(0, -arm - grow), center + Vector2(0, arm + grow), c, 1.8 + grow * 2.0, true)
+		draw_circle(center, 2.0 + grow, c)
 
 
 # Small flickering zig-zag in the top-left corner: a dark outline under a bright
@@ -391,63 +399,13 @@ func _set_convert_t(t: float) -> void:
 func _draw_convert_effect() -> void:
 	var t: float = _convert_t
 	# Old shape fading out over the new one.
-	_draw_shape_of_type(_convert_from, Color(COLORS[_convert_from], 1.0 - t))
+	CandyArt.draw_candy(self, _convert_from, COLORS[_convert_from], 1.0 - t)
 	# Expanding ring in the new color, plus a white inner pulse.
 	var nc: Color = COLORS[type]
 	draw_arc(Vector2.ZERO, HALF * (1.0 + 0.7 * t), 0.0, TAU, 32,
 			Color(nc, 0.9 * (1.0 - t)), 3.0, true)
 	draw_arc(Vector2.ZERO, HALF * (0.6 + 0.5 * t), 0.0, TAU, 32,
 			Color(1.0, 1.0, 1.0, 0.7 * (1.0 - t)), 2.0, true)
-
-
-func _draw_shape_of_type(t: int, c: Color) -> void:
-	match t:
-		0: _draw_circle_shape(c)
-		1: _draw_square(c)
-		2: _draw_triangle(c)
-		3: _draw_diamond(c)
-		4: _draw_cross(c)
-		5: _draw_hexagon(c)
-
-
-# --- Shape drawing helpers --------------------------------------------------
-
-func _draw_circle_shape(c: Color) -> void:
-	draw_circle(Vector2.ZERO, HALF, c)
-
-func _draw_square(c: Color) -> void:
-	draw_rect(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), c)
-
-func _draw_triangle(c: Color) -> void:
-	# Equilateral-ish triangle pointing up.
-	var pts: PackedVector2Array = PackedVector2Array([
-		Vector2(0.0, -HALF),
-		Vector2(HALF, HALF),
-		Vector2(-HALF, HALF),
-	])
-	draw_colored_polygon(pts, c)
-
-func _draw_diamond(c: Color) -> void:
-	var pts: PackedVector2Array = PackedVector2Array([
-		Vector2(0.0, -HALF),
-		Vector2(HALF, 0.0),
-		Vector2(0.0, HALF),
-		Vector2(-HALF, 0.0),
-	])
-	draw_colored_polygon(pts, c)
-
-func _draw_cross(c: Color) -> void:
-	# Plus/cross made of two overlapping rects.
-	var arm: float = HALF * 0.38   # half-width of each arm
-	draw_rect(Rect2(-arm, -HALF, arm * 2.0, HALF * 2.0), c)
-	draw_rect(Rect2(-HALF, -arm, HALF * 2.0, arm * 2.0), c)
-
-func _draw_hexagon(c: Color) -> void:
-	var pts: PackedVector2Array = PackedVector2Array()
-	for i in range(6):
-		var angle: float = deg_to_rad(60.0 * i - 30.0)
-		pts.append(Vector2(cos(angle), sin(angle)) * HALF)
-	draw_colored_polygon(pts, c)
 
 
 # --- Selection ring ---------------------------------------------------------
@@ -464,24 +422,29 @@ func _draw_selection_ring() -> void:
 	# Outer soft glow.
 	draw_rect(Rect2(-r - 2.0, -r - 2.0, (r + 2.0) * 2.0, (r + 2.0) * 2.0),
 			Color(1.0, 0.95, 0.35, 0.28 + 0.18 * pulse), false, thick + 3.0)
+	draw_rect(Rect2(-r, -r, r * 2.0, r * 2.0), Color(0.05, 0.12, 0.25, 0.7), false, thick + 3.0)
 	# Sharp inner ring.
 	draw_rect(Rect2(-r, -r, r * 2.0, r * 2.0),
 			Color(1.0, 0.92, 0.20, 0.85 + 0.15 * pulse), false, thick)
 
 
 # --- Blackout overlay -------------------------------------------------------
-# Dark semi-transparent fill + X marks this color as unmatchable this round.
+# Darkened candy + a light X with a dark edge marks this color as unmatchable this round.
 func _draw_blackout_overlay() -> void:
-	draw_rect(Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0), Color(0.0, 0.0, 0.0, 0.42))
-	var col := Color(0.12, 0.12, 0.18, 0.88)
+	draw_colored_polygon(CandyArt.outline(type), Color(0.02, 0.03, 0.08, 0.62))
 	var arm := HALF * 0.72
-	draw_line(Vector2(-arm, -arm), Vector2(arm, arm), col, 3.5, true)
-	draw_line(Vector2(arm, -arm), Vector2(-arm, arm), col, 3.5, true)
+	for pass_i in range(2):
+		var col: Color = Color(0.02, 0.03, 0.08, 0.95) if pass_i == 0 else Color(0.86, 0.90, 0.96, 0.92)
+		var w: float = 7.0 if pass_i == 0 else 3.0
+		draw_line(Vector2(-arm, -arm), Vector2(arm, arm), col, w, true)
+		draw_line(Vector2(arm, -arm), Vector2(-arm, arm), col, w, true)
 
 
 # --- Cotton candy visual ----------------------------------------------------
 # Animated obstacle tile. Pulsing pink halo ring makes it read as "special"
 # at a glance; the slowly rotating swirl gives the spun-sugar identity.
+static var _cloud_parts: Dictionary = {}
+
 func _draw_cotton_candy() -> void:
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var pulse: float = 0.5 + 0.5 * sin(t * 2.0)
@@ -493,20 +456,16 @@ func _draw_cotton_candy() -> void:
 	draw_arc(Vector2.ZERO, halo_r, 0.0, TAU, 32,
 			Color(1.0, 0.80, 0.92, 0.55 + 0.25 * pulse), 2.5, true)
 
-	# Rounded rect body.
-	var pink: Color = Color(1.0, 0.62, 0.78)
-	var r: float = HALF * 0.82
-	var cr: float = HALF * 0.25
-	draw_rect(Rect2(-(r - cr), -r, (r - cr) * 2.0, r * 2.0), pink)
-	draw_rect(Rect2(-r, -(r - cr), r * 2.0, (r - cr) * 2.0), pink)
-	for sx: int in [-1, 1]:
-		for sy: int in [-1, 1]:
-			draw_circle(Vector2(sx * (r - cr), sy * (r - cr)), cr, pink)
+	# Frosted cloud body.
+	if _cloud_parts.is_empty():
+		_cloud_parts = CandyArt.parts_of(CandyArt.cloud())
+	CandyArt.draw_gel(self, CandyArt.cloud(), _cloud_parts, Color(1.0, 0.86, 0.94), Color(1.0, 0.66, 0.82),
+			Color(0.98, 0.58, 0.77), Color(0.72, 0.28, 0.50), 1.0, 0.55)
 
 	# Rotating swirl — one full revolution every ~5 s, 200° arc so it reads
 	# as a sweep rather than a full ring, distinguishing it from the halo.
 	var a0: float = fmod(t * 1.25, TAU)
-	draw_arc(Vector2.ZERO, HALF * 0.32, a0, a0 + deg_to_rad(200), 14,
+	draw_arc(Vector2(0, HALF * 0.14), HALF * 0.32, a0, a0 + deg_to_rad(200), 14,
 			Color(1.0, 0.92, 0.97, 0.75), 3.0, true)
 
 
@@ -522,16 +481,22 @@ func _draw_bomb() -> void:
 	if urgent:
 		draw_circle(Vector2.ZERO, HALF * (1.15 + 0.06 * pulse), Color(1.0, 0.2, 0.1, 0.25 + 0.2 * pulse))
 
-	# Bomb body — dark charcoal circle.
-	draw_circle(Vector2.ZERO, HALF * 0.88, Color(0.18, 0.18, 0.22))
-	# Rim highlight.
-	draw_arc(Vector2.ZERO, HALF * 0.88, deg_to_rad(200), deg_to_rad(340), 16,
-			Color(0.45, 0.45, 0.55, 0.6), 2.0, true)
+	# Bomb body — glossy black orb with a cool light along the bottom edge.
+	draw_circle(Vector2(1.0, 2.5), HALF * 0.92, Color(CandyArt.SHADOW, 0.3))
+	CandyArt.draw_ball(self, HALF * 0.88, Color(0.34, 0.36, 0.44), Color(0.05, 0.05, 0.08))
+	CandyArt.draw_ball_gloss(self, HALF * 0.88, 0.55)
+	draw_arc(Vector2.ZERO, HALF * 0.76, deg_to_rad(35), deg_to_rad(145), 16,
+			Color(0.55, 0.75, 0.95, 0.45), 2.0, true)
+	draw_arc(Vector2.ZERO, HALF * 0.88, 0.0, TAU, 40, Color(0.42, 0.45, 0.55, 0.95), 1.5, true)
 
 	# Fuse — short line from the top of the body.
 	var fuse_base: Vector2 = Vector2(HALF * 0.25, -HALF * 0.82)
 	var fuse_tip: Vector2 = fuse_base + Vector2(HALF * 0.18, -HALF * 0.38)
 	draw_line(fuse_base, fuse_tip, Color(0.85, 0.65, 0.25), 2.5, true)
+	# Chrome cap where the fuse goes in.
+	var along: Vector2 = (fuse_tip - fuse_base).normalized()
+	draw_line(fuse_base - along * 3.0, fuse_base + along * 3.0, Color(0.35, 0.39, 0.46), 10.0, true)
+	draw_line(fuse_base - along * 2.0, fuse_base + along * 2.0, Color(0.86, 0.90, 0.95), 6.0, true)
 	# Spark at tip — flickers when urgent.
 	var spark_alpha: float = (0.7 + 0.3 * pulse) if urgent else 0.6
 	draw_circle(fuse_tip, 3.5, Color(1.0, 0.85, 0.2, spark_alpha))
@@ -539,31 +504,32 @@ func _draw_bomb() -> void:
 	# Countdown number centered on the body.
 	var timer_str: String = str(bomb_timer)
 	var num_color: Color = Color(1.0, 0.25, 0.1) if urgent else Color(1.0, 0.92, 0.92)
-	draw_string(ThemeDB.fallback_font, Vector2(-8.0 if bomb_timer >= 10 else -5.0, 9.0),
-			timer_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, num_color)
+	var num_pos := Vector2(-HALF, 9.0)
+	draw_string_outline(ThemeDB.fallback_font, num_pos, timer_str, HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0, 22, 5, Color(0.03, 0.03, 0.06))
+	draw_string(ThemeDB.fallback_font, num_pos, timer_str, HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0, 22, num_color)
 
 
 # --- Stone visual -----------------------------------------------------------
-# Grey rounded block with a light top-left bevel. Each hit taken adds a crack
+# Polished grey block. Each hit taken adds a crack
 # line and darkens the face, so the stage reads at a glance: intact, cracked,
 # badly cracked. Small pips along the bottom show hits left. Lines and rects
 # only (no glyphs), so it renders on web.
+static var _stone_parts: Dictionary = {}
+
 func _draw_stone() -> void:
 	var taken: int = clampi(stone_max - stone_hp, 0, STONE_MAX_HP - 1)
 	var shade: float = 0.62 - 0.07 * float(taken)
 	var body: Color = Color(shade, shade, shade + 0.04)
-	var r: float = HALF * 0.9
-	var cr: float = HALF * 0.22
-	draw_rect(Rect2(-(r - cr), -r, (r - cr) * 2.0, r * 2.0), body)
-	draw_rect(Rect2(-r, -(r - cr), r * 2.0, (r - cr) * 2.0), body)
-	for sx: int in [-1, 1]:
-		for sy: int in [-1, 1]:
-			draw_circle(Vector2(sx * (r - cr), sy * (r - cr)), cr, body)
-	# Bevel highlight on the top-left edges, shadow on the bottom-right.
-	draw_line(Vector2(-r + cr, -r + 1.5), Vector2(r - cr, -r + 1.5), Color(1, 1, 1, 0.35), 3.0, true)
-	draw_line(Vector2(-r + 1.5, -r + cr), Vector2(-r + 1.5, r - cr), Color(1, 1, 1, 0.25), 3.0, true)
-	draw_line(Vector2(-r + cr, r - 1.5), Vector2(r - cr, r - 1.5), Color(0, 0, 0, 0.35), 3.0, true)
-	draw_line(Vector2(r - 1.5, -r + cr), Vector2(r - 1.5, r - cr), Color(0, 0, 0, 0.30), 3.0, true)
+	# Polished marble: a glossy block with two pale veins.
+	var pts: PackedVector2Array = CandyArt.rounded_box(HALF * 0.9, HALF * 0.24)
+	if _stone_parts.is_empty():
+		_stone_parts = CandyArt.parts_of(pts)
+	CandyArt.draw_gel(self, pts, _stone_parts, body.lightened(0.35), body, body.darkened(0.14), body.darkened(0.6), 1.0, 0.42)
+	var vein := Color(1.0, 1.0, 1.0, 0.28)
+	draw_polyline(PackedVector2Array([Vector2(-HALF * 0.8, -HALF * 0.35), Vector2(-HALF * 0.3, -HALF * 0.15),
+		Vector2(0.0, HALF * 0.25), Vector2(HALF * 0.45, HALF * 0.4)]), vein, 1.5, true)
+	draw_polyline(PackedVector2Array([Vector2(HALF * 0.25, -HALF * 0.8), Vector2(HALF * 0.4, -HALF * 0.35),
+		Vector2(HALF * 0.8, -HALF * 0.1)]), vein, 1.5, true)
 	var crack: Color = Color(0.12, 0.12, 0.15, 0.95)
 	if taken >= 1:
 		draw_polyline(PackedVector2Array([
@@ -582,8 +548,7 @@ func _draw_stone() -> void:
 
 # --- Wildcard visual --------------------------------------------------------
 # Six rainbow wedges (one per candy color) rotated slowly inside a pulsing
-# white halo. The hexagon outline echoes the standard hex tile so wildcards
-# read as "candy-shaped" rather than "alien object." Distinct at a glance from
+# white halo, under a soap-bubble shell. Distinct at a glance from
 # super candy (yellow ring + rainbow wedges via _draw_wildcard_wedges) and
 # shiny (gold sparkle corner).
 func _draw_wildcard() -> void:
@@ -597,7 +562,7 @@ func _draw_wildcard() -> void:
 	_draw_wildcard_wedges()
 
 
-# Interior rainbow wedges + center dot + hex outline, no outer halo. Shared by
+# Interior rainbow wedges + bubble shell, no outer halo. Shared by
 # the plain wildcard tile and the super-candy tile (which adds the yellow super
 # glow on top instead of the white wildcard halo).
 func _draw_wildcard_wedges() -> void:
@@ -618,13 +583,9 @@ func _draw_wildcard_wedges() -> void:
 			pts.append(Vector2(cos(a), sin(a)) * HALF)
 		draw_colored_polygon(pts, COLORS[i])
 
-	# White center dot — keeps the tile readable when the wedges blur together.
-	draw_circle(Vector2.ZERO, HALF * 0.22, Color(1.0, 1.0, 1.0, 0.92))
-
-	# Crisp dark hexagonal outline to define the tile boundary.
-	var outline: PackedVector2Array = PackedVector2Array()
-	for i in range(6):
-		var angle: float = deg_to_rad(60.0 * i - 30.0)
-		outline.append(Vector2(cos(angle), sin(angle)) * HALF)
-	outline.append(outline[0])
-	draw_polyline(outline, Color(0.10, 0.10, 0.14, 0.65), 2.0, true)
+	# Soap bubble: a clear shell over the colours, darker at the edge, with a bright
+	# spot in the middle that keeps the tile readable while the wedges turn.
+	CandyArt.draw_ball(self, HALF, Color(1.0, 1.0, 1.0, 0.40), Color(0.05, 0.10, 0.30, 0.12))
+	draw_circle(Vector2.ZERO, HALF * 0.20, Color(1.0, 1.0, 1.0, 0.92))
+	CandyArt.draw_ball_gloss(self, HALF, 0.75)
+	draw_arc(Vector2.ZERO, HALF, 0.0, TAU, 40, Color(0.08, 0.12, 0.30, 0.85), 2.0, true)
