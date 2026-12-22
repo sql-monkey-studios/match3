@@ -414,6 +414,19 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Gold Seam (#119): each broken stone pays 2 gold with a 1 in 4 chance, once per
+	# copy (Board._stone_gold). Name, cost and odds are placeholders; the numbers live
+	# in RunData.GOLD_SEAM_*.
+	list.append({
+		"id": "gold_seam",
+		"name": "Gold Seam",
+		"description": "Each broken stone has a 1 in 4 chance to pay 2 gold, rolled once per copy. Stones come from Stonemason.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "gold_seam",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	return list
 
 
