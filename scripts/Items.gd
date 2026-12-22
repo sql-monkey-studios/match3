@@ -414,6 +414,19 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Shard Seeker (#125): glass shards prefer neighbouring glass, and each copy adds
+	# one shard to every shatter (Glass.resolve extra_shards / prefer_glass, fed from
+	# Board._shatter_glass). Name, cost and rarity are placeholders.
+	list.append({
+		"id": "shard_seeker",
+		"name": "Shard Seeker",
+		"description": "Glass shards prefer neighbouring glass, so chains grow. Each copy adds one more shard to every shatter. Glass comes from Glassblower and Geode.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "shard_seeker",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
 	# Gold Seam (#119): each broken stone pays 2 gold with a 1 in 4 chance, once per
 	# copy (Board._stone_gold). Name, cost and odds are placeholders; the numbers live
 	# in RunData.GOLD_SEAM_*.

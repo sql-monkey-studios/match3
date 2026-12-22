@@ -2785,7 +2785,10 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 	var is_glass: Callable = func(c: Vector2i) -> bool:
 		var t = grid[c.x][c.y]
 		return t != null and (t as Tile).is_glass
-	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget)
+	# Shard Seeker (#125): each copy adds a shard to every shatter, and shards
+	# prefer neighbouring glass.
+	var seekers: int = RunData.count_permanent("shard_seeker")
+	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget, Callable(), seekers, seekers > 0)
 	for c in res.shattered:
 		shattered[c] = true
 	_glass_budget -= res.shattered.size()

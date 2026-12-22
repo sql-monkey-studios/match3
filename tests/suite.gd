@@ -64,6 +64,7 @@ func run() -> int:
 	_test_lightning_board()
 	_test_stone()
 	_test_glass()
+	_test_shard_seeker()
 	_test_geode()
 	_test_gold_seam()
 	_test_seeds()
@@ -5430,3 +5431,82 @@ func _test_glass_save() -> void:
 	_free_board_tiles(rb2)
 	rb.free()
 	rb2.free()
+
+
+# --- Shard Seeker (#125): shards prefer glass, each copy adds a shard ----------------
+func _test_shard_seeker() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_black: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+
+	var item: Dictionary = Items.by_id("shard_seeker")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "shard_seeker"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"shard seeker: an uncommon 45g permanent item", str(item))
+
+	# Pure core: extra shards come on top of the roll, and may pass SHARDS_MAX.
+	var origin := Vector2i(3, 3)
+	var never: Callable = func(_c: Vector2i) -> bool: return false
+	var one: Callable = func() -> int: return 1
+	var three: Callable = func() -> int: return 3
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, one, 2).hits.size() == 3,
+		"shard seeker: 2 extra shards turn a 1-shard roll into 3 hits")
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, three, 2).hits.size() == 5,
+		"shard seeker: extra shards pass the usual maximum of 3")
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, three, 0).hits.size() == 3
+		and Glass.resolve([origin], _all_neighbours_plain, never, 10, three, -4).hits.size() == 3,
+		"shard seeker: no extra shards without copies, and a negative count adds none")
+	_check(Glass.resolve([Vector2i(0, 0)], _all_neighbours_plain, never, 10, three, 5).hits.size() == 3,
+		"shard seeker: extra shards still need distinct cells (a corner has 3 neighbours)")
+
+	# Glass preference: with one glass neighbour a single shard always finds it.
+	var glass_cell := Vector2i(4, 4)
+	var is_glass: Callable = func(c: Vector2i) -> bool: return c == glass_cell
+	var found: bool = true
+	var plain_misses: bool = false
+	for sd in range(1, 31):
+		seed(sd)
+		var seeking: Dictionary = Glass.resolve([origin], _all_neighbours_plain, is_glass, 10, one, 0, true)
+		found = found and seeking.hits.has(glass_cell)
+		seed(sd)
+		plain_misses = plain_misses or not Glass.resolve([origin], _all_neighbours_plain, is_glass, 10, one).hits.has(glass_cell)
+	_check(found, "shard seeker: a shard always picks the neighbouring glass first")
+	_check(plain_misses, "shard seeker: without the item the same shard is random and misses the glass")
+	# No glass neighbour (or the cap is spent so glass is no target): any target.
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, one, 0, true).hits.size() == 1,
+		"shard seeker: with no glass around a shard hits any target")
+	var shells: Dictionary = {}
+	for d in Lightning.DIRS8:
+		shells[origin + d] = true
+	var chain: Dictionary = Glass.resolve([origin], _all_neighbours_plain,
+		func(c: Vector2i) -> bool: return shells.has(c), 10, three, 0, true)
+	_check(chain.shattered.size() > 1 and chain.shattered.size() <= 10, "shard seeker: shards seeking glass grow a chain, still capped at 10")
+
+	# Board wiring: the item's copies feed _shatter_glass.
+	var b: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b.grid[x][y] as Tile).is_glass:
+				(b.grid[x][y] as Tile).set_glass(false)
+	b.spawn_glass(Vector2i(3, 3))
+	b.spawn_glass(Vector2i(4, 4))
+	var board_ok: bool = true
+	for sd in range(1, 11):
+		seed(sd)
+		RunData.permanent_items = ["shard_seeker"]
+		var wave: Dictionary = _lightning_wave()
+		b._glass_budget = Glass.SHATTERS_PER_MOVE
+		var hits: Array = b._shatter_glass([Vector2i(3, 3)], wave)
+		# The shell next door breaks; the first shatter threw 2 to 4 shards (roll + 1).
+		board_ok = board_ok and hits.has(Vector2i(4, 4)) and b._glass_budget <= 8
+		for c in [Vector2i(3, 3), Vector2i(4, 4)]:
+			if not (b.grid[c.x][c.y] as Tile).is_glass:
+				b.spawn_glass(c)
+	_check(board_ok, "shard seeker: on the board a shard from an owned item breaks the neighbouring shell")
+	_free_board_tiles(b)
+
+	RunData.permanent_items = saved_items
+	RunData.round_stats = saved_rs
+	RunData.blackout_color = saved_black

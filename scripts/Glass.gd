@@ -28,10 +28,15 @@ static func roll_shards() -> int:
 # not shattered at all.
 # is_target / is_glass: Callable(Vector2i) -> bool. roll: Callable() -> int,
 # clamped to SHARDS_MIN..SHARDS_MAX.
+# Seekers (#125): extra_shards is added on top of the clamped roll (one per Shard
+# Seeker copy, so the total may pass SHARDS_MAX); prefer_glass makes a shard pick
+# among the glass cells `is_target` accepts whenever there is one, and any
+# target only when there is none.
 # Returns {"shattered": [cell, ...], "hits": [cell, ...], "paths": [[from, to], ...]}
 # with one path per hit.
 static func resolve(origins: Array, is_target: Callable, is_glass: Callable,
-		budget: int, roll: Callable = Callable()) -> Dictionary:
+		budget: int, roll: Callable = Callable(), extra_shards: int = 0,
+		prefer_glass: bool = false) -> Dictionary:
 	var shattered: Array = []
 	var hits: Array = []
 	var paths: Array = []
@@ -48,7 +53,7 @@ static func resolve(origins: Array, is_target: Callable, is_glass: Callable,
 		var origin: Vector2i = queue.pop_front()
 		shattered.append(origin)
 		var shards: int = clampi(int(roll.call()) if roll.is_valid() else roll_shards(),
-				SHARDS_MIN, SHARDS_MAX)
+				SHARDS_MIN, SHARDS_MAX) + maxi(0, extra_shards)
 		for _s in range(shards):
 			var options: Array = []
 			for d in Lightning.DIRS8:
@@ -57,6 +62,10 @@ static func resolve(origins: Array, is_target: Callable, is_glass: Callable,
 					options.append(n)
 			if options.is_empty():
 				break
+			if prefer_glass:
+				var glass_options: Array = options.filter(func(o: Vector2i) -> bool: return is_glass.call(o))
+				if not glass_options.is_empty():
+					options = glass_options
 			var pick: Vector2i = options[randi() % options.size()]
 			taken[pick] = true
 			hits.append(pick)
