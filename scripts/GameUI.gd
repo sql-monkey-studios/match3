@@ -58,14 +58,9 @@ static func shape_icon_bbcode(tile_type: int, size: int = 24) -> String:
 
 
 static func shape_color_hex(tile_type: int) -> String:
-	match tile_type:
-		0: return "#3387e6"  # blue   — circle
-		1: return "#f2991a"  # orange — square
-		2: return "#e13399"  # magenta — triangle
-		3: return "#33e0e0"  # cyan   — diamond
-		4: return "#f2e633"  # yellow — cross
-		5: return "#e0e0e0"  # grey   — hexagon
-	return "#ffffff"
+	if tile_type < 0 or tile_type >= Tile.COLORS.size():
+		return "#ffffff"
+	return "#" + Tile.COLORS[tile_type].to_html(false)
 
 
 static func rarity_color(rarity: String) -> Color:

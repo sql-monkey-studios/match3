@@ -89,6 +89,7 @@ func run() -> int:
 	_test_joker_hud_bonus_slots_wired()
 	_test_boss_banner_clears_joker_row()
 	_test_candy_shapes_distinct()
+	_test_candy_palette()
 	_test_call_screen()
 	_test_call_screen_node()
 	_test_call_screen_ui()
@@ -582,7 +583,7 @@ const OLD_HUD: Dictionary = {
 	"defuse_bombs": {"target": 6, "hud": ["[color=#ff4444][B][/color] Defused  0 / 6", "[color=#ff4444][B][/color] Defused  5 / 6", "[color=#ff4444][B][/color] Defused  6 / 6 [x]"]},
 	"jelly": {"target": 14, "hud": ["[color=#88ccff]Jelly[/color]  0 / 14", "[color=#88ccff]Jelly[/color]  13 / 14", "[color=#88ccff]Jelly[/color]  14 / 14 [x]"]},
 	"long_match": {"target": 5, "hud": ["[color=#99ffcc]Long Matches[/color]  0 / 5", "[color=#99ffcc]Long Matches[/color]  4 / 5", "[color=#99ffcc]Long Matches[/color]  5 / 5 [x]"]},
-	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]0/4[/color][/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]3/4[/color][/nobr]", "[color=#88ff99]Rainbow complete [x][/color]"]},
+	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#ee7410]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#56b52a]0/4[/color][/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#ee7410]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#56b52a]3/4[/color][/nobr]", "[color=#88ff99]Rainbow complete [x][/color]"]},
 	"super_activation": {"target": 4, "hud": ["[color=#ffdd88]Supers[/color]  0 / 4", "[color=#ffdd88]Supers[/color]  3 / 4", "[color=#ffdd88]Supers[/color]  4 / 4 [x]"]},
 	"wave_score": {"target": 150, "hud": ["[color=#ffcc66]Best Wave[/color]  0 / 150", "[color=#ffcc66]Best Wave[/color]  149 / 150", "[color=#ffcc66]Best Wave[/color]  150 / 150 [x]"]},
 }
@@ -906,9 +907,8 @@ func _test_catalogs() -> void:
 # --- #168 colorblind accessibility: every candy type has its own shape ------
 
 # Colour alone must never be the only difference between candy types: each type
-# keeps a distinct shape name, glyph and HUD icon, and a distinct colour. The
-# per-type draw call in Tile._draw is checked by source so a copy-paste of one
-# shape onto two types fails here.
+# keeps a distinct shape name, glyph and HUD icon, a distinct colour and a
+# distinct outline on the board.
 func _test_candy_shapes_distinct() -> void:
 	var names: Dictionary = {}
 	var symbols: Dictionary = {}
@@ -928,14 +928,76 @@ func _test_candy_shapes_distinct() -> void:
 			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.3:
 				colors_ok = false
 	_check(colors_ok, "candy shapes: six clearly different colours")
-	var src: String = FileAccess.get_file_as_string("res://scripts/Tile.gd")
-	var calls: Dictionary = {}
-	for line in src.split("\n"):
-		var l: String = line.strip_edges()
-		for n in range(6):
-			if l.begins_with("%d: _draw_" % n):
-				calls[l.substr(3)] = true
-	_check(calls.size() == 6, "candy shapes: Tile._draw uses a different draw call for each type", str(calls.keys()))
+	# Colour is not the only difference: overlay any two outlines and a good part
+	# of them must not overlap.
+	var worst: float = 1.0
+	for i in range(6):
+		for j in range(i + 1, 6):
+			worst = minf(worst, _outline_difference(CandyArt.outline(i), CandyArt.outline(j)))
+	_check(worst > 0.10, "candy shapes: six clearly different outlines", "closest pair differs by %.2f" % worst)
+
+
+# Share of the combined area that only one of the two outlines covers.
+func _outline_difference(a: PackedVector2Array, b: PackedVector2Array) -> float:
+	var both: float = 0.0
+	for p in Geometry2D.intersect_polygons(a, b):
+		both += _polygon_area(p)
+	var total: float = _polygon_area(a) + _polygon_area(b) - both
+	return 1.0 - both / total
+
+
+func _polygon_area(p: PackedVector2Array) -> float:
+	var sum: float = 0.0
+	for i in range(p.size()):
+		sum += p[i].cross(p[(i + 1) % p.size()])
+	return absf(sum) * 0.5
+
+
+# --- #365 glossy candies -----------------------------------------------------
+
+# Colour blindness as RGB matrices in linear light (Machado et al. 2009, full
+# strength).
+const CVD: Dictionary = {
+	"normal": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+	"protanopia": [Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)],
+	"deuteranopia": [Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.011820, 0.042940, 0.968881)],
+	"tritanopia": [Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.303900)],
+}
+
+func _lab_as_seen(c: Color, vision: String) -> Vector3:
+	var l: Color = c.srgb_to_linear()
+	var rgb := Vector3(l.r, l.g, l.b)
+	var m: Array = CVD[vision]
+	var v := Vector3(clampf(m[0].dot(rgb), 0, 1), clampf(m[1].dot(rgb), 0, 1), clampf(m[2].dot(rgb), 0, 1))
+	var xyz := Vector3(v.dot(Vector3(0.4124, 0.3576, 0.1805)) / 0.9505, v.dot(Vector3(0.2126, 0.7152, 0.0722)), v.dot(Vector3(0.0193, 0.1192, 0.9505)) / 1.089)
+	for i in range(3):
+		xyz[i] = pow(xyz[i], 1.0 / 3.0) if xyz[i] > 0.008856 else 7.787 * xyz[i] + 16.0 / 116.0
+	return Vector3(116.0 * xyz.y - 16.0, 500.0 * (xyz.x - xyz.y), 200.0 * (xyz.y - xyz.z))
+
+
+func _palette_worst(colors: Array, vision: String) -> float:
+	var worst: float = INF
+	for i in range(colors.size()):
+		for j in range(i + 1, colors.size()):
+			worst = minf(worst, _lab_as_seen(colors[i], vision).distance_to(_lab_as_seen(colors[j], vision)))
+	return worst
+
+
+func _test_candy_palette() -> void:
+	for vision in CVD:
+		var worst: float = _palette_worst(Tile.COLORS, vision)
+		_check(worst >= 15.0, "candy palette: every pair stays apart (%s)" % vision, "closest pair %.1f" % worst)
+	# The check has teeth: a brighter lime next to the old orange fails it.
+	_check(_palette_worst([Color("f2991a"), Color("7ed321")], "deuteranopia") < 10.0, "candy palette: the check catches a lime that reads as orange")
+	for t in range(6):
+		var c: Color = Tile.COLORS[t]
+		_check(GameUI.shape_color_hex(t) == "#" + c.to_html(false), "candy palette: HUD text colour matches the board (%s)" % GameUI.shape_name(t))
+		var svg: String = FileAccess.get_file_as_string(GameUI.shape_icon_path(t)).replace("\r\n", "\n")
+		_check(svg == CandyArt.icon_svg(t, c), "candy palette: the HUD icon is up to date (%s)" % GameUI.shape_name(t), "run tools/gen_candy_icons.gd")
+		for well in ["well_top", "well_bottom"]:
+			for mood in AeroStyle.MOODS:
+				_check(_contrast(c, Color(AeroStyle.color(well, mood), 1.0)) >= 1.5, "candy palette: %s shows on the %s %s" % [GameUI.shape_name(t), mood, well])
+	_check(GameUI.shape_color_hex(-1) == "#ffffff" and GameUI.shape_color_hex(6) == "#ffffff", "candy palette: unknown types stay white")
 
 
 func _all_files_exist(paths: Array) -> bool:

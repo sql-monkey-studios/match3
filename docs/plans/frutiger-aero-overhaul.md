@@ -165,7 +165,7 @@ SFX stays separate, next to #171 / #170. `DebugMenu` is out of scope (dev only).
 
 - **D1. Mood:** day by default, plain Day / Night toggle in Settings. No clock-following.
 - **D2. Candies:** drawn in code now; painted sprites can replace them later behind the same `Tile` API.
-- **D3. Hexagon:** lime green, checked against yellow and cyan under a colourblind simulation in ticket 2.
+- **D3. Hexagon:** lime green `#56b52a`, with orange moved to `#ee7410` (#365). The mockup's `#7ed321` reads as orange under deuteranopia. The test suite checks every pair.
 - **D4. Font:** Nunito (OFL, Latin-1 covered).
 - **D5. Timing:** started 2026-12-22.
 
