@@ -37,6 +37,7 @@ func run() -> int:
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_aero_theme()
+	_test_aero_backdrop()
 	_test_aero_text_fit()
 	_test_mood_setting()
 	_test_items_hint_underline()
@@ -1531,11 +1532,12 @@ func _test_aero_theme() -> void:
 	var bases: Dictionary = {
 		"PrimaryButton": "Button", "SecondaryButton": "Button", "QuietButton": "Button",
 		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
+		"SheetPanelContainer": "PanelContainer", "GlassToggle": "CheckButton",
 		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
 	}
 	for v in bases:
 		_check(theme.get_type_variation_base(v) == bases[v], "aero: variation %s is registered" % v)
-	for t in ["Label", "Button", "Panel", "PanelContainer"]:
+	for t in ["Label", "Button", "Panel", "PanelContainer", "CheckButton"]:
 		_check(theme.get_color_list(t).is_empty() and theme.get_stylebox_list(t).is_empty(), "aero: plain %s keeps its look" % t)
 
 	# (The live switch on screen is the scenario runner's theme_live check: this
@@ -1572,6 +1574,37 @@ func _test_aero_theme() -> void:
 		if not normal.has_char(ch.unicode_at(0)):
 			missing += ch
 	_check(missing == "", "aero: the font covers Latin-1", missing)
+
+
+# The backdrop (#366): text on it stays readable, and nothing it does touches the
+# game's own random numbers.
+func _test_aero_backdrop() -> void:
+	for mood in AeroStyle.MOODS:
+		var ink: Color = AeroStyle.color("ink", mood)
+		for token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low", "sheet_top", "sheet_bottom"]:
+			_check(_contrast(ink, AeroStyle.color(token, mood)) >= 4.5, "aero: %s text on %s" % [mood, token], "%.2f" % _contrast(ink, AeroStyle.color(token, mood)))
+		for token in ["sheet_top", "sheet_bottom"]:
+			_check(AeroStyle.color(token, mood).a == 1.0, "aero: a modal's sheet is solid (%s)" % mood)
+
+	seed(7)
+	var want: int = randi()
+	seed(7)
+	var sky := AeroBackdrop.new()
+	_check(randi() == want, "backdrop: leaves the game's random numbers alone")
+	_check(sky.layer < 0, "backdrop: draws behind the screen")
+	var ok: bool = true
+	for b in sky._bubbles:
+		for t in [0.0, 13.0, 500.0]:
+			var y: float = AeroBackdrop.bubble_position(b, t).y
+			ok = ok and y >= -b.r - 0.01 and y <= AeroBackdrop.SIZE.y + b.r + 0.01
+		ok = ok and AeroBackdrop.bubble_position(b, 1.0).y != AeroBackdrop.bubble_position(b, 2.0).y
+	_check(ok, "backdrop: bubbles move and always come back into view")
+	sky.free()
+
+	# An old hidden copy of the menu lived in the scene file; the sky would show it.
+	var menu: Node = load("res://scenes/StartMenu.tscn").instantiate()
+	_check(menu.get_child_count() == 0, "title: the scene file adds nothing under the menu")
+	menu.free()
 
 
 func _contrast(a: Color, b: Color) -> float:
