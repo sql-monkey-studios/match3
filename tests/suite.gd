@@ -5477,12 +5477,26 @@ func _test_shard_seeker() -> void:
 	# No glass neighbour (or the cap is spent so glass is no target): any target.
 	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, one, 0, true).hits.size() == 1,
 		"shard seeker: with no glass around a shard hits any target")
-	var shells: Dictionary = {}
-	for d in Lightning.DIRS8:
-		shells[origin + d] = true
-	var chain: Dictionary = Glass.resolve([origin], _all_neighbours_plain,
-		func(c: Vector2i) -> bool: return shells.has(c), 10, three, 0, true)
-	_check(chain.shattered.size() > 1 and chain.shattered.size() <= 10, "shard seeker: shards seeking glass grow a chain, still capped at 10")
+	# The 10 shatters per move cap holds with extra shards and the preference: every
+	# cell is glass, the budget is small, and nothing past it breaks.
+	var capped: bool = true
+	for sd in range(1, 21):
+		seed(sd)
+		var all_glass: Dictionary = Glass.resolve([origin], _all_neighbours_plain, _all_neighbours_plain, 3, three, 2, true)
+		var broken: Dictionary = {origin: true}
+		for h in all_glass.hits:
+			broken[h] = true
+		var glass_hits: int = all_glass.hits.size()
+		capped = capped and all_glass.shattered.size() == 3 and glass_hits >= 2
+		# Once the budget is spent a shard may only hit a cell that is not glass: with
+		# every cell glass, hits are exactly the shells that were broken (budget 3, so 2
+		# beyond the origin) and nothing more.
+		capped = capped and glass_hits == 2 and broken.size() == 3
+	_check(capped, "shard seeker: extra shards and the preference still stop at the shatter cap")
+	var wide: Dictionary = Glass.resolve([origin], _all_neighbours_plain,
+		func(c: Vector2i) -> bool: return c.x == 4 and c.y == 4, 1, three, 2, true)
+	_check(wide.shattered == [origin] and not wide.hits.has(Vector2i(4, 4)) and wide.hits.size() == 5,
+		"shard seeker: with the cap spent shards skip glass and hit other cells")
 
 	# Board wiring: the item's copies feed _shatter_glass.
 	var b: Board = _stone_board()
@@ -5500,11 +5514,26 @@ func _test_shard_seeker() -> void:
 		b._glass_budget = Glass.SHATTERS_PER_MOVE
 		var hits: Array = b._shatter_glass([Vector2i(3, 3)], wave)
 		# The shell next door breaks; the first shatter threw 2 to 4 shards (roll + 1).
-		board_ok = board_ok and hits.has(Vector2i(4, 4)) and b._glass_budget <= 8
+		board_ok = board_ok and hits.has(Vector2i(4, 4)) and b._glass_budget == 8
 		for c in [Vector2i(3, 3), Vector2i(4, 4)]:
 			if not (b.grid[c.x][c.y] as Tile).is_glass:
 				b.spawn_glass(c)
 	_check(board_ok, "shard seeker: on the board a shard from an owned item breaks the neighbouring shell")
+	# Each copy adds a shard: a lone shell next to plain candies throws 1 + copies at least.
+	var min_hits: Array = []
+	for copies in [0, 1, 2]:
+		RunData.permanent_items = []
+		for _i in range(copies):
+			RunData.permanent_items.append("shard_seeker")
+		var least: int = 99
+		for sd in range(1, 21):
+			seed(sd)
+			(b.grid[4][4] as Tile).set_glass(false)
+			var lone: Dictionary = _lightning_wave()
+			b._glass_budget = Glass.SHATTERS_PER_MOVE
+			least = mini(least, b._shatter_glass([Vector2i(3, 3)], lone).size())
+		min_hits.append(least)
+	_check(min_hits == [1, 2, 3], "shard seeker: each copy adds one shard to a shatter", str(min_hits))
 	_free_board_tiles(b)
 
 	RunData.permanent_items = saved_items
