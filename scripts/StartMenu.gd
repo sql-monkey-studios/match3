@@ -5,9 +5,9 @@ extends Control
 # scene importer can't strip nodes it doesn't recognize.
 #
 # Layout:
-#   Background  — full-screen ColorRect matching the game's clear color
+#   AeroBackdrop — animated sky (#366), day or night
 #   CenterContainer (full-screen) → VBoxContainer:
-#       TitleLabel        "Match 3"
+#       TitleRow          "Match 3" between two trios of candies
 #       SubtitleLabel     "A Roguelike Match-3 Game"
 #       Spacer
 #       NewGameButton     always enabled
@@ -38,12 +38,7 @@ func _ready() -> void:
 	anchor_right  = 1.0
 	anchor_bottom = 1.0
 
-	# --- Background -----------------------------------------------------------
-	var bg := ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.12, 0.13, 0.18, 1)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	add_child(AeroBackdrop.new())
 
 	# --- Centered VBox --------------------------------------------------------
 	var center := CenterContainer.new()
@@ -52,33 +47,39 @@ func _ready() -> void:
 	add_child(center)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 14)
 	center.add_child(vbox)
 
-	# Title
+	# Title between two trios of candies
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 28)
+	vbox.add_child(title_row)
+	title_row.add_child(_candy_trio([0, 4, 2]))
 	var title := Label.new()
 	title.text = "Match 3"
-	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
-	title.add_theme_font_size_override("font_size", 56)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.custom_minimum_size   = Vector2(420, 0)
-	vbox.add_child(title)
+	title.theme_type_variation = "ScreenTitle"
+	title.add_theme_font_size_override("font_size", 76)
+	title_row.add_child(title)
+	title_row.add_child(_candy_trio([5, 1, 3]))
 
 	# Subtitle
 	var subtitle := Label.new()
 	subtitle.text = "A Roguelike Match-3 Game"
-	subtitle.add_theme_color_override("font_color", Color(0.65, 0.70, 0.85, 1))
+	subtitle.theme_type_variation = "GlassLabel"
 	subtitle.add_theme_font_size_override("font_size", 20)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(subtitle)
 
 	# Spacer
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 28)
+	spacer.custom_minimum_size = Vector2(0, 10)
 	vbox.add_child(spacer)
 
 	# New Game button
 	_new_game_button = Button.new()
+	_new_game_button.theme_type_variation = "PrimaryButton"
+	_new_game_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_new_game_button.text = "New Game"
 	_new_game_button.custom_minimum_size = Vector2(420, 62)
 	_new_game_button.add_theme_font_size_override("font_size", 24)
@@ -87,6 +88,8 @@ func _ready() -> void:
 
 	# Continue button
 	_continue_button = Button.new()
+	_continue_button.theme_type_variation = "SecondaryButton"
+	_continue_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_continue_button.custom_minimum_size = Vector2(420, 62)
 	_continue_button.add_theme_font_size_override("font_size", 24)
 	_continue_button.pressed.connect(_on_continue_pressed)
@@ -96,10 +99,11 @@ func _ready() -> void:
 	# Sized smaller than New Game / Continue (secondary action) but bigger
 	# text than Debug Menu (it's user-facing, not dev-only).
 	var htp_btn := Button.new()
+	htp_btn.theme_type_variation = "QuietButton"
+	htp_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	htp_btn.text = "How to Play"
 	htp_btn.custom_minimum_size = Vector2(420, 46)
 	htp_btn.add_theme_font_size_override("font_size", 20)
-	htp_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
 	htp_btn.pressed.connect(_on_how_to_play_pressed)
 	vbox.add_child(htp_btn)
 
@@ -107,46 +111,46 @@ func _ready() -> void:
 	# joker / item / voucher descriptions (base points, cascade, super, etc.).
 	# Same visual weight as How to Play.
 	var glossary_btn := Button.new()
+	glossary_btn.theme_type_variation = "QuietButton"
+	glossary_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	glossary_btn.text = "Glossary"
 	glossary_btn.custom_minimum_size = Vector2(420, 46)
 	glossary_btn.add_theme_font_size_override("font_size", 20)
-	glossary_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
 	glossary_btn.pressed.connect(_on_glossary_pressed)
 	vbox.add_child(glossary_btn)
 
 	# Settings button — opens the Settings screen (home of the idle-hint toggle, #159).
 	var settings_btn := Button.new()
+	settings_btn.theme_type_variation = "QuietButton"
+	settings_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_btn.name = "SettingsButton"
 	settings_btn.text = "Settings"
 	settings_btn.custom_minimum_size = Vector2(420, 46)
 	settings_btn.add_theme_font_size_override("font_size", 20)
-	settings_btn.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95, 1))
 	settings_btn.pressed.connect(func(): get_tree().change_scene_to_file(SETTINGS_SCENE))
 	vbox.add_child(settings_btn)
 
 	# Debug Menu button — only visible when DEBUG_MENU_ENABLED is true.
 	var debug_btn := Button.new()
+	debug_btn.theme_type_variation = "QuietButton"
+	debug_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	debug_btn.text = "Debug Menu"
 	debug_btn.custom_minimum_size = Vector2(420, 46)
 	debug_btn.add_theme_font_size_override("font_size", 18)
-	debug_btn.add_theme_color_override("font_color", Color(0.55, 0.80, 0.65, 1))
 	debug_btn.pressed.connect(_on_debug_menu_pressed)
 	debug_btn.visible = RunData.DEBUG_MENU_ENABLED
 	vbox.add_child(debug_btn)
 
 	# Quit button — desktop only. On web the player just closes the tab, and
 	# get_tree().quit() is a no-op in the browser anyway, so we omit the button
-	# (and its leading separator) entirely on the web export.
+	# entirely on the web export.
 	if not OS.has_feature("web"):
-		var sep := HSeparator.new()
-		sep.add_theme_constant_override("separation", 8)
-		vbox.add_child(sep)
-
 		var quit_btn := Button.new()
+		quit_btn.theme_type_variation = "QuietButton"
+		quit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		quit_btn.text = "Quit"
 		quit_btn.custom_minimum_size = Vector2(420, 46)
 		quit_btn.add_theme_font_size_override("font_size", 18)
-		quit_btn.add_theme_color_override("font_color", Color(0.65, 0.55, 0.55, 1))
 		quit_btn.pressed.connect(func(): get_tree().quit())
 		vbox.add_child(quit_btn)
 
@@ -156,10 +160,11 @@ func _ready() -> void:
 	ver.anchor_top    = 1.0
 	ver.anchor_right  = 1.0
 	ver.anchor_bottom = 1.0
-	ver.offset_left   = -240.0
+	ver.offset_left   = -252.0
 	ver.offset_top    = -36.0
+	ver.offset_right  = -12.0
 	ver.text          = "match3 prototype  •  Round 1+"
-	ver.add_theme_color_override("font_color", Color(0.45, 0.48, 0.60, 1))
+	ver.theme_type_variation = "GlassLabel"
 	ver.add_theme_font_size_override("font_size", 14)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -177,7 +182,7 @@ func _ready() -> void:
 	build.offset_top    = -36.0
 	build.offset_right  = 240.0
 	build.text          = "version %s" % RunData.VERSION
-	build.add_theme_color_override("font_color", Color(0.45, 0.48, 0.60, 1))
+	build.theme_type_variation = "GlassLabel"
 	build.add_theme_font_size_override("font_size", 14)
 	build.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	build.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -185,6 +190,22 @@ func _ready() -> void:
 
 	_refresh_continue_button()
 	PlaytestBoot.screen_ready(self, "menu")
+
+
+# Three candies, the middle one a little higher.
+func _candy_trio(types: Array) -> Control:
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(196, 0)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in range(types.size()):
+		# Drawn, not real Tiles: those also show the run's state, so leaving a
+		# Blackout round crossed out one of the title's candies.
+		var type: int = types[i]
+		var candy := Node2D.new()
+		candy.position = Vector2(30 + 68 * i, 44 if i == 1 else 62)
+		candy.draw.connect(func(): CandyArt.draw_candy(candy, type, Tile.COLORS[type]))
+		box.add_child(candy)
+	return box
 
 
 func _refresh_continue_button() -> void:
@@ -218,19 +239,10 @@ func _on_new_game_pressed() -> void:
 func _show_new_game_confirm(round_num: int) -> void:
 	var ante: int = (round_num - 1) / RunData.ROUNDS_PER_ANTE + 1
 	var ria: int = (round_num - 1) % RunData.ROUNDS_PER_ANTE + 1
-	var dialog := ConfirmationDialog.new()
-	dialog.title = "Start New Game?"
-	dialog.dialog_text = (
-		"You have a run in progress at Ante %d · Round %d.\n" +
-		"Starting a new game will overwrite your save.\n\n" +
-		"Are you sure?"
-	) % [ante, ria]
-	dialog.ok_button_text = "Yes, Start Over"
-	dialog.cancel_button_text = "No, Go Back"
-	add_child(dialog)
-	dialog.confirmed.connect(_start_new_game)
-	dialog.canceled.connect(dialog.queue_free)
-	dialog.popup_centered()
+	GameUI.open_confirm(self, "Start New Game?",
+			("You have a run in progress at Ante %d · Round %d.\n" +
+			"Starting a new game will overwrite your save.") % [ante, ria],
+			"Yes, Start Over", "No, Go Back", _start_new_game)
 
 
 func _start_new_game() -> void:
@@ -250,102 +262,22 @@ func _on_continue_pressed() -> void:
 
 
 # --- How To Play modal -----------------------------------------------------
-# Lives on its own CanvasLayer so it sits above every Control on the start
-# menu and dims the rest of the screen. Built in code (matching the rest of
-# this scene); torn down on close so a second open is a fresh instance.
 
 func _on_how_to_play_pressed() -> void:
 	if _how_to_play_layer != null:
 		return  # already open
-	_how_to_play_layer = CanvasLayer.new()
-	_how_to_play_layer.layer = 10
-	add_child(_how_to_play_layer)
-
-	# Dim background — click anywhere outside the panel to close.
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.06, 0.10, 0.78)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	dim.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			_close_how_to_play()
-	)
-	_how_to_play_layer.add_child(dim)
-
-	# Centered panel. Block clicks so background-click-to-close fires only
-	# on the dim area, not on the panel itself.
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(760, 620)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_how_to_play_layer.add_child(panel)
-
-	# Center the panel manually since PRESET_CENTER anchors it to 0,0 of the
-	# viewport center but offsets need to account for the custom size.
-	panel.offset_left   = -380.0
-	panel.offset_top    = -310.0
-	panel.offset_right  =  380.0
-	panel.offset_bottom =  310.0
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left",   28)
-	margin.add_theme_constant_override("margin_right",  28)
-	margin.add_theme_constant_override("margin_top",    24)
-	margin.add_theme_constant_override("margin_bottom", 24)
-	panel.add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	margin.add_child(vbox)
-
-	# Title
-	var title := Label.new()
-	title.text = "How to Play"
-	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
-	title.add_theme_font_size_override("font_size", 34)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
-	# Body. fit_content stays FALSE: when true, the RichTextLabel grows to
-	# match its content height and the scroll bar never appears (there's
-	# nothing to scroll because the label IS the content height). With
-	# fit_content=false + SIZE_EXPAND_FILL, the label takes the panel's
-	# remaining vertical space and scrolls inside it.
-	var body := RichTextLabel.new()
-	body.bbcode_enabled = true
-	body.fit_content = false
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.scroll_active = true
-	body.add_theme_font_size_override("normal_font_size", 16)
-	body.add_theme_font_size_override("bold_font_size",   16)
-	body.text = _how_to_play_text()
-	vbox.add_child(body)
-
-	# Close button
-	var close_btn := Button.new()
-	close_btn.text = "Got it"
-	close_btn.custom_minimum_size = Vector2(0, 48)
-	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_btn.add_theme_font_size_override("font_size", 20)
-	close_btn.pressed.connect(_close_how_to_play)
-	vbox.add_child(close_btn)
-
-
-func _close_how_to_play() -> void:
-	if _how_to_play_layer != null:
-		_how_to_play_layer.queue_free()
-		_how_to_play_layer = null
+	_how_to_play_layer = GameUI.open_text_modal(self, "How to Play", _how_to_play_text(),
+			func(): _how_to_play_layer = null, true)
 
 
 # --- Glossary modal --------------------------------------------------------
-# Uses GameUI.open_text_modal to render the shared glossary content. Pattern
-# mirrors How to Play but doesn't duplicate the modal-building boilerplate.
+# The same shared modal, with the glossary the Shop also shows.
 
 func _on_glossary_pressed() -> void:
 	if _glossary_layer != null:
 		return
 	_glossary_layer = GameUI.open_text_modal(self, "Glossary", GameUI.glossary_text(),
-			func(): _glossary_layer = null)
+			func(): _glossary_layer = null, true)
 
 
 # Content kept ASCII / Latin-1 only — emoji and Unicode geometric shapes

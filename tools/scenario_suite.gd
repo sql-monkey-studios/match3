@@ -198,6 +198,7 @@ func run() -> int:
 	PlaytestBoot.no_save = true
 	if _call_hooks:
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
+		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("text_fit", "every joker, item and voucher text fits its shop card", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		if hook_fails.is_empty():
@@ -279,6 +280,77 @@ func _run_theme_live() -> Array[String]:
 			fails.append("a plain label changed in %s" % mood)
 	AeroTheme.set_mood(before)
 	layer.queue_free()
+	return fails
+
+
+# --- night_toggle (#366) -------------------------------------------------------
+# Flip "Night look" on the real Settings screen, then open the title screen and
+# its glossary. Uses its own settings file, never the player's.
+
+func _run_night_toggle() -> Array[String]:
+	var fails: Array[String] = []
+	var real_path: String = Settings.path
+	var before: String = AeroTheme.mood
+	Settings.path = "user://night_toggle_test.cfg"
+	Settings.clear_cache()
+	AeroTheme.set_mood(AeroStyle.DAY)
+	var page: Control = load("res://scenes/SettingsScreen.tscn").instantiate()
+	tree.root.add_child(page)
+	await tree.process_frame
+	if page.night_toggle.button_pressed:
+		fails.append("the toggle should start off by day")
+	page.night_toggle.button_pressed = true
+	await tree.process_frame
+	if AeroTheme.mood != AeroStyle.NIGHT or page.night_toggle.get_theme_color("font_color") != AeroStyle.color("ink", AeroStyle.NIGHT):
+		fails.append("turning it on did not change the screen to night")
+	page.free()
+	Settings.clear_cache()
+	if Settings.mood() != AeroStyle.NIGHT:
+		fails.append("night was not kept for the next start")
+	var menu: Control = load("res://scenes/StartMenu.tscn").instantiate()
+	tree.root.add_child(menu)
+	await tree.process_frame
+	RunData.blackout_color = 0   # still set after leaving a Blackout round
+	for node in menu.find_children("*", "Node2D", true, false):
+		if node is Tile:
+			fails.append("the title uses real Tiles, which show the last run's Blackout cross")
+	RunData.blackout_color = -1
+	menu._on_glossary_pressed()
+	menu._on_how_to_play_pressed()
+	await tree.process_frame
+	for layer in [menu._glossary_layer, menu._how_to_play_layer]:
+		var body: RichTextLabel = layer.find_children("*", "RichTextLabel", true, false)[0]
+		if body.get_theme_color("default_color") != AeroStyle.color("ink", AeroStyle.NIGHT):
+			fails.append("a title screen modal kept the old look")
+	fails.append_array(await _confirm_problems(menu))
+	menu.free()
+	var plain: CanvasLayer = GameUI.open_text_modal(tree.root, "Glossary", "text")
+	if plain.find_children("*", "PanelContainer", true, false)[0].theme_type_variation != &"":
+		fails.append("the Shop's glossary should keep the old look until the Shop is converted")
+	plain.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
+	Settings.path = real_path
+	Settings.clear_cache()
+	AeroTheme.set_mood(before)
+	return fails
+
+
+# The New Game question: No is preselected and does nothing, Yes answers once.
+func _confirm_problems(host: Node) -> Array[String]:
+	var fails: Array[String] = []
+	var answers: Array = []
+	for pick in ["No", "Yes"]:
+		var modal: CanvasLayer = GameUI.open_confirm(host, "Sure?", "Text", "Yes", "No", func(): answers.append(pick))
+		await tree.process_frame
+		var no: Button = modal.find_child("No", true, false)
+		if not no.has_focus():
+			fails.append("the confirm box should preselect No")
+		(modal.find_child(pick, true, false) as Button).pressed.emit()
+		await tree.process_frame
+		if is_instance_valid(modal):
+			fails.append("the confirm box stayed open after %s" % pick)
+	if answers != ["Yes"]:
+		fails.append("the confirm box should act on Yes only, got %s" % str(answers))
 	return fails
 
 

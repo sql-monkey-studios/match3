@@ -28,6 +28,24 @@ const TOKENS: Dictionary = {
 	"sky_mid":      [Color("8fd8f7"), Color("0a3a5e")],
 	"sky_low":      [Color("dff6ff"), Color("0f5a7a")],
 	"sky_horizon":  [Color("c9efb4"), Color("12705f")],
+	# Night sky lights (never drawn by day), and the shade behind a modal
+	"star":          [Color("e0f5ff"), Color("e0f5ff")],
+	"aurora_green":  [Color("4dffb8"), Color("4dffb8")],
+	"aurora_blue":   [Color("59bfff"), Color("59bfff")],
+	"firefly":       [Color("ccff73"), Color("ccff73")],
+	"firefly_core":  [Color("ffffcc"), Color("ffffcc")],
+	"modal_dim":     [Color(0.05, 0.06, 0.10, 0.78), Color(0.05, 0.06, 0.10, 0.78)],
+	# Backdrop: sun or moon, and the two hills (top, foot, bright ridge line)
+	"sun":           [Color("fffbe0"), Color("bfe6ff")],
+	"hill_far_top":  [Color("a5dc84"), Color("0e5048")],
+	"hill_far_low":  [Color("7cc65c"), Color("0a3c3a")],
+	"hill_near_top": [Color("7fcf45"), Color("0a3f36")],
+	"hill_near_low": [Color("9fdf62"), Color("062a28")],
+	"hill_rim":      [Color(1, 1, 1, 0.55), Color(0.45, 1.0, 0.80, 0.30)],
+	# Solid sheet for modals, which sit on other text and so can't be see-through
+	"sheet_top":    [Color("fafdff"), Color("124566")],
+	"sheet_bottom": [Color("dcf0fb"), Color("0a2c48")],
+	"sheet_rim":    [Color("ffffff"), Color("5fb4d8")],
 	# Rarity rims
 	"rarity_common":   [Color("b9c8d6"), Color("8fa6ba")],
 	"rarity_uncommon": [Color("1fb5d6"), Color("4fd0ee")],
@@ -76,6 +94,42 @@ static func glass_box(mood: String) -> StyleBoxTexture:
 			[color("glass_top", mood), color("glass_bottom", mood)], [0.0, 1.0],
 			color("glass_rim", mood), PANEL_RADIUS))
 	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+
+
+# A modal's solid panel.
+static func sheet_box(mood: String) -> StyleBoxTexture:
+	var key: String = "sheet_" + mood
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color("sheet_top", mood), color("sheet_bottom", mood)], [0.0, 1.0],
+			color("sheet_rim", mood), PANEL_RADIUS))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+
+
+# On / off switch for a CheckButton: a gel pill (lime when on) with a white knob.
+static func switch_icon(on: bool) -> ImageTexture:
+	var key: String = "switch_%s" % on
+	if not _textures.has(key):
+		var stops: Array = GEL["PrimaryButton"].stops if on else [Color("8fa3b5"), Color("a3b5c5"), Color("b3c3d1"), Color("c6d4e0")]
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array(GEL_STOPS)
+		gradient.colors = PackedColorArray(stops)
+		var rim: Color = GEL["PrimaryButton"].rim if on else Color("5d7285")
+		var size := Vector2(56, 30)
+		var knob := Vector2(size.x - 15.0 if on else 15.0, 15.0)
+		var img := Image.create_empty(int(size.x), int(size.y), false, Image.FORMAT_RGBA8)
+		for y in range(int(size.y)):
+			for x in range(int(size.x)):
+				var at := Vector2(x + 0.5, y + 0.5)
+				var d: float = at.distance_to(Vector2(clampf(at.x, 15.0, size.x - 15.0), 15.0)) - 14.5
+				var c: Color = gradient.sample(at.y / size.y).lerp(rim, clampf(d + 1.8, 0.0, 1.0))
+				var k: float = at.distance_to(knob) - 11.0
+				var white: Color = Color.WHITE.lerp(Color("d3dfe9"), at.y / size.y).lerp(rim, clampf(k + 1.2, 0.0, 1.0))
+				c = c.lerp(white, clampf(0.5 - k, 0.0, 1.0))
+				c.a = clampf(0.5 - d, 0.0, 1.0)
+				img.set_pixel(x, y, c)
+		_textures[key] = ImageTexture.create_from_image(img)
+	return _textures[key]
 
 
 # state: normal, hover, pressed or disabled.
@@ -163,6 +217,17 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	for panel in [["GlassPanel", "Panel"], ["GlassPanelContainer", "PanelContainer"]]:
 		theme.set_type_variation(panel[0], panel[1])
 		theme.set_stylebox("panel", panel[0], glass_box(mood))
+	theme.set_type_variation("SheetPanelContainer", "PanelContainer")
+	theme.set_stylebox("panel", "SheetPanelContainer", sheet_box(mood))
+
+	theme.set_type_variation("GlassToggle", "CheckButton")
+	theme.set_icon("checked", "GlassToggle", switch_icon(true))
+	theme.set_icon("unchecked", "GlassToggle", switch_icon(false))
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		theme.set_stylebox(state, "GlassToggle", StyleBoxEmpty.new())
+	theme.set_stylebox("focus", "GlassToggle", focus_box(mood))
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		theme.set_color(item, "GlassToggle", color("ink", mood))
 
 	for label in [["ScreenTitle", "ink", 48], ["HudTitle", "ink_soft", 14], ["HudValue", "ink", 32], ["GlassLabel", "ink", 16]]:
 		theme.set_type_variation(label[0], "Label")

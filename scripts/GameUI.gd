@@ -176,9 +176,9 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 # Returns the CanvasLayer so the caller can guard against double-open by
 # nulling its own tracker on close — pass a Callable via `on_closed` to be
 # notified. ASCII / Latin-1 only in the body to dodge the itch.io web build's
-# tofu-on-U+00FF+ font issue.
+# tofu-on-U+00FF+ font issue. `aero`: the new look, for hosts already converted.
 static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
-		on_closed: Callable = Callable()) -> CanvasLayer:
+		on_closed: Callable = Callable(), aero: bool = false) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	host.add_child(layer)
@@ -245,6 +245,83 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 	close_btn.pressed.connect(close_fn)
 	vbox.add_child(close_btn)
 
+	if aero:
+		panel.theme_type_variation = "SheetPanelContainer"
+		title.theme_type_variation = "ScreenTitle"
+		title.remove_theme_color_override("font_color")
+		body.theme_type_variation = "GlassText"
+		close_btn.theme_type_variation = "PrimaryButton"
+
+	return layer
+
+
+# A yes / no question in the new look (#366). "No" has the focus, so Enter never
+# does the thing being asked about; Escape also means no. Frees itself.
+static func open_confirm(host: Node, title_text: String, body_text: String,
+		yes_text: String, no_text: String, on_yes: Callable) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "ConfirmModal"
+	layer.layer = 10
+	host.add_child(layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = AeroTheme.color("modal_dim")
+	layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "SheetPanelContainer"
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	panel.add_child(margin)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 20)
+	margin.add_child(vbox)
+
+	var title := Label.new()
+	title.text = title_text
+	title.theme_type_variation = "ScreenTitle"
+	title.add_theme_font_size_override("font_size", 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	var body := Label.new()
+	body.text = body_text
+	body.theme_type_variation = "GlassLabel"
+	body.add_theme_font_size_override("font_size", 18)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(body)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	vbox.add_child(row)
+	var no := Button.new()
+	no.name = "No"
+	no.text = no_text
+	no.theme_type_variation = "PrimaryButton"
+	no.shortcut = Shortcut.new()
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	no.shortcut.events = [escape]
+	no.shortcut_in_tooltip = false
+	no.pressed.connect(layer.queue_free)
+	var yes := Button.new()
+	yes.name = "Yes"
+	yes.text = yes_text
+	yes.theme_type_variation = "QuietButton"
+	yes.pressed.connect(func():
+		layer.queue_free()
+		on_yes.call())
+	for b in [yes, no]:
+		b.custom_minimum_size = Vector2(210, 50)
+		b.add_theme_font_size_override("font_size", 18)
+		row.add_child(b)
+	if no.is_inside_tree():
+		no.grab_focus()
 	return layer
 
 
