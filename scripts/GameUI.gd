@@ -63,28 +63,6 @@ static func shape_color_hex(tile_type: int) -> String:
 	return "#" + Tile.COLORS[tile_type].to_html(false)
 
 
-# Stamp a rarity-colored border onto a panel by duplicating its current
-# stylebox (so neighboring panels keep the theme's default look). If the
-# inherited stylebox isn't a StyleBoxFlat, fall back to a freshly-built one
-# matching the shop card defaults — prevents silent no-ops if a future scene
-# tweak ships a different base stylebox.
-# Give a panel (tooltips, the round-result overlay) a solid background. The
-# default theme's panel is semi-transparent, so text over the board or the
-# joker row was hard to read (Austin's playtests, 2026-12-08).
-const TOOLTIP_BG: Color = Color(0.11, 0.12, 0.16, 1.0)
-const TOOLTIP_BORDER: Color = Color(0.36, 0.39, 0.5, 1.0)
-
-static func make_panel_opaque(panel: Panel) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = TOOLTIP_BG
-	style.border_color = TOOLTIP_BORDER
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_size = 6
-	panel.add_theme_stylebox_override("panel", style)
-
-
 # Builds sorted-descending shape-multiplier display lines for the given
 # permanent_items count map. Each entry's effective multiplier folds in
 # Sweet Glaze (`global_boost`): +0.05× per copy, applied to every type.
