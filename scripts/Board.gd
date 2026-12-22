@@ -207,7 +207,14 @@ var upgrade_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
-var busy: bool = false
+var busy: bool = false:
+	set(value):
+		busy = value
+		# A check asked for mid-action runs as soon as the action ends, before
+		# anything saves.
+		if not busy and _deadlock_recheck_pending:
+			recheck_deadlock()
+var _deadlock_recheck_pending: bool = false
 var score: int = 0
 
 # Gravity Shift boss: direction that the NEXT swap's cascade will use. Rolled
@@ -715,8 +722,17 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	_last_swap_reverted = false
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
+	# Spark Touch (#149): read the supers from their own cells, before the swap.
+	var touched: Array = _spark_touch_cells(a, b)
 	await _swap_tiles(a, b)
-	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
+	var matchless: bool = BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty()
+	if not matchless:
+		touched = []   # a match resolves as always
+	elif not touched.is_empty():
+		# Its own case, ahead of bomb defuse, Sticky Candy and Reckless: both tiles
+		# go back, then it counts as a successful swap below.
+		await _swap_tiles(a, b)
+	if matchless and touched.is_empty():
 		# If either swapped cell is a bomb now sitting in the defuse zone,
 		# defuse it and commit the move — don't revert. This lets the player
 		# deliberately push a bomb into the zone even without creating a
@@ -793,11 +809,12 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# Idle hint: clear on any successful swap.
 		_clear_idle_hint()
 		_swap_in_progress = true
-		_paint_pending = RunData.count_joker_copies("paint") > 0
-		await _resolve_cascade()
+		_paint_pending = touched.is_empty() and RunData.count_joker_copies("paint") > 0
+		await _resolve_cascade(0, touched)
 		_swap_in_progress = false
-		# Paint (#136): only on this match branch, before the move is spent.
-		await _paint_after_swap()
+		# Paint (#136): only after a swap that matched, before the move is spent.
+		if touched.is_empty():
+			await _paint_after_swap()
 		# Sugar Rush: consume one charge on each successful swap.
 		if RunData.sugar_rush_charges > 0:
 			RunData.sugar_rush_charges -= 1
@@ -834,6 +851,32 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		move_made.emit()
 	busy = false
+
+
+# Spark Touch (#149): the super cells a matchless swap of a and b would fire,
+# or [] when it fires none. Neighbours only: orthogonal, or diagonal when
+# Diagonal Hop allows it, so Long Reach and far Swap Anywhere swaps don't count.
+func _spark_touch_cells(a: Vector2i, b: Vector2i) -> Array:
+	var d: Vector2i = (b - a).abs()
+	if maxi(d.x, d.y) != 1 or not _is_legal_swap_distance(d) or not _player_has_joker("spark_touch"):
+		return []
+	var ta = grid[a.x][a.y]
+	var tb = grid[b.x][b.y]
+	if ta == null or tb == null or _is_unswappable(ta) or _is_unswappable(tb):
+		return []
+	return [a, b].filter(func(c: Vector2i) -> bool: return (grid[c.x][c.y] as Tile).is_super)
+
+
+# The first Spark Touch move on the board as [a, b], or []. A board with one is
+# not deadlocked.
+func _spark_touch_move() -> Array:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var a: Vector2i = Vector2i(x, y)
+			for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]:
+				if _in_bounds(a + d) and not _spark_touch_cells(a, a + d).is_empty():
+					return [a, a + d]
+	return []
 
 
 # Buffer (permanent item, #248): one roll per swap that would cost a move.
@@ -1323,7 +1366,8 @@ func _tick_idle_hint(delta: float) -> void:
 	if not _single_hint_checked:
 		_single_hint_checked = true
 		var only: Dictionary = BoardMatcher.find_only_swap(grid, _effective_include_squares())
-		if not only.is_empty():
+		# A Spark Touch move is also legal, so the lone matching swap is not the only move.
+		if not only.is_empty() and _spark_touch_move().is_empty():
 			_single_hint_active = true
 			_apply_hint_cells(only["cells"])
 	if not _color_sense_cells.is_empty():
@@ -1336,7 +1380,11 @@ func _tick_idle_hint(delta: float) -> void:
 func _show_idle_hint() -> void:
 	var best: Dictionary = BoardMatcher.find_best_swap(grid, _effective_include_squares())
 	if best.is_empty():
-		_idle_seconds = 0.0
+		var touch: Array = _spark_touch_move()   # no match left: point at a Spark Touch move
+		if touch.is_empty():
+			_idle_seconds = 0.0
+		else:
+			_apply_hint_cells({touch[0]: true, touch[1]: true})
 		return
 	_apply_hint_cells(best["cells"])
 
@@ -1414,7 +1462,8 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 
 # --- Cascade resolution -----------------------------------------------------
 
-func _resolve_cascade(start_depth: int = 0) -> void:
+# `touched` (Spark Touch, #149): super cells that fire in the first wave with no match.
+func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 	# cascade_depth is 0-based: depth 0 is the first match resolution after
 	# the player's swap, depth 1 is the first cascading follow-up, etc.
 	# Cascade Bonus (if owned) scales only depth >= 1 — the initial match
@@ -1499,7 +1548,11 @@ func _resolve_cascade(start_depth: int = 0) -> void:
 		if cascade_iterations > MAX_CASCADE_ITERATIONS:
 			push_error("Cascade resolver exceeded %d iterations — breaking. Board state will be settled by the final-settle pass." % MAX_CASCADE_ITERATIONS)
 			break
-		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
+		# Spark Touch (#149): in its first wave the touched supers stand in for the
+		# matches, with no groups, so nothing that needs a match fires or is spent.
+		var touch_wave: bool = not touched.is_empty()
+		var matches: Array = touched if touch_wave else BoardMatcher.find_all_matches(grid, include_squares)
+		touched = []
 		if matches.is_empty():
 			# Drought boss: if the cumulative bank has reached the threshold,
 			# fire a refill, deduct the threshold, bump it for next time, and
@@ -1530,7 +1583,7 @@ func _resolve_cascade(start_depth: int = 0) -> void:
 		if cascade_depth > 0 and RunData.tracks_win(RunData.WIN_CASCADE_CHAIN):
 			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
-		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
+		var groups: Array = [] if touch_wave else BoardMatcher.classify_match_shapes(grid, include_squares)
 		# Spreading Cotton Candy boss: every SPREAD_CC_THRESHOLD match groups,
 		# convert one tile to cotton candy and bump the win target proportionally.
 		# Base variant only counts swap-initiated matches (cascade_depth == 0)
@@ -1572,13 +1625,14 @@ func _resolve_cascade(start_depth: int = 0) -> void:
 			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
 			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 			"lightning_cells": {},             # Vector2i -> true, cells popped by chain lightning (#185)
+			"touch": touch_wave,               # Spark Touch activation wave: no match (#149)
 		}
 		# Apprentice: on the first match of the round, fire the FIRST on_match
 		# joker's effect again, once per Apprentice copy. Scans slots left to
 		# right for the first on_match joker that would fire; the player sets
 		# that order by dragging slots (#139).
 		var apprentice_copies: int = RunData.count_permanent("apprentice")
-		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used
+		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used and not groups.is_empty()
 		# On-match effects first — fires per group, BEFORE super candy
 		# activations so Score Mirror / Combo Seed don't clobber their flat
 		# bonus additions.
@@ -1722,7 +1776,8 @@ func _resolve_cascade(start_depth: int = 0) -> void:
 					RunData.bump_rainbow_color(int(_rc))
 		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
 		# cells only), before scoring; the peel itself happens below.
-		_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
+		if not touch_wave:
+			_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
@@ -1973,6 +2028,9 @@ func _dispatch_relays(groups: Array, wave: Dictionary) -> void:
 			continue
 		var left: String = pair[0]
 		var right: String = pair[1]
+		# No match (Spark Touch): on-match jokers neither fire a Relay nor get fired.
+		if groups.is_empty() and "on_match" in [Jokers.by_id(left).get("category", ""), Jokers.by_id(right).get("category", "")]:
+			continue
 		var anchor: Vector2i = Vector2i(-1, -1)
 		if Jokers.by_id(left).get("category", "") == "on_match":
 			if not _on_match_would_fire(left, groups, wave):
@@ -2168,7 +2226,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 # Called from _dispatch_on_match_effects after the normal per-group pass when
 # wax_joker_id is set. Consumes the wax after the first wave that uses it.
 func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
-	if RunData.wax_joker_id == "":
+	if RunData.wax_joker_id == "" or groups.is_empty():
 		return
 	var wax_id: String = RunData.wax_joker_id
 	RunData.wax_joker_id = ""
@@ -3521,7 +3579,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# First Strike: first match of the round scores ×(1 + 0.75 × copies),
 	# one-shot per round. Additive over copies (not multiplicative) so multi-
 	# copy First Strike can't drive one-wave wins.
-	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used:
+	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used and not wave.get("touch", false):
 		RunData.first_strike_used = true
 		base_total *= 1.0 + 0.75 * float(RunData.count_permanent("first_strike"))
 	# Score Mirror: wave-bound ×1.25 per activation in this wave.
@@ -4255,11 +4313,19 @@ func blackout_defuse_top_row() -> int:
 	return GRID_HEIGHT - 1
 
 
+# Something other than a board action may have removed the last move (a sold
+# Spark Touch, #149): check now, or once the running action ends.
+func recheck_deadlock() -> void:
+	_deadlock_recheck_pending = busy
+	if not busy:
+		_resolve_deadlock()
+
+
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock() -> void:
 	var include_squares: bool = _effective_include_squares()
-	if BoardMatcher.has_valid_move(grid, include_squares):
+	if BoardMatcher.has_valid_move(grid, include_squares) or not _spark_touch_move().is_empty():
 		return
 	# Collect all tile nodes in a flat list, shuffle their types.
 	var tiles: Array = []
