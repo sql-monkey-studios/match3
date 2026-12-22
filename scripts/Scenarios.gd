@@ -430,6 +430,17 @@ static func all() -> Array:
 			"expect": {"shatters_min": 10, "shatters_max": 10, "shard_pops_min": 7},
 		},
 		{
+			"name": "shard_seeker_chain",
+			"about": "Shard Seeker: a shard always breaks the neighbouring shell, so a chain starts (#125).",
+			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters and its shards go for the other glass candy diagonally next to it, so 2 shells break.",
+			"jokers": [],
+			"items": ["shard_seeker"],
+			"glass": [Vector2i(3, 4), Vector2i(2, 3)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 2, "shatters_max": 2},
+		},
+		{
 			"name": "glass_shards_crack_stone",
 			"about": "Shards are one hit on a stone they strike, diagonals included (#122).",
 			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters. Every candy its shards can reach is a stone, so the diagonal stones at the far left can only be cracked by a shard.",
