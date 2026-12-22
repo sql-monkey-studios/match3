@@ -107,8 +107,8 @@ static func risk_taker_active(moves_left: int) -> bool:
 	return moves_left <= RISK_TAKER_MOVES
 
 
-# Joker multiplier bucket (#83): Score Nuke, Dual Match, Lone Wolf and Color Hoarder
-# add into one per-wave additive bonus, capped here (at most x4.0 from the bucket).
+# Joker multiplier bucket (#83): Score Nuke, Dual Match, Lone Wolf, Color Hoarder and
+# (#124, run-long, added in Board._score_wave) Glassblower add into one per-wave additive bonus, capped here (at most x4.0 from the bucket).
 const JOKER_MULT_BONUS_CAP: float = 3.0
 # The wave's additive bucket plus `extra` (run-long growers such as the Glassblower),
 # capped at JOKER_MULT_BONUS_CAP together.

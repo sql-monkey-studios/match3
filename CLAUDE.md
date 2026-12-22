@@ -86,7 +86,7 @@ wave_base *= score_mirror_mult        # ×1.25 per Score Mirror activation this 
 wave_base *= spice_up_mult()          # flat Spice Up multiplier (1.0 if no copies)
 wave_base *= 1.4 if sugar_rush active # one charge consumed per wave (was 1.5 pre-EA)
 wave_base *= 1 + wave.risk_taker_bonus                # 0.5 per Risk Taker copy at <= 3 swaps; set per wave in _apply_on_match_per_wave (additive over Wax/Apprentice replays), read here (#82)
-wave_base *= 1 + min(wave.mult_bonus + glassblower_bonus, 3.0)  # joker mult bucket, ADDITIVE inside (Score Nuke +1.0, Dual Match +1.5, Lone Wolf +0.5-0.1×other jokers once per wave, Color Hoarder +0.35 per group, each × copies; Glassblower +0.05 per shell shattered this run × copies, #124); cap BoardScorer.JOKER_MULT_BONUS_CAP = 3.0 so at most ×4.0 (#83)
+wave_base *= 1 + min(wave.mult_bonus + glassblower_mult_bonus(...), 3.0)  # joker mult bucket, ADDITIVE inside (Score Nuke +1.0, Dual Match +1.5, Lone Wolf +0.5-0.1×other jokers once per wave, Color Hoarder +0.35 per group, each × copies; Glassblower +0.05 per shell shattered this run × copies, #124); cap BoardScorer.JOKER_MULT_BONUS_CAP = 3.0 so at most ×4.0 (#83)
 wave_base *= 1 + 0.75 × first_strike_copies if first_strike   # one-shot per round, additive over copies (was 2× multiplicative)
 wave_total = int(wave_base × cascade_multiplier(virtual_depth, round_mult_lock, compound_sweetness_wave_index))
 ```

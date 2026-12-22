@@ -3703,7 +3703,8 @@ func _test_glassblower_mult() -> void:
 	_check(RunData.glassblower_shatters == 0, "glassblower mult: a shell shattered without the joker is not counted")
 	_free_board_tiles(b)
 	b.grid = _grid([])
-	RunData.joker_slots = ["glassblower", "mirror"]
+	RunData.joker_slots = ["mirror", "glassblower"]
+	_check(RunData.count_joker_copies("glassblower") == 2, "glassblower mult: a Mirror makes it two copies")
 	RunData.glassblower_shatters = 0
 	b.spawn_glass(Vector2i(3, 3))
 	b._glass_budget = Glass.SHATTERS_PER_MOVE
@@ -3738,10 +3739,16 @@ func _test_glassblower_mult() -> void:
 	var w2: Dictionary = _lightning_wave()
 	w2["mult_bonus"] = 2.0
 	_check(b._score_wave([Vector2i(0, 0)], w2) == 40, "glassblower mult: another joker's bucket and the grower share one cap")
+	RunData.joker_slots = ["mirror", "glassblower"]
+	RunData.glassblower_shatters = 10   # +0.5 per copy, 2 copies via the Mirror = +1.0
+	_check(b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 20, "glassblower mult: a Mirror doubles the per-shell value in the score")
 	RunData.joker_slots = []
 	_check(b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 10, "glassblower mult: sold, the stored shells add nothing")
 	_free_board_tiles(b)
 	b.free()
+	RunData.glassblower_shatters = 5
+	RunData.start_new_run()
+	_check(RunData.glassblower_shatters == 0, "glassblower mult: a new run resets the counter")
 	RunData.glassblower_shatters = saved_n
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
