@@ -696,7 +696,7 @@ static func set_round(n: int) -> void:
 
 
 # Round-scoped state, applied AFTER Main._ready (which clears round flags such
-# as Joker Polish at a fresh round's start): Polish, for now.
+# as Joker Polish at a fresh round's start): Polish, the round's boss and an armed Gravity Wedge.
 static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
 	if sc.has("boss"):
