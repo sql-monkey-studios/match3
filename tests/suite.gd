@@ -3295,7 +3295,7 @@ func _test_feedback_payload() -> void:
 	_check(overlay_script.HIVE_NAME_MAX == 40 and overlay_script.HIVE_TEXT_MAX == 1000 and overlay_script.HIVE_CONTEXT_MAX == 6000, "feedback: limits fit within the hub (claude-hive feedback.ts)")
 	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/feedback/match3"), "feedback: hive URL is the match3 feedback route")
 	var long_ctx: String = "x".repeat(overlay_script.HIVE_CONTEXT_MAX + 50)
-	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the hub's limit")
+	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the game's limit")
 	# Send results: only 2xx is sent; network/timeout errors and 429 get their own text.
 	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 201) == "", "feedback: 201 is sent")
 	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 302) != "", "feedback: a redirect is not sent")
