@@ -1,0 +1,7 @@
+match3#397 checks, commit b944273dfd380e4d22ca33a13789388d3ac5f910
+git diff --name-only 8affcc1..HEAD:
+changelog.d/2026-12-22-aero-touch-ideas.md
+docs/aero-touch-ideas.md
+tests/run.gd: 1807 passed, 0 failed
+script errors in test log: 0
+boot check error lines: 0
