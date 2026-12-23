@@ -560,10 +560,36 @@ func _run_shop_look() -> Array[String]:
 		var tip: Panel = shop.joker_tooltip
 		if tip.theme_type_variation != &"SheetPanel" or tip.has_theme_stylebox_override("panel"):
 			fails.append("%s: the joker tooltip is not a solid sheet" % mood)
+		# Hover text wraps instead of running across the screen (#396).
+		var hover: Control = shop._upgrade_cards[0].root
+		var tip_rect: Rect2 = await _hover_tooltip(hover)
+		if tip_rect.size == Vector2.ZERO:
+			fails.append("%s: hovering an upgrade shows no tooltip" % mood)
+		elif tip_rect.size.x > 440.0 or not Rect2(0, 0, 1280, 800).encloses(tip_rect):
+			fails.append("%s: the upgrade tooltip is too wide or off the screen: %s" % [mood, tip_rect])
+		if ThemeDB.get_project_theme().get_stylebox("panel", "TooltipPanel").get("texture") != AeroStyle.sheet_box(mood).texture:
+			fails.append("%s: hover text is not on a solid sheet" % mood)
 		await _close_shop(shop)
 	AeroTheme.set_mood(before)
 	RunData.start_new_run()
 	return fails
+
+
+# Rests the mouse on `c` (between its labels) until its tooltip opens; returns the
+# tooltip's rectangle, or an empty one when none came.
+func _hover_tooltip(c: Control) -> Rect2:
+	for step in [Vector2.ZERO, Vector2.ONE]:
+		var move := InputEventMouseMotion.new()
+		move.position = c.get_global_rect().position + Vector2(4, 4) + step
+		move.global_position = move.position
+		move.relative = Vector2.ONE
+		tree.root.push_input(move, true)
+		await tree.process_frame
+	await tree.create_timer(1.0).timeout
+	for p in tree.root.find_children("*", "PopupPanel", true, false):
+		if p.theme_type_variation == &"TooltipPanel" and p.visible:
+			return Rect2(p.position, p.size)
+	return Rect2()
 
 
 # Every joker (and its Negative variant), item and voucher whose text does not fit
