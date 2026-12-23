@@ -162,6 +162,15 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		got_glass.sort()
 		if got_glass != want_glass:
 			fails.append("glass candies at %s, want %s" % [str(got_glass), str(want_glass)])
+	# Minefield bombs (#390): exactly these cells hold bombs, with these swaps left.
+	if sc.has("expect_bombs"):
+		var got_bombs: Dictionary = {}
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_bomb:
+					got_bombs[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).bomb_timer
+		if got_bombs != sc.expect_bombs:
+			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
 	if sc.has("expect_seeds"):
 		var got_seeds: Array = board.seeds.keys()
 		var want_seeds: Array = Array(sc.expect_seeds).duplicate()
