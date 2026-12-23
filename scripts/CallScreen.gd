@@ -365,10 +365,28 @@ func tick() -> void:
 
 # --- Internals ------------------------------------------------------------------
 
-# True where there is a browser page to record. The desktop app has none, so the
-# Feedback window hides the record option there (#398). Tests override it.
+# True where there is a browser page to record. A desktop build without the
+# recorder add-on has none, so the Feedback window hides the record option there
+# (#398); DesktopCallScreen (#409) and tests override it.
 func has_page() -> bool:
 	return OS.has_feature("web")
+
+
+# True when the game must draw the pointer ring into the picture itself.
+# DesktopCallScreen overrides it: its recorder draws one.
+func needs_pointer_ring() -> bool:
+	return true
+
+
+# What the box says where nothing can be recorded. DesktopCallScreen overrides it.
+func unavailable_text() -> String:
+	return TEXT_UNAVAILABLE
+
+
+# Finished segments still to upload, for the "uploading, N left" after a call.
+# The browser build shows none; DesktopCallScreen overrides it.
+func pending_uploads() -> int:
+	return 0
 
 
 # The page. Tests override it. On a native build there is no page.

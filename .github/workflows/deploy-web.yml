@@ -10,6 +10,7 @@ on:
     paths:
       - export_presets.cfg
       - project.godot
+      - tools/fetch_call_recorder.sh
       - .github/workflows/deploy-web.yml
 
 jobs:
@@ -104,12 +105,34 @@ jobs:
             mv /tmp/templates/* /github/home/.local/share/godot/export_templates/4.6.2.stable/
           fi
 
+      # The desktop call recorder (#409) is not committed. The web job does not
+      # fetch it: the browser version records with the browser's own recorder.
+      - name: Fetch the call recorder
+        run: bash tools/fetch_call_recorder.sh
+
       - name: Build ${{ matrix.preset }} export
         run: |
           mkdir -p "$(dirname "${{ matrix.output }}")"
           godot --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
           test -s "${{ matrix.output }}"
           ls -l "${{ matrix.output }}"
+
+      # An export without the library still starts, with screen recording gone.
+      - name: Check the call recorder is in the build
+        run: |
+          if [ "${{ matrix.channel }}" = windows ]; then
+            test -s build/windows/call_recorder.windows.x86_64.dll
+          else
+            unzip -l "${{ matrix.output }}" | grep -F libcall_recorder.macos.universal.dylib
+          fi
+
+      - name: Upload the build of a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: match3-${{ matrix.channel }}
+          path: ${{ matrix.push }}
+          if-no-files-found: error
 
       - name: Deploy to itch.io
         if: github.event_name == 'push'

@@ -103,6 +103,8 @@ func run() -> int:
 	_test_call_screen_node()
 	_test_call_screen_ui()
 	_test_call_screen_page_gave_up()
+	_test_desktop_call_screen()
+	_test_desktop_call_screen_addon()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
@@ -5764,6 +5766,271 @@ func _test_call_screen_ui() -> void:
 	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
 	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
 	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")
+
+
+# --- Desktop call recording (#409): the adapter over the recorder add-on -------
+
+# A joined, not yet confirmed overlay with the adapter over a fake recorder.
+func _desk_overlay() -> Dictionary:
+	var rec = load("res://tests/fake_call_recorder.gd").new()
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec}
+
+
+func _desk_join(d: Dictionary, code: String = "abc234") -> void:
+	d.link.join(code, "Sam", "0.409", _call_small_state())
+	_call_reply(d.link, 200)
+
+
+func _test_desktop_call_screen() -> void:
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var web_screen = load("res://scripts/CallScreen.gd")
+	# Which recorder on which build.
+	_check(DS.choose(true, true) == web_screen and DS.choose(true, false) == web_screen, "desktop rec: the web build keeps the browser recorder, with or without the add-on")
+	_check(DS.choose(false, true) == DS, "desktop rec: a desktop build with the add-on uses the desktop recorder")
+	_check(DS.choose(false, false) == web_screen, "desktop rec: a desktop build without the add-on keeps CallScreen, which hides the option")
+	var without: Node = web_screen.new()
+	_check(not without.has_page(), "desktop rec: ...and it has no page to record")
+	without.free()
+	# The box, REC and Stop.
+	var d: Dictionary = _desk_overlay()
+	var o = d.o
+	_check(d.rec.get_parent() == d.screen and not d.rec.show_badge, "desktop rec: the recorder is the screen's child, its own badge off")
+	_check(d.screen.get_child_count() == 1, "desktop rec: the adapter has no HTTPRequest or Timer of its own")
+	o._open_modal()
+	_check(not o._call_record_box.button_pressed and d.rec.calls.is_empty(), "desktop rec: the box starts unticked and nothing is asked of the recorder")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.calls.is_empty(), "desktop rec: ticked before the join is confirmed, nothing starts")
+	_desk_join(d)
+	_check(d.rec.calls == ["call_confirmed(ABC234,Sam)", "set_consent(true)"], "desktop rec: on confirmation the recorder gets the code once, then the consent", str(d.rec.calls))
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: REC shows and the box stays ticked")
+	_check(o._call_record_box.visible and not o._call_record_box.disabled and o._call_record_box.button_pressed, "desktop rec: the box is shown, enabled and ticked")
+	_check(not o.pointer_layer.visible, "desktop rec: no ring from the game, the recorder draws its own")
+	_check(not d.screen.is_draining(), "desktop rec: never draining")
+	o.set_record_wanted(false)   # the REC strip's Stop button calls this
+	_check(d.rec.calls.has("stop") and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: Stop stops the recorder and takes REC away", str(d.rec.calls))
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: ticking again records again")
+	o._close_modal()
+	o.free()
+	# A call that ends.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.link.leave(_call_small_state())
+	_check(d.rec.calls.count("call_ended") == 1 and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: leaving the call ends the recorder's call and unticks", str(d.rec.calls))
+	_desk_join(d, "XYZ789")
+	_check(not d.screen.is_recording() and not o.record_wanted(), "desktop rec: the next call starts unticked")
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and d.rec.code == "XYZ789", "desktop rec: ...and records when ticked")
+	o.free()
+	# The hub closed the call (404/410).
+	d = _desk_overlay()
+	o = d.o
+	var statuses: Array = []
+	d.screen.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	_desk_join(d)
+	o.set_record_wanted(true)
+	o._open_modal()
+	d.rec.hub_closed_call()
+	_check(statuses == [CallScreen.TEXT_ENDED] and o.last_call_status == CallScreen.TEXT_ENDED, "desktop rec: the recorder's status text is passed on", str(statuses))
+	_check(d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a closed call stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec: ...the box is disabled and says why")
+	var asked: int = d.rec.calls.size()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and d.rec.calls.size() == asked, "desktop rec: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_check(not d.screen.is_blocked(), "desktop rec: the call ending lifts the block")
+	# A late 404/410 upload of the call that already ended says the same text.
+	d.rec.hub_closed_an_old_call()
+	_check(not d.screen.is_blocked(), "desktop rec: a late ENDED after end_call does not block")
+	_desk_join(d, "XYZ789")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.screen.is_recording() and o.rec_indicator.visible, "desktop rec: ...and a new call records")
+	o.free()
+	# A full hub (507): only unticks.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.rec.hub_full()
+	_check(not d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a full call stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec: ...says the limit was reached, and the call goes on")
+	o.free()
+	# A computer that cannot record: the box is shown, disabled, in desktop words.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.usable = false
+	const HERE := "screen recording isn't available on this computer"
+	o._open_modal()
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == HERE, "desktop rec: an unusable computer shows the box disabled with the desktop wording", o._call_record_text.text)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and o.last_call_status == HERE and d.rec.calls.is_empty(), "desktop rec: ...and a tick is refused with the same words")
+	o._close_modal()
+	o.free()
+	var browser: Node = web_screen.new()
+	_check(browser.unavailable_text() == web_screen.TEXT_UNAVAILABLE, "desktop rec: the browser keeps its own wording")
+	browser.free()
+	# "uploading, N left" after a call: the recorder's own is off with its badge.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.pending = 3
+	_desk_join(d)
+	o._process(0.0)
+	_check(o.upload_note != null and not o.upload_note.visible, "desktop rec: no upload count during a call")
+	d.link.leave(_call_small_state())
+	o._process(0.0)
+	_check(o.upload_note.visible and o.upload_note_label.text == "uploading, 3 left", "desktop rec: after the call it says what is left to upload", o.upload_note_label.text)
+	d.rec.pending = 1
+	o._process(0.0)
+	_check(o.upload_note_label.text == "uploading, 1 left", "desktop rec: ...and counts down")
+	var note := Rect2(o.upload_note.position, o.upload_note.size)
+	_check(note.position.x >= 940.0 and note.end.x <= 1280.0 and note.position.y >= 0.0 and note.end.y <= 24.0, "desktop rec: the count sits in the top-right corner, above every HUD", str(note))
+	_check(o.upload_note.mouse_filter == Control.MOUSE_FILTER_IGNORE and o.upload_note_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "desktop rec: ...and never takes the mouse")
+	d.rec.pending = 0
+	o._process(0.0)
+	_check(not o.upload_note.visible, "desktop rec: nothing left, nothing shown")
+	o.free()
+	var web: Node = web_screen.new()
+	_check(web.pending_uploads() == 0, "desktop rec: the browser build counts nothing")
+	web.free()
+
+
+# --- The adapter over the REAL add-on (#409), its outside parts faked ----------
+
+const RECORDER_ADDON: String = "res://addons/call_recorder/call_recorder.gd"
+const RECORDER_TEST_FOLDER: String = "user://test_call_recorder"
+
+
+func _addon_overlay() -> Dictionary:
+	var parts = load("res://tests/fake_recorder_parts.gd")
+	var rec = load(RECORDER_ADDON).new()
+	var clock = parts.Clock.new()
+	var native = parts.Native.new(clock)
+	var transport = parts.Transport.new()
+	rec.auto_drive = false
+	rec.clock = clock
+	rec.native = native
+	rec.transport = transport
+	rec.folder_root = RECORDER_TEST_FOLDER
+	rec.log_sink = func(_line: String) -> void: pass
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	rec._ready()   # the suite runs before the tree is live, so nothing else calls it
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec, "native": native, "transport": transport}
+
+
+func _addon_free(d: Dictionary) -> void:
+	d.rec._exit_tree()   # deletes its run folder
+	d.o.free()
+	DirAccess.remove_absolute(RECORDER_TEST_FOLDER)
+
+
+# Drawn frames until the warm-up is over (or a few more while recording).
+func _addon_frames(d: Dictionary) -> void:
+	for i in range(6):
+		d.rec.frame()
+		d.rec.tick()
+
+
+# A finished segment goes into the upload that is then in flight.
+func _addon_segment(d: Dictionary) -> void:
+	d.native.made.back().segment()
+	d.rec.frame()
+	d.rec.tick()
+
+
+func _test_desktop_call_screen_addon() -> void:
+	if not ResourceLoader.exists(RECORDER_ADDON):
+		if OS.get_environment("CI") != "":
+			_check(false, "desktop rec add-on: installed under CI", "run tools/fetch_call_recorder.sh before the import")
+		else:
+			print("SKIP  desktop rec add-on: addons/call_recorder is not installed (bash tools/fetch_call_recorder.sh)")
+		return
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var made = DS.make()
+	_check(made.get_script() == DS and made.recorder.get_script() == load(RECORDER_ADDON) and not made.recorder.show_badge, "desktop rec add-on: the factory builds the adapter over the add-on, its badge off")
+	_check(made.recorder.hub_url == CallScreen.HUB_URL, "desktop rec add-on: it uploads to the same hub as the browser", made.recorder.hub_url)
+	made.recorder.folder_root = RECORDER_TEST_FOLDER
+	made.recorder._ready()   # the add-on parents its own nodes there; unready, they would leak
+	made.recorder._exit_tree()
+	made.free()
+	# Record, through the warm-up, to a 410.
+	var d: Dictionary = _addon_overlay()
+	var o = d.o
+	_check(d.rec.TEXT_ENDED == CallScreen.TEXT_ENDED and d.rec.TEXT_FULL == CallScreen.TEXT_FULL and d.rec.TEXT_UNAVAILABLE == d.screen.unavailable_text(), "desktop rec add-on: its texts are the ones the adapter reads and shows")
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and o.rec_indicator.visible and not d.rec.is_recording(), "desktop rec add-on: REC and Stop are there from the tick, during the warm-up")
+	o.set_record_wanted(false)
+	_addon_frames(d)
+	_check(not d.rec.is_recording() and not d.rec.consented() and not o.rec_indicator.visible, "desktop rec add-on: Stop during the warm-up means nothing is recorded")
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_check(d.rec.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec add-on: after the warm-up the game is recorded")
+	_addon_segment(d)
+	_check(d.transport.sent.size() == 1 and d.transport.sent[0].url.begins_with(CallScreen.HUB_URL + "/calls/screen/ABC234?player=Sam&"), "desktop rec add-on: the segment goes to the confirmed call's code")
+	o._open_modal()
+	d.transport.respond(410)
+	d.rec.tick()
+	_check(d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 410 stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec add-on: ...the box says the call ended")
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not d.rec.consented(), "desktop rec add-on: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(not d.screen.is_blocked() and d.rec.is_recording(), "desktop rec add-on: a new call records")
+	# The call ends with an upload in flight, which is then answered 410.
+	_addon_segment(d)
+	d.link.leave(_call_small_state())
+	d.rec.tick()   # the stopped video has no last segment to add to the count
+	o._process(0.0)
+	_check(not d.rec.consented() and o.upload_note.visible and o.upload_note_label.text == "uploading, 1 left", "desktop rec add-on: leaving stops the video and counts what is left", o.upload_note_label.text)
+	o.last_call_status = ""
+	d.transport.respond(410)
+	d.rec.tick()
+	o._process(0.0)
+	_check(o.last_call_status == CallScreen.TEXT_ENDED and not d.screen.is_blocked() and not o.upload_note.visible, "desktop rec add-on: a late 410 for the ended call is said but does not block", o.last_call_status)
+	_desk_join(d, "XYZ789")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the next call records")
+	_addon_free(d)
+	# Record to a 507.
+	d = _addon_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_addon_segment(d)
+	d.transport.respond(507)
+	d.rec.tick()
+	_check(not d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 507 stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec add-on: ...says the limit was reached, and the call goes on")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the box can still be ticked")
+	_addon_free(d)
+	# The library refuses inside the very call that ticks the box.
+	d = _addon_overlay()
+	o = d.o
+	d.native.start_ok = false
+	_desk_join(d)
+	o._open_modal()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not o.rec_indicator.visible and d.native.made.size() == 1, "desktop rec add-on: a refusing library unticks once, with no retry", str(d.native.made.size()))
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == d.screen.unavailable_text(), "desktop rec add-on: ...the box is left disabled with the desktop wording")
+	o._close_modal()
+	_addon_free(d)
 
 
 # --- Geode (#120): a broken stone may leave a glass candy or a common seed ------
