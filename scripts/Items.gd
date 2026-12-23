@@ -225,7 +225,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "easy_money",
 		"name": "Easy Money",
-		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1 extra. Stacks.",
+		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1" + CoinGlyph.CHAR + " extra. Stacks.",
 		"cost": 55,
 		"category": "permanent",
 		"effect": "easy_money",
