@@ -9,6 +9,7 @@ Fake hub log (seconds, status answered, request):
 60.9 200 /calls/screen/ABC234?player=probe&session=<id>&seq=0&dur=39602 len=2261638
 
 Game log:
+[CallRecorder] seq=0 at=<ms> status=200 action=ok
 
 ffprobe of the uploaded segment:
 stream|codec_name=h264|codec_type=video|width=768|height=480
