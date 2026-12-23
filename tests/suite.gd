@@ -5898,7 +5898,7 @@ func _test_glass_board() -> void:
 	RunData.blackout_color = -1
 	_free_board_tiles(b)
 
-	# A deadlock shuffle re-rolls colors: a glass candy that turns Blackout loses its shell.
+	# A deadlock shuffle re-rolls colors, never to Blackout (#385), so every shell stays.
 	b.grid = _grid([])
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
@@ -5909,15 +5909,15 @@ func _test_glass_board() -> void:
 	seed(122)
 	b._resolve_deadlock()
 	var blacked: int = 0
-	var blacked_glass: int = 0
+	var shells: int = 0
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
 			var shuffled: Tile = b.grid[x][y] as Tile
 			if shuffled.type == RunData.blackout_color:
 				blacked += 1
-				blacked_glass += 1 if shuffled.is_glass else 0
-	_check(blacked > 0 and blacked_glass == 0, "glass: a deadlock shuffle leaves no shell on Blackout candy",
-		"%d blacked, %d still glass" % [blacked, blacked_glass])
+			shells += 1 if shuffled.is_glass else 0
+	_check(blacked == 0 and shells == 64, "glass: a deadlock shuffle keeps every shell and makes no Blackout candy",
+		"%d blacked, %d shells" % [blacked, shells])
 	RunData.blackout_color = -1
 	_free_board_tiles(b)
 
@@ -6245,13 +6245,20 @@ func _test_shuffle_no_ready_match() -> void:
 	var saved_jokers: Array = RunData.joker_slots
 	var saved_blackout: int = RunData.blackout_color
 	var saved_win: String = RunData.win_condition_type
+	var saved_items: Array = RunData.permanent_items.duplicate()
 	RunData.win_condition_type = RunData.WIN_SCORE
-	for case in ["plain", "squares", "blackout", "blockers", "seed", "seed supers", "seed walled super", "cotton start", "reshuffle", "reshuffle blackout"]:
+	for case in ["plain", "squares", "blackout", "tilt", "heavy tilt", "blockers", "seed", "seed supers", "seed walled super", "seed walled blackout", "cotton start", "reshuffle", "reshuffle blackout"]:
 		RunData.joker_slots = ["shape_square"] if case == "squares" else []
 		RunData.blackout_color = 5 if case.contains("blackout") else -1
+		RunData.permanent_items.assign(saved_items)
+		for n in range({"tilt": 40, "heavy tilt": 1000}.get(case, 0)):
+			RunData.permanent_items.append("tilt_circle")
 		var ready_left: int = 0
 		var stuck: int = 0
 		var moved: int = 0
+		var blacked: int = 0
+		var circles: int = 0
+		var started: int = Time.get_ticks_msec()
 		for i in range(40):
 			var b: Board = _dead_board()
 			var squares: bool = b._effective_include_squares()
@@ -6264,11 +6271,12 @@ func _test_shuffle_no_ready_match() -> void:
 			if case == "seed supers":   # on the first two seed windows and in the open
 				for c in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 4)]:
 					(b.grid[c.x][c.y] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
-			if case == "seed walled super":   # stones leave one window, and the super would finish it
+			if case.begins_with("seed walled"):   # stones leave one window; the super would finish it
 				for x in range(Board.GRID_WIDTH):
 					for y in range(Board.GRID_HEIGHT):
 						if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
 							(b.grid[x][y] as Tile).set_stone(true, 2)
+			if case == "seed walled super":
 				(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
 			seed(1000 + i)
 			match case:
@@ -6276,6 +6284,8 @@ func _test_shuffle_no_ready_match() -> void:
 					for x in range(Board.GRID_WIDTH):
 						for y in range(Board.GRID_HEIGHT):
 							(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
+					b._seed_or_crumble()
+				"seed walled blackout":
 					b._seed_or_crumble()
 				"cotton start":
 					RunData.win_condition_type = RunData.WIN_COTTON_CANDY
@@ -6293,11 +6303,21 @@ func _test_shuffle_no_ready_match() -> void:
 			if case == "blockers":
 				var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[5][5] as Tile).stone_hp == 2 and (b.grid[3][4] as Tile).is_cotton_candy and (b.grid[6][2] as Tile).is_bomb
 				moved += 0 if kept else 1
+			for x in range(Board.GRID_WIDTH):
+				for y in range(Board.GRID_HEIGHT):
+					blacked += 1 if (b.grid[x][y] as Tile).type == RunData.blackout_color else 0
+					circles += 1 if (b.grid[x][y] as Tile).type == 0 else 0
 			_free_board_tiles(b)
 			b.free()
+		_check(blacked == 0, "shuffle (%s): never the Blackout color (#385)" % case, "%d candies" % blacked)
+		if case == "tilt":   # 40 copies: weight 3 of 8, against 1 of 6 without
+			_check(circles > 40 * 64 * 0.25, "shuffle (tilt): Spawn Tilt counts (#385)", "%d of %d are circles" % [circles, 40 * 64])
+		if case == "heavy tilt":
+			_check(Time.get_ticks_msec() - started < 8000, "shuffle (heavy tilt): a shuffle stays quick", "%d ms for 40" % (Time.get_ticks_msec() - started))
 		_check(ready_left == 0, "shuffle (%s): no ready match is left" % case, "%d of 40 boards" % ready_left)
 		_check(stuck == 0, "shuffle (%s): there is a valid move" % case, "%d of 40 boards" % stuck)
 		_check(moved == 0, "shuffle (%s): special candies stay as they were" % case)
 	RunData.joker_slots = saved_jokers
 	RunData.blackout_color = saved_blackout
 	RunData.win_condition_type = saved_win
+	RunData.permanent_items.assign(saved_items)

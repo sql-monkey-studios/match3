@@ -409,14 +409,9 @@ func _reshuffle_types() -> Array:
 			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
 				continue
 			eligible.append(Vector2i(x, y))
-	var pick := func() -> int:
-		var t: int = board._weighted_random_type()
-		while t == RunData.blackout_color:
-			t = board._weighted_random_type()
-		return t
 	for cell in eligible:
-		(board.grid[cell.x][cell.y] as Tile).set_type(pick.call())
-	board._break_ready_matches(include_squares, [], pick)
+		(board.grid[cell.x][cell.y] as Tile).set_type(board._shuffle_type())
+	board._break_ready_matches(include_squares)
 	# Always run the deadlock resolver after: it guarantees a valid swap exists.
 	board._resolve_deadlock()
 	return eligible
