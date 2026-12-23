@@ -8,6 +8,9 @@ const SEED: int = 20261208
 const SETTLE_FRAME_LIMIT: int = 2000
 
 var tree: SceneTree
+var last_reported: String = "none"   # read by the runner's time limit (#384)
+var last_report_ms: int = Time.get_ticks_msec()
+var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
 var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
@@ -224,37 +227,20 @@ func run() -> int:
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
-		if hook_fails.is_empty():
-			_passed += 1
-			print("PASS  call_hooks  (round_start, boss, round_end and the three buys reach the call link)")
-		else:
-			_failed += 1
-			print("FAIL  call_hooks")
-			for f in hook_fails:
-				print("      - %s" % f)
+		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
-		if shop_fails.is_empty():
-			_passed += 1
-			print("PASS  wider_selection_shop  (4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card)")
-		else:
-			_failed += 1
-			print("FAIL  wider_selection_shop")
-			for f in shop_fails:
-				print("      - %s" % f)
+		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
 	for name in names:
 		if name == "call_hooks":
 			continue
 		var sc: Dictionary = Scenarios.by_name(name)
 		var fails: Array[String] = await _run_one(sc)
-		if fails.is_empty():
-			_passed += 1
-			print("PASS  %s  (%s)" % [name, last_detail])
-		else:
-			_failed += 1
-			print("FAIL  %s  (%s)" % [name, last_detail])
-			for f in fails:
-				print("      - %s" % f)
+		_report(name, last_detail, fails)
+	# Errors between checks (a script that did not load, a scene being freed).
+	var stray: Array[String] = errors.take()
+	if not stray.is_empty():
+		_report("no script errors outside the checks", "", stray)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
 	return 1 if _failed > 0 else 0
 
@@ -434,6 +420,23 @@ func _run_round_look() -> Array[String]:
 		for b in [main.primary_button, main._keep_going_button]:
 			if not overlay.encloses(b.get_global_rect()) or b.get_global_rect().intersects(label.get_global_rect()):
 				fails.append("%s: '%s' is outside the win panel or on its text" % [mood, b.text])
+		main.free()
+		# The fullest normal result: orchard, interest and a Gold challenge with its Joker (#393).
+		Scenarios.apply_setup({"round": 2, "jokers": ["orchard_keeper"]})
+		RunData.gold = 200
+		RunData.orchard_hatches = 12
+		main = await _round_screen()
+		RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+		RunData.raise_win_progress(RunData.WIN_BIG_POP, 64)
+		main._end_round(true)
+		await tree.process_frame
+		label = main.result_label
+		overlay = main.result_overlay.get_global_rect()
+		var button: Rect2 = main.primary_button.get_global_rect()
+		if not label.text.contains("Gold challenge done") or not label.text.contains("Joker: "):
+			fails.append("%s: the result does not show the challenge reward: %s" % [mood, label.text])
+		if not overlay.grow(-8.0).encloses(label.get_global_rect()) or not overlay.encloses(button) or button.intersects(label.get_global_rect()):
+			fails.append("%s: the result text runs over its box: text %s, box %s, button %s" % [mood, label.get_global_rect(), overlay, button])
 		main.free()
 		Scenarios.apply_setup({"round": 2})
 		var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
@@ -734,15 +737,21 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 	return overflow
 
 
+# Every check ends here: a script error since the last one fails it (#384), because
+# the error cut the check short and its list of problems is empty or incomplete.
 func _report(name: String, about: String, fails: Array[String]) -> void:
-	if fails.is_empty():
+	var problems: Array[String] = fails.duplicate()
+	problems.append_array(errors.take())
+	last_reported = name
+	last_report_ms = Time.get_ticks_msec()
+	if problems.is_empty():
 		_passed += 1
 		print("PASS  %s  (%s)" % [name, about])
 		return
 	_failed += 1
-	print("FAIL  %s" % name)
-	for f in fails:
-		print("      " + f)
+	print("FAIL  %s  (%s)" % [name, about])
+	for f in problems:
+		print("      - " + f)
 
 
 # --- call_hooks (#349) ---------------------------------------------------------
