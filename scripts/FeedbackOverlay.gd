@@ -34,6 +34,8 @@ const HIVE_NAME_MAX: int = 40
 # A stalled hub must not leave the modal on "Sending..." forever.
 const REQUEST_TIMEOUT_SECONDS: float = 15.0
 
+const DesktopCallScreen := preload("res://scripts/DesktopCallScreen.gd")
+
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
 const BUTTON_W: float = 104.0   # keeps a gap left of the shop's Start Round button (ends x~1160)
@@ -112,6 +114,8 @@ var call_screen: CallScreen = null   # swapped by tests via use_call_screen
 var record_seg_ms: int = CallScreen.DEFAULT_SEG_MS   # playtest seg= changes it
 var rec_indicator: Panel = null
 var pointer_layer: CanvasLayer = null
+var upload_note: Panel = null        # "uploading, N left" after a call (#409)
+var upload_note_label: Label = null
 var _pointer_ring: Control = null
 var _ring_last: Vector2 = Vector2(-1, -1)
 var _ring_held: bool = false
@@ -136,7 +140,7 @@ func _ready() -> void:
 	_request.request_completed.connect(_on_request_completed)
 	_build_call_indicator()
 	use_call_link(CallLink.new())
-	use_call_screen(CallScreen.new())
+	use_call_screen(DesktopCallScreen.make())   # the browser recorder, or the desktop one (#409)
 	var snapshot_timer := Timer.new()
 	snapshot_timer.wait_time = CALL_SNAPSHOT_SECONDS
 	snapshot_timer.autostart = true
@@ -157,6 +161,7 @@ func _build_button() -> void:
 # The autoload outlives scene changes: re-place the button when the scene does.
 func _process(_delta: float) -> void:
 	_update_ring()
+	_update_upload_note()
 	if _button == null:
 		return
 	var scene: Node = get_tree().current_scene
@@ -916,7 +921,7 @@ func set_record_wanted(on: bool) -> void:
 	if call_screen == null or call_screen.is_blocked() or not call_screen.available():
 		_record_wanted = false
 		if call_screen != null and not call_screen.is_blocked():
-			_on_call_status(CallScreen.TEXT_UNAVAILABLE)
+			_on_call_status(call_screen.unavailable_text())
 		_refresh_record_row()
 		return
 	_record_wanted = true
@@ -943,6 +948,8 @@ func _sync_recording() -> void:
 		_rec_started = false
 		call_screen.end_call()
 		_refresh_record_row()
+	if joined and call_link.is_confirmed():
+		call_screen.set_confirmed_call(call_link.code(), call_link.player_name())
 	if not joined or not call_link.is_confirmed() or not _record_wanted:
 		return
 	if call_screen.is_recording() or call_screen.is_draining() or call_screen.is_blocked():
@@ -969,7 +976,7 @@ func _refresh_record_row() -> void:
 	if rec_indicator != null and is_instance_valid(rec_indicator):
 		rec_indicator.visible = recording
 	if pointer_layer != null and is_instance_valid(pointer_layer):
-		pointer_layer.visible = recording
+		pointer_layer.visible = recording and call_screen.needs_pointer_ring()
 		if _pointer_ring != null:
 			_pointer_ring.queue_redraw()
 	if not _modal_open() or _call_record_box == null or not is_instance_valid(_call_record_box):
@@ -988,7 +995,7 @@ func _refresh_record_row() -> void:
 	elif usable:
 		_call_record_text.text = RECORD_TEXT + (RECORD_TYPED_NOTE if _record_wanted else "")
 	else:
-		_call_record_text.text = CallScreen.TEXT_UNAVAILABLE
+		_call_record_text.text = call_screen.unavailable_text() if call_screen != null else CallScreen.TEXT_UNAVAILABLE
 
 
 func _ensure_rec_ui() -> void:
@@ -1029,6 +1036,26 @@ func _ensure_rec_ui() -> void:
 			stop.add_theme_stylebox_override(state, box)
 		stop.pressed.connect(set_record_wanted.bind(false))
 		rec_indicator.add_child(stop)
+	if upload_note == null:
+		# The desktop recorder's own count is off with its badge. It takes the REC
+		# strip's corner: REC shows only in a call, this only outside one.
+		upload_note = Panel.new()
+		upload_note.size = Vector2(REC_IND_W, REC_IND_H)
+		upload_note.position = rec_pos_for("")
+		upload_note.visible = false
+		upload_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		GameUI.make_panel_opaque(upload_note)
+		var note_layer := CanvasLayer.new()
+		note_layer.layer = REC_LAYER
+		add_child(note_layer)
+		note_layer.add_child(upload_note)
+		upload_note_label = Label.new()
+		upload_note_label.add_theme_font_size_override("font_size", 13)
+		upload_note_label.position = Vector2(8, 2)
+		upload_note_label.size = Vector2(REC_IND_W - 16, 18)
+		upload_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		upload_note_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		upload_note.add_child(upload_note_label)
 	if pointer_layer == null:
 		pointer_layer = CanvasLayer.new()
 		pointer_layer.layer = RING_LAYER
@@ -1039,6 +1066,17 @@ func _ensure_rec_ui() -> void:
 		_pointer_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_pointer_ring.draw.connect(_draw_ring)
 		pointer_layer.add_child(_pointer_ring)
+
+
+# Quitting loses what is not uploaded yet, so say how much is left after a call.
+func _update_upload_note() -> void:
+	if upload_note == null or not is_instance_valid(upload_note):
+		return
+	var in_call: bool = call_link != null and call_link.is_joined()
+	var left: int = 0 if in_call or call_screen == null else call_screen.pending_uploads()
+	upload_note.visible = left > 0
+	if left > 0:
+		upload_note_label.text = "uploading, %d left" % left
 
 
 # The ring is drawn by Godot, so it is part of the canvas the video records.

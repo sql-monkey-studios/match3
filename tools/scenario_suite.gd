@@ -1038,6 +1038,11 @@ func _run_wider_selection_shop() -> Array[String]:
 
 func _run_call_hooks() -> Array[String]:
 	var fails: Array[String] = []
+	# H0: the live autoload has the call screen this build should have (#409).
+	var desktop = load("res://scripts/DesktopCallScreen.gd")
+	var want: Script = desktop.choose(OS.has_feature("web"), ResourceLoader.exists(desktop.ADDON_SCRIPT))
+	if FeedbackOverlay.call_screen.get_script() != want:
+		fails.append("H0: FeedbackOverlay.call_screen should be %s" % want.resource_path)
 	var fake = load("res://tests/fake_call_link.gd").new()
 	FeedbackOverlay.use_call_link(fake)
 	fake.pretend_joined()

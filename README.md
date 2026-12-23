@@ -44,11 +44,14 @@ The downloads are not signed, so the first launch needs one extra step:
 
 Browser saves do not carry over to the app; each keeps its own run and settings.
 
+**Testers in a recorded dev call:** the Windows and macOS apps can record the game screen, like the browser version in Chrome-type browsers. Join the call in the **Feedback** window, then tick **Also record the game screen** (off every time you start the game). It records only the game, no sound, and shows `● REC` with a **Stop** button while it does. After a call the top-right corner shows what is still uploading; keep the game open until that is gone. It needs macOS 11 or later, or Windows running on native OpenGL; elsewhere the box says it isn't available on this computer.
+
 ### Run it from source
 1. Download [Godot 4](https://godotengine.org/download) (standard, not .NET)
 2. Clone this repo
-3. Open Godot → Import → select `project.godot`
-4. Hit Play (F5)
+3. Optional, for screen recording in a desktop build: `bash tools/fetch_call_recorder.sh` installs the pinned [desktop call recorder](https://github.com/sql-monkey-studios/claude-hive/tree/main/game-recorder) into `addons/call_recorder/` (git-ignored; needs `curl` or `wget`, and `unzip`). The game runs without it, with the record option hidden. Run it before exporting a desktop app.
+4. Open Godot → Import → select `project.godot`
+5. Hit Play (F5)
 
 ### The basics
 - **Click two adjacent candies to swap them.** If the swap creates a match of 3 or more same-type candies in a row or column, those candies clear and score points. If it doesn't, the swap reverts (no cost).
