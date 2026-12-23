@@ -510,6 +510,14 @@ func _weighted_random_type() -> int:
 	return NUM_TYPES - 1
 
 
+# A color for a shuffled candy: respects Spawn Tilt, never the Blackout color (#385).
+func _shuffle_type() -> int:
+	var t: int = _weighted_random_type()
+	while t == RunData.blackout_color:
+		t = _weighted_random_type()
+	return t
+
+
 func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
 	var tile: Node2D = TileScene.instantiate()
 	add_child(tile)
@@ -4417,7 +4425,7 @@ func _resolve_deadlock() -> void:
 func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
 	for attempt in range(SHUFFLE_ATTEMPTS):
 		for t in tiles:
-			(t as Tile).set_type(randi() % NUM_TYPES)
+			(t as Tile).set_type(_shuffle_type())
 		if _break_ready_matches(include_squares) and BoardMatcher.has_valid_move(grid, include_squares):
 			return true
 	return false
@@ -4425,16 +4433,16 @@ func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
 
 # Re-roll the candies of finished matches until none is left, so a shuffled board
 # never shows a match that sits there unpopped (#382). `keep` lists cells to leave
-# alone, `pick` rolls a type (default: any). Wildcards and supers have no type of
-# their own to change, so a match made only of them and `keep` stays: returns false.
-func _break_ready_matches(include_squares: bool, keep: Array = [], pick: Callable = Callable()) -> bool:
+# alone. Wildcards and supers have no type of their own to change, so a match made
+# only of them and `keep` stays: returns false.
+func _break_ready_matches(include_squares: bool, keep: Array = []) -> bool:
 	for i in range(SHUFFLE_ATTEMPTS):
 		var matched: Array = BoardMatcher.find_all_matches(grid, include_squares)
 		var rolled: bool = false
 		for cell in matched:
 			var t: Tile = grid[cell.x][cell.y] as Tile
 			if not t.is_wildcard and not keep.has(cell):
-				t.set_type(pick.call() if pick.is_valid() else randi() % NUM_TYPES)
+				t.set_type(_shuffle_type())
 				rolled = true
 		if not rolled:
 			return matched.is_empty()
@@ -4461,10 +4469,12 @@ func _seed_guaranteed_match() -> bool:
 				var cells: Array = _seed_window(x, y, vertical)
 				if cells.is_empty():
 					continue
-				var t: int = randi() % NUM_TYPES
+				var t: int = _shuffle_type()   # the Blackout color would leave no move
 				# A different type for the odd cell so the seed doesn't create an
 				# immediate 3-in-a-row (which would resolve before the player moves).
-				var other: int = (t + 1) % NUM_TYPES
+				var other: int = _shuffle_type()
+				while other == t:
+					other = _shuffle_type()
 				_ensure_tile_at(cells[0]).set_type(t)
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
@@ -4511,7 +4521,7 @@ func _crumble_all_stones() -> void:
 			var tile = grid[x][y]
 			if tile != null and (tile as Tile).is_stone:
 				(tile as Tile).set_stone(false)
-				(tile as Tile).set_type(randi() % NUM_TYPES)
+				(tile as Tile).set_type(_shuffle_type())
 				n += 1
 	if n > 0:
 		stone_broken.emit(n)
