@@ -389,6 +389,12 @@ func pending_uploads() -> int:
 	return 0
 
 
+# The join was confirmed, before any tick. DesktopCallScreen overrides it: its
+# recorder must know which call is on to ignore an earlier call's late answers.
+func set_confirmed_call(_code: String, _player: String) -> void:
+	pass
+
+
 # The page. Tests override it. On a native build there is no page.
 func _js(expr: String) -> Variant:
 	if not OS.has_feature("web"):

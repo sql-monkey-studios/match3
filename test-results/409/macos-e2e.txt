@@ -1,0 +1,15 @@
+macOS end-to-end check (#409), 2026-12-23, Apple M1, Godot 4.6.2 debug export of this branch with the real call-recorder-v1.0.0 add-on.
+Throwaway copy: the three hub addresses pointed at a fake hub on 127.0.0.1 (answers 200, then 410 for the game batches after 30 s), and one added line saved uploading-after-call.png.
+Launch: Match 3 -- --playtest scene=shop call=ABC234 name=probe record=1
+
+Fake hub log (seconds, status answered, request):
+0.0 200 /calls/game/ABC234 len=266
+4.7 200 /calls/game/ABC234 len=262
+39.7 410 /calls/game/ABC234 len=87
+60.9 200 /calls/screen/ABC234?player=probe&session=<id>&seq=0&dur=39602 len=2261638
+
+Game log:
+
+ffprobe of the uploaded segment:
+stream|codec_name=h264|codec_type=video|width=768|height=480
+format|duration=39.601667

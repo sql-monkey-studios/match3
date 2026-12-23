@@ -5840,7 +5840,9 @@ func _test_desktop_call_screen() -> void:
 	_check(o._call_record_box.visible and not o._call_record_box.disabled and o._call_record_box.button_pressed, "desktop rec: the box is shown, enabled and ticked")
 	_check(not o.pointer_layer.visible, "desktop rec: no ring from the game, the recorder draws its own")
 	_check(not d.screen.is_draining(), "desktop rec: never draining")
-	o.set_record_wanted(false)   # the REC strip's Stop button calls this
+	for child in o.rec_indicator.get_children():
+		if child is Button:
+			child.pressed.emit()   # the REC strip's Stop button
 	_check(d.rec.calls.has("stop") and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: Stop stops the recorder and takes REC away", str(d.rec.calls))
 	o.set_record_wanted(true)
 	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: ticking again records again")
@@ -5880,6 +5882,7 @@ func _test_desktop_call_screen() -> void:
 	d.rec.hub_closed_an_old_call()
 	_check(not d.screen.is_blocked(), "desktop rec: a late ENDED after end_call does not block")
 	_desk_join(d, "XYZ789")
+	_check(d.rec.code == "XYZ789" and not d.screen.is_recording(), "desktop rec: a confirmed join gives the recorder the code with the box unticked, so an old call's late answer says nothing", str(d.rec.calls))
 	o.set_record_wanted(true)
 	_check(o.record_wanted() and d.screen.is_recording() and o.rec_indicator.visible, "desktop rec: ...and a new call records")
 	o.free()

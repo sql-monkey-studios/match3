@@ -19,6 +19,7 @@ var recorder: Node = null
 
 var _starting: bool = false
 var _in_call: bool = false   # start() was called and end_call() not yet
+var _told_code: String = ""  # the call the recorder has been given
 
 
 func _init(injected: Node = null) -> void:
@@ -77,13 +78,19 @@ func start(code: String, player: String, _seg_ms: int) -> bool:
 	if _blocked:
 		return false
 	_in_call = true
+	set_confirmed_call(code, player)
 	_starting = true
-	recorder.call_confirmed(code, player)
 	var on: bool = recorder.set_consent(true)
 	_starting = false
 	if on:
 		recording_changed.emit()
 	return on
+
+
+func set_confirmed_call(code: String, player: String) -> void:
+	if code != _told_code:
+		_told_code = code
+		recorder.call_confirmed(code, player)
 
 
 func stop() -> void:
@@ -93,6 +100,7 @@ func stop() -> void:
 func end_call() -> void:
 	_blocked = false
 	_in_call = false
+	_told_code = ""
 	recorder.call_ended()
 
 

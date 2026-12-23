@@ -948,6 +948,8 @@ func _sync_recording() -> void:
 		_rec_started = false
 		call_screen.end_call()
 		_refresh_record_row()
+	if joined and call_link.is_confirmed():
+		call_screen.set_confirmed_call(call_link.code(), call_link.player_name())
 	if not joined or not call_link.is_confirmed() or not _record_wanted:
 		return
 	if call_screen.is_recording() or call_screen.is_draining() or call_screen.is_blocked():
