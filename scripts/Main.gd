@@ -401,8 +401,8 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 	RunData.moves_remaining = max(0, RunData.moves_remaining - moves_lost)
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	hint_label.text = "Detonation! -%d swaps" % moves_lost
-	if RunData.moves_remaining <= 0 and not pending_win:
-		_end_round(false)
+	# Out of swaps? _on_move_made checks once every blast is over (#390), so Saving
+	# Grace never saves a half-blown board.
 
 
 func _on_move_made() -> void:
@@ -424,8 +424,9 @@ func _on_move_made() -> void:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
 			hint_label.text = "Gold Drain — -%dg" % drain
-	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
-		board.tick_bomb_timers()
+	# Not on the swap that won the round: its bombs no longer matter.
+	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
+		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
 			_moves_since_bomb_spawn = 0
