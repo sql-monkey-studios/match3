@@ -1,0 +1,20 @@
+match3#388 checks, 2026-12-23T11:16Z, Godot 4.6.2, macOS, code at 604868d
+
+## unit: godot --headless --path . -s tests/run.gd
+PASS  call node: sends again once Retry-After has passed
+PASS  screen url: the session id is passed as is
+1897 passed, 0 failed
+
+## scenarios: godot --headless --path . -s tools/scenario_runner.gd -- --all
+69 passed, 0 failed, 69 total
+
+## boot check (prints nothing when clean)
+boot check done
+
+## real round: godot --path . -s res://test-results/388/play.gd (greedy bot, seed 388)
+start swaps=16 target=360; end score=410 swaps_left=9; round won. Screenshots: round_start.png, round_end.png
+
+## A7, A8 (saved rounds keep their goal)
+Steps inside play_on, part of the 69 scenarios above. Before the fix they failed:
+  old save: goal 360, want 300 / no End round button / round not won
+  saved goal: goal 360, saved back <null>, want 345
