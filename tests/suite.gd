@@ -1756,10 +1756,12 @@ func _test_aero_theme() -> void:
 		"SheetPanel": "Panel", "HudPanel": "Panel", "WellPanel": "Panel", "BannerText": "RichTextLabel",
 		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BuyButton": "Button", "BareButton": "Button",
 		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
+		"SoftLabel": "Label", "SmallButton": "Button", "StripPanel": "Panel", "StripLabel": "Label", "SheetLine": "HSeparator",
+		"AeroField": "LineEdit", "AeroTextBox": "TextEdit", "AeroSpin": "SpinBox", "AeroOption": "OptionButton", "AeroMenu": "PopupMenu", "AeroCheck": "CheckBox", "AeroScroll": "VScrollBar",
 	}
 	for v in bases:
 		_check(theme.get_type_variation_base(v) == bases[v], "aero: variation %s is registered" % v)
-	for t in ["Label", "Button", "Panel", "PanelContainer", "CheckButton"]:
+	for t in ["Label", "Button", "Panel", "PanelContainer", "CheckButton", "LineEdit", "TextEdit", "OptionButton", "PopupMenu", "CheckBox"]:
 		_check(theme.get_color_list(t).is_empty() and theme.get_stylebox_list(t).is_empty(), "aero: plain %s keeps its look" % t)
 
 	# (The live switch on screen is the scenario runner's theme_live check: this
@@ -1807,6 +1809,18 @@ func _test_aero_backdrop() -> void:
 			_check(_contrast(ink, AeroStyle.color(token, mood)) >= 4.5, "aero: %s text on %s" % [mood, token], "%.2f" % _contrast(ink, AeroStyle.color(token, mood)))
 		for token in ["sheet_top", "sheet_bottom"]:
 			_check(AeroStyle.color(token, mood).a == 1.0, "aero: a modal's sheet is solid (%s)" % mood)
+
+	# Form fields and strips (#378): typed text, hints and selected text are readable,
+	# and a field's outline shows on the sheet.
+	for mood in AeroStyle.MOODS:
+		for pair in [["ink", "field"], ["ink_soft", "field"], ["ink", "field_select"], ["accent_green", "sheet_top"], ["accent_orange", "sheet_bottom"], ["ink_soft", "sheet_bottom"]]:
+			var ratio: float = _contrast(AeroStyle.color(pair[0], mood), AeroStyle.color(pair[1], mood))
+			_check(ratio >= 4.5, "aero: %s %s on %s" % [mood, pair[0], pair[1]], "%.2f" % ratio)
+		for under in ["field", "sheet_top", "sheet_bottom"]:
+			var line: float = _contrast(AeroStyle.color("field_line", mood), AeroStyle.color(under, mood))
+			_check(line >= 3.0, "aero: %s field outline on %s" % [mood, under], "%.2f" % line)
+		var dot: float = _contrast(AeroStyle.color("rec_dot", mood), AeroStyle.color("sheet_top", mood))
+		_check(dot >= 3.0, "aero: %s recording dot on its strip" % mood, "%.2f" % dot)
 
 	# The round's HUD text (#367): every text colour on the HUD panel, over every
 	# part of the backdrop, and on a solid sheet.
@@ -4830,11 +4844,6 @@ func _test_dynamic_music() -> void:
 # --- Boss modifier pop-up is solid and times out (#322) ----------------------
 
 func _test_boss_banner_popup() -> void:
-	var panel := Panel.new()
-	GameUI.make_panel_opaque(panel)
-	var sb = panel.get_theme_stylebox("panel")
-	_check(sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.a == 1.0, "boss banner: opaque panel style has a solid background")
-	panel.free()
 	var src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
 	_check(src.contains("boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP"), "boss banner: pop-up swallows clicks")
 	_check(src.contains("get_tree().create_timer(BOSS_BANNER_SECONDS)"), "boss banner: pop-up auto-dismisses on a timer")
@@ -5828,7 +5837,7 @@ func _test_call_screen_ui() -> void:
 		var cr := Rect2(OV.call_pos_for(scene_name), Vector2(OV.CALL_IND_W, OV.CALL_IND_H))
 		var fr := Rect2(OV.button_pos_for(scene_name), Vector2(OV.BUTTON_W, OV.BUTTON_H))
 		rec_ok = rec_ok and screen_rect.encloses(rr) and not rr.intersects(cr) and not rr.intersects(fr) and rr.end.y <= 24.0 and rr.position.x >= 940.0
-		var tr := Rect2(OV.toast_pos_for(OV.button_pos_for(scene_name), true), Vector2(OV.TOAST_W, OV.TOAST_H))
+		var tr := Rect2(OV.toast_pos_for(scene_name, true), Vector2(OV.TOAST_W, OV.TOAST_H))
 		toast_ok = toast_ok and screen_rect.encloses(tr) and not tr.intersects(rr) and not tr.intersects(cr) and not tr.intersects(fr)
 		if scene_name == "Main":
 			var debug_menu := Rect2(940, 740, 316, 42)
@@ -5838,7 +5847,7 @@ func _test_call_screen_ui() -> void:
 			rec_ok = rec_ok and not rr.intersects(Rect2(940, 24, 316, 40)) and not rr.intersects(Rect2(0, 24, 1280, 56))   # Gold and the title
 	_check(rec_ok, "screen layout: the REC indicator is in the top-right corner, on screen and clear of the call indicator, the Feedback button, Gold and the title")
 	_check(toast_ok, "screen layout: the call toast is clear of the REC row, the call indicator and the Feedback button in every scene")
-	_check(OV.toast_pos_for(Vector2(100, 600), false) == Vector2(100.0 + OV.BUTTON_W - OV.TOAST_W, 574.0), "screen layout: the toast does not move when no call is on")
+	_check(OV.toast_pos_for("Main", false) == OV.button_pos_for("Main") + Vector2(OV.BUTTON_W - OV.TOAST_W, -26.0), "screen layout: the toast does not move when no call is on")
 	var latin: bool = true
 	for t in [OV.RECORD_TEXT, CallScreen.TEXT_ENDED, CallScreen.TEXT_FULL, CallScreen.TEXT_UNAVAILABLE, "REC", "Stop"]:
 		for i in range(str(t).length()):
@@ -5981,6 +5990,7 @@ func _test_desktop_call_screen() -> void:
 	d.rec.pending = 1
 	o._process(0.0)
 	_check(o.upload_note_label.text == "uploading, 1 left", "desktop rec: ...and counts down")
+	_check(o.upload_note.theme_type_variation == &"StripPanel" and o.upload_note_label.theme_type_variation == &"GlassLabel", "desktop rec: ...in the Aero strip look (#378)")
 	var note := Rect2(o.upload_note.position, o.upload_note.size)
 	_check(note.position.x >= 940.0 and note.end.x <= 1280.0 and note.position.y >= 0.0 and note.end.y <= 24.0, "desktop rec: the count sits in the top-right corner, above every HUD", str(note))
 	_check(o.upload_note.mouse_filter == Control.MOUSE_FILTER_IGNORE and o.upload_note_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "desktop rec: ...and never takes the mouse")

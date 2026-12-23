@@ -49,7 +49,7 @@ func update(hovered: Control) -> void:
 
 
 static func is_gel(button: BaseButton) -> bool:
-	return AeroStyle.GEL.has(str(button.theme_type_variation)) or button.theme_type_variation in [&"BuyButton", &"HudButton"]
+	return AeroStyle.GEL.has(str(button.theme_type_variation)) or button.theme_type_variation in [&"BuyButton", &"HudButton", &"SmallButton"]
 
 
 static func _scale_to(c: Control, size: float) -> void:

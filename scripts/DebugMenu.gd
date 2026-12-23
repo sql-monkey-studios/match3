@@ -27,11 +27,7 @@ func _ready() -> void:
 	anchor_bottom = 1.0
 
 	# Background
-	var bg := ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.12, 0.13, 0.18, 1)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	add_child(AeroBackdrop.new())
 
 	# Scrollable full-screen layout
 	var scroll := ScrollContainer.new()
@@ -50,6 +46,7 @@ func _ready() -> void:
 	outer.add_child(center)
 
 	var panel := PanelContainer.new()
+	panel.theme_type_variation = "SheetPanelContainer"
 	panel.custom_minimum_size = Vector2(820, 0)
 	center.add_child(panel)
 
@@ -66,14 +63,14 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Debug Menu"
 	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
+	title.theme_type_variation = "ScreenTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
 	var context_label := Label.new()
 	context_label.text = "(opened from %s)" % ("game" if caller == "main" else "start menu")
 	context_label.add_theme_font_size_override("font_size", 14)
-	context_label.add_theme_color_override("font_color", Color(0.50, 0.53, 0.65, 1))
+	context_label.theme_type_variation = "SoftLabel"
 	context_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(context_label)
 
@@ -170,12 +167,10 @@ func _ready() -> void:
 	_joker_count_label = Label.new()
 	_joker_count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_joker_count_label.add_theme_font_size_override("font_size", 18)
-	_joker_count_label.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	joker_header_row.add_child(_joker_count_label)
 
 	var clear_btn := Button.new()
 	clear_btn.text = "Clear All"
-	clear_btn.add_theme_color_override("font_color", Color(0.85, 0.50, 0.50, 1))
 	clear_btn.pressed.connect(_on_clear_jokers)
 	joker_header_row.add_child(clear_btn)
 
@@ -210,14 +205,14 @@ func _ready() -> void:
 		rarity_lbl.text = Jokers.rarity_label(joker.rarity)
 		rarity_lbl.custom_minimum_size = Vector2(80, 0)
 		rarity_lbl.add_theme_font_size_override("font_size", 13)
-		rarity_lbl.add_theme_color_override("font_color", _rarity_color(joker.rarity))
+		rarity_lbl.add_theme_color_override("font_color", AeroTheme.color(AeroStyle.rarity_ink(joker.rarity)))
 		row.add_child(rarity_lbl)
 
 		var cat_lbl := Label.new()
 		cat_lbl.text = Jokers.category_tag(joker.category)
 		cat_lbl.custom_minimum_size = Vector2(130, 0)
 		cat_lbl.add_theme_font_size_override("font_size", 13)
-		cat_lbl.add_theme_color_override("font_color", Color(0.60, 0.65, 0.75, 1))
+		cat_lbl.theme_type_variation = "SoftLabel"
 		row.add_child(cat_lbl)
 
 		var add_btn := Button.new()
@@ -233,7 +228,6 @@ func _ready() -> void:
 	var items_header := Label.new()
 	items_header.text = "Items (stackable)"
 	items_header.add_theme_font_size_override("font_size", 18)
-	items_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	vbox.add_child(items_header)
 
 	var item_scroll := ScrollContainer.new()
@@ -266,13 +260,13 @@ func _ready() -> void:
 		cat_lbl.text = item.category
 		cat_lbl.custom_minimum_size = Vector2(100, 0)
 		cat_lbl.add_theme_font_size_override("font_size", 13)
-		cat_lbl.add_theme_color_override("font_color", Color(0.60, 0.65, 0.75, 1))
+		cat_lbl.theme_type_variation = "SoftLabel"
 		row.add_child(cat_lbl)
 
 		var count_lbl := Label.new()
 		count_lbl.custom_minimum_size = Vector2(48, 0)
 		count_lbl.add_theme_font_size_override("font_size", 13)
-		count_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.70, 1))
+		count_lbl.add_theme_color_override("font_color", AeroTheme.color("accent_green"))
 		count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(count_lbl)
 		_item_count_labels[item.id] = count_lbl
@@ -293,12 +287,10 @@ func _ready() -> void:
 	wc_header.text = "Force Win Condition (applies on next Restart Round)"
 	wc_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wc_header.add_theme_font_size_override("font_size", 18)
-	wc_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	wc_header_row.add_child(wc_header)
 
 	var reset_picks_btn := Button.new()
 	reset_picks_btn.text = "Reset Pick Counts"
-	reset_picks_btn.add_theme_color_override("font_color", Color(0.85, 0.70, 0.50, 1))
 	reset_picks_btn.pressed.connect(func():
 		for key in RunData.win_condition_picks.keys():
 			RunData.win_condition_picks[key] = 0
@@ -341,7 +333,6 @@ func _ready() -> void:
 	var boss_header := Label.new()
 	boss_header.text = "Boss / Ante"
 	boss_header.add_theme_font_size_override("font_size", 18)
-	boss_header.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	vbox.add_child(boss_header)
 
 	# HFlowContainer (not HBox) so the boss button row wraps to the next line
@@ -356,7 +347,6 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = "Set Boss: %s" % boss.name
 		btn.custom_minimum_size = Vector2(200, 0)
-		btn.add_theme_color_override("font_color", Color(0.95, 0.60, 0.60, 1))
 		btn.pressed.connect(func():
 			RunData.current_boss_id = boss.id
 			RunData.ante_boss_id = boss.id
@@ -383,12 +373,10 @@ func _ready() -> void:
 	voucher_hdr.text = "Vouchers"
 	voucher_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	voucher_hdr.add_theme_font_size_override("font_size", 18)
-	voucher_hdr.add_theme_color_override("font_color", Color(0.80, 0.80, 0.90, 1))
 	voucher_header_row.add_child(voucher_hdr)
 
 	var clear_vouchers_btn := Button.new()
 	clear_vouchers_btn.text = "Clear All"
-	clear_vouchers_btn.add_theme_color_override("font_color", Color(0.85, 0.50, 0.50, 1))
 	clear_vouchers_btn.pressed.connect(func():
 		RunData.purchased_vouchers.clear()
 		# Recompute instead of zeroing — a negative joker also contributes to
@@ -411,7 +399,6 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = voucher.name
 		btn.custom_minimum_size = Vector2(200, 0)
-		btn.add_theme_color_override("font_color", Color(0.95, 0.80, 0.40, 1))
 		btn.pressed.connect(func():
 			RunData.apply_purchase(voucher)
 			_set_status("Granted voucher: %s." % voucher.name)
@@ -423,7 +410,7 @@ func _ready() -> void:
 
 	# --- Status feedback --------------------------------------------------------
 	_status_label = Label.new()
-	_status_label.add_theme_color_override("font_color", Color(0.60, 0.85, 0.60, 1))
+	_status_label.add_theme_color_override("font_color", AeroTheme.color("accent_green"))
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_label.add_theme_font_size_override("font_size", 15)
 	vbox.add_child(_status_label)
@@ -437,6 +424,7 @@ func _ready() -> void:
 	var action_btn := Button.new()
 	action_btn.text = "Restart Round" if caller == "main" else "Start Game"
 	# From the shop we still say "Start Game" — same behaviour, fresh round.
+	action_btn.theme_type_variation = "PrimaryButton"
 	action_btn.custom_minimum_size = Vector2(180, 46)
 	action_btn.add_theme_font_size_override("font_size", 18)
 	action_btn.pressed.connect(_on_action_pressed)
@@ -444,17 +432,17 @@ func _ready() -> void:
 
 	var shop_btn := Button.new()
 	shop_btn.text = "Go to Shop"
+	shop_btn.theme_type_variation = "SecondaryButton"
 	shop_btn.custom_minimum_size = Vector2(180, 46)
 	shop_btn.add_theme_font_size_override("font_size", 18)
-	shop_btn.add_theme_color_override("font_color", Color(0.65, 0.75, 0.95, 1))
 	shop_btn.pressed.connect(_on_go_to_shop)
 	action_row.add_child(shop_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "Close"
+	close_btn.theme_type_variation = "QuietButton"
 	close_btn.custom_minimum_size = Vector2(180, 46)
 	close_btn.add_theme_font_size_override("font_size", 18)
-	close_btn.add_theme_color_override("font_color", Color(0.65, 0.55, 0.55, 1))
 	close_btn.pressed.connect(_on_close)
 	action_row.add_child(close_btn)
 
@@ -463,6 +451,7 @@ func _ready() -> void:
 
 	# Floating tooltip panel — added last so it renders on top of everything.
 	_tooltip_panel = PanelContainer.new()
+	_tooltip_panel.theme_type_variation = "SheetPanelContainer"
 	_tooltip_panel.visible = false
 	_tooltip_panel.custom_minimum_size = Vector2(280, 0)
 	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -477,9 +466,30 @@ func _ready() -> void:
 	_tooltip_label = Label.new()
 	_tooltip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tooltip_label.add_theme_font_size_override("font_size", 13)
-	_tooltip_label.add_theme_color_override("font_color", Color(0.88, 0.88, 0.92, 1))
 	_tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip_margin.add_child(_tooltip_label)
+	_dress(self)
+	PlaytestBoot.screen_ready(self, "debug")
+
+
+# The new look (#378) for every plain control above; the ones that differ set
+# their own variation where they are built.
+func _dress(root: Node) -> void:
+	for c in root.find_children("*", "Control", true, false):
+		if c.theme_type_variation != &"":
+			continue
+		if c is ScrollContainer:
+			c.get_v_scroll_bar().theme_type_variation = "AeroScroll"
+		elif c is SpinBox:
+			c.theme_type_variation = "AeroSpin"
+			c.get_line_edit().theme_type_variation = "AeroField"
+		elif c is Button:
+			c.theme_type_variation = "SmallButton"
+			c.custom_minimum_size.y = 30.0
+		elif c is Label:
+			c.theme_type_variation = "GlassLabel"
+		elif c is HSeparator:
+			c.theme_type_variation = "SheetLine"
 
 
 # --- Handlers ---------------------------------------------------------------
@@ -609,11 +619,3 @@ func _on_force_win_condition(wc_type: String) -> void:
 
 func _separator() -> HSeparator:
 	return HSeparator.new()
-
-
-func _rarity_color(rarity: String) -> Color:
-	match rarity:
-		"uncommon": return Color(0.45, 0.65, 0.95, 1)
-		"rare":     return Color(0.95, 0.80, 0.30, 1)
-		"legendary": return AeroStyle.color("rarity_legendary", AeroStyle.NIGHT)
-	return Color(0.70, 0.72, 0.78, 1)
