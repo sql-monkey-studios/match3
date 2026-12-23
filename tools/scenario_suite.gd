@@ -430,6 +430,23 @@ func _run_round_look() -> Array[String]:
 			if not overlay.encloses(b.get_global_rect()) or b.get_global_rect().intersects(label.get_global_rect()):
 				fails.append("%s: '%s' is outside the win panel or on its text" % [mood, b.text])
 		main.free()
+		# The fullest normal result: orchard, interest and a Gold challenge with its Joker (#393).
+		Scenarios.apply_setup({"round": 2, "jokers": ["orchard_keeper"]})
+		RunData.gold = 200
+		RunData.orchard_hatches = 12
+		main = await _round_screen()
+		RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+		RunData.raise_win_progress(RunData.WIN_BIG_POP, 64)
+		main._end_round(true)
+		await tree.process_frame
+		label = main.result_label
+		overlay = main.result_overlay.get_global_rect()
+		var button: Rect2 = main.primary_button.get_global_rect()
+		if not label.text.contains("Gold challenge done") or not label.text.contains("Joker: "):
+			fails.append("%s: the result does not show the challenge reward: %s" % [mood, label.text])
+		if not overlay.grow(-8.0).encloses(label.get_global_rect()) or not overlay.encloses(button) or button.intersects(label.get_global_rect()):
+			fails.append("%s: the result text runs over its box: text %s, box %s, button %s" % [mood, label.get_global_rect(), overlay, button])
+		main.free()
 		Scenarios.apply_setup({"round": 2})
 		var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
 		tree.root.add_child(intro)

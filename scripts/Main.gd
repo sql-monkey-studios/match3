@@ -572,7 +572,7 @@ func _end_round(won: bool) -> void:
 		if challenge_result.get("met", false):
 			result_text += "\n%s challenge done: +%d gold" % [challenge_result["tier"], challenge_result["gold"]]
 			if challenge_result["joker"] != "":
-				result_text += " + Joker: %s" % challenge_result["joker_name"]
+				result_text += "\n+ Joker: %s" % challenge_result["joker_name"]
 		result_text += "\nTotal: %d gold" % RunData.gold
 		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
 		if win_line != "":
@@ -596,7 +596,27 @@ func _end_round(won: bool) -> void:
 				RunData.round_number, board.score, target_score,
 			]
 		primary_button.text = "Return to Menu"
+	if not _is_run_win:
+		_fit_result_overlay()
 	result_overlay.show()
+
+
+# Grow the result panel to hold its text, around the same centre, with the button
+# under the text (#393: a challenge reward ran over the edge of the fixed box).
+func _fit_result_overlay() -> void:
+	const PAD: float = 28.0
+	const BUTTON := Vector2(200, 52)
+	var center: Vector2 = result_overlay.position + result_overlay.size / 2.0
+	var text: Vector2 = result_label.get_minimum_size()
+	var box := Vector2(maxf(400.0, text.x + PAD * 2.0), maxf(300.0, text.y + BUTTON.y + PAD * 3.0))
+	result_overlay.size = box
+	result_overlay.position = center - box / 2.0
+	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_label.position = Vector2(PAD, PAD)
+	result_label.size = Vector2(box.x - PAD * 2.0, box.y - BUTTON.y - PAD * 3.0)
+	primary_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	primary_button.size = BUTTON
+	primary_button.position = Vector2((box.x - BUTTON.x) / 2.0, box.y - BUTTON.y - PAD)
 
 
 # Beating ante 8: a wider result panel with "End Run" and "Continue (Endless)"
