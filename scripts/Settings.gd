@@ -58,7 +58,7 @@ static func set_idle_hint_enabled(on: bool) -> void:
 	cfg.save(path)
 
 
-# Hold-drag-release swap (#160). Off by default: click -> click stays the norm.
+# Hold and swipe to swap (#160, #429). Off by default: click -> click stays the norm.
 static func drag_swap_enabled() -> bool:
 	_ensure_loaded()
 	return _drag_swap

@@ -230,6 +230,7 @@ func run() -> int:
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
 		_report("tool_windows", "the Feedback window, its strips and the Debug Menu in both looks: readable, nothing covered", await _run_tool_windows())
 		_report("covered_hover", "nothing in the shop lights up under the Feedback window or the Glossary", await _run_covered_hover())
+		_report("swipe", "drag to swap follows the direction, with real mouse events, and may end off the board", await _run_swipe())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
@@ -828,6 +829,66 @@ func _lit(shop: Node, at: Vector2, frame: Panel) -> bool:
 	shop._update_upgrade_hover(at)
 	shop._joker_hud.update_hover(at)
 	return frame.visible
+
+
+# --- swipe (#429) ----------------------------------------------------------------
+# Drag to swap in the real round screen, through the same events a mouse sends.
+
+func _run_swipe() -> Array[String]:
+	var fails: Array[String] = []
+	var real_path: String = Settings.path
+	Settings.path = "user://swipe_check_tmp.cfg"
+	Settings.clear_cache()
+	Settings.set_drag_swap_enabled(true)
+	Scenarios.apply_setup({"round": 1})
+	var main: Node = await _round_screen()
+	await _play_on_idle(main.board)
+	var swaps: Array = []
+	main.board._swap_hook = func(a: Vector2i, b: Vector2i): swaps.append([a, b])
+	var from := Vector2i(1, 4)
+	var at: Vector2 = main.board.get_global_transform() * main.board._grid_to_pos(from.x, from.y)
+	# [jokers, how far the mouse goes, the cell it should swap with]
+	for case in [[[], Vector2(-30, 8), Vector2i(0, 4)], [[], Vector2(-330, 20), Vector2i(0, 4)],
+			[[], Vector2(12, 170), Vector2i(1, 5)], [[], Vector2(6, 6), null],
+			[["long_reach"], Vector2(-330, 20), Vector2i(0, 4)], [["long_reach"], Vector2(150, 0), Vector2i(3, 4)]]:
+		RunData.joker_slots = case[0]
+		swaps.clear()
+		_left_button(true, at)
+		for part in [0.5, 1.0]:
+			_drag_to(at + case[1] * part)
+			await tree.process_frame
+		_left_button(false, at + case[1])
+		var want: Array = [] if case[2] == null else [[from, case[2]]]
+		if swaps != want or main.board._drag_origin != Vector2i(-1, -1):
+			fails.append("jokers %s, drag %s: swapped %s, want %s" % [case[0], case[1], swaps, want])
+	# The button was let go outside the window: the next move is not a swipe.
+	RunData.joker_slots = []
+	swaps.clear()
+	_left_button(true, at)
+	_mouse(InputEventMouseMotion.new(), at + Vector2(60, 0))
+	if not swaps.is_empty() or main.board._drag_origin != Vector2i(-1, -1):
+		fails.append("moving without the button held still swapped: %s" % str(swaps))
+	_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
+	main.queue_free()
+	await tree.process_frame
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	RunData.start_new_run()
+	return fails
+
+
+func _left_button(down: bool, at: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	_mouse(event, at)
+
+
+func _drag_to(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	_mouse(move, at)
 
 
 # --- juice (#369) --------------------------------------------------------------

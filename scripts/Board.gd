@@ -553,27 +553,28 @@ func _in_bounds(c: Vector2i) -> bool:
 # --- Input ------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var cell: Vector2i = _pos_to_grid(get_local_mouse_position())
-		if event.pressed:
-			_on_board_press(cell)
-		else:
-			_on_board_release(cell)
-	elif event is InputEventMouseMotion and _drag_origin != Vector2i(-1, -1):
-		_update_drag_target(_pos_to_grid(get_local_mouse_position()))
+	# Only the press: _input follows the drag and the release from there (#429).
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_on_board_press((make_input_local(event) as InputEventMouse).position)
 
 
 # Test seams (#160): when valid, replace the real swap / armed-click dispatch.
 var _swap_hook: Callable = Callable()
 var _armed_click_hook: Callable = Callable()
 
-# Drag-to-swap (#160): cell the button went down on, (-1, -1) when not dragging.
+# Drag-to-swap (#160, #429): cell the button went down on, (-1, -1) when not
+# dragging, and the exact spot, which the swipe is measured from.
 var _drag_origin: Vector2i = Vector2i(-1, -1)
+var _drag_start: Vector2 = Vector2.ZERO
+const SWIPE_MIN: float = TILE_SIZE * 0.35   # a shorter drag is a click that slipped, not a swipe
+const SWIPE_LONG: float = TILE_SIZE * 1.5   # Long Reach: from here the swipe means two cells
 
 
-func _on_board_press(cell: Vector2i) -> void:
+# `at` is in board coordinates here and in the two functions below.
+func _on_board_press(at: Vector2) -> void:
 	if busy:
 		return
+	var cell: Vector2i = _pos_to_grid(at)
 	if _armed_consumable != "":
 		# Armed consumables always resolve on click, in either input mode.
 		if _in_bounds(cell):
@@ -584,21 +585,57 @@ func _on_board_press(cell: Vector2i) -> void:
 	if Settings.drag_swap_enabled():
 		_cancel_drag()
 		_drag_origin = cell
+		_drag_start = at
 		_set_highlight(cell, true)
 		return
 	_handle_click(cell)
 
 
-func _on_board_release(cell: Vector2i) -> void:
+# The swap happens as soon as the drag is a swipe. Long Reach and Diagonal Hop wait
+# for the release, since more than one cell lies that way and the player picks one.
+func _on_board_drag(at: Vector2) -> void:
+	if _drag_origin == Vector2i(-1, -1):
+		return
+	var target: Vector2i = _swipe_target(at)
+	if target != Vector2i(-1, -1) and not _drag_picks_cell():
+		_on_board_release(at)
+		return
+	_update_drag_target(target)
+
+
+func _on_board_release(at: Vector2) -> void:
 	if _drag_origin == Vector2i(-1, -1):
 		return
 	var from: Vector2i = _drag_origin
+	var target: Vector2i = _swipe_target(at)
 	_cancel_drag()
-	if busy or _armed_consumable != "" or not _in_bounds(cell) or cell == from:
+	if busy or _armed_consumable != "" or target == Vector2i(-1, -1):
 		return
-	if not _is_legal_swap_distance(cell - from):
-		return
-	_commit_swap(from, cell)
+	_commit_swap(from, target)
+
+
+func _drag_picks_cell() -> bool:
+	return RunData.joker_slots.has("long_reach") or RunData.joker_slots.has("diagonal_hop")
+
+
+# The cell a drag from _drag_start to `at` swaps with, or (-1, -1). Only the direction
+# counts, not the cell under the mouse, except with Long Reach or Diagonal Hop: there a
+# cell the player may swap with is taken as it is.
+func _swipe_target(at: Vector2) -> Vector2i:
+	var under: Vector2i = _pos_to_grid(at)
+	if _drag_picks_cell() and _in_bounds(under) and _is_legal_swap_distance(under - _drag_origin):
+		return under
+	var moved: Vector2 = at - _drag_start
+	if moved.length() < SWIPE_MIN:
+		return Vector2i(-1, -1)
+	var step: float = PI / 4.0 if RunData.joker_slots.has("diagonal_hop") else PI / 2.0
+	var dir := Vector2i(Vector2.from_angle(snappedf(moved.angle(), step)).round())
+	var far: bool = maxf(absf(moved.x), absf(moved.y)) >= SWIPE_LONG
+	for cells in ([2, 1] if far else [1]):
+		var cell: Vector2i = _drag_origin + dir * cells
+		if _in_bounds(cell) and _is_legal_swap_distance(dir * cells):
+			return cell
+	return Vector2i(-1, -1)
 
 
 func _cancel_drag() -> void:
@@ -608,11 +645,7 @@ func _cancel_drag() -> void:
 	_update_drag_target(Vector2i(-1, -1))
 
 
-func _update_drag_target(cell: Vector2i) -> void:
-	var target: Vector2i = Vector2i(-1, -1)
-	if _drag_origin != Vector2i(-1, -1) and cell != _drag_origin and _in_bounds(cell) \
-			and _is_legal_swap_distance(cell - _drag_origin):
-		target = cell
+func _update_drag_target(target: Vector2i) -> void:
 	if _color_sense_overlay != null and _color_sense_overlay.drag_target != target:
 		_color_sense_overlay.drag_target = target
 		_color_sense_overlay.queue_redraw()
@@ -1438,6 +1471,17 @@ func _clear_idle_hint() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# A drag is followed here, not in _unhandled_input: a swipe may end over a panel
+	# beside the board, which would swallow the release (#429).
+	if _drag_origin != Vector2i(-1, -1) and event is InputEventMouse:
+		var at: Vector2 = (make_input_local(event) as InputEventMouse).position
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_on_board_release(at)
+		elif event is InputEventMouseMotion:
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_on_board_drag(at)
+			else:
+				_cancel_drag()   # let go outside the window
 	if _single_hint_active:
 		return  # only-available-match highlight stays until the board changes (#147)
 	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():

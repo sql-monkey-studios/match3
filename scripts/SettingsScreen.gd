@@ -43,7 +43,7 @@ func _ready() -> void:
 
 	idle_hint_toggle = _add_toggle(rows, "IdleHintToggle", "Idle hint (highlight a move after 10s)",
 			Settings.idle_hint_enabled(), func(on: bool): Settings.set_idle_hint_enabled(on))
-	drag_swap_toggle = _add_toggle(rows, "DragSwapToggle", "Drag to swap (hold, drag, release)",
+	drag_swap_toggle = _add_toggle(rows, "DragSwapToggle", "Drag to swap (hold and swipe)",
 			Settings.drag_swap_enabled(), func(on: bool): Settings.set_drag_swap_enabled(on))
 	night_toggle = _add_toggle(rows, "NightToggle", "Night look",
 			AeroTheme.mood == AeroStyle.NIGHT, _on_night_toggled)
