@@ -76,7 +76,8 @@ added, and the original soundtrack (#171) is parked. Sound tickets need a mute s
     with each cascade wave.
 24. **Day and night ambience** (S). Gentle waves and birds by day, crickets and soft water by night.
 25. **Dolphin voice** (S). Clicks and whistles to go with whichever dolphin ideas are picked.
-26. **Airy music direction** (M). Soft synth pads and light percussion as the style brief for #171's tracks.
+26. **Airy jazz** (M). #171 already plans a jazz soundtrack; light synth pads and water textures under it
+    would tie it to the look.
 
 ## If you only pick three
 
