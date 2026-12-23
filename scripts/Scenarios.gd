@@ -30,6 +30,7 @@ class_name Scenarios
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
+#   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
@@ -47,6 +48,7 @@ class_name Scenarios
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
+#   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
@@ -739,7 +741,35 @@ static func all() -> Array:
 			"swap": [Vector2i(3, 4), Vector2i(3, 2)],
 			"expect": {"supers_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
 		},
+		{
+			"name": "minefield_two_blasts",
+			"about": "Minefield: two bombs run out on the same swap; the first blast drops the second bomb, which still explodes where it landed (#390).",
+			"try": "Swap the highlighted candies: both bombs go off one after the other, 3 swaps lost each, and no bomb is left.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 4): 1, Vector2i(2, 1): 1},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "minefield_shared_blast",
+			"about": "Minefield: two bombs side by side run out together; one blast takes both, and each still costs 3 swaps (#390).",
+			"try": "Swap the highlighted candies: one explosion clears both bombs and 6 swaps are lost.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 2): 1, Vector2i(2, 2): 1, Vector2i(3, 0): 4},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {Vector2i(3, 0): 3},
+			"expect_no_holes": true,
+		},
 	]
+
+
+# A match waiting in column 6, clear of the bombs in columns 0 to 3 (#390).
+const MINEFIELD_CELLS: Dictionary = {Vector2i(6, 6): 2, Vector2i(7, 5): 2}
 
 
 # Flat column-major jelly array (Board.serialize order) with 1 layer on `cells`.
@@ -834,6 +864,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var charged: Array = sc.get("charged", [])
 	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
+	var bombs: Dictionary = sc.get("bombs", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -850,6 +881,9 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			if stones.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])
+			if bombs.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["bm"] = true
+				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)

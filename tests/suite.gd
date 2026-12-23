@@ -69,6 +69,7 @@ func run() -> int:
 	_test_charged_tile()
 	_test_lightning_board()
 	_test_stone()
+	_test_minefield_timers()
 	_test_glass()
 	_test_shard_seeker()
 	_test_geode()
@@ -3396,6 +3397,37 @@ func _stone_board() -> Board:
 	var b: Board = Board.new()
 	b.grid = _grid([])
 	return b
+
+
+# Minefield bombs (#390): each rolls 3 to 5 swaps, and one placed during a swap keeps
+# its full timer until the next one. Blasts need a live tree: scenarios minefield_*.
+func _test_minefield_timers() -> void:
+	var b: Board = _stone_board()
+	var rolled: Dictionary = {}
+	for i in range(200):
+		b.spawn_bomb()
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y] as Tile
+				if t.is_bomb:
+					rolled[t.bomb_timer] = true
+					t.set_bomb(false, 0)
+	var seen: Array = rolled.keys()
+	seen.sort()
+	_check(seen == [3, 4, 5], "minefield: bombs roll 3, 4 or 5 swaps, got %s" % str(seen))
+	b._fresh_bombs.clear()
+	(b.grid[0][0] as Tile).set_bomb(true, 5)
+	b.grid[4][0].set_bomb(true, 4)
+	b._fresh_bombs[b.grid[4][0].get_instance_id()] = true
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 4 and (b.grid[4][0] as Tile).bomb_timer == 4,
+		"minefield: a bomb placed during this swap does not tick on it")
+	b._fresh_bombs.clear()   # what the next swap does first
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 3 and (b.grid[4][0] as Tile).bomb_timer == 3,
+		"minefield: from the next swap on it ticks like the others")
+	_check(not b._bombs_detonating, "minefield: nothing to wait for while no bomb runs out")
+	_free_board_tiles(b)
 
 
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
