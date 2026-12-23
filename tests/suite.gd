@@ -2121,38 +2121,83 @@ func _test_drag_swap() -> void:
 	board._swap_hook = func(a: Vector2i, b: Vector2i): swaps.append([a, b])
 	board._armed_click_hook = func(c: Vector2i): armed.append(c)
 
-	# Drag mode: press A, release on adjacent B swaps.
+	# Drag mode (#429): the direction decides, not the cell under the mouse.
+	var none := Vector2i(-1, -1)
+	var saved_jokers: Array = RunData.joker_slots
+	RunData.joker_slots = []
 	Settings.set_drag_swap_enabled(true)
-	board._on_board_press(Vector2i(2, 2))
-	_check(swaps.is_empty() and board._drag_origin == Vector2i(2, 2), "drag: press only records origin")
-	board._on_board_release(Vector2i(3, 2))
-	_check(swaps.size() == 1 and swaps[0] == [Vector2i(2, 2), Vector2i(3, 2)], "drag: release on adjacent cell swaps")
-	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after release")
-	# Non-adjacent, same cell, out of bounds: no swap.
-	for target in [Vector2i(5, 5), Vector2i(2, 2), Vector2i(3, 3), Vector2i(-1, 2)]:
-		board._on_board_press(Vector2i(2, 2))
-		board._on_board_release(target)
-	_check(swaps.size() == 1, "drag: release on non-adjacent/same/diagonal/out-of-bounds does not swap")
-	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after failed release")
-	# Release with no press is ignored.
-	board._on_board_release(Vector2i(1, 1))
-	_check(swaps.size() == 1, "drag: stray release ignored")
+	var mid: Vector2 = board._grid_to_pos(2, 2)
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(10, 0))
+	_check(swaps.is_empty() and board._drag_origin == Vector2i(2, 2), "drag: a few pixels are not a swipe yet")
+	board._on_board_release(mid + Vector2(10, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: a click that slips does not swap")
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(-30, 12))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(1, 2)]] and board._drag_origin == none, "drag: a short swipe left swaps at once, still inside its own cell")
+	board._on_board_drag(mid + Vector2(-200, 12))
+	board._on_board_release(mid + Vector2(-200, 12))
+	_check(swaps.size() == 1, "drag: the rest of the same swipe does nothing")
+	var far: Dictionary = {Vector2(300, 40): Vector2i(3, 2), Vector2(-900, 90): Vector2i(1, 2), Vector2(-60, 400): Vector2i(2, 3), Vector2(60, -400): Vector2i(2, 1)}
+	for moved in far:
+		swaps.clear()
+		board._on_board_press(mid)
+		board._on_board_drag(mid + moved)
+		_check(swaps == [[Vector2i(2, 2), far[moved]]], "drag: a long swipe %s goes one cell that way" % str(moved), str(swaps))
+	swaps.clear()
+	board._on_board_press(board._grid_to_pos(0, 2))
+	board._on_board_drag(board._grid_to_pos(0, 2) + Vector2(-100, 0))
+	board._on_board_release(board._grid_to_pos(0, 2) + Vector2(-100, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: a swipe off the board does nothing")
+	board._on_board_release(mid)
+	_check(swaps.is_empty(), "drag: stray release ignored")
+	# Diagonal Hop: eight directions. Without it a diagonal drag takes the nearer axis.
+	RunData.joker_slots = ["diagonal_hop"]
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(35, 30))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(3, 3)]], "drag: Diagonal Hop swipes diagonally", str(swaps))
+	# Long Reach: waits for the release; the distance picks one cell or two.
+	RunData.joker_slots = ["long_reach"]
+	for reach in [[80.0, Vector2i(3, 2)], [150.0, Vector2i(4, 2)], [900.0, Vector2i(4, 2)]]:
+		swaps.clear()
+		board._on_board_press(mid)
+		board._on_board_drag(mid + Vector2(reach[0], 5))
+		_check(swaps.is_empty(), "drag: Long Reach does not swap before the release")
+		board._on_board_release(mid + Vector2(reach[0], 5))
+		_check(swaps == [[Vector2i(2, 2), reach[1]]], "drag: Long Reach over %d px" % int(reach[0]), str(swaps))
+	swaps.clear()
+	board._on_board_press(board._grid_to_pos(1, 2))
+	board._on_board_release(board._grid_to_pos(1, 2) + Vector2(-300, 0))
+	_check(swaps == [[Vector2i(1, 2), Vector2i(0, 2)]], "drag: Long Reach takes one cell when two would leave the board", str(swaps))
+	RunData.joker_slots = ["long_reach", "diagonal_hop"]
+	swaps.clear()
+	board._on_board_press(mid)
+	board._on_board_release(mid + Vector2(140, 150))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(4, 4)]], "drag: both jokers reach two cells diagonally", str(swaps))
+	RunData.joker_slots = saved_jokers
+	swaps.clear()
+	# The round ended or a cascade began mid-drag.
+	board._on_board_press(mid)
+	board.busy = true
+	board._on_board_drag(mid + Vector2(60, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: no swap while the board is busy")
+	board.busy = false
 	# Armed consumable resolves on press, no drag started.
 	board._armed_consumable = "color_convert"
-	board._on_board_press(Vector2i(4, 4))
+	board._on_board_press(board._grid_to_pos(4, 4))
 	_check(armed == [Vector2i(4, 4)] and board._drag_origin == Vector2i(-1, -1), "drag: armed consumable resolves on click")
-	board._on_board_release(Vector2i(4, 5))
-	_check(swaps.size() == 1, "drag: armed consumable does not swap on release")
+	board._on_board_release(board._grid_to_pos(4, 5))
+	_check(swaps.is_empty(), "drag: armed consumable does not swap on release")
 	board._armed_consumable = ""
 
 	# Click mode unchanged: first click selects, second adjacent click swaps; no drag state.
 	Settings.set_drag_swap_enabled(false)
-	board._on_board_press(Vector2i(1, 1))
+	board._on_board_press(board._grid_to_pos(1, 1))
 	_check(board.selected == Vector2i(1, 1) and board._drag_origin == Vector2i(-1, -1), "click mode: first click selects")
-	board._on_board_press(Vector2i(1, 2))
-	_check(swaps.size() == 2 and swaps[1] == [Vector2i(1, 1), Vector2i(1, 2)], "click mode: second adjacent click swaps")
-	board._on_board_release(Vector2i(1, 3))
-	_check(swaps.size() == 2, "click mode: release does nothing")
+	board._on_board_press(board._grid_to_pos(1, 2))
+	_check(swaps.size() == 1 and swaps[0] == [Vector2i(1, 1), Vector2i(1, 2)], "click mode: second adjacent click swaps")
+	board._on_board_release(board._grid_to_pos(1, 3))
+	_check(swaps.size() == 1, "click mode: release does nothing")
 	board.free()
 
 	DirAccess.remove_absolute(test_path)
