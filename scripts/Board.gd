@@ -50,6 +50,7 @@ signal seed_hatched(cell: Vector2i, result: Dictionary)
 # Emitted when a bomb timer hits 0 and detonates. Carries how many moves the
 # player loses as a penalty. Main listens to subtract from moves_remaining.
 signal bomb_detonated(moves_lost: int)
+signal bombs_settled   # every blast of this swap is over and the board is whole again
 # Emitted when a bomb reaches the bottom row and is safely defused.
 signal bomb_defused
 # Emitted when the Spreading Cotton Candy boss converts a tile to cotton candy
@@ -100,7 +101,9 @@ const CONVERT_TIME: float = 0.45    # Magnet recolor flash (#320), scaled by _an
 func _anim(d: float) -> float:
 	return d * RunData.animation_speed_multiplier
 
-const BOMB_TIMER_START: int = 10      # moves before a bomb detonates
+# Swaps before a bomb detonates: each bomb rolls its own (#390, was a flat 10). @balance
+const BOMB_TIMER_MIN: int = 3
+const BOMB_TIMER_MAX: int = 5
 const BOMB_DETONATE_MOVES_LOST: int = 3
 const BOMB_SPAWN_INTERVAL: int = 4    # a new bomb drops every N moves
 const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
@@ -206,6 +209,11 @@ var paint_cells_override: Array = []
 var upgrade_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
+# Minefield (#390): blasts are playing out (see tick_bomb_timers).
+var _bombs_detonating: bool = false
+# Instance ids of bombs placed since the last swap began. One that replaces a
+# defused bomb mid-swap does not lose a swap to the swap that placed it.
+var _fresh_bombs: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
 var busy: bool = false:
 	set(value):
@@ -720,6 +728,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		return
 	busy = true
 	_last_swap_reverted = false
+	_fresh_bombs.clear()
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
 	# Spark Touch (#149): read the supers from their own cells, before the swap.
@@ -758,7 +767,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if _free_swap_queued:
 				_free_swap_queued = false
 				move_refunded.emit(1)
-			move_made.emit()
+			await _commit_move()
 		# Sticky Candy: player-armed "free matchless swap". Fires FIRST (before
 		# Reckless) — commit the swap at 0 cost, no match needed.
 		# Does not consume a swap (move_refunded(+1) / move_made pair for 0 net).
@@ -767,7 +776,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			RunData.sticky_candy_armed = false
 			_streak_bonus = 0
 			move_refunded.emit(1)   # +1 pre-cancel
-			move_made.emit()        # −1 base → net 0
+			await _commit_move()        # −1 base → net 0
 			await _resolve_deadlock()
 			sticky_candy_used.emit()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
@@ -780,12 +789,12 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if _free_swap_queued:
 				_free_swap_queued = false
 				move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
-				move_made.emit()
+				await _commit_move()
 			else:
 				if _buffer_saves_swap():
 					move_refunded.emit(1)   # Buffer: +1 pre-cancel, net -1 after move_made
 				move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
-				move_made.emit()        # -1 base → net -2 (net -1 with Buffer)
+				await _commit_move()        # -1 base → net -2 (net -1 with Buffer)
 			# No cascade to resolve, but run deadlock check in case the board is
 			# now stuck. (The swap only changed positions, not types, so normally
 			# this is fine — but a shuffled board adjacent to an edge case might
@@ -849,8 +858,16 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# Refund BEFORE move_made so moves_remaining never dips.
 		if _buffer_saves_swap(swap_refunded):
 			move_refunded.emit(1)
-		move_made.emit()
+		await _commit_move()
 	busy = false
+
+
+# Tell Main the swap is spent, then wait for any Minefield blasts it set off
+# (#390): the board stays busy until they are over.
+func _commit_move() -> void:
+	move_made.emit()
+	if _bombs_detonating:
+		await bombs_settled
 
 
 # Spark Touch (#149): the super cells a matchless swap of a and b would fire,
@@ -4034,7 +4051,7 @@ func deserialize(data: Dictionary) -> void:
 			if cell.get("cc", false):
 				(tile as Tile).set_cotton_candy(true)
 			if cell.get("bm", false):
-				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_START)))
+				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_MAX)))
 			if cell.get("wc", false):
 				(tile as Tile).set_wildcard(true)
 			if cell.get("ch", false):
@@ -4217,22 +4234,47 @@ func spawn_bomb() -> void:
 		return
 	candidates.shuffle()
 	var cell: Vector2i = candidates[0]
-	(grid[cell.x][cell.y] as Tile).set_bomb(true, BOMB_TIMER_START)
+	var bomb: Tile = grid[cell.x][cell.y] as Tile
+	bomb.set_bomb(true, randi_range(BOMB_TIMER_MIN, BOMB_TIMER_MAX))
+	_fresh_bombs[bomb.get_instance_id()] = true
 
 
-# Decrement all bomb timers by 1 and immediately detonate any that hit 0.
-# Called by Main after each move_made.
+# Decrement every bomb timer by 1 and detonate those that hit 0, one after the
+# other. Main awaits this on each move_made, and _commit_move keeps the board busy
+# meanwhile. Returns without waiting when nothing explodes.
 func tick_bomb_timers() -> void:
-	var detonating: Array = []
+	var expired: int = 0
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and (tile as Tile).is_bomb:
+			if tile != null and (tile as Tile).is_bomb and not _fresh_bombs.has(tile.get_instance_id()):
 				(tile as Tile).tick_bomb()
 				if (tile as Tile).bomb_timer <= 0:
-					detonating.append(Vector2i(x, y))
-	for cell in detonating:
-		await _detonate_bomb_at(cell)
+					expired += 1
+	if expired == 0:
+		return
+	_bombs_detonating = true
+	for _i in range(expired):
+		# Look again each time: the last blast moved the tiles above it.
+		var cell: Vector2i = _expired_bomb_cell()
+		if cell.x >= 0:
+			await _detonate_bomb_at(cell)
+		else:
+			# An earlier blast took this bomb with it: no second blast, same cost.
+			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	await _resolve_deadlock()   # the refills may have left no move
+	_bombs_detonating = false
+	bombs_settled.emit()
+
+
+# A bomb whose timer has run out, or (-1, -1).
+func _expired_bomb_cell() -> Vector2i:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_bomb and (tile as Tile).bomb_timer <= 0:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast
