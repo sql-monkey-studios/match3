@@ -1032,9 +1032,11 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 
 
 func _on_board_shuffled() -> void:
-	hint_label.text = "No swaps available — board shuffled!"
+	var notice: String = "No swaps available — board shuffled!"
+	hint_label.text = notice
 	await get_tree().create_timer(2.5).timeout
-	hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
+	if hint_label.text == notice:   # a newer message (a hatched seed, #391) stays
+		hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 
 
 func _refresh_score_burst_button() -> void:

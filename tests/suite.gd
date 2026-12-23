@@ -4033,6 +4033,8 @@ func _test_seeds() -> void:
 	b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
 	var shown: Array = fx._rewards.map(func(r): return r.get_meta("text"))
 	_check(shown == ["+5 gold", "+10 gold"], "seed: each hatch gets a reward popup with its own text", str(shown))
+	var spots: Array = fx._rewards.map(func(r): return r.position)
+	_check(spots == [b._grid_to_pos(1, 1), b._grid_to_pos(5, 5)], "seed: each reward popup sits on its seed's cell", str(spots))
 	_check(fx._sparkles.is_empty(), "seed: a gold hatch has no sparkles")
 	_check(not b.serialize().has("seed_hatch"), "seed: the forced hatch is never saved")
 	b.deserialize({"grid": [], "jelly": []})

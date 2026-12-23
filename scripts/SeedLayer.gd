@@ -20,6 +20,7 @@ const ICON_SIZE: float = 36.0
 const OUTLINE := Color(0.06, 0.05, 0.02, 0.95)
 const SOIL := Color(0.45, 0.28, 0.13)
 const LEAF := Color(0.36, 0.72, 0.24)
+const POLLEN := Color(1.0, 0.9, 0.3)
 
 
 func _draw() -> void:
@@ -74,7 +75,7 @@ static func draw_plant(ci: CanvasItem, at: Vector2, size: float, stage: int, col
 			for i in range(6):
 				var a: float = TAU * i / 6.0 - PI * 0.5
 				_blob(ci, heart + Vector2.from_angle(a) * size * 0.21, size * 0.17, size * 0.13, a, color)
-			_blob(ci, heart, size * 0.13, size * 0.13, 0.0, Color(1.0, 0.9, 0.3))
+			_blob(ci, heart, size * 0.13, size * 0.13, 0.0, POLLEN)
 	# The soil mound, over the foot of the stem.
 	var mound := PackedVector2Array()
 	for i in range(9):

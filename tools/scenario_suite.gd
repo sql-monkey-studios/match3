@@ -649,6 +649,12 @@ func _run_seed_hud() -> Array[String]:
 				var button: Button = _consumable_button(main, str(it.id))
 				if button == null or not button.visible:
 					fails.append("consumable: no button for %s" % it.id)
+			# An older shuffle notice's timer must not wipe a newer hatch hint.
+			main._on_board_shuffled()
+			main.hint_label.text = "Seed hatched: +5 gold"
+			await tree.create_timer(2.7).timeout
+			if main.hint_label.text != "Seed hatched: +5 gold":
+				fails.append("a shuffle timer replaced the hatch hint with '%s'" % main.hint_label.text)
 		main.queue_free()
 		await tree.process_frame
 	RunData.start_new_run()
