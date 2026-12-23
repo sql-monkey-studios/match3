@@ -39,7 +39,8 @@ func _main() -> void:
 	if script == null or not script.can_instantiate():
 		_stop("tools/scenario_suite.gd did not load")
 		return
-	_suite = script.new(self, _errors)
+	_suite = script.new(self)
+	_suite.errors = _errors
 	var code: int = await _suite.run()
 	OS.remove_logger(_errors)
 	quit(code)

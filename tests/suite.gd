@@ -23,6 +23,7 @@ var _tiles: Array = []
 
 
 func run() -> int:
+	_test_script_errors()
 	_test_matcher()
 	_test_idle_hint()
 	_test_scorer()
@@ -84,7 +85,6 @@ func run() -> int:
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_spark_touch()
-	_test_script_errors()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()

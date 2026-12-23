@@ -8,6 +8,9 @@ const SEED: int = 20261208
 const SETTLE_FRAME_LIMIT: int = 2000
 
 var tree: SceneTree
+var last_reported: String = "none"   # read by the runner's time limit (#384)
+var last_report_ms: int = Time.get_ticks_msec()
+var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
 var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
@@ -15,14 +18,10 @@ var _shop_checks: bool = false  # also run the wider_selection_shop check (#143)
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
-var last_reported: String = "none"   # read by the runner's time limit (#384)
-var last_report_ms: int = Time.get_ticks_msec()
-var _errors   # tools/script_errors.gd
 
 
-func _init(t: SceneTree, errors) -> void:
+func _init(t: SceneTree) -> void:
 	tree = t
-	_errors = errors
 
 
 # Scenario names from the args, or [] after printing why (bad or missing args).
@@ -227,7 +226,7 @@ func run() -> int:
 		var fails: Array[String] = await _run_one(sc)
 		_report(name, last_detail, fails)
 	# Errors between checks (a script that did not load, a scene being freed).
-	var stray: Array[String] = _errors.take()
+	var stray: Array[String] = errors.take()
 	if not stray.is_empty():
 		_report("no script errors outside the checks", "", stray)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
@@ -576,7 +575,7 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 # the error cut the check short and its list of problems is empty or incomplete.
 func _report(name: String, about: String, fails: Array[String]) -> void:
 	var problems: Array[String] = fails.duplicate()
-	problems.append_array(_errors.take())
+	problems.append_array(errors.take())
 	last_reported = name
 	last_report_ms = Time.get_ticks_msec()
 	if problems.is_empty():
