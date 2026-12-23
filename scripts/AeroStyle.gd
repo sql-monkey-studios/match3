@@ -318,6 +318,11 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 
 	theme.set_type_variation("SheetPanel", "Panel")
 	theme.set_stylebox("panel", "SheetPanel", sheet_box(mood))
+	# Godot's own hover texts (#396): see-through by default, over cards full of text.
+	theme.set_stylebox("panel", "TooltipPanel", sheet_box(mood))
+	theme.set_color("font_color", "TooltipLabel", color("ink", mood))
+	theme.set_color("font_outline_color", "TooltipLabel", Color.TRANSPARENT)
+	theme.set_color("font_shadow_color", "TooltipLabel", Color.TRANSPARENT)
 	theme.set_type_variation("HudPanel", "Panel")
 	theme.set_stylebox("panel", "HudPanel", hud_box(mood))
 	theme.set_type_variation("WellPanel", "Panel")

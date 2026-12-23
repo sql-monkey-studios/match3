@@ -85,6 +85,7 @@ func run() -> int:
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_spark_touch()
+	_test_tooltip_wrap()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -6185,3 +6186,17 @@ func _test_quarry() -> void:
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
 	RunData.quarry_stones = saved_n
+
+
+# --- Hover texts wrap (#396) ---------------------------------------------------
+
+func _test_tooltip_wrap() -> void:
+	var font: Font = ThemeDB.fallback_font
+	var long: String = "Each match has a chance to also explode a 3x3 around one of its tiles."
+	var lines: PackedStringArray = AeroTheme.wrap_text("Blast\r\n" + long + "\nOwned: 0", font, 16, 200.0).split("\n")
+	var widest: float = 0.0
+	for line in lines:
+		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+	_check(widest <= 200.0 and lines.size() > 4, "tooltip: no line is wider than the limit", str(lines))
+	_check(lines[0] == "Blast" and lines[-1] == "Owned: 0" and " ".join(lines.slice(1, -1)) == long, "tooltip: wrapping keeps every word and its own line breaks", str(lines))
+	_check(AeroTheme.wrap_text("", font, 16, 200.0) == "" and AeroTheme.wrap_text("Unbreakableunbreakable", font, 16, 20.0) == "Unbreakableunbreakable", "tooltip: empty text and one long word stay as they are")
