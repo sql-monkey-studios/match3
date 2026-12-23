@@ -55,6 +55,14 @@ const TOKENS: Dictionary = {
 	"popup":         [Color("ffffff"), Color("ffffff")],
 	"popup_hot":     [Color("ffe14d"), Color("ffe14d")],
 	"popup_edge":    [Color("0a2f52"), Color("041a30")],
+	# Text fields, and the recording dot and pointer ring (red and yellow in
+	# both moods)
+	"field":         [Color("ffffff"), Color("061f35")],
+	"field_line":    [Color("5a7f9a"), Color("62a5ca")],
+	"field_select":  [Color("a9d8f5"), Color("1f6592")],
+	"rec_dot":       [Color("e01b1b"), Color("ff5a4a")],
+	"ring":          [Color("ffe633"), Color("ffe633")],
+	"ring_edge":     [Color(0, 0, 0, 0.8), Color(0, 0, 0, 0.8)],
 	"modal_dim":     [Color(0.05, 0.06, 0.10, 0.78), Color(0.05, 0.06, 0.10, 0.78)],
 	# Backdrop: sun or moon, and the two hills (top, foot, bright ridge line)
 	"sun":           [Color("fffbe0"), Color("bfe6ff")],
@@ -98,6 +106,7 @@ const GEL_STOPS: Array = [0.0, 0.48, 0.52, 1.0]
 const TEX_SIZE: int = 64
 const PANEL_RADIUS: int = 20
 const GEL_RADIUS: int = 22
+const SMALL_RADIUS: int = 8         # SmallButton: 18 to 36 px high
 
 static var _textures: Dictionary = {}   # "kind" -> ImageTexture
 
@@ -235,26 +244,70 @@ static func switch_icon(on: bool) -> ImageTexture:
 
 
 # state: normal, hover, pressed or disabled.
-static func gel_box(kind: String, state: String) -> StyleBoxTexture:
-	var key: String = "gel_disabled" if state == "disabled" else "gel_%s_%s" % [kind, state]
+static func gel_box(kind: String, state: String, radius: int = GEL_RADIUS) -> StyleBoxTexture:
+	var key: String = ("gel_disabled" if state == "disabled" else "gel_%s_%s" % [kind, state]) + "_%d" % radius
 	if not _textures.has(key):
 		var spec: Dictionary = GEL_DISABLED if state == "disabled" else GEL[kind]
 		var stops: Array = []
 		for c in spec.stops:
 			stops.append(_state_color(c, state))
 		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			stops, GEL_STOPS, _state_color(spec.rim, state), GEL_RADIUS))
-	return _nine_slice(_textures[key], GEL_RADIUS + 1, Vector2(22, 11))
+			stops, GEL_STOPS, _state_color(spec.rim, state), radius))
+	return _nine_slice(_textures[key], radius + 1, Vector2(22, 11))
 
 
 # Keyboard / gamepad focus ring, drawn over the button's own box.
-static func focus_box(mood: String) -> StyleBoxFlat:
+static func focus_box(mood: String, radius: int = GEL_RADIUS) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.draw_center = false
 	box.border_color = color("ink", mood)
 	box.set_border_width_all(3)
-	box.set_corner_radius_all(GEL_RADIUS)
+	box.set_corner_radius_all(radius)
 	return box
+
+
+# A small solid strip for a line of text on any screen: the call and REC
+# indicators, the toast, the playtest note.
+static func strip_box(mood: String) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color("sheet_top", mood)
+	box.border_color = color("field_line", mood)
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(SMALL_RADIUS)
+	box.content_margin_left = 8.0
+	box.content_margin_right = 8.0
+	return box
+
+
+# A text field or dropdown.
+static func field_box(mood: String, focused: bool = false) -> StyleBoxFlat:
+	var box := strip_box(mood)
+	box.bg_color = color("field", mood)
+	if focused:
+		box.border_color = color("ink", mood)
+		box.set_border_width_all(2)
+	box.content_margin_top = 2.0
+	box.content_margin_bottom = 2.0
+	return box
+
+
+# The tick box: an empty white square, or a green one with a white tick.
+static func check_icon(on: bool, usable: bool) -> ImageTexture:
+	var key: String = "check_%s_%s" % [on, usable]
+	if not _textures.has(key):
+		var stops: Array = GEL_DISABLED.stops if not usable else (GEL["PrimaryButton"].stops if on else GEL["QuietButton"].stops)
+		var img: Image = rounded_gradient(stops, GEL_STOPS, GEL_DISABLED.rim if not usable else color("field_line", DAY), 14, 4.0)
+		img.resize(20, 20, Image.INTERPOLATE_LANCZOS)
+		if on:
+			for y in range(20):
+				for x in range(20):
+					var at := Vector2(x + 0.5, y + 0.5)
+					var d: float = INF
+					for line in [[Vector2(5.0, 10.5), Vector2(8.5, 14.0)], [Vector2(8.5, 14.0), Vector2(15.0, 6.0)]]:
+						d = minf(d, at.distance_to(Geometry2D.get_closest_point_to_segment(at, line[0], line[1])))
+					img.set_pixel(x, y, img.get_pixel(x, y).lerp(GEL["PrimaryButton"].text, clampf(1.9 - d, 0.0, 1.0)))
+		_textures[key] = ImageTexture.create_from_image(img)
+	return _textures[key]
 
 
 static func _state_color(c: Color, state: String) -> Color:
@@ -367,6 +420,8 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	theme.set_color("font_disabled_color", "HudButton", GEL_DISABLED.text)
 	theme.set_color("font_disabled_color", "BuyButton", GEL_DISABLED.text)
 
+	_fill_small_parts(theme, mood, bold)
+
 	theme.set_type_variation("GlassToggle", "CheckButton")
 	theme.set_icon("checked", "GlassToggle", switch_icon(true))
 	theme.set_icon("unchecked", "GlassToggle", switch_icon(false))
@@ -376,12 +431,85 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(item, "GlassToggle", color("ink", mood))
 
-	for label in [["ScreenTitle", "ink", 48], ["HudTitle", "ink_soft", 14], ["HudValue", "ink", 32], ["GlassLabel", "ink", 16]]:
+	for label in [["ScreenTitle", "ink", 48], ["HudTitle", "ink_soft", 14], ["HudValue", "ink", 32], ["GlassLabel", "ink", 16], ["SoftLabel", "ink_soft", 12]]:
 		theme.set_type_variation(label[0], "Label")
 		theme.set_color("font_color", label[0], color(label[1], mood))
 		theme.set_font_size("font_size", label[0], label[2])
-		if label[0] != "GlassLabel":
+		if not label[0] in ["GlassLabel", "SoftLabel"]:
 			theme.set_font("font", label[0], bold)
 
 	theme.set_type_variation("GlassText", "RichTextLabel")
 	theme.set_color("default_color", "GlassText", color("ink", mood))
+
+
+# Small buttons, strips and form fields (#378).
+static func _fill_small_parts(theme: Theme, mood: String, bold: Font) -> void:
+	var ink: Color = color("ink", mood)
+	theme.set_type_variation("SmallButton", "Button")
+	for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+		var box: StyleBoxTexture = gel_box("QuietButton", "pressed" if state == "hover_pressed" else state, SMALL_RADIUS)
+		box.content_margin_left = 10.0
+		box.content_margin_right = 10.0
+		box.content_margin_top = 0.0   # the REC strip's Stop button is 18 px high
+		box.content_margin_bottom = 0.0
+		theme.set_stylebox(state, "SmallButton", box)
+	theme.set_stylebox("focus", "SmallButton", focus_box(mood, SMALL_RADIUS))
+	theme.set_font("font", "SmallButton", bold)
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		theme.set_color(item, "SmallButton", GEL["QuietButton"].text)
+	theme.set_color("font_disabled_color", "SmallButton", GEL_DISABLED.text)
+
+	theme.set_type_variation("StripPanel", "Panel")
+	theme.set_stylebox("panel", "StripPanel", strip_box(mood))
+	theme.set_type_variation("StripLabel", "Label")
+	theme.set_stylebox("normal", "StripLabel", strip_box(mood))
+	theme.set_color("font_color", "StripLabel", ink)
+	theme.set_type_variation("SheetLine", "HSeparator")
+	var line := StyleBoxLine.new()
+	line.color = Color(color("field_line", mood), 0.6)
+	theme.set_stylebox("separator", "SheetLine", line)
+
+	for field in [["AeroField", "LineEdit"], ["AeroTextBox", "TextEdit"]]:
+		theme.set_type_variation(field[0], field[1])
+		theme.set_stylebox("normal", field[0], field_box(mood))
+		theme.set_stylebox("read_only", field[0], field_box(mood))
+		theme.set_stylebox("focus", field[0], field_box(mood, true))
+		for item in ["font_color", "font_selected_color", "caret_color"]:
+			theme.set_color(item, field[0], ink)
+		theme.set_color("font_placeholder_color", field[0], color("ink_soft", mood))
+		theme.set_color("selection_color", field[0], color("field_select", mood))
+	theme.set_type_variation("AeroScroll", "VScrollBar")
+	for part in [["scroll", 0.18], ["scroll_focus", 0.18], ["grabber", 0.55], ["grabber_highlight", 0.8], ["grabber_pressed", 0.8]]:
+		var bar := StyleBoxFlat.new()
+		bar.bg_color = Color(ink, part[1])
+		bar.set_corner_radius_all(4)
+		bar.content_margin_left = 4.0
+		bar.content_margin_right = 4.0
+		theme.set_stylebox(part[0], "AeroScroll", bar)
+	theme.set_type_variation("AeroSpin", "SpinBox")
+	for way in ["up", "down"]:
+		for state in ["", "_hover", "_pressed"]:
+			theme.set_color("%s%s_icon_modulate" % [way, state], "AeroSpin", ink)
+
+	theme.set_type_variation("AeroOption", "OptionButton")
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		theme.set_stylebox(state, "AeroOption", field_box(mood, state != "normal"))
+	theme.set_stylebox("focus", "AeroOption", focus_box(mood, SMALL_RADIUS))
+	theme.set_constant("modulate_arrow", "AeroOption", 1)
+	theme.set_type_variation("AeroMenu", "PopupMenu")
+	theme.set_stylebox("panel", "AeroMenu", field_box(mood))
+	var row := StyleBoxFlat.new()
+	row.bg_color = color("field_select", mood)
+	theme.set_stylebox("hover", "AeroMenu", row)
+
+	theme.set_type_variation("AeroCheck", "CheckBox")
+	theme.set_icon("checked", "AeroCheck", check_icon(true, true))
+	theme.set_icon("unchecked", "AeroCheck", check_icon(false, true))
+	theme.set_icon("checked_disabled", "AeroCheck", check_icon(true, false))
+	theme.set_icon("unchecked_disabled", "AeroCheck", check_icon(false, false))
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		theme.set_stylebox(state, "AeroCheck", StyleBoxEmpty.new())
+	theme.set_stylebox("focus", "AeroCheck", focus_box(mood, SMALL_RADIUS))
+	for kind in ["AeroOption", "AeroMenu", "AeroCheck"]:
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(item, kind, ink)

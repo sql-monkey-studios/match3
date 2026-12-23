@@ -126,7 +126,7 @@ deployable after every PR; a mix of old and new screens in between is accepted.
 | 5 | **Shop** | Backdrop, glass cards with rarity rim, gel buttons, upgrade row | `Shop.tscn`, `Shop.gd`, `GameUI.gd`: conflict-risk | 4, and #143 merged |
 | 6 | **Juice** | Bubble pops, super sparkle, gold shine, score popups, hover tweens, reduce-motion setting | `Board.gd` pop sites, new FX scene, `Settings.gd`: conflict-risk | 4, 5 |
 
-SFX stays separate, next to #171 / #170. `DebugMenu` is out of scope (dev only). Each PR carries before/after `shot=` PNGs in day and night.
+SFX stays separate, next to #171 / #170. `DebugMenu` was out of scope here (dev only) and came later in #378. Each PR carries before/after `shot=` PNGs in day and night.
 
 ### How the theme works
 
@@ -181,4 +181,4 @@ SFX stays separate, next to #171 / #170. `DebugMenu` is out of scope (dev only).
 - **Scope creep.** Keep each phase to its row; art polish beyond it goes
   to new issues.
 
-**Left out:** the Feedback modal and the Debug Menu keep the old dark look. They are tester and developer tools, so #367 left them for a later ticket.
+**Added later (#378):** the Feedback window, its call and recording strips, the playtest note and the Debug Menu. #367 had left them in the old dark look.

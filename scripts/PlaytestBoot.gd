@@ -11,7 +11,7 @@ class_name PlaytestBoot
 # the round with its exact board and highlights the swap to make; the other
 # keys then add to it. Keys (all optional):
 #   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
-#   scene=main|shop|menu|settings|intro   where to open (default main: a fresh round;
+#   scene=main|shop|menu|settings|intro|debug   where to open (default main: a fresh round;
 #                     intro is the round intro before a round, menu the start menu)
 #   mood=day|night    show that look (default: the saved setting, which is not changed)
 #   jokers=a,b,c      joker ids, added left to right in this slot order
@@ -62,6 +62,7 @@ const SCENES: Dictionary = {
 	"menu": "res://scenes/StartMenu.tscn",
 	"settings": "res://scenes/SettingsScreen.tscn",
 	"intro": "res://scenes/RoundIntro.tscn",
+	"debug": "res://scenes/DebugMenu.tscn",
 }
 # True when call= asked to join a dev call: a shot= screenshot then waits for the
 # join to be confirmed first (#349).
@@ -207,10 +208,8 @@ static func place_board(board: Node) -> void:
 	note.size = Vector2(316, 146)
 	note.clip_text = true
 	note.add_theme_font_size_override("font_size", 12)
-	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
-	var backing := StyleBoxFlat.new()
-	backing.bg_color = GameUI.TOOLTIP_BG
-	backing.set_corner_radius_all(8)
+	note.theme_type_variation = "StripLabel"
+	var backing: StyleBoxFlat = AeroStyle.strip_box(AeroTheme.mood)
 	backing.set_content_margin_all(6.0)
 	note.add_theme_stylebox_override("normal", backing)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE

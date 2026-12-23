@@ -228,6 +228,7 @@ func run() -> int:
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
+		_report("tool_windows", "the Feedback window, its strips and the Debug Menu in both looks: readable, nothing covered", await _run_tool_windows())
 		_report("covered_hover", "nothing in the shop lights up under the Feedback window or the Glossary", await _run_covered_hover())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
@@ -513,6 +514,113 @@ func _run_text_fit() -> Array[String]:
 				fails.append("boss %s banner with %d extra slots (%d > %d)" % [boss.id, bonus, shop._boss_banner.get_content_height(), int(shop._boss_banner.size.y)])
 	await _close_shop(shop)
 	RunData.start_new_run()
+	return fails
+
+
+# --- tool_windows (#378) -------------------------------------------------------
+# The Feedback window, its strips and the Debug Menu, in both moods and with the
+# real screens under them.
+
+func _run_tool_windows() -> Array[String]:
+	var fails: Array[String] = []
+	var before: String = AeroTheme.mood
+	var fo = FeedbackOverlay
+	var fake = load("res://tests/fake_call_link.gd").new()   # sends nothing
+	fo.use_call_link(fake)
+	for mood in AeroStyle.MOODS:
+		AeroTheme.set_mood(mood)
+		Scenarios.apply_setup({"round": 1})
+		for scene_name in ["StartMenu", "SettingsScreen", "RoundIntro", "Main", "Shop", "DebugMenu"]:
+			var screen: Node = await _round_screen() if scene_name == "Main" else load("res://scenes/%s.tscn" % scene_name).instantiate()
+			if scene_name != "Main":
+				tree.root.add_child(screen)
+			await tree.process_frame
+			await tree.process_frame
+			var strips: Dictionary = {
+				"Feedback": Rect2(fo.button_pos_for(scene_name), fo._button.size),
+				"the call strip": Rect2(fo.call_pos_for(scene_name), fo._call_indicator.size),
+				"the REC strip": Rect2(fo.rec_pos_for(scene_name), fo.rec_indicator.size),
+				"the call message": Rect2(fo.toast_pos_for(scene_name, true), Vector2(fo.TOAST_W, fo.TOAST_H)),
+			}
+			var others: Array = screen.find_children("*", "Button", true, false)
+			if scene_name == "Shop":
+				for card in tree.get_nodes_in_group(AeroMotion.LIFT_GROUP):
+					others.append(card)
+			for strip in strips:
+				for c in others:
+					if c.is_visible_in_tree() and c.get_global_rect().intersects(strips[strip]):
+						fails.append("%s: %s covers %s in %s" % [mood, strip, c.get("text") if c is Button else c.name, scene_name])
+			if scene_name == "DebugMenu":
+				fails.append_array(_plain_controls(screen, mood))
+			screen.free()
+		for strip in [fo._call_indicator, fo.rec_indicator]:
+			for b in strip.find_children("*", "Button", true, false):
+				if not Rect2(Vector2.ZERO, strip.size).encloses(b.get_rect()):
+					fails.append("%s: %s hangs out of its strip: %s" % [mood, b.text, b.get_rect()])
+		fo._open_modal()
+		for joined in [false, true]:
+			if joined:
+				fake.pretend_joined()
+				fo._refresh_call_section()
+			await tree.process_frame
+			fails.append_array(_plain_controls(fo._modal_layer, mood))
+			fails.append_array(_feedback_form_problems(mood))
+		fo._close_modal()
+		await tree.process_frame
+		fake = load("res://tests/fake_call_link.gd").new()
+		fo.use_call_link(fake)
+	fo.use_call_link(CallLink.new())
+	AeroTheme.set_mood(before)
+	RunData.start_new_run()
+	return fails
+
+
+# Text that can't be read on the solid sheet, and controls left in the old look.
+func _plain_controls(root: Node, mood: String) -> Array[String]:
+	var fails: Array[String] = []
+	for c in root.find_children("*", "Control", true, false):
+		if c is Label and c.text != "":
+			for token in ["sheet_top", "sheet_bottom"]:
+				var ink: Color = c.get_theme_color("font_color") * c.modulate
+				var a: float = ink.srgb_to_linear().get_luminance()
+				var b: float = AeroStyle.color(token, mood).srgb_to_linear().get_luminance()
+				if (maxf(a, b) + 0.05) / (minf(a, b) + 0.05) < 4.5:
+					fails.append("%s: '%s' is hard to read" % [mood, c.text.left(30)])
+					break
+		elif (c is Button or c is LineEdit or c is TextEdit) and c.theme_type_variation == &"":
+			fails.append("%s: %s '%s' has the old look" % [mood, c.get_class(), c.text])
+	return fails
+
+
+func _feedback_form_problems(mood: String) -> Array[String]:
+	var fails: Array[String] = []
+	var fo = FeedbackOverlay
+	var panel: Panel = fo._send_button.get_parent()
+	var shown: Array = panel.get_children().filter(func(c): return c.visible)
+	for i in range(shown.size()):
+		var r: Rect2 = shown[i].get_rect()
+		if not Rect2(Vector2.ZERO, panel.size).encloses(r):
+			fails.append("%s: %s hangs out of the form" % [mood, shown[i]])
+		for j in range(i + 1, shown.size()):
+			if r.intersects(shown[j].get_rect()):
+				fails.append("%s: %s overlaps %s %s" % [mood, shown[i], shown[j], shown[i].get("text")])
+	for b in [fo._send_button, fo._cancel_button]:
+		if b.size.y < 40.0:
+			fails.append("%s: %s is too low for round ends" % [mood, b.text])
+	# Every message the form can show fits its place, two lines at most.
+	var messages: Array = [CallLink.TEXT_JOINING, CallLink.TEXT_NOT_FOUND, CallLink.TEXT_ENDED, CallLink.TEXT_FULL, CallLink.TEXT_REFUSED, fo.CALL_CODE_HELP,
+			"Please describe the feedback first.", "Please keep it under 1000 characters (now 12345).", "Couldn't send (network error 31). Try again?",
+			fo.hive_result_text(HTTPRequest.RESULT_TIMEOUT, 0), fo.hive_result_text(HTTPRequest.RESULT_CANT_CONNECT, 0), fo.hive_result_text(0, 429), fo.hive_result_text(0, 503)]
+	for msg in messages:
+		fo._status_label.text = msg
+		if fo._status_label.get_minimum_size().y > fo.call_modal_rects().status.size.y:
+			fails.append("%s: the message does not fit: %s" % [mood, msg])
+	fo._status_label.text = ""
+	for text in [CallScreen.TEXT_ENDED, CallScreen.TEXT_UNAVAILABLE, fo.RECORD_TEXT + fo.RECORD_TYPED_NOTE]:
+		fo._call_record_text.text = text
+		if fo._call_record_text.get_minimum_size().y > fo.call_modal_rects().call_record_text.size.y:
+			fails.append("%s: the recording text does not fit: %s" % [mood, text])
+	fo._refresh_record_row()
 	return fails
 
 
