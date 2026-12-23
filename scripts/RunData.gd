@@ -34,9 +34,12 @@ const DEBUG_MENU_ENABLED: bool = true
 var animation_speed_multiplier: float = 1.0
 
 const ROUNDS_PER_ANTE: int = 3
-# #388: steeper early curve (was 334, 600, 1100, 1900, 3300, 5700, 9700, 16000)
+# #388: 16 base swaps (was 20) and a steeper early curve (targets were 334, 600,
+# 1100, 1900, 3300, 5700, 9700, 16000)
 const ANTE_BASE_TARGETS: Array = [400, 900, 1600, 2700, 4300, 6500, 10000, 16000]
 const STARTING_MOVES: int = 16
+# Only for continuing a round saved before #388, which did not store its goal.
+const PRE_388_ANTE_BASE_TARGETS: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
 const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
 const TARGET_COLOR_TILES_PER_ANTE: int = 3
@@ -859,7 +862,7 @@ func repeat_pick_factor(type: String) -> float:
 # current ante and how many times the player has previously chosen that type.
 # Driven by the "target" spec in WIN_CONDITIONS; unknown / spec-less types
 # (defuse_bombs) return 0.
-func compute_target_for(type: String) -> int:
+func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 	var ante: int = get_ante()
 	var mult: float = repeat_pick_factor(type)
 	var raw: int = 0
@@ -874,16 +877,16 @@ func compute_target_for(type: String) -> int:
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
 			# variants do not, so one big wave is reachable on any round.
 			var scaled: float
-			if ante <= ANTE_BASE_TARGETS.size():
-				scaled = float(ANTE_BASE_TARGETS[ante - 1])
+			if ante <= bases.size():
+				scaled = float(bases[ante - 1])
 			else:
-				scaled = float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size())
+				scaled = float(bases.back()) * pow(1.75, ante - bases.size())
 			var frac: float = float(spec["frac"])
 			var base: int = int(scaled * frac) if frac != 1.0 else int(scaled)
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
 				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
-			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 300),
+			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 360),
 			# the repeat factor rounds once on the unrounded product (no inner int()).
 			var sx: float = float(base) * round_mult
 			raw = int(sx) if mult == 1.0 else roundi(sx * mult)

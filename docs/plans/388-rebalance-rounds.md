@@ -1,7 +1,7 @@
 # Rebalance rounds: fewer base swaps, higher early score curve (issue #388)
 
 Status: draft, not approved by a person. Planned at `7d583cd` on `388-rebalance-rounds`.
-Red-team: not required (no saved field or save format changes, no networking, not an epic).
+Red-team: required since the section 7 amendment (it adds a key to the mid-round save).
 
 Contract: issue #388 (approved 2026-12-23) plus its triage comment: check the curve against a lightning
 build as well as a plain one (#318's score half). Use both levers, fewer swaps and higher targets.
@@ -45,7 +45,8 @@ about 250g of purchases per ante. Objective bosses and challenges were not simul
 ## 3. Scope
 
 In scope:
-- `scripts/RunData.gd`: the two constants and a short comment citing #388.
+- `scripts/RunData.gd`: the two constants, a short comment citing #388, and the pre-#388 table (section 7).
+- `scripts/Main.gd`: the saved round keeps its Score goal (section 7).
 - `tests/suite.gd`, `scripts/Scenarios.gd`, `tools/scenario_suite.gd`: expected values (section 4).
 - `README.md`, `CLAUDE.md`, `docs/grill-decisions.md`, `BALANCE_PLAN_AUSTIN.md`, one `changelog.d/` fragment.
 
@@ -77,6 +78,8 @@ Out of scope:
 5. Docs: README "20 swaps" to 16; the CLAUDE.md ante-system line; a dated #388 entry in `docs/grill-decisions.md`
    that supersedes "keep 20" and marks the exact numbers as the hive's choice; a "superseded by #388" note on the M1 row.
 6. Run section 5, then `/wrapup`, then open the PR with the before / after table and the risks below.
+7. Section 7: add checks A7 and A8 to `play_on`, see them fail, change `Main.gd` and `RunData.gd`, then rerun
+   A1, A2 and A4 to A6 and record the new commit in `checks.txt`.
 
 ## 5. Acceptance and verification
 
@@ -90,6 +93,8 @@ Run surface: local Godot plus CI. No external fixtures; tests and scenarios run 
 | A4 | Gold, challenges and saves still work | `godot --headless --path . -s tools/scenario_runner.gd -- --all` | 69 passed, 0 failed | `checks.txt` | gameplay code |
 | A5 | Game boots | boot check in `docs/agents/testing.md` | prints nothing | `checks.txt` | any script |
 | A6 | A real round shows the new numbers | `godot --path . -- --playtest scene=Main`, play one full round | HUD starts at 16 swaps and 360 points | screenshot in `test-results/388/`, notes in the PR | `RunData.gd`, `Main.gd` |
+| A7 | A round saved before #388 keeps its old goal and stays held | `play_on` scenario, save with no `target` key | goal 300, End round shown, round can be finished as a win | `checks.txt` | `Main.gd`, `RunData.gd` |
+| A8 | A saved goal is used as written | `play_on` scenario, `target` 345 after a JSON round trip | `main.target_score` 345, and `_round_state()` writes 345 back | `checks.txt` | `Main.gd` |
 
 Baseline before the change: 1890 unit tests passed, 0 failed.
 
@@ -110,4 +115,28 @@ Not a gate: how it feels to play is for Austin and Tommy to judge after merge.
 - Plain builds win far fewer rounds from ante 4 on. If that is too harsh in play, lower antes 4 to 6 first.
 - Objective bosses and challenges have 4 fewer swaps for the same count. #389 should tune from this new base.
 - Wins pay a little less: about 5g less early, more once fewer than 5 swaps are left.
-- A round saved before the update keeps its saved swaps but shows the new target when continued. No save change needed.
+- A round saved before the update keeps its saved swaps and its old Score goal when continued (section 7).
+
+## 7. Amendment (2026-12-23, from the aggregate code review): saved rounds keep their goal
+
+**Problem.** The Score goal is not saved. `Main._ready` recomputes it, then `board.add_score(saved_score)`
+derives `pending_win` against it. A round saved before the update with the goal met and a challenge still open
+(#387) comes back not won if its score is between the old and new goals: End round is gone and it can be lost.
+
+**Change.**
+- `Main._round_state()` also writes `"target": target_score`, inside the existing `round_state` dictionary.
+- When `Main._ready` continues a saved round, it takes `target_score` from that key, before anything reads it.
+- A saved round with no such key was saved before #388. Its goal is computed with the old table, kept as
+  `RunData.PRE_388_ANTE_BASE_TARGETS`, passed as an optional argument to `compute_target_for`.
+- No `SAVE_VERSION` bump and no new `SAVED_FIELDS` entry: `round_state` already carries optional keys
+  (`gold_drain`, `bomb_spawn_ctr`) read with a default. An older build ignores the extra key.
+- Saved swaps, and the Wave Score and Cascade Score targets in `win_state`, are already saved and stay as saved.
+
+**Out of scope.** The Feedback window and call telemetry target lines recompute from the new table, so for that
+one continued round they can show 360 while the HUD shows 300. Debug Menu grants made mid-round (Modest Goals) no
+longer move the current goal; it applies from the next round.
+
+**Checks.** A7: a new step in the `play_on` scenario saves while holding, removes the `target` key, sets a score
+between the old and new goals, continues, and expects the old goal and a still-held win. A8: a round state with a
+`target` key continues with exactly that goal. Both run in
+`godot --headless --path . -s tools/scenario_runner.gd -- --all`.

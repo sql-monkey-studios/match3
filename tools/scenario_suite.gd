@@ -1220,6 +1220,37 @@ func _run_play_on() -> Array[String]:
 	fails.append_array(_won_problems(main, "End round after reload", 60, false))
 	await _play_on_free(main)
 
+	# #388: the saved round keeps its goal. A save from before #388 has no
+	# "target" key: ante 1 round 1 stays at 300, so a score of 320 is still won.
+	main = await _play_on_main()
+	main.target_score = 300
+	main.board.add_score(320 - main.board.score)
+	RunData.moves_remaining = 10
+	saved = JSON.parse_string(JSON.stringify(main._round_state()))
+	saved.erase("target")
+	await _play_on_free(main)
+	RunData.set_saved_round_state(saved)
+	main = await _round_screen()
+	await _play_on_idle(main.board)
+	if main.target_score != 300:
+		fails.append("old save: goal %d, want 300" % main.target_score)
+	fails.append_array(_holding_problems(main, "old save"))
+	main.end_round_button.pressed.emit()
+	fails.append_array(_won_problems(main, "old save End round", 55, false))
+	await _play_on_free(main)
+
+	# A saved goal is used as written (345 is neither curve's) and saved back.
+	main = await _play_on_main()
+	saved = JSON.parse_string(JSON.stringify(main._round_state()))
+	saved["target"] = 345.0
+	await _play_on_free(main)
+	RunData.set_saved_round_state(saved)
+	main = await _round_screen()
+	await _play_on_idle(main.board)
+	if main.target_score != 345 or int(main._round_state().get("target", 0)) != 345:
+		fails.append("saved goal: goal %d, saved back %s, want 345" % [main.target_score, str(main._round_state().get("target"))])
+	await _play_on_free(main)
+
 	# AC-4: Sugar Rush and Mystery Box wait for a still board, so neither saves or
 	# ends a half-resolved one.
 	main = await _play_on_main({"items": ["sugar_rush", "mystery_box"]})
