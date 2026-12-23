@@ -34,8 +34,9 @@ const DEBUG_MENU_ENABLED: bool = true
 var animation_speed_multiplier: float = 1.0
 
 const ROUNDS_PER_ANTE: int = 3
-const ANTE_BASE_TARGETS: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
-const STARTING_MOVES: int = 20
+# #388: steeper early curve (was 334, 600, 1100, 1900, 3300, 5700, 9700, 16000)
+const ANTE_BASE_TARGETS: Array = [400, 900, 1600, 2700, 4300, 6500, 10000, 16000]
+const STARTING_MOVES: int = 16
 const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
 const TARGET_COLOR_TILES_PER_ANTE: int = 3
