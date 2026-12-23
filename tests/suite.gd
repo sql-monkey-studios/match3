@@ -40,6 +40,7 @@ func run() -> int:
 	_test_settings_page()
 	_test_aero_theme()
 	_test_aero_backdrop()
+	_test_sun_flare()
 	_test_aero_text_fit()
 	_test_mood_setting()
 	_test_aero_fx()
@@ -1856,6 +1857,34 @@ func _test_aero_backdrop() -> void:
 	var menu: Node = load("res://scenes/StartMenu.tscn").instantiate()
 	_check(menu.get_child_count() == 0, "title: the scene file adds nothing under the menu")
 	menu.free()
+
+
+# Sun flare and bokeh (#424): the same every time, clear of the middle where
+# titles and panels sit, and drawn without moving anything that was already there.
+func _test_sun_flare() -> void:
+	var sky := AeroBackdrop.new()
+	var again := AeroBackdrop.new()
+	_check(sky._bokeh.size() >= 8 and sky._rays.size() >= 6, "flare: the sun has bokeh and rays", "%d bokeh, %d rays" % [sky._bokeh.size(), sky._rays.size()])
+	_check(sky._bokeh == again._bokeh and sky._rays == again._rays, "flare: the same bokeh and rays every time")
+	var circles: Array = sky._bokeh.duplicate()
+	for g in AeroBackdrop.GHOSTS:
+		circles.append({"pos": AeroBackdrop.ghost_position(g), "r": g.r})
+	var in_text: Array = circles.filter(func(c: Dictionary) -> bool: return AeroBackdrop.STAR_FREE.grow(c.r).has_point(c.pos))
+	_check(in_text.is_empty(), "flare: no circle reaches the titles and panels", str(in_text))
+	var crossing: Array = []
+	for ray in sky._rays:
+		var tip: Vector2 = AeroBackdrop.SUN + Vector2.from_angle(ray.angle) * ray.length
+		if AeroBackdrop.STAR_FREE.has_point(tip) or ray.length <= 130.0:   # and it shows past the sun's glow
+			crossing.append(tip)
+	_check(crossing.is_empty(), "flare: rays show past the glow and stop short of the middle", str(crossing))
+	# Values from before #424: the new shapes take no numbers from the older ones.
+	_check(sky._stars.size() == 76 and sky._stars[0].pos.is_equal_approx(Vector2(334.5563, 491.4143))
+			and sky._stars[-1].pos.is_equal_approx(Vector2(459.0158, 59.24369))
+			and is_equal_approx(sky._bubbles[0].x, 83.0286679949079)
+			and sky._fireflies[-1].home.is_equal_approx(Vector2(1253.531, 676.4412)),
+			"flare: stars, bubbles and fireflies are where they were")
+	sky.free()
+	again.free()
 
 
 func _contrast(a: Color, b: Color) -> float:
