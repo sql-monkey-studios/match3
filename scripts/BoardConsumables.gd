@@ -71,6 +71,7 @@ func _execute_cherry_pick(cell: Vector2i) -> void:
 	await board._pop_matches(shards.cells, {})
 	board._damage_jelly_for_consumable(shards.cells, shards.stones)
 	board.score += int(tally.gained)
+	board._show_score(shards.cells, int(tally.gained))
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
@@ -172,6 +173,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		board.tiles_scored.emit(type_counts)
 	var gained: int = board._score_wave(score_cells, wave)
 	board.score += gained
+	board._show_score(score_cells, gained)
 	board.score_changed.emit(board.score)
 	if wave.moves_refunded > 0:
 		board.move_refunded.emit(wave.moves_refunded)
@@ -346,6 +348,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 	board.tiles_scored.emit(type_counts)
 	var gained: int = board._score_wave(score_cells, wave)
 	board.score += gained
+	board._show_score(score_cells, gained)
 	board.score_changed.emit(board.score)
 	board._play_shards(shards.paths)
 	await board._pop_matches(score_cells, {})
@@ -457,6 +460,7 @@ func _execute_detonator(center: Vector2i) -> void:
 	await board._pop_matches(shards.cells, {})
 	board._damage_jelly_for_consumable(shards.cells, shards.stones)
 	board.score += int(tally.gained)
+	board._show_score(shards.cells, int(tally.gained))
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
@@ -538,6 +542,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 	await board._pop_matches(shards.cells, {})
 	board._damage_jelly_for_consumable(shards.cells, shards.stones)
 	board.score += int(tally.gained)
+	board._show_score(shards.cells, int(tally.gained))
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
