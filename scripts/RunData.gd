@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.412"
+const VERSION: String = "0.414"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1149,6 +1149,12 @@ func consume_pending_challenge() -> bool:
 
 func challenge_met() -> bool:
 	return challenge_type != "" and win_target(challenge_type) > 0 and win_met(challenge_type)
+
+
+# An accepted challenge that is not done yet: the Score goal does not end the
+# round while one is open and swaps remain (#387).
+func challenge_open() -> bool:
+	return challenge_type != "" and not challenge_met()
 
 
 # Compact HUD line for the challenge ("" = none). One short line: the left

@@ -32,6 +32,8 @@ class_name Scenarios
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
 #   swap         [Vector2i, Vector2i]: the move under test
+#   end_round    optional bool: press End round after the swap (an open challenge
+#                holds the round past its target, #387)
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
 #                round's stats from history. Only a Score round (WIN_SCORE) ends
@@ -385,14 +387,15 @@ static func all() -> Array:
 		},
 		{
 			"name": "challenge_missed",
-			"about": "Optional Gold Big Pop challenge the swap cannot meet: Score still wins and no challenge gold is paid (#317).",
-			"try": "Make the highlighted swap: a plain 3-match wins the Score target, the Gold challenge stays undone, and the round pays 64g only.",
+			"about": "Optional Gold Big Pop challenge the swap cannot meet: the round goes on past the Score goal; End round wins and no challenge gold is paid (#317, #387).",
+			"try": "Make the highlighted swap (it meets the target), then press End round: it pays 64g, no challenge gold.",
 			"jokers": [],
 			"gold": 0,
 			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
 			"target": 20,
 			"cells": plain_match_board,
 			"swap": swap_row4,
+			"end_round": true,
 			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
 		},
 		{

@@ -44,6 +44,7 @@ A match-3 puzzle game with roguelike meta-progression, built in Godot 4. Inspire
 ### The basics
 - **Click two adjacent candies to swap them.** If the swap creates a match of 3 or more same-type candies in a row or column, those candies clear and score points. If it doesn't, the swap reverts (no cost).
 - **Each round gives you 20 swaps.** Hit the target score before you run out to win the round.
+- **Optional challenge.** If you accepted one and it is not done when you reach the target score, the round goes on while you have swaps left. It ends, as a win either way, when the challenge is done or the swaps run out. **End round** finishes at any time and keeps the gold for your leftover swaps; a missed challenge costs nothing.
 - **Cascades are your friend.** When candies clear, new ones fall in from above — if they create new matches, the chain continues and each depth adds a score multiplier.
 - **Earn gold** based on how many swaps you have left at the end of a winning round.
 

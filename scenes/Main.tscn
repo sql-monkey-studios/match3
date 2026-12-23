@@ -564,6 +564,16 @@ offset_bottom = 744.0
 theme_override_font_sizes/font_size = 16
 text = "Skip Round"
 
+[node name="EndRoundButton" type="Button" parent="UI"]
+theme_type_variation = &"PrimaryButton"
+visible = false
+offset_left = 648.0
+offset_top = 702.0
+offset_right = 928.0
+offset_bottom = 748.0
+theme_override_font_sizes/font_size = 16
+text = "End round"
+
 [node name="WildcardCandyButton" type="Button" parent="UI/ConsumableButtons"]
 theme_type_variation = &"HudButton"
 visible = false

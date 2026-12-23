@@ -1459,6 +1459,7 @@ func is_gravity_wedge_armed() -> bool:
 # Called by Main to freeze the board at round end.
 func disable() -> void:
 	busy = true
+	_armed_consumable = ""   # End round (#387) can come while one waits for its click
 	set_process(false)
 	_clear_idle_hint()
 	if _hovered_super_cell != Vector2i(-1, -1):
