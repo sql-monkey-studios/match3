@@ -1464,9 +1464,12 @@ func disable() -> void:
 
 # Awards an arbitrary amount of score without triggering any match logic.
 # Used by consumables like Score Burst.
-func add_score(amount: int) -> void:
+# `popup` shows it over the board.
+func add_score(amount: int, popup: bool = false) -> void:
 	score += amount
 	score_changed.emit(score)
+	if popup and _fx != null:
+		_fx.score_popup(Vector2.ONE * AeroFx.AREA * 0.5, amount)
 
 
 func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
@@ -3655,10 +3658,6 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	return int(base_total * mult)
 
 
-# Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
-# (those survive and will be marked as super candies by the caller).
-# `cells` is the full pop set — matches plus any extra_destroys/void_destroys
-# queued by super candy effects.
 # Shrink a popped tile away inside `tween`, with its bubble (#369). The extra swell
 # is inside POP_TIME, so a cascade takes as long as it did.
 func _tween_pop(tween: Tween, tile: Node2D) -> void:
@@ -3681,6 +3680,10 @@ func _show_score(cells: Array, gained: int, hot: bool = false) -> void:
 	_fx.score_popup(sum / cells.size(), gained, hot)
 
 
+# Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
+# (those survive and will be marked as super candies by the caller).
+# `cells` is the full pop set — matches plus any extra_destroys/void_destroys
+# queued by super candy effects.
 func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false

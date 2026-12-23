@@ -485,7 +485,7 @@ func _on_score_burst_pressed() -> void:
 	if RunData.count_consumable("score_burst") <= 0:
 		return
 	RunData.consume("score_burst")
-	board.add_score(100)
+	board.add_score(100, true)
 	_refresh_score_burst_button()
 	_refresh_left_items_label()
 	# Save immediately so the consumed burst and score change survive a quit

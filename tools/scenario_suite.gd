@@ -591,6 +591,14 @@ func _run_juice() -> Array[String]:
 	RunData.animation_speed_multiplier = 0.1
 	var fx := AeroFx.new()
 	tree.root.add_child(fx)
+	var b := Board.new()   # Score Burst shows its points; restoring a saved score does not
+	b._fx = fx
+	b.add_score(500)
+	var silent: int = fx.count()
+	b.add_score(100, true)
+	if silent != 0 or fx.count() != 1:
+		fails.append("score popups: %d for a restored score, %d after Score Burst" % [silent, fx.count()])
+	b.free()
 	for i in range(100):
 		fx.pop(Vector2(200, 200), Color.RED, true)
 		fx.score_popup(Vector2(200, 200), 100)
@@ -620,11 +628,52 @@ func _run_juice() -> Array[String]:
 			fails.append("a button or card stays grown after the mouse leaves")
 		motion.free()
 		await _close_shop(shop)
+	Settings.set_reduce_motion(false)
+	for x in [2.0, 298.0, -3.0]:
+		if not await _click_near_edge(x):
+			fails.append("a click at x %.0f of a 300 px button is lost" % x)
 	DirAccess.remove_absolute(Settings.path)
 	Settings.path = real_path
 	Settings.clear_cache()
 	RunData.start_new_run()
 	return fails
+
+
+# Presses a hovered button `x` px from its left side with real mouse events, waits for
+# its motion to finish, moves 1 px and releases. True when the button took the click.
+func _click_near_edge(x: float) -> bool:
+	var button := Button.new()
+	button.theme_type_variation = "PrimaryButton"
+	button.position = Vector2(400, 300)
+	button.size = Vector2(300, 60)
+	button.z_index = 100
+	tree.root.add_child(button)
+	var clicks: Array = []
+	button.pressed.connect(func(): clicks.append(1))
+	var at := Vector2(400 + x, 330)
+	_mouse(InputEventMouseMotion.new(), Vector2(550, 330))
+	await tree.create_timer(AeroMotion.TIME * 2.0).timeout
+	_mouse(InputEventMouseMotion.new(), at)
+	await tree.process_frame
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	_mouse(press, at)
+	await tree.create_timer(AeroMotion.TIME * 2.0).timeout
+	_mouse(InputEventMouseMotion.new(), at + Vector2(0, 1))
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	_mouse(release, at + Vector2(0, 1))
+	_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
+	await tree.process_frame
+	button.queue_free()
+	return clicks.size() == 1
+
+
+func _mouse(event: InputEventMouse, at: Vector2) -> void:
+	event.position = at
+	event.global_position = at
+	tree.root.push_input(event, true)
 
 
 func _card_text_overflow(shop: Node, slot: int) -> Array:
