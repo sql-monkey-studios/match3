@@ -51,3 +51,6 @@ Thumbs.db
 !test-results/
 !test-results/**
 # atlas-v3:gitignore:end
+
+# The desktop call recorder add-on: installed by tools/fetch_call_recorder.sh, never committed (#409)
+addons/call_recorder/

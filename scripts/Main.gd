@@ -78,6 +78,7 @@ var _win_labels: Dictionary = {}
 }
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
+@onready var end_round_button: Button = $UI/EndRoundButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -108,6 +109,11 @@ func _ready() -> void:
 	# the UI so that everything sees the restored values from the start.
 	var saved_round: Dictionary = RunData.get_saved_round_state()
 	RunData.clear_saved_round_state()
+	# A continued round keeps the goal it was saved with, so a balance change
+	# cannot take away a met goal. A save with no "target" is from before #388.
+	if not saved_round.is_empty():
+		target_score = int(saved_round.get("target",
+			RunData.compute_target_for(RunData.WIN_SCORE, RunData.PRE_388_ANTE_BASE_TARGETS)))
 
 	if saved_round.is_empty():
 		# Fresh round entry — consume the pending win condition chosen in
@@ -212,6 +218,7 @@ func _ready() -> void:
 	board.joker_wax_used.connect(_on_consumable_used)
 	board.gravity_wedge_used.connect(_on_consumable_used)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -235,6 +242,7 @@ func _ready() -> void:
 		seed_packet_buttons[r].pressed.connect(_on_seed_packet_pressed.bind(r))
 	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
+	end_round_button.pressed.connect(_on_end_round_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
@@ -268,6 +276,9 @@ func _ready() -> void:
 		_gold_drain_this_round = int(saved_round.get("gold_drain", 0))
 		_moves_since_bomb_spawn = int(saved_round.get("bomb_spawn_ctr", 0))
 		_refresh_ui(saved_score)
+		# add_score above re-set pending_win: a save taken while the Score
+		# goal waited on the challenge comes back still waiting (#387).
+		_refresh_end_round_button()
 	else:
 		_refresh_ui(0)
 		board.spawn_cotton_candy_tiles()
@@ -334,7 +345,8 @@ func _on_score_changed(new_score: int) -> void:
 		_refresh_win_label(type)
 		if not pending_win and RunData.win_met(type):
 			pending_win = true
-	# The optional challenge (#317) never ends the round; it only tracks.
+	# The optional challenge (#317) only tracks here; the swap and consumable
+	# handlers end a round that was waiting on it (#387).
 	_refresh_challenge_label()
 
 
@@ -345,7 +357,8 @@ func _on_win_progress(type: String, amount: int) -> void:
 	RunData.add_win_progress(type, amount)
 	_refresh_win_label(type)
 	_refresh_challenge_label()
-	# Only the round objective ends the round; a challenge (#317) just tracks.
+	# Only the round objective wins the round; a challenge (#317) can only keep
+	# a Score round going until it is done (#387).
 	if type == RunData.win_condition_type and not pending_win and RunData.win_met(type):
 		pending_win = true
 
@@ -405,8 +418,8 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 	RunData.moves_remaining = max(0, RunData.moves_remaining - moves_lost)
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	hint_label.text = "Detonation! -%d swaps" % moves_lost
-	if RunData.moves_remaining <= 0 and not pending_win:
-		_end_round(false)
+	# Out of swaps? _on_move_made checks once every blast is over (#390), so Saving
+	# Grace never saves a half-blown board.
 
 
 func _on_move_made() -> void:
@@ -417,7 +430,7 @@ func _on_move_made() -> void:
 	boss_banner.hide()
 	# Quick Hands consume lives in Board._try_swap's success branch — it emits
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
-	RunData.moves_remaining -= 1
+	RunData.moves_remaining = maxi(RunData.moves_remaining - 1, 0)   # Reckless costs 2
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
@@ -428,8 +441,9 @@ func _on_move_made() -> void:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
 			hint_label.text = "Gold Drain — -%dg" % drain
-	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
-		board.tick_bomb_timers()
+	# Not on the swap that won the round: its bombs no longer matter.
+	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
+		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
 			_moves_since_bomb_spawn = 0
@@ -438,26 +452,66 @@ func _on_move_made() -> void:
 	# Hot Cells (#132): every committed swap counts toward the next spawn.
 	# Before the end-of-round branches so the mid-round save holds the new cells.
 	board.on_swap_committed()
-	if pending_win:
+	if pending_win and (RunData.moves_remaining <= 0 or not _holding()):
 		_end_round(true)
 	elif RunData.moves_remaining <= 0:
 		_end_round(false)
 	else:
 		# Round still in progress — snapshot board state so the player can quit
 		# and resume exactly here.
+		_refresh_end_round_button()
 		_save_mid_round()
+
+
+# The Score goal is met, the accepted challenge (#317) is not, and the round is
+# still live: it goes on until the challenge is done, the swaps run out or the
+# player presses End round (#387). Every way out is a win.
+func _holding() -> bool:
+	return pending_win and not round_over and RunData.challenge_open()
+
+
+func _refresh_end_round_button() -> void:
+	var holding: bool = _holding()
+	if holding and not end_round_button.visible:
+		hint_label.text = "Score goal met! Finish the challenge or End round"
+	elif end_round_button.visible and not holding:
+		hint_label.text = ""   # the button it names is going away
+	end_round_button.visible = holding
+	_refresh_skip_token_button()   # hidden while holding
+
+
+func _on_end_round_pressed() -> void:
+	if board.busy or not _holding():
+		return
+	_end_round(true)
 
 
 # Serialize the current board + HUD state into a mid-round save. Called after
 # every resolved swap while the round is live. Overwrites the round-start
 # checkpoint so Continue always restores the most recent board.
 func _save_mid_round() -> void:
+	RunData.save_game("main", _round_state())
+
+
+# The board and the round counters, as a mid-round save holds them.
+func _round_state() -> Dictionary:
 	var round_state: Dictionary = board.serialize()
 	round_state["score"]           = board.score
+	round_state["target"]          = target_score
 	round_state["moves_remaining"] = RunData.moves_remaining
 	round_state["gold_drain"]      = _gold_drain_this_round
 	round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
-	RunData.save_game("main", round_state)
+	return round_state
+
+
+# A seed hatched (#391): name the reward. Gold is polled every frame; a joker,
+# consumable or item needs the HUD rebuilt to show.
+func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
+	if round_over:
+		return
+	hint_label.text = "Seed hatched: %s" % SeedData.hatch_text(result)
+	if str(result.get("kind", "")) in ["consumable", "item", "joker"]:
+		_refresh_ui(board.score)
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,
@@ -484,13 +538,18 @@ func _on_score_burst_pressed() -> void:
 	if RunData.count_consumable("score_burst") <= 0:
 		return
 	RunData.consume("score_burst")
-	board.add_score(100)
+	board.add_score(100, true)
 	_refresh_score_burst_button()
 	_refresh_left_items_label()
 	# Save immediately so the consumed burst and score change survive a quit
 	# even if the player doesn't make another swap before closing.
 	if not pending_win:
 		_save_mid_round()
+	elif _holding():
+		# Shown even mid-swap: a swap that reverts has no move_made after it.
+		_refresh_end_round_button()
+		if not board.busy:   # never save a half-resolved board
+			_save_mid_round()
 
 
 func _end_round(won: bool) -> void:
@@ -522,7 +581,7 @@ func _end_round(won: bool) -> void:
 	_refresh_detonator_button()
 	_refresh_color_convert_button()
 	_refresh_joker_polish_button()
-	_refresh_skip_token_button()
+	_refresh_end_round_button()
 	_refresh_tommy_consumable_buttons()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
@@ -575,7 +634,7 @@ func _end_round(won: bool) -> void:
 		if challenge_result.get("met", false):
 			result_text += "\n%s challenge done: +%d gold" % [challenge_result["tier"], challenge_result["gold"]]
 			if challenge_result["joker"] != "":
-				result_text += " + Joker: %s" % challenge_result["joker_name"]
+				result_text += "\n+ Joker: %s" % challenge_result["joker_name"]
 		result_text += "\nTotal: %d gold" % RunData.gold
 		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
 		if win_line != "":
@@ -599,7 +658,27 @@ func _end_round(won: bool) -> void:
 				RunData.round_number, board.score, target_score,
 			]
 		primary_button.text = "Return to Menu"
+	if not _is_run_win:
+		_fit_result_overlay()
 	result_overlay.show()
+
+
+# Grow the result panel to hold its text, around the same centre, with the button
+# under the text (#393: a challenge reward ran over the edge of the fixed box).
+func _fit_result_overlay() -> void:
+	const PAD: float = 28.0
+	const BUTTON := Vector2(200, 52)
+	var center: Vector2 = result_overlay.position + result_overlay.size / 2.0
+	var text: Vector2 = result_label.get_minimum_size()
+	var box := Vector2(maxf(400.0, text.x + PAD * 2.0), maxf(300.0, text.y + BUTTON.y + PAD * 3.0))
+	result_overlay.size = box
+	result_overlay.position = center - box / 2.0
+	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_label.position = Vector2(PAD, PAD)
+	result_label.size = Vector2(box.x - PAD * 2.0, box.y - BUTTON.y - PAD * 3.0)
+	primary_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	primary_button.size = BUTTON
+	primary_button.position = Vector2((box.x - BUTTON.x) / 2.0, box.y - BUTTON.y - PAD)
 
 
 # Beating ante 8: a wider result panel with "End Run" and "Continue (Endless)"
@@ -656,11 +735,7 @@ func _on_debug_menu_pressed() -> void:
 		return
 	DebugMenu.caller = "main"
 	if not round_over:
-		var round_state: Dictionary = board.serialize()
-		round_state["score"]           = board.score
-		round_state["moves_remaining"] = RunData.moves_remaining
-		round_state["gold_drain"]      = _gold_drain_this_round
-		round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
+		var round_state: Dictionary = _round_state()
 		RunData.set_saved_round_state(round_state)
 		RunData.save_game("main", round_state)
 	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
@@ -957,9 +1032,11 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 
 
 func _on_board_shuffled() -> void:
-	hint_label.text = "No swaps available — board shuffled!"
+	var notice: String = "No swaps available — board shuffled!"
+	hint_label.text = notice
 	await get_tree().create_timer(2.5).timeout
-	hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
+	if hint_label.text == notice:   # a newer message (a hatched seed, #391) stays
+		hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 
 
 func _refresh_score_burst_button() -> void:
@@ -1207,7 +1284,7 @@ func _refresh_mystery_box_button() -> void:
 
 
 func _on_mystery_box_button_pressed() -> void:
-	if round_over:
+	if round_over or board.busy:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("mystery_box") <= 0:
 		return
@@ -1290,7 +1367,7 @@ func _on_color_convert_button_pressed() -> void:
 
 
 func _refresh_skip_token_button() -> void:
-	if round_over \
+	if round_over or _holding() \
 			or not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN) \
 			or RunData.is_boss_round() \
 			or RunData.skip_tokens_used_this_ante >= 1:
@@ -1301,7 +1378,7 @@ func _refresh_skip_token_button() -> void:
 
 
 func _on_skip_token_pressed() -> void:
-	if round_over:
+	if round_over or _holding():   # skipping would waste the token and the gold
 		return
 	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN):
 		return
@@ -1338,9 +1415,10 @@ func _on_consumable_used() -> void:
 	_refresh_left_items_label()
 	if round_over:
 		return
-	if pending_win:
+	if pending_win and (RunData.moves_remaining <= 0 or not _holding()):
 		_end_round(true)
 	else:
+		_refresh_end_round_button()
 		_save_mid_round()
 
 
@@ -1404,7 +1482,7 @@ func _refresh_sugar_rush_button() -> void:
 
 
 func _on_sugar_rush_pressed() -> void:
-	if round_over:
+	if round_over or board.busy:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("sugar_rush") <= 0:
 		return

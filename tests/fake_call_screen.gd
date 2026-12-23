@@ -7,6 +7,7 @@ extends "res://scripts/CallScreen.gd"
 var sent: Array = []
 var js_calls: Array = []
 var supported_flag: bool = true
+var page_flag: bool = true   # false = the desktop app, which has no page
 var busy_flag: bool = false
 var send_error: int = OK
 var discarded: bool = false
@@ -36,6 +37,10 @@ func offer(seq: int, at: int, dur: int = 60000, size: int = 1000, type: String =
 
 func waiting() -> int:
 	return _page.size()
+
+
+func has_page() -> bool:
+	return page_flag
 
 
 func _js(expr: String) -> Variant:

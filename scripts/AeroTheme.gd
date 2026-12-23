@@ -9,6 +9,8 @@ extends Node
 
 signal mood_changed(mood: String)
 
+const TOOLTIP_WIDTH: float = 380.0   # Godot never wraps a tooltip by itself (#396)
+
 var mood: String = AeroStyle.DAY
 
 
@@ -16,6 +18,35 @@ func _ready() -> void:
 	_add_glyph_fallback()
 	add_child(AeroMotion.new())
 	set_mood(Settings.mood())
+	get_tree().node_added.connect(_wrap_tooltip)
+
+
+# Every hover text opens as a PopupPanel with a Label in it, sized right after it
+# enters the tree: wrap the text here, for all screens at once.
+func _wrap_tooltip(node: Node) -> void:
+	if not (node is PopupPanel and node.theme_type_variation == &"TooltipPanel"):
+		return
+	for label in node.get_children():
+		if label is Label:
+			label.text = wrap_text(label.text, label.get_theme_font("font"), label.get_theme_font_size("font_size"), TOOLTIP_WIDTH)
+
+
+# `text` with line breaks put in so no line is wider than `width`. A word that is
+# wider by itself keeps its own line. Drops the \r that a line break inside a string
+# literal carries on Windows (it draws as a second break).
+static func wrap_text(text: String, font: Font, font_size: int, width: float) -> String:
+	var out: PackedStringArray = []
+	for paragraph in text.replace("\r", "").split("\n"):
+		var line: String = ""
+		for word in paragraph.split(" "):
+			var longer: String = word if line == "" else line + " " + word
+			if line != "" and font.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+				out.append(line)
+				line = word
+			else:
+				line = longer
+		out.append(line)
+	return "\n".join(out)
 
 
 # Show `m` now. Does not save it: the player's choice goes through

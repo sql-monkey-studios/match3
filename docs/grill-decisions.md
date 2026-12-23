@@ -132,8 +132,10 @@ Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#3).
 
 - **Q73 Score stays primary (#316):** every non-boss round is a Score round. Rainbow-style goals (the alt win conditions) stop being the round goal; they become optional challenges that pay gold.
 - **Q74 Tiers (#317):** the round intro offers one challenge (two with Branching Path) at three tiers: Bronze, Silver, Gold. Target = the condition's usual target x 0.5 / 0.75 / 1.0 (the full target is the top tier). Placeholders to tune from round stats (#99): the multipliers and the gold.
+  - *Amended 2026-12-23 by #389 (approved by agage-JG via the hive hub: raise challenge targets and scale them with the round's score target):* the full (Gold) target is no longer the condition's usual target. The exact numbers are the hive's choice: an ante 1 target per condition (`CHALLENGE_BASE_TARGETS`) times (this round's Score target / ante 1 round 1's) ^ 0.25, capped where a count would stop being reachable, and never below the condition's usual target. Wave and Cascade Score ask 1.2x their usual target times the round ramp. Boss objectives are unchanged. Repeat picks and Modest Goals still apply. Tight Deadline is a boss with a Score goal, not a challenge, so this does not change it (#388 measured it; it is left to its own ticket). Bot figures for the challenges: `test-results/389/sim/results.txt` (no evidence for Super Activation: no simulated build could make supers).
 - **Q75 Rewards:** Bronze 15g, Silver 30g, Gold 45g plus a free Joker (one the player does not own, rarity-weighted like the shop). Gold grows 25% per ante past the first and goes through Greed Token. A full Joker bar, or no Joker left, pays 40g instead. Paid at round end after interest, so reward gold never earns interest.
 - **Q76 Optional means free to fail:** the challenge must be done before the round ends (the Score win ends it). A missed challenge costs nothing. Boss rounds have no challenge; their forced objectives are unchanged.
+  - *Amended 2026-12-23 by #387 (approved by agage-JG via the hive hub):* "the Score win ends it" no longer holds. The round continues after the Score goal while an accepted challenge is unfinished. The End round button and play-until-swaps-run-out are the hive's implementation choices.
 - **Q77 Repeat factor:** picking a challenge type still raises its later targets by 50% per pick (Steady Hand cancels it); Score is never "picked", so its target no longer climbs with repeats.
 - **Saves:** `challenge_type`, `challenge_tier` and the `pending_challenge_*` hand-off are saved fields; progress lives in `win_state`, so no save version bump.
 
@@ -163,3 +165,17 @@ Choices made by the hive for the ticket's other open questions (not owner-answer
 - **Q86 Stacking:** copies add up, capped at 90%. No separate limit on how many glass candies or seeds it leaves on the board; the 10 shatters per move (Q78) still applies.
 - **Q87 Cost:** 45g, uncommon.
 - **Q88 Which breaks count:** every break from hits (adjacent matches, blasts, shards, hatch explosions, consumables, bomb blasts). The deadlock crumble is not a break.
+
+## 2026-12-23, Fewer swaps and a steeper score curve (#388)
+
+Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#6); ticket #388, approved by agage-JG via the hive hub. This **supersedes "keep 20 swaps"**: the M1 row of `BALANCE_PLAN_AUSTIN.md`, `BALANCE_PROPOSAL_TOMMY.md` and the #164 answer of 2026-12-21.
+
+The approval covers the direction: fewer base swaps and a steeper score curve. The triage comment on the ticket adds that the curve is checked against a lightning build as well as a plain one (#318's score half).
+
+The exact numbers are the hive's choice (not owner-answered; change them on review):
+
+- **Base swaps:** 16 (was 20), the number first proposed in `BALANCE_PASS_AUSTIN.md` M1.
+- **Ante base targets:** 400, 900, 1600, 2700, 4300, 6500, 10000, 16000 (was 334, 600, 1100, 1900, 3300, 5700, 9700, 16000).
+- **Unchanged:** the 0.9 / 1.0 / 1.1 round ramp, the x1.75 endless growth, prices and jokers.
+
+Evidence and risks: `docs/plans/388-rebalance-rounds.md`; bot simulation in `test-results/388/balance-sim/`.

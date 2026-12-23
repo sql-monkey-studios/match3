@@ -23,11 +23,13 @@ var _tiles: Array = []
 
 
 func run() -> int:
+	_test_script_errors()
 	_test_matcher()
 	_test_idle_hint()
 	_test_scorer()
 	_test_repeat_pick()
 	_test_win_table()
+	_test_rebalance()
 	_test_challenges()
 	_test_catalogs()
 	_test_content_fixes()
@@ -38,6 +40,7 @@ func run() -> int:
 	_test_settings_page()
 	_test_aero_theme()
 	_test_aero_backdrop()
+	_test_sun_flare()
 	_test_aero_text_fit()
 	_test_mood_setting()
 	_test_aero_fx()
@@ -69,11 +72,13 @@ func run() -> int:
 	_test_charged_tile()
 	_test_lightning_board()
 	_test_stone()
+	_test_minefield_timers()
 	_test_glass()
 	_test_shard_seeker()
 	_test_geode()
 	_test_gold_seam()
 	_test_seeds()
+	_test_seed_reward_text()
 	_test_seed_packets()
 	_test_gardener()
 	_test_charger()
@@ -85,6 +90,8 @@ func run() -> int:
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_spark_touch()
+	_test_tooltip_wrap()
+	_test_shuffle_no_ready_match()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -97,11 +104,29 @@ func run() -> int:
 	_test_call_screen_node()
 	_test_call_screen_ui()
 	_test_call_screen_page_gave_up()
+	_test_desktop_call_screen()
+	_test_desktop_call_screen_addon()
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- The runners' script error collector (#384) --------------------------------
+
+func _test_script_errors() -> void:
+	var errors = load("res://tools/script_errors.gd").new()
+	var none: Array[ScriptBacktrace] = []
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "b.gd", 4, "code", "on purpose", false, Logger.ERROR_TYPE_ERROR, none)
+	errors._log_error("f", "b.gd", 5, "code", "on purpose", false, Logger.ERROR_TYPE_WARNING, none)
+	errors._log_error("f", "c.cpp", 6, "Failed to load script \"x.gd\"", "", false, Logger.ERROR_TYPE_ERROR, none)
+	var found: Array = errors.take()
+	_check(found.size() == 2 and found[0] == "script error: Invalid call (a.gd:3)" and found[1].contains("Failed to load script"),
+		"script errors: script errors and scripts that don't load count, once each; pushed ones don't", str(found))
+	_check(errors.take().is_empty(), "script errors: taking them starts a fresh list")
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
@@ -530,6 +555,71 @@ func _test_repeat_pick() -> void:
 
 # --- Optional challenges (#317) -----------------------------------------------
 
+# #389: Gold targets per type at [ante, round] [1,1] [2,2] [4,2] [8,2] [12,2].
+const CHALLENGE_GOLD: Dictionary = {
+	"collect_color": [24, 30, 40, 62, 80],
+	"cotton_candy": [12, 15, 20, 31, 32],
+	"jelly": [18, 23, 30, 40, 40],
+	"cascade_chain": [10, 13, 17, 28, 40],
+	"super_activation": [4, 5, 7, 10, 14],
+	"long_match": [6, 8, 10, 15, 18],
+	"rainbow": [5, 6, 8, 8, 9],
+	"big_pop": [9, 11, 15, 23, 28],
+	"cascade_score": [216, 540, 1620, 9600, 90037],
+	"wave_score": [108, 270, 810, 4800, 45018],
+}
+
+
+# The caller has cleared vouchers; picks are zeroed here.
+func _test_challenge_targets() -> void:
+	var picks: Dictionary = RunData.win_condition_picks.duplicate(true)
+	var rounds: Array = [1, 5, 11, 23, 35]
+	for t in CHALLENGE_GOLD:
+		RunData.win_condition_picks[t] = 0
+		var got: Array = []
+		for r in rounds:
+			RunData.round_number = r
+			got.append(RunData.challenge_full_target(t))
+		_check(got == CHALLENGE_GOLD[t], "challenge targets: %s table (#389)" % t, str(got))
+		# Higher than the condition's own target at first, never below it later.
+		RunData.round_number = 1
+		_check(RunData.challenge_full_target(t) > RunData.compute_target_for(t), "challenge targets: %s raised at ante 1" % t)
+		var lowest_margin: int = 0
+		var last: int = 0
+		var fell: bool = false
+		for r in range(1, 60):
+			RunData.round_number = r
+			var full: int = RunData.challenge_full_target(t)
+			lowest_margin = mini(lowest_margin, full - RunData.compute_target_for(t))
+			fell = fell or (not RunData.is_boss_round() and full < last)
+			last = full if not RunData.is_boss_round() else last
+		_check(lowest_margin == 0 and not fell, "challenge targets: %s never below the condition or falling" % t)
+	_check(RunData.challenge_full_target(RunData.WIN_DEFUSE_BOMBS) == 0, "challenge targets: none for defuse_bombs")
+	# Repeat picks and Modest Goals still apply.
+	RunData.round_number = 1
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
+	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 36, "challenge targets: a repeat pick adds 50%")
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
+	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 22, "challenge targets: Modest Goals takes 10% off")
+	RunData.purchased_vouchers = []
+	# Repeat picks stop at the cap (a capped cotton candy board still has moves),
+	# unless the condition's own target is already past it.
+	for t in RunData.CHALLENGE_TARGET_CAPS:
+		var past: Array = []
+		for n in [1, 2, 4, 8]:
+			RunData.win_condition_picks[t] = n
+			for r in range(1, 36):
+				RunData.round_number = r
+				var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
+				if RunData.challenge_full_target(t) > limit:
+					past.append([n, r, RunData.challenge_full_target(t)])
+		RunData.win_condition_picks[t] = 0
+		_check(past.is_empty(), "challenge targets: %s repeat picks stay at the cap" % t, str(past.slice(0, 3)))
+	RunData.win_condition_picks = picks
+	RunData.round_number = 1
+
+
 func _test_challenges() -> void:
 	var keep: Dictionary = {}
 	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "gold", "round_number",
@@ -542,8 +632,10 @@ func _test_challenges() -> void:
 	RunData.round_number = 1  # ante 1, round 1, not a boss round
 	RunData.apply_win_condition(RunData.WIN_SCORE)
 
-	# Targets: Gold tier is the full condition target, lower tiers scale down.
-	var full: int = RunData.compute_target_for(RunData.WIN_COTTON_CANDY)
+	_test_challenge_targets()
+
+	# Targets: Gold tier is the full challenge target, lower tiers scale down.
+	var full: int = RunData.challenge_full_target(RunData.WIN_COTTON_CANDY)
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 3) == full, "challenge: Gold tier = full target")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 1) == maxi(1, roundi(float(full) * 0.5)), "challenge: Bronze = half")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 9) == 0, "challenge: unknown tier has no target")
@@ -566,10 +658,12 @@ func _test_challenges() -> void:
 	_check(RunData.tracks_win(RunData.WIN_LONG_MATCH) and RunData.tracks_win(RunData.WIN_SCORE), "challenge: tracks_win both")
 	_check(not RunData.tracks_win(RunData.WIN_JELLY), "challenge: other types not tracked")
 	_check(not RunData.challenge_met(), "challenge: not met at 0")
+	_check(RunData.challenge_open(), "challenge: unfinished one is open (#387)")
 	_check(RunData.challenge_hud_text().find("Silver") != -1, "challenge: HUD names the tier")
 	var need: int = RunData.win_target(RunData.WIN_LONG_MATCH)
 	RunData.add_win_progress(RunData.WIN_LONG_MATCH, need)
 	_check(RunData.challenge_met(), "challenge: met at target")
+	_check(not RunData.challenge_open(), "challenge: a met one is not open (#387)")
 
 	# Settling pays gold (Greed Token applies), clears, and a second call pays nothing.
 	RunData.gold = 0
@@ -617,6 +711,7 @@ func _test_challenges() -> void:
 	_check(RunData.pending_challenge_type == "", "challenge: pending cleared")
 	RunData.clear_challenge()
 	_check(not RunData.win_state.has(RunData.WIN_JELLY), "challenge: clear drops its win_state entry")
+	_check(not RunData.challenge_open(), "challenge: none accepted is not open (#387)")
 
 	# Round advance drops a leftover challenge.
 	RunData.apply_challenge(RunData.WIN_JELLY, 1)
@@ -627,12 +722,44 @@ func _test_challenges() -> void:
 		RunData.set(f, keep[f])
 
 
+# --- Fewer swaps, steeper curve (#388) ---------------------------------------
+
+func _test_rebalance() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_bonus: int = RunData.pending_bonus_moves
+	RunData.pending_bonus_moves = 0
+	for row in [[[], 16], [["loose_pockets"], 17], [["spice_up"], 15], [["greed_token"], 14]]:
+		RunData.permanent_items = row[0].duplicate()
+		var swaps: int = RunData.get_starting_moves()
+		_check(swaps == row[1], "rebalance: %d starting swaps with items %s" % [row[1], str(row[0])], str(swaps))
+	RunData.permanent_items = saved_items
+	RunData.pending_bonus_moves = saved_bonus
+
+	var table: Array = RunData.ANTE_BASE_TARGETS
+	var before: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
+	_check(table == [400, 900, 1600, 2700, 4300, 6500, 10000, 16000], "rebalance: ante base targets", str(table))
+	var rises: bool = true
+	var not_lower: bool = table.size() == before.size()
+	for i in range(table.size()):
+		if i > 0 and table[i] <= table[i - 1]:
+			rises = false
+		if i < before.size() and table[i] < before[i]:
+			not_lower = false
+	_check(rises, "rebalance: every ante asks more than the one before", str(table))
+	_check(not_lower, "rebalance: no ante asks less than before #388", str(table))
+
+
 # --- Win-condition table (#89) ------------------------------------------------
 
 # Expected values captured from the pre-refactor code on origin/main by driving
-# the real Main scene (targets, HUD label text, win flag); see the PR.
+# the real Main scene (targets, HUD label text, win flag), except the three
+# score-based ones (score, wave_score, cascade_score): #388 raised the curve, so
+# those are worked out from the formula. Ante base 400 / 900 / 2700 / 16000 for
+# antes 1 / 2 / 4 / 8, and 16000 x 1.75 for ante 9; Score ramps 0.9 / 1.0 / 1.1
+# over the rounds, Wave Score is 0.25 and Cascade Score 0.50 of the base; one
+# pick is x1.5, two are x2.
 const OLD_TARGETS: Dictionary = {
-	"score": [300, 451, 601, 334, 501, 668, 367, 551, 735, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
+	"score": [360, 540, 720, 400, 600, 800, 440, 660, 880, 810, 1215, 1620, 900, 1350, 1800, 990, 1485, 1980, 2430, 3645, 4860, 2700, 4050, 5400, 2970, 4455, 5940, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
 	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 32, 42, 21, 32, 42, 21, 32, 42, 27, 41, 54, 27, 41, 54, 27, 41, 54, 39, 59, 78, 39, 59, 78, 39, 59, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
 	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 14, 18, 9, 14, 18, 9, 14, 18, 11, 17, 22, 11, 17, 22, 11, 17, 22, 15, 23, 30, 15, 23, 30, 15, 23, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
 	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
@@ -640,21 +767,22 @@ const OLD_TARGETS: Dictionary = {
 	"super_activation": [3, 5, 6, 3, 5, 6, 3, 5, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 17, 22, 11, 17, 22, 11, 17, 22],
 	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 8, 10, 5, 8, 10, 5, 8, 10, 7, 11, 14, 7, 11, 14, 7, 11, 14, 11, 17, 22, 11, 17, 22, 11, 17, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
 	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 7, 9, 4, 7, 9, 4, 7, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
-	"wave_score": [83, 125, 166, 83, 125, 166, 83, 125, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 713, 950, 475, 713, 950, 475, 713, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
+	"wave_score": [100, 150, 200, 100, 150, 200, 100, 150, 200, 225, 338, 450, 225, 338, 450, 225, 338, 450, 675, 1013, 1350, 675, 1013, 1350, 675, 1013, 1350, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
 	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
-	"cascade_score": [167, 251, 334, 167, 251, 334, 167, 251, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+	"cascade_score": [200, 300, 400, 200, 300, 400, 200, 300, 400, 450, 675, 900, 450, 675, 900, 450, 675, 900, 1350, 2025, 2700, 1350, 2025, 2700, 1350, 2025, 2700, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
 }
 
+# Ante 3 round 1 (base 1600), one pick each, in WIN_TYPES order.
 const OLD_VOUCHER_TARGETS: Dictionary = {
-	"modest_goals": [1337, 32, 14, 22, 18, 7, 8, 7, 372, 14, 743],
-	"steady_hand": [990, 24, 10, 16, 13, 5, 6, 5, 275, 10, 550],
+	"modest_goals": [1944, 32, 14, 22, 18, 7, 8, 7, 540, 14, 1080],
+	"steady_hand": [1440, 24, 10, 16, 13, 5, 6, 5, 400, 10, 800],
 }
 
 # type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
 const OLD_HUD: Dictionary = {
 	"big_pop": {"target": 8, "hud": ["[color=accent_red]Big Pop[/color]  0 / 8", "[color=accent_red]Big Pop[/color]  7 / 8", "[color=accent_red]Big Pop[/color]  8 / 8 [x]"]},
 	"cascade_chain": {"target": 10, "hud": ["[color=accent_blue]Cascades[/color]  0 / 10", "[color=accent_blue]Cascades[/color]  9 / 10", "[color=accent_blue]Cascades[/color]  10 / 10 [x]"]},
-	"cascade_score": {"target": 300, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 300", "[color=accent_green]Best Cascade[/color]  299 / 300", "[color=accent_green]Best Cascade[/color]  300 / 300 [x]"]},
+	"cascade_score": {"target": 450, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 450", "[color=accent_green]Best Cascade[/color]  449 / 450", "[color=accent_green]Best Cascade[/color]  450 / 450 [x]"]},
 	"collect_color": {"target": 21, "hud": ["[img=22]res://assets/icons/candies/triangle.svg[/img]  0 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  20 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  21 / 21 [x]"]},
 	"cotton_candy": {"target": 9, "hud": ["[color=accent_pink]Candy[/color]  0 / 9", "[color=accent_pink]Candy[/color]  8 / 9", "[color=accent_pink]Candy[/color]  9 / 9 [x]"]},
 	"defuse_bombs": {"target": 6, "hud": ["[color=accent_red][B][/color] Defused  0 / 6", "[color=accent_red][B][/color] Defused  5 / 6", "[color=accent_red][B][/color] Defused  6 / 6 [x]"]},
@@ -662,11 +790,12 @@ const OLD_HUD: Dictionary = {
 	"long_match": {"target": 5, "hud": ["[color=accent_green]Long Matches[/color]  0 / 5", "[color=accent_green]Long Matches[/color]  4 / 5", "[color=accent_green]Long Matches[/color]  5 / 5 [x]"]},
 	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 0/4[/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 3/4[/nobr]", "[color=accent_green]Rainbow complete [x][/color]"]},
 	"super_activation": {"target": 4, "hud": ["[color=gold_text]Supers[/color]  0 / 4", "[color=gold_text]Supers[/color]  3 / 4", "[color=gold_text]Supers[/color]  4 / 4 [x]"]},
-	"wave_score": {"target": 150, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 150", "[color=accent_orange]Best Wave[/color]  149 / 150", "[color=accent_orange]Best Wave[/color]  150 / 150 [x]"]},
+	"wave_score": {"target": 225, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 225", "[color=accent_orange]Best Wave[/color]  224 / 225", "[color=accent_orange]Best Wave[/color]  225 / 225 [x]"]},
 }
 
 # [type, win line, loss text, card title, card goal template] at ante 2 round 2,
-# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro.
+# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro (the
+# Wave Score target in its loss line is the #388 one).
 const OLD_TEXTS: Array = [
 	["cotton_candy", "Destroyed 3 cotton candy", "Out of swaps!\nDestroyed 3 / 9 cotton candy", "Cotton Candy", "Destroy {t} cotton candy"],
 	["jelly", "Cleared 3 jelly cells", "Out of swaps!\nCleared 3 / 14 jelly cells", "Jelly", "Clear {t} jelly cells"],
@@ -675,7 +804,7 @@ const OLD_TEXTS: Array = [
 	["super_activation", "3 supers activated", "Out of swaps!\nSupers: 3 / 4", "Super Activation", "Activate {t} super candies"],
 	["long_match", "3 long matches", "Out of swaps!\nLong matches: 3 / 5", "Long Match", "Make {t} matches of 4+ tiles"],
 	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Match each of 6 colors {t}+ times"],
-	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 150", "Wave Score", "Score {t} in one wave"],
+	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 225", "Wave Score", "Score {t} in one wave"],
 	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Destroy {t} tiles in one resolution"],
 	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} across one cascade chain"],
 ]
@@ -703,7 +832,7 @@ func _test_win_table() -> void:
 	_check(RunData.WIN_CONDITIONS.size() == 12, "win table: 12 entries (11 + defuse_bombs)")
 
 	# compute_target_for: ante [1,2,4,8,9] x round 1..3 x picks 0..2, hard-coded
-	# from the pre-#89 code (captured from origin/main before the refactor).
+	# (see the note on OLD_TARGETS for where each row comes from).
 	for t in WIN_TYPES:
 		var got: Array = []
 		for ante in [1, 2, 4, 8, 9]:
@@ -713,7 +842,7 @@ func _test_win_table() -> void:
 					RunData.win_condition_picks[t] = picks
 					got.append(RunData.compute_target_for(t))
 		RunData.win_condition_picks[t] = 0
-		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches old code" % t, str(got))
+		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches the frozen table" % t, str(got))
 	_check(RunData.compute_target_for(RunData.WIN_DEFUSE_BOMBS) == 0, "win table: defuse_bombs has no computed target")
 	RunData.round_number = 7
 	for v in [Vouchers.VOUCHER_MODEST_GOALS, Vouchers.VOUCHER_STEADY_HAND]:
@@ -723,7 +852,7 @@ func _test_win_table() -> void:
 			RunData.win_condition_picks[t] = 1
 			got2.append(RunData.compute_target_for(t))
 			RunData.win_condition_picks[t] = 0
-		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match old code" % v, str(got2))
+		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match the frozen table" % v, str(got2))
 	RunData.purchased_vouchers = []
 
 	# HUD text + win check before/after progress (ante 2, round 2, color 2).
@@ -1744,6 +1873,34 @@ func _test_aero_backdrop() -> void:
 	menu.free()
 
 
+# Sun flare and bokeh (#424): the same every time, clear of the middle where
+# titles and panels sit, and drawn without moving anything that was already there.
+func _test_sun_flare() -> void:
+	var sky := AeroBackdrop.new()
+	var again := AeroBackdrop.new()
+	_check(sky._bokeh.size() >= 8 and sky._rays.size() >= 6, "flare: the sun has bokeh and rays", "%d bokeh, %d rays" % [sky._bokeh.size(), sky._rays.size()])
+	_check(sky._bokeh == again._bokeh and sky._rays == again._rays, "flare: the same bokeh and rays every time")
+	var circles: Array = sky._bokeh.duplicate()
+	for g in AeroBackdrop.GHOSTS:
+		circles.append({"pos": AeroBackdrop.ghost_position(g), "r": g.r})
+	var in_text: Array = circles.filter(func(c: Dictionary) -> bool: return AeroBackdrop.STAR_FREE.grow(c.r).has_point(c.pos))
+	_check(in_text.is_empty(), "flare: no circle reaches the titles and panels", str(in_text))
+	var crossing: Array = []
+	for ray in sky._rays:
+		var tip: Vector2 = AeroBackdrop.SUN + Vector2.from_angle(ray.angle) * ray.length
+		if AeroBackdrop.STAR_FREE.has_point(tip) or ray.length <= 130.0:   # and it shows past the sun's glow
+			crossing.append(tip)
+	_check(crossing.is_empty(), "flare: rays show past the glow and stop short of the middle", str(crossing))
+	# Values from before #424: the new shapes take no numbers from the older ones.
+	_check(sky._stars.size() == 76 and sky._stars[0].pos.is_equal_approx(Vector2(334.5563, 491.4143))
+			and sky._stars[-1].pos.is_equal_approx(Vector2(459.0158, 59.24369))
+			and is_equal_approx(sky._bubbles[0].x, 83.0286679949079)
+			and sky._fireflies[-1].home.is_equal_approx(Vector2(1253.531, 676.4412)),
+			"flare: stars, bubbles and fireflies are where they were")
+	sky.free()
+	again.free()
+
+
 func _contrast(a: Color, b: Color) -> float:
 	var la: float = a.srgb_to_linear().get_luminance() + 0.05
 	var lb: float = b.srgb_to_linear().get_luminance() + 0.05
@@ -1818,6 +1975,50 @@ func _test_aero_fx() -> void:
 	fx.score_popup(Vector2(0, 0), 0)
 	_check(fx._popups.size() == 2, "fx: no popup for a wave that scored nothing")
 	fx.free()
+	# Seed rewards (#391): their own list, clear of each other and of the scores.
+	seed(7)
+	want = randi()
+	seed(7)
+	fx = AeroFx.new()
+	fx.reward_popup(Vector2(300, 300), "+5 gold", Color.GREEN)
+	for i in range(10):
+		fx.score_popup(Vector2(300, 300), 100 + i)
+	_check(fx._rewards.size() == 1 and fx._rewards[0].get_meta("text") == "+5 gold", "fx: a long cascade's scores do not evict a reward")
+	_check(fx.count() == 1 + AeroFx.MAX_POPUPS, "fx: the count includes rewards")
+	fx.free()
+	fx = AeroFx.new()
+	for i in range(20):
+		fx.reward_popup(Vector2(100, 100), "New joker: %d" % i, Color.GREEN)
+	_check(fx._rewards.size() == AeroFx.MAX_REWARDS and fx._rewards.back().get_meta("text") == "New joker: 19", "fx: rewards stop at their cap, newest kept")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx._sparkles.size() == 1 and fx.pops == 0, "fx: a sparkle on its own counts no popped candy")
+	_check(randi() == want, "fx: rewards leave the game's random numbers alone")
+	randomize()
+	fx.free()
+	fx = AeroFx.new()
+	var long_text: String = "New joker: A Very Long Joker Name Indeed, Longer Than Any Catalog Entry"
+	for x in [0.0, 576.0]:
+		fx.reward_popup(Vector2(x, 0.0), long_text, Color.GREEN)
+	for r in fx._rewards:
+		var at: Vector2 = r.position
+		var half: float = r.get_meta("half")
+		_check(half > 100.0 and at.x - half >= 0.0 and at.x + half <= AeroFx.AREA and at.y >= 0.0 and at.y <= AeroFx.AREA,
+			"fx: a long reward stays on the board", "%s half %.0f" % [at, half])
+	fx.free()
+	fx = AeroFx.new()
+	fx.score_popup(Vector2(300, 300), 60)
+	fx.reward_popup(Vector2(300, 300), "+80 gold instead of a joker", Color.GREEN)
+	fx.reward_popup(Vector2(300, 300), "New joker: Mirror", Color.GREEN)
+	fx.score_popup(Vector2(420, 300), 90)
+	var all: Array = fx._popups + fx._rewards
+	var clear: bool = true
+	for i in range(all.size()):
+		for j in range(i + 1, all.size()):
+			var gap: Vector2 = (all[i].position - all[j].position).abs()
+			if gap.x < float(all[i].get_meta("half")) + float(all[j].get_meta("half")) and gap.y < AeroFx.POPUP_GAP:
+				clear = false
+	_check(clear, "fx: rewards and scores in one place don't overprint")
+	fx.free()
 	fx = AeroFx.new()
 	Settings.set_reduce_motion(true)
 	Settings.clear_cache()
@@ -1826,6 +2027,10 @@ func _test_aero_fx() -> void:
 	_check(fx.count() == 0, "fx: Reduce motion stops the pops and sparkles")
 	fx.score_popup(Vector2(100, 100), 50)
 	_check(fx.count() == 1, "fx: Reduce motion keeps the score")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx.count() == 1, "fx: Reduce motion stops the reward sparkles")
+	fx.reward_popup(Vector2(100, 100), "+5 gold", Color.GREEN)
+	_check(fx.count() == 2 and fx._rewards.size() == 1, "fx: Reduce motion keeps the reward")
 	fx.free()
 	DirAccess.remove_absolute(Settings.path)
 	Settings.path = real_path
@@ -3412,6 +3617,37 @@ func _stone_board() -> Board:
 	return b
 
 
+# Minefield bombs (#390): each rolls 3 to 5 swaps, and one placed during a swap keeps
+# its full timer until the next one. Blasts need a live tree: scenarios minefield_*.
+func _test_minefield_timers() -> void:
+	var b: Board = _stone_board()
+	var rolled: Dictionary = {}
+	for i in range(200):
+		b.spawn_bomb()
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y] as Tile
+				if t.is_bomb:
+					rolled[t.bomb_timer] = true
+					t.set_bomb(false, 0)
+	var seen: Array = rolled.keys()
+	seen.sort()
+	_check(seen == [3, 4, 5], "minefield: bombs roll 3, 4 or 5 swaps, got %s" % str(seen))
+	b._fresh_bombs.clear()
+	(b.grid[0][0] as Tile).set_bomb(true, 5)
+	b.grid[4][0].set_bomb(true, 4)
+	b._fresh_bombs[b.grid[4][0].get_instance_id()] = true
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 4 and (b.grid[4][0] as Tile).bomb_timer == 4,
+		"minefield: a bomb placed during this swap does not tick on it")
+	b._fresh_bombs.clear()   # what the next swap does first
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 3 and (b.grid[4][0] as Tile).bomb_timer == 3,
+		"minefield: from the next swap on it ticks like the others")
+	_check(not b._bombs_detonating, "minefield: nothing to wait for while no bomb runs out")
+	_free_board_tiles(b)
+
+
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
 # deadlock handling and the mid-round save. Plain Tile grids, no tree.
 func _test_stone() -> void:
@@ -3833,6 +4069,37 @@ func _test_seeds() -> void:
 			if cells.size() != 9:
 				ok = false
 	_check(ok and blasts > 0 and blasts < 40, "seed: common hatches roll gold or a 3x3 explosion")
+	# Rewards on screen (#391): one popup per hatch, at the seed, saying what it gave.
+	var fx := AeroFx.new()
+	b._fx = fx
+	b.deserialize({"grid": [], "jelly": [], "seed_hatch": "gold",
+			"seeds": [[1, 1, "common", 1], [5, 5, "uncommon", 1]]})
+	b.grid = _grid([])
+	b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
+	var shown: Array = fx._rewards.map(func(r): return r.get_meta("text"))
+	_check(shown == ["+5 gold", "+10 gold"], "seed: each hatch gets a reward popup with its own text", str(shown))
+	var spots: Array = fx._rewards.map(func(r): return r.position)
+	_check(spots == [b._grid_to_pos(1, 1), b._grid_to_pos(5, 5)], "seed: each reward popup sits on its seed's cell", str(spots))
+	_check(fx._sparkles.is_empty(), "seed: a gold hatch has no sparkles")
+	_check(not b.serialize().has("seed_hatch"), "seed: the forced hatch is never saved")
+	b.deserialize({"grid": [], "jelly": []})
+	_check(b.seed_hatch_override == "", "seed: an old save loads with no forced hatch")
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+	b.seed_hatch_override = "super"
+	b._water_seeds([Vector2i(1, 1)])
+	var promoted: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b.grid[x][y] as Tile).is_wildcard:
+				promoted.append(b._grid_to_pos(x, y))
+	_check(fx._rewards.back().get_meta("text") == "Wildcard candy!" and promoted.size() == 1 and fx._sparkles.size() == 1
+			and fx._sparkles[0].position == promoted[0], "seed: a super hatch sparkles on the candy it promoted")
+	b.seed_hatch_override = ""
+	b._fx = null
+	fx.free()
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])
@@ -3857,6 +4124,44 @@ func _test_seeds() -> void:
 	RunData.joker_slots = saved_jokers
 	RunData.bonus_joker_slots = saved_bonus
 	RunData.consumables = saved_cons
+
+
+# Seeds (#391): which growth icon shows, and what a hatch says it gave.
+func _test_seed_reward_text() -> void:
+	# [rarity, timer, stage], both edges of every run in the plan's table.
+	var table: Array = [
+		["common", 6, 0], ["common", 5, 0], ["common", 4, 1], ["common", 3, 2], ["common", 2, 2], ["common", 1, 3],
+		["uncommon", 10, 0], ["uncommon", 8, 0], ["uncommon", 7, 1], ["uncommon", 6, 1], ["uncommon", 5, 2], ["uncommon", 3, 2], ["uncommon", 2, 3], ["uncommon", 1, 3],
+		["rare", 15, 0], ["rare", 12, 0], ["rare", 11, 1], ["rare", 8, 1], ["rare", 7, 2], ["rare", 4, 2], ["rare", 3, 3], ["rare", 1, 3],
+		["common", 99, 0], ["common", 0, 3], ["mythic", 6, 0], ["mythic", 1, 3],
+	]
+	for row in table:
+		_check(SeedData.growth_stage(row[0], row[1]) == row[2], "seed stage: %s at timer %d is %d" % row,
+			str(SeedData.growth_stage(row[0], row[1])))
+	var texts: Array = [
+		[{"kind": "gold", "gold": 5}, "+5 gold"],
+		[{"kind": "gold", "gold": 80, "from_joker": true}, "+80 gold instead of a joker"],
+		[{"kind": "consumable", "id": "cherry_pick"}, "+1 Cherry Pick"],
+		[{"kind": "item", "id": "geode"}, "New item: Geode"],
+		[{"kind": "joker", "id": "mirror"}, "New joker: Mirror"],
+		[{"kind": "explosion_small"}, "Explosion!"],
+		[{"kind": "explosion_big"}, "Big explosion!"],
+		[{"kind": "super", "cell": Vector2i(1, 1)}, "Super candy!"],
+		[{"kind": "super", "cell": Vector2i(1, 1), "wildcard": true}, "Wildcard candy!"],
+		[{"kind": "super"}, "No candy to upgrade"],
+	]
+	for row in texts:
+		_check(SeedData.hatch_text(row[0]) == row[1], "seed text: %s" % row[1], SeedData.hatch_text(row[0]))
+	# Web safe: no name a hatch can print goes past Latin-1.
+	var wide: Array = []
+	for pair in [["item", Items.catalog()], ["joker", Jokers.catalog()]]:
+		for entry in pair[1]:
+			var text: String = SeedData.hatch_text({"kind": pair[0], "id": entry.id})
+			for ch in text:
+				if ch.unicode_at(0) > 0xFF:
+					wide.append(text)
+					break
+	_check(wide.is_empty(), "seed text: no glyph above U+00FF in any reward name", str(wide))
 
 
 # Seed Packet consumables (#112): arm, click an empty cell, plant a seed of the packet's rarity.
@@ -5418,6 +5723,18 @@ func _test_call_screen_ui() -> void:
 	o._open_modal()
 	_check(OV.RECORD_TYPED_NOTE in o._call_record_text.text, "screen ui: while recording, the box text says typing is recorded too")
 	o._close_modal()
+	# The desktop app has no page to record: the option is hidden, joining a call is not (#398).
+	var native = _screen_fake()
+	native.page_flag = false
+	native.supported_flag = false
+	var desk = OV.new()
+	desk.use_call_link(_call_fake())
+	desk.use_call_screen(native)
+	desk._open_modal()
+	_check(not desk._call_record_box.visible and not desk._call_record_text.visible, "screen ui: the desktop app hides the record option")
+	_check(desk._call_join_button.visible, "screen ui: the desktop app can still join a call")
+	desk._close_modal()
+	desk.free()
 	o.set_record_wanted(false)
 	_check(not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: the ring and REC are gone after Stop")
 	o.free()
@@ -5487,6 +5804,275 @@ func _test_call_screen_ui() -> void:
 	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
 	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
 	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")
+
+
+# --- Desktop call recording (#409): the adapter over the recorder add-on -------
+
+# A joined, not yet confirmed overlay with the adapter over a fake recorder.
+func _desk_overlay() -> Dictionary:
+	var rec = load("res://tests/fake_call_recorder.gd").new()
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec}
+
+
+func _desk_join(d: Dictionary, code: String = "abc234") -> void:
+	d.link.join(code, "Sam", "0.409", _call_small_state())
+	_call_reply(d.link, 200)
+
+
+func _test_desktop_call_screen() -> void:
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var web_screen = load("res://scripts/CallScreen.gd")
+	# Which recorder on which build.
+	_check(DS.choose(true, true) == web_screen and DS.choose(true, false) == web_screen, "desktop rec: the web build keeps the browser recorder, with or without the add-on")
+	_check(DS.choose(false, true) == DS, "desktop rec: a desktop build with the add-on uses the desktop recorder")
+	_check(DS.choose(false, false) == web_screen, "desktop rec: a desktop build without the add-on keeps CallScreen, which hides the option")
+	var without: Node = web_screen.new()
+	_check(not without.has_page(), "desktop rec: ...and it has no page to record")
+	without.free()
+	# The box, REC and Stop.
+	var d: Dictionary = _desk_overlay()
+	var o = d.o
+	_check(d.rec.get_parent() == d.screen and not d.rec.show_badge, "desktop rec: the recorder is the screen's child, its own badge off")
+	_check(d.screen.get_child_count() == 1, "desktop rec: the adapter has no HTTPRequest or Timer of its own")
+	o._open_modal()
+	_check(not o._call_record_box.button_pressed and d.rec.calls.is_empty(), "desktop rec: the box starts unticked and nothing is asked of the recorder")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.calls.is_empty(), "desktop rec: ticked before the join is confirmed, nothing starts")
+	_desk_join(d)
+	_check(d.rec.calls == ["call_confirmed(ABC234,Sam)", "set_consent(true)"], "desktop rec: on confirmation the recorder gets the code once, then the consent", str(d.rec.calls))
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: REC shows and the box stays ticked")
+	_check(o._call_record_box.visible and not o._call_record_box.disabled and o._call_record_box.button_pressed, "desktop rec: the box is shown, enabled and ticked")
+	_check(not o.pointer_layer.visible, "desktop rec: no ring from the game, the recorder draws its own")
+	_check(not d.screen.is_draining(), "desktop rec: never draining")
+	for child in o.rec_indicator.get_children():
+		if child is Button:
+			child.pressed.emit()   # the REC strip's Stop button
+	_check(d.rec.calls.has("stop") and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: Stop stops the recorder and takes REC away", str(d.rec.calls))
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: ticking again records again")
+	o._close_modal()
+	o.free()
+	# A call that ends.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.link.leave(_call_small_state())
+	_check(d.rec.calls.count("call_ended") == 1 and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: leaving the call ends the recorder's call and unticks", str(d.rec.calls))
+	_desk_join(d, "XYZ789")
+	_check(not d.screen.is_recording() and not o.record_wanted(), "desktop rec: the next call starts unticked")
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and d.rec.code == "XYZ789", "desktop rec: ...and records when ticked")
+	o.free()
+	# The hub closed the call (404/410).
+	d = _desk_overlay()
+	o = d.o
+	var statuses: Array = []
+	d.screen.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	_desk_join(d)
+	o.set_record_wanted(true)
+	o._open_modal()
+	d.rec.hub_closed_call()
+	_check(statuses == [CallScreen.TEXT_ENDED] and o.last_call_status == CallScreen.TEXT_ENDED, "desktop rec: the recorder's status text is passed on", str(statuses))
+	_check(d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a closed call stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec: ...the box is disabled and says why")
+	var asked: int = d.rec.calls.size()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and d.rec.calls.size() == asked, "desktop rec: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_check(not d.screen.is_blocked(), "desktop rec: the call ending lifts the block")
+	# A late 404/410 upload of the call that already ended says the same text.
+	d.rec.hub_closed_an_old_call()
+	_check(not d.screen.is_blocked(), "desktop rec: a late ENDED after end_call does not block")
+	_desk_join(d, "XYZ789")
+	_check(d.rec.code == "XYZ789" and not d.screen.is_recording(), "desktop rec: a confirmed join gives the recorder the code with the box unticked, so an old call's late answer says nothing", str(d.rec.calls))
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.screen.is_recording() and o.rec_indicator.visible, "desktop rec: ...and a new call records")
+	o.free()
+	# A full hub (507): only unticks.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.rec.hub_full()
+	_check(not d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a full call stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec: ...says the limit was reached, and the call goes on")
+	o.free()
+	# A computer that cannot record: the box is shown, disabled, in desktop words.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.usable = false
+	const HERE := "screen recording isn't available on this computer"
+	o._open_modal()
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == HERE, "desktop rec: an unusable computer shows the box disabled with the desktop wording", o._call_record_text.text)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and o.last_call_status == HERE and d.rec.calls.is_empty(), "desktop rec: ...and a tick is refused with the same words")
+	o._close_modal()
+	o.free()
+	var browser: Node = web_screen.new()
+	_check(browser.unavailable_text() == web_screen.TEXT_UNAVAILABLE, "desktop rec: the browser keeps its own wording")
+	browser.free()
+	# "uploading, N left" after a call: the recorder's own is off with its badge.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.pending = 3
+	_desk_join(d)
+	o._process(0.0)
+	_check(o.upload_note != null and not o.upload_note.visible, "desktop rec: no upload count during a call")
+	d.link.leave(_call_small_state())
+	o._process(0.0)
+	_check(o.upload_note.visible and o.upload_note_label.text == "uploading, 3 left", "desktop rec: after the call it says what is left to upload", o.upload_note_label.text)
+	d.rec.pending = 1
+	o._process(0.0)
+	_check(o.upload_note_label.text == "uploading, 1 left", "desktop rec: ...and counts down")
+	_check(o.upload_note.theme_type_variation == &"StripPanel" and o.upload_note_label.theme_type_variation == &"GlassLabel", "desktop rec: ...in the Aero strip look (#378)")
+	var note := Rect2(o.upload_note.position, o.upload_note.size)
+	_check(note.position.x >= 940.0 and note.end.x <= 1280.0 and note.position.y >= 0.0 and note.end.y <= 24.0, "desktop rec: the count sits in the top-right corner, above every HUD", str(note))
+	_check(o.upload_note.mouse_filter == Control.MOUSE_FILTER_IGNORE and o.upload_note_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "desktop rec: ...and never takes the mouse")
+	d.rec.pending = 0
+	o._process(0.0)
+	_check(not o.upload_note.visible, "desktop rec: nothing left, nothing shown")
+	o.free()
+	var web: Node = web_screen.new()
+	_check(web.pending_uploads() == 0, "desktop rec: the browser build counts nothing")
+	web.free()
+
+
+# --- The adapter over the REAL add-on (#409), its outside parts faked ----------
+
+const RECORDER_ADDON: String = "res://addons/call_recorder/call_recorder.gd"
+const RECORDER_TEST_FOLDER: String = "user://test_call_recorder"
+
+
+func _addon_overlay() -> Dictionary:
+	var parts = load("res://tests/fake_recorder_parts.gd")
+	var rec = load(RECORDER_ADDON).new()
+	var clock = parts.Clock.new()
+	var native = parts.Native.new(clock)
+	var transport = parts.Transport.new()
+	rec.auto_drive = false
+	rec.clock = clock
+	rec.native = native
+	rec.transport = transport
+	rec.folder_root = RECORDER_TEST_FOLDER
+	rec.log_sink = func(_line: String) -> void: pass
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	rec._ready()   # the suite runs before the tree is live, so nothing else calls it
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec, "native": native, "transport": transport}
+
+
+func _addon_free(d: Dictionary) -> void:
+	d.rec._exit_tree()   # deletes its run folder
+	d.o.free()
+	DirAccess.remove_absolute(RECORDER_TEST_FOLDER)
+
+
+# Drawn frames until the warm-up is over (or a few more while recording).
+func _addon_frames(d: Dictionary) -> void:
+	for i in range(6):
+		d.rec.frame()
+		d.rec.tick()
+
+
+# A finished segment goes into the upload that is then in flight.
+func _addon_segment(d: Dictionary) -> void:
+	d.native.made.back().segment()
+	d.rec.frame()
+	d.rec.tick()
+
+
+func _test_desktop_call_screen_addon() -> void:
+	if not ResourceLoader.exists(RECORDER_ADDON):
+		if OS.get_environment("CI") != "":
+			_check(false, "desktop rec add-on: installed under CI", "run tools/fetch_call_recorder.sh before the import")
+		else:
+			print("SKIP  desktop rec add-on: addons/call_recorder is not installed (bash tools/fetch_call_recorder.sh)")
+		return
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var made = DS.make()
+	_check(made.get_script() == DS and made.recorder.get_script() == load(RECORDER_ADDON) and not made.recorder.show_badge, "desktop rec add-on: the factory builds the adapter over the add-on, its badge off")
+	_check(made.recorder.hub_url == CallScreen.HUB_URL, "desktop rec add-on: it uploads to the same hub as the browser", made.recorder.hub_url)
+	made.recorder.folder_root = RECORDER_TEST_FOLDER
+	made.recorder._ready()   # the add-on parents its own nodes there; unready, they would leak
+	made.recorder._exit_tree()
+	made.free()
+	# Record, through the warm-up, to a 410.
+	var d: Dictionary = _addon_overlay()
+	var o = d.o
+	_check(d.rec.TEXT_ENDED == CallScreen.TEXT_ENDED and d.rec.TEXT_FULL == CallScreen.TEXT_FULL and d.rec.TEXT_UNAVAILABLE == d.screen.unavailable_text(), "desktop rec add-on: its texts are the ones the adapter reads and shows")
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and o.rec_indicator.visible and not d.rec.is_recording(), "desktop rec add-on: REC and Stop are there from the tick, during the warm-up")
+	o.set_record_wanted(false)
+	_addon_frames(d)
+	_check(not d.rec.is_recording() and not d.rec.consented() and not o.rec_indicator.visible, "desktop rec add-on: Stop during the warm-up means nothing is recorded")
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_check(d.rec.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec add-on: after the warm-up the game is recorded")
+	_addon_segment(d)
+	_check(d.transport.sent.size() == 1 and d.transport.sent[0].url.begins_with(CallScreen.HUB_URL + "/calls/screen/ABC234?player=Sam&"), "desktop rec add-on: the segment goes to the confirmed call's code")
+	o._open_modal()
+	d.transport.respond(410)
+	d.rec.tick()
+	_check(d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 410 stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec add-on: ...the box says the call ended")
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not d.rec.consented(), "desktop rec add-on: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(not d.screen.is_blocked() and d.rec.is_recording(), "desktop rec add-on: a new call records")
+	# The call ends with an upload in flight, which is then answered 410.
+	_addon_segment(d)
+	d.link.leave(_call_small_state())
+	d.rec.tick()   # the stopped video has no last segment to add to the count
+	o._process(0.0)
+	_check(not d.rec.consented() and o.upload_note.visible and o.upload_note_label.text == "uploading, 1 left", "desktop rec add-on: leaving stops the video and counts what is left", o.upload_note_label.text)
+	o.last_call_status = ""
+	d.transport.respond(410)
+	d.rec.tick()
+	o._process(0.0)
+	_check(o.last_call_status == CallScreen.TEXT_ENDED and not d.screen.is_blocked() and not o.upload_note.visible, "desktop rec add-on: a late 410 for the ended call is said but does not block", o.last_call_status)
+	_desk_join(d, "XYZ789")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the next call records")
+	_addon_free(d)
+	# Record to a 507.
+	d = _addon_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_addon_segment(d)
+	d.transport.respond(507)
+	d.rec.tick()
+	_check(not d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 507 stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec add-on: ...says the limit was reached, and the call goes on")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the box can still be ticked")
+	_addon_free(d)
+	# The library refuses inside the very call that ticks the box.
+	d = _addon_overlay()
+	o = d.o
+	d.native.start_ok = false
+	_desk_join(d)
+	o._open_modal()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not o.rec_indicator.visible and d.native.made.size() == 1, "desktop rec add-on: a refusing library unticks once, with no retry", str(d.native.made.size()))
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == d.screen.unavailable_text(), "desktop rec add-on: ...the box is left disabled with the desktop wording")
+	o._close_modal()
+	_addon_free(d)
 
 
 # --- Geode (#120): a broken stone may leave a glass candy or a common seed ------
@@ -5874,7 +6460,7 @@ func _test_glass_board() -> void:
 	RunData.blackout_color = -1
 	_free_board_tiles(b)
 
-	# A deadlock shuffle re-rolls colors: a glass candy that turns Blackout loses its shell.
+	# A deadlock shuffle re-rolls colors, never to Blackout (#385), so every shell stays.
 	b.grid = _grid([])
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
@@ -5885,15 +6471,15 @@ func _test_glass_board() -> void:
 	seed(122)
 	b._resolve_deadlock()
 	var blacked: int = 0
-	var blacked_glass: int = 0
+	var shells: int = 0
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
 			var shuffled: Tile = b.grid[x][y] as Tile
 			if shuffled.type == RunData.blackout_color:
 				blacked += 1
-				blacked_glass += 1 if shuffled.is_glass else 0
-	_check(blacked > 0 and blacked_glass == 0, "glass: a deadlock shuffle leaves no shell on Blackout candy",
-		"%d blacked, %d still glass" % [blacked, blacked_glass])
+			shells += 1 if shuffled.is_glass else 0
+	_check(blacked == 0 and shells == 64, "glass: a deadlock shuffle keeps every shell and makes no Blackout candy",
+		"%d blacked, %d shells" % [blacked, shells])
 	RunData.blackout_color = -1
 	_free_board_tiles(b)
 
@@ -6203,3 +6789,111 @@ func _test_quarry() -> void:
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
 	RunData.quarry_stones = saved_n
+
+
+# --- Hover texts wrap (#396) ---------------------------------------------------
+
+func _test_tooltip_wrap() -> void:
+	var font: Font = ThemeDB.fallback_font
+	var long: String = "Each match has a chance to also explode a 3x3 around one of its tiles."
+	var lines: PackedStringArray = AeroTheme.wrap_text("Blast\r\n" + long + "\nOwned: 0", font, 16, 200.0).split("\n")
+	var widest: float = 0.0
+	for line in lines:
+		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+	_check(widest <= 200.0 and lines.size() > 4, "tooltip: no line is wider than the limit", str(lines))
+	_check(lines[0] == "Blast" and lines[-1] == "Owned: 0" and " ".join(lines.slice(1, -1)) == long, "tooltip: wrapping keeps every word and its own line breaks", str(lines))
+	_check(AeroTheme.wrap_text("", font, 16, 200.0) == "" and AeroTheme.wrap_text("Unbreakableunbreakable", font, 16, 20.0) == "Unbreakableunbreakable", "tooltip: empty text and one long word stay as they are")
+
+
+# --- A shuffle never leaves a finished match on the board (#382) ---------------
+
+# A board with no valid move and no match (2x2 squares included).
+func _dead_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return b
+
+
+func _test_shuffle_no_ready_match() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_blackout: int = RunData.blackout_color
+	var saved_win: String = RunData.win_condition_type
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	RunData.win_condition_type = RunData.WIN_SCORE
+	for case in ["plain", "squares", "blackout", "tilt", "heavy tilt", "blockers", "seed", "seed supers", "seed walled super", "seed walled blackout", "cotton start", "reshuffle", "reshuffle blackout"]:
+		RunData.joker_slots = ["shape_square"] if case == "squares" else []
+		RunData.blackout_color = 5 if case.contains("blackout") else -1
+		RunData.permanent_items.assign(saved_items)
+		for n in range({"tilt": 40, "heavy tilt": 1000}.get(case, 0)):
+			RunData.permanent_items.append("tilt_circle")
+		var ready_left: int = 0
+		var stuck: int = 0
+		var moved: int = 0
+		var blacked: int = 0
+		var circles: int = 0
+		var started: int = Time.get_ticks_msec()
+		for i in range(40):
+			var b: Board = _dead_board()
+			var squares: bool = b._effective_include_squares()
+			if case == "blockers":   # a walled-in super, a stone, a bomb and cotton candy
+				(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+				for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(5, 5)]:
+					(b.grid[c.x][c.y] as Tile).set_stone(true, 2)
+				(b.grid[3][4] as Tile).set_cotton_candy(true)
+				(b.grid[6][2] as Tile).set_bomb(5)
+			if case == "seed supers":   # on the first two seed windows and in the open
+				for c in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 4)]:
+					(b.grid[c.x][c.y] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			if case.begins_with("seed walled"):   # stones leave one window; the super would finish it
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
+							(b.grid[x][y] as Tile).set_stone(true, 2)
+			if case == "seed walled super":
+				(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			seed(1000 + i)
+			match case:
+				"seed", "seed supers":
+					for x in range(Board.GRID_WIDTH):
+						for y in range(Board.GRID_HEIGHT):
+							(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
+					b._seed_or_crumble()
+				"seed walled blackout":
+					b._seed_or_crumble()
+				"cotton start":
+					RunData.win_condition_type = RunData.WIN_COTTON_CANDY
+					RunData.set_win_target(RunData.WIN_COTTON_CANDY, 6)
+					b.spawn_cotton_candy_tiles()
+					RunData.win_condition_type = RunData.WIN_SCORE
+				"reshuffle", "reshuffle blackout":
+					BoardConsumables.new(b)._reshuffle_types()
+				_:
+					if i == 0:
+						_check(not BoardMatcher.has_valid_move(b.grid, squares), "shuffle (%s): the test board starts with no move" % case)
+					b._resolve_deadlock()
+			ready_left += 0 if BoardMatcher.find_all_matches(b.grid, squares).is_empty() else 1
+			stuck += 0 if BoardMatcher.has_valid_move(b.grid, squares) else 1
+			if case == "blockers":
+				var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[5][5] as Tile).stone_hp == 2 and (b.grid[3][4] as Tile).is_cotton_candy and (b.grid[6][2] as Tile).is_bomb
+				moved += 0 if kept else 1
+			for x in range(Board.GRID_WIDTH):
+				for y in range(Board.GRID_HEIGHT):
+					blacked += 1 if (b.grid[x][y] as Tile).type == RunData.blackout_color else 0
+					circles += 1 if (b.grid[x][y] as Tile).type == 0 else 0
+			_free_board_tiles(b)
+			b.free()
+		_check(blacked == 0, "shuffle (%s): never the Blackout color (#385)" % case, "%d candies" % blacked)
+		if case == "tilt":   # 40 copies: weight 3 of 8, against 1 of 6 without
+			_check(circles > 40 * 64 * 0.25, "shuffle (tilt): Spawn Tilt counts (#385)", "%d of %d are circles" % [circles, 40 * 64])
+		if case == "heavy tilt":
+			_check(Time.get_ticks_msec() - started < 8000, "shuffle (heavy tilt): a shuffle stays quick", "%d ms for 40" % (Time.get_ticks_msec() - started))
+		_check(ready_left == 0, "shuffle (%s): no ready match is left" % case, "%d of 40 boards" % ready_left)
+		_check(stuck == 0, "shuffle (%s): there is a valid move" % case, "%d of 40 boards" % stuck)
+		_check(moved == 0, "shuffle (%s): special candies stay as they were" % case)
+	RunData.joker_slots = saved_jokers
+	RunData.blackout_color = saved_blackout
+	RunData.win_condition_type = saved_win
+	RunData.permanent_items.assign(saved_items)

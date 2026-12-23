@@ -20,6 +20,7 @@ jobs:
   boot-check:
     name: import + boot check
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # a loop that never yields hangs the runners' own time limit too
     container:
       image: barichello/godot-ci:4.6.2
     steps:
@@ -27,6 +28,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      # The desktop call recorder (#409), so that the suite runs against the real
+      # add-on. Before the import: the script also lists its extension, without
+      # which Godot 4.6 crashes on a first headless import.
+      - name: Fetch the call recorder
+        run: bash tools/fetch_call_recorder.sh
 
       - name: Import project
         run: godot --headless --import || true

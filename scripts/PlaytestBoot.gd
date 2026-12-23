@@ -232,8 +232,11 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 	if swap.size() == 2:
 		await board._try_swap(swap[0], swap[1])
 	var main: Node = board.get_parent()
+	if sc.get("end_round", false):   # #387: the scenario finishes by pressing End round
+		main.end_round_button.pressed.emit()
 	var settled := func() -> bool:
-		return not board.busy and not (sc.has("target") and not main.round_over)
+		# A finished round counts even when busy: End round leaves the board disabled.
+		return main.round_over or (not board.busy and not sc.has("target"))
 	if not await _wait_until(tree, settled, 8.0):
 		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
 	await tree.create_timer(1.2).timeout   # result overlay and toasts settle

@@ -30,7 +30,10 @@ class_name Scenarios
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
+#   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
 #   swap         [Vector2i, Vector2i]: the move under test
+#   end_round    optional bool: press End round after the swap (an open challenge
+#                holds the round past its target, #387)
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
 #                round's stats from history. Only a Score round (WIN_SCORE) ends
@@ -47,6 +50,7 @@ class_name Scenarios
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
+#   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
@@ -114,6 +118,19 @@ static func all() -> Array:
 	for cx in range(8):
 		for cy in range(8):
 			lightning_cap_charged.append(Vector2i(cx, cy))
+	# Seeds (#391): a match on the top row, so nothing near the seeds in rows 3, 5
+	# and 7 ever clears and every growth icon stays as laid out. One row per rarity,
+	# stages 0 to 3 left to right, over all six candy colors.
+	# The 1s are a spare move, so no deadlock shuffle follows the swap.
+	var growth_board: Dictionary = {Vector2i(3, 0): 0, Vector2i(4, 0): 0, Vector2i(5, 1): 0, Vector2i(6, 0): 4,
+			Vector2i(0, 0): 1, Vector2i(1, 0): 1, Vector2i(2, 1): 1}
+	var growth_seeds: Array = []
+	var growth_cells: Array = []
+	for row in [[3, "common", [6, 4, 3, 1]], [5, "uncommon", [10, 7, 4, 2]], [7, "rare", [15, 10, 6, 2]]]:
+		for i in range(4):
+			var gx: int = [0, 2, 5, 7][i]
+			growth_seeds.append([gx, row[0], row[1], row[2][i]])
+			growth_cells.append(Vector2i(gx, row[0]))
 	# Glass (#122): every candy glass, so one swap chains to the cap.
 	var all_cells: Array = lightning_cap_charged
 	return [
@@ -359,18 +376,18 @@ static func all() -> Array:
 		{
 			"name": "leftover_taper",
 			"about": "Leftover-swap pay tapers: the first 5 unused swaps pay 10g, the rest 1g (#258).",
-			"try": "Make the highlighted swap: it wins the round (target 20) with 19 swaps left. Starting from 0g, the result should show 64g from leftover swaps (5x10 + 14x1) and no interest; it used to be 190g.",
+			"try": "Make the highlighted swap: it wins the round (target 20) with 15 swaps left. Starting from 0g, the result should show 60g from leftover swaps (5x10 + 10x1) and no interest; without the taper it would be 150g.",
 			"jokers": [],
 			"gold": 0,   # so interest pays 0 and gold_gain is the taper alone
 			"target": 20,
 			"cells": plain_match_board,
 			"swap": swap_row4,
-			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
+			"expect": {"big_pop_min": 3, "gold_gain_min": 60, "gold_gain_max": 60},
 		},
 		{
 			"name": "challenge_big_pop",
 			"about": "Optional Bronze Big Pop challenge beside Score: the Blast pop meets it and the round pays its gold (#317).",
-			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (79g in all from 0g).",
+			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (75g in all from 0g).",
 			"jokers": [],
 			"gold": 0,
 			"upgrades": {Upgrades.UPGRADE_BLAST: 1},
@@ -379,19 +396,20 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"board_state": {"upgrade_chance": 1.0},
-			"expect": {"big_pop_min": 9, "gold_gain_min": 79, "gold_gain_max": 79},
+			"expect": {"big_pop_min": 9, "gold_gain_min": 75, "gold_gain_max": 75},
 		},
 		{
 			"name": "challenge_missed",
-			"about": "Optional Gold Big Pop challenge the swap cannot meet: Score still wins and no challenge gold is paid (#317).",
-			"try": "Make the highlighted swap: a plain 3-match wins the Score target, the Gold challenge stays undone, and the round pays 64g only.",
+			"about": "Optional Gold Big Pop challenge the swap cannot meet: the round goes on past the Score goal; End round wins and no challenge gold is paid (#317, #387).",
+			"try": "Make the highlighted swap (it meets the target), then press End round: it pays 60g, no challenge gold.",
 			"jokers": [],
 			"gold": 0,
 			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
 			"target": 20,
 			"cells": plain_match_board,
 			"swap": swap_row4,
-			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
+			"end_round": true,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 60, "gold_gain_max": 60},
 		},
 		{
 			"name": "blast_upgrade",
@@ -607,7 +625,7 @@ static func all() -> Array:
 		{
 			"name": "geode_seed_drop",
 			"about": "Geode: a broken stone leaves a common seed in its cell (#120).",
-			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a seed with timer 6 stays in that cell while candies fill it.",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a new seed stays in that cell while candies fill it.",
 			"jokers": [],
 			"items": ["geode"],
 			"cells": geode_board,
@@ -739,7 +757,69 @@ static func all() -> Array:
 			"swap": [Vector2i(3, 4), Vector2i(3, 2)],
 			"expect": {"supers_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
 		},
+		{
+			"name": "minefield_two_blasts",
+			"about": "Minefield: two bombs run out on the same swap; the first blast drops the second bomb, which still explodes where it landed (#390).",
+			"try": "Swap the highlighted candies: both bombs go off one after the other, 3 swaps lost each, and no bomb is left.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 4): 1, Vector2i(2, 1): 1},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "minefield_shared_blast",
+			"about": "Minefield: two bombs side by side run out together; one blast takes both, and each still costs 3 swaps (#390).",
+			"try": "Swap the highlighted candies: one explosion clears both bombs and 6 swaps are lost.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 2): 1, Vector2i(2, 2): 1, Vector2i(3, 0): 4},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {Vector2i(3, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "seed_hatch_gold",
+			"about": "Seeds: a finished common seed says what it gave (#391).",
+			"try": "Make the highlighted swap: the seed above the match hatches and '+5 gold' shows over it and in the hint.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
+			"expect_seeds": [],
+		},
+		{
+			"name": "seed_growth_stages",
+			"about": "Seeds: the four growth icons in all three rarities, over the candies (#391).",
+			"try": "Look at rows 4, 6 and 8 (common, uncommon, rare): seed, shoot, sprout, bud from left to right.",
+			"jokers": [],
+			"cells": growth_board,
+			"board_state": {"seeds": growth_seeds},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": growth_cells,
+		},
+		{
+			"name": "seed_hatch_joker",
+			"about": "Seeds: a rare seed hatches a joker, shown on the board and in the joker row (#391).",
+			"try": "Make the highlighted swap: the joker's name shows over the seed and in the hint, and it takes the first joker slot.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "joker", "seeds": [[4, 3, "rare", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": [],
+			"expect_no_holes": true,
+		},
 	]
+
+
+# A match waiting in column 6, clear of the bombs in columns 0 to 3 (#390).
+const MINEFIELD_CELLS: Dictionary = {Vector2i(6, 6): 2, Vector2i(7, 5): 2}
 
 
 # Flat column-major jelly array (Board.serialize order) with 1 layer on `cells`.
@@ -834,6 +914,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var charged: Array = sc.get("charged", [])
 	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
+	var bombs: Dictionary = sc.get("bombs", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -850,6 +931,9 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			if stones.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])
+			if bombs.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["bm"] = true
+				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)

@@ -1,0 +1,14 @@
+#398 desktop builds, checked 2026-12-23 on Windows 11 with the release export (no Godot next to it, own APPDATA folder)
+
+PASS  Windows export: one 105 MB exe, product name "Match 3", game icon
+PASS  Launch: title "Match 3", fonts and candy art load, no ERROR in the verbose log
+PASS  Swap scores (0 -> 90, 16 -> 15 swaps); Save & Quit, Quit (exit code 0), relaunch, Continue: same board, score and swaps
+PASS  Feedback window: record option hidden, join-a-call kept
+PASS  HTTPS to the hub from the app: joining the invalid code ZZZZZZ answers "call code not found"
+PASS  macOS export (built on Windows): universal x86_64 + arm64, both slices signed ad hoc, executable bit set, icon and bundle id present
+PASS  tests/run.gd 1940 passed, 0 failed; scenarios 69 passed, 0 failed; boot check clean
+
+NOT RUN  A real Feedback report from the app (it would file an issue for the team)
+NOT RUN  Launch on a Mac (needs a Mac)
+NOT RUN  itch.io upload, platform tags and the downloaded files (first happens on the merge to main)
+N/A      Music: the repo ships no music files yet (#171)

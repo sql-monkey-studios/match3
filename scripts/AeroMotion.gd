@@ -1,14 +1,15 @@
 class_name AeroMotion
 extends Node
 
-# Hover and press motion for gel buttons and cards, and the shine on the gold
+# Hover motion for gel buttons and cards, and the shine on the gold
 # counter (#369). AeroTheme owns the one instance. It looks at what the mouse is
 # over instead of connecting to each control: nothing to wire up per screen, and a
 # duplicated button can't keep a connection to the original.
 
 const LIFT_GROUP: String = "aero_lift"   # panels that grow a little under the mouse
+# Kept while the button is held: shrinking it would pull its edge out from under the
+# pointer, and Godot drops a click that is released outside the button.
 const HOVER: float = 1.04
-const PRESS: float = 0.97
 const LIFT: float = 1.015
 const TIME: float = 0.12
 const SHINE_TIME: float = 0.7
@@ -31,7 +32,7 @@ func update(hovered: Control) -> void:
 		var node: Node = hovered
 		while node is Control:
 			if node is BaseButton and is_gel(node) and not node.disabled:
-				want[node] = PRESS if node.get_draw_mode() in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED] else HOVER
+				want[node] = HOVER
 			elif node.is_in_group(LIFT_GROUP):
 				want[node] = LIFT
 			node = node.get_parent()

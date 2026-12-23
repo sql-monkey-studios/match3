@@ -2,7 +2,8 @@ class_name AeroBackdrop
 extends CanvasLayer
 
 # The animated sky behind a converted screen (#366): hills and rising bubbles by
-# day; stars, aurora and fireflies by night. Add one as a child of the screen and
+# day; stars, aurora and fireflies by night. Rays, lens flare and bokeh surround
+# the sun or moon glow (#424). Add one as a child of the screen and
 # drop the flat background. It follows AeroTheme's mood by itself.
 #
 # Cheap on purpose (web build): the sky, hills and stars are drawn once per mood;
@@ -16,11 +17,26 @@ const FIREFLIES: int = 16
 const STARS: int = 110
 const TWINKLERS: int = 12
 const STAR_FREE := Rect2(370, 60, 540, 480)   # titles and panels sit here: a star reads as a dot in the text
+const SUN := Vector2(1090, 110)   # the sun by day, the moon's glow by night
+const RAYS: int = 11
+const BOKEH: int = 16
+const BOKEH_FREE := Rect2(260, 40, 760, 620)   # wider than STAR_FREE: also the title's candies and the board
+# Lens flare: discs in a line that drops from the sun, down the right edge so it misses the middle.
+const FLARE_AXIS := Vector2(-0.12, 0.9928)
+const GHOSTS: Array = [
+	{"along": 100.0, "r": 13.0, "token": "sparkle", "a": 0.55},
+	{"along": 172.0, "r": 36.0, "token": "aurora_blue", "a": 0.17},
+	{"along": 226.0, "r": 8.0, "token": "sun", "a": 0.70},
+	{"along": 318.0, "r": 54.0, "token": "aurora_green", "a": 0.13},
+	{"along": 392.0, "r": 21.0, "token": "sparkle", "a": 0.26},
+]
 
 static var _glow: ImageTexture
 static var _bubble: ImageTexture
 static var _bubble_img: Image
 static var _bead_img: Image
+static var _bokeh_tex: ImageTexture
+static var _ring: ImageTexture
 
 var _still: Node2D
 var _moving: Node2D
@@ -28,11 +44,14 @@ var _time: float = 0.0
 var _bubbles: Array = []      # [{x, y, r, speed, sway, phase}]
 var _fireflies: Array = []    # [{home, reach, phase, rate}]
 var _stars: Array = []        # [{pos, r, a}]
+var _rays: Array = []         # [{angle, length, width, a}]
+var _bokeh: Array = []        # [{pos, r, a}]
 
 
 func _init() -> void:
 	layer = LAYER
 	_scatter()
+	_scatter_flare()
 	_still = Node2D.new()
 	_still.draw.connect(_draw_still)
 	add_child(_still)
@@ -80,6 +99,34 @@ func _scatter() -> void:
 			_stars.append(star)
 
 
+# Rays and bokeh round the sun, from a second generator so that nothing placed
+# above moves. Both keep out of the middle.
+func _scatter_flare() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424
+	for i in range(RAYS):
+		var angle: float = TAU * (i + rng.randf_range(-0.3, 0.3)) / RAYS
+		var length: float = rng.randf_range(230.0, 420.0)
+		while STAR_FREE.has_point(SUN + Vector2.from_angle(angle) * length):
+			length -= 10.0
+		_rays.append({"angle": angle, "length": length, "width": rng.randf_range(0.045, 0.11), "a": rng.randf_range(0.55, 1.0)})
+	for attempt in range(600):
+		if _bokeh.size() == BOKEH:
+			break
+		var c: Dictionary = {
+			"pos": Vector2(rng.randf_range(880.0, 1275.0), rng.randf_range(8.0, 450.0)),
+			"r": lerpf(9.0, 44.0, pow(rng.randf(), 1.5)), "a": rng.randf_range(0.5, 1.0)}
+		# Not in the middle, not over the sun itself, and not heaped on each other.
+		if BOKEH_FREE.grow(c.r).has_point(c.pos) or c.pos.distance_to(SUN) < c.r + 40.0:
+			continue
+		if _bokeh.all(func(o: Dictionary) -> bool: return o.pos.distance_to(c.pos) > (o.r + c.r) * 0.75):
+			_bokeh.append(c)
+
+
+static func ghost_position(ghost: Dictionary) -> Vector2:
+	return SUN + FLARE_AXIS * float(ghost.along)
+
+
 # --- Still layer ------------------------------------------------------------
 
 func _draw_still() -> void:
@@ -91,13 +138,50 @@ func _draw_still() -> void:
 		_still.draw_polygon(PackedVector2Array([Vector2(0, y0), Vector2(SIZE.x, y0), Vector2(SIZE.x, y1), Vector2(0, y1)]),
 				PackedColorArray([a, a, b, b]))
 	# Sun or moon glow, top right.
-	_blob(_still, Vector2(1090, 110), 420.0, Color(AeroTheme.color("sun"), 0.38))
-	_blob(_still, Vector2(1090, 110), 130.0, Color(AeroTheme.color("sun"), 0.75))
+	_blob(_still, SUN, 420.0, Color(AeroTheme.color("sun"), 0.38))
+	_blob(_still, SUN, 130.0, Color(AeroTheme.color("sun"), 0.75))
+	_draw_flare()
 	if AeroTheme.mood == AeroStyle.NIGHT:
 		for s in _stars:
 			_still.draw_circle(s.pos, s.r, Color(AeroTheme.color("star"), s.a), true, -1.0, true)
 	_draw_hill("hill_far", 650.0, 34.0, 0.0052, 0.6)
 	_draw_hill("hill_near", 718.0, 26.0, 0.0043, 2.7)
+
+
+# Light rays, a halo and a streak through the sun, bokeh, and the lens's ghosts.
+# All still, so drawn with the sky. Fainter at night, where light on dark shows more.
+func _draw_flare() -> void:
+	var dim: float = 0.6 if AeroTheme.mood == AeroStyle.NIGHT else 1.0
+	var sun: Color = AeroTheme.color("sun")
+	_draw_rays(Color(sun, 0.34 * dim))
+	_draw_disc(ring_texture(), SUN, 150.0, Color(sun, 0.20 * dim))
+	_still.draw_texture_rect(_glow, Rect2(SUN - Vector2(175.0, 6.0), Vector2(350.0, 12.0)), false, Color(sun, 0.70 * dim))
+	for c in _bokeh:
+		_draw_disc(bokeh_texture(), c.pos, c.r, Color(sun, 0.26 * c.a * dim))
+	for g in GHOSTS:
+		_draw_disc(bokeh_texture(), ghost_position(g), g.r, Color(AeroTheme.color(g.token), g.a * dim))
+
+
+# Soft wedges: brightest along the middle of each, gone at its sides and tip.
+func _draw_rays(c: Color) -> void:
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for ray in _rays:
+		var along: Vector2 = Vector2.from_angle(ray.angle) * ray.length
+		var side: Vector2 = along.orthogonal() * ray.width
+		var k: int = pts.size()
+		# sun, one side, middle, other side, tip
+		pts.append_array([SUN, SUN + along * 0.6 + side, SUN + along * 0.5, SUN + along * 0.6 - side, SUN + along])
+		var lit: float = c.a * ray.a
+		cols.append_array([Color(c, lit), Color(c, 0.0), Color(c, lit * 0.6), Color(c, 0.0), Color(c, 0.0)])
+		for n in [0, 1, 2, 0, 2, 3, 1, 4, 2, 2, 4, 3]:
+			idx.append(k + n)
+	RenderingServer.canvas_item_add_triangle_array(_still.get_canvas_item(), idx, pts, cols)
+
+
+func _draw_disc(tex: Texture2D, at: Vector2, r: float, c: Color) -> void:
+	_still.draw_texture_rect(tex, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
 
 
 func _draw_hill(token: String, base: float, height: float, freq: float, phase: float) -> void:
@@ -170,6 +254,22 @@ func _blob(on: Node2D, at: Vector2, r: float, c: Color) -> void:
 		_glow = ImageTexture.create_from_image(_disc(48, func(p: Vector2) -> Color:
 			return Color(1, 1, 1, pow(maxf(0.0, 1.0 - p.length()), 2.0))))
 	on.draw_texture_rect(_glow, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
+
+
+# An out-of-focus light: a flat pale disc, a little brighter towards its soft edge.
+static func bokeh_texture() -> ImageTexture:
+	if _bokeh_tex == null:
+		_bokeh_tex = ImageTexture.create_from_image(_disc(64, func(p: Vector2) -> Color:
+			var d: float = p.length()
+			return Color(1, 1, 1, (0.6 + 0.4 * pow(d, 4.0)) * clampf((1.0 - d) * 7.0, 0.0, 1.0))))
+	return _bokeh_tex
+
+
+static func ring_texture() -> ImageTexture:
+	if _ring == null:
+		_ring = ImageTexture.create_from_image(_disc(128, func(p: Vector2) -> Color:
+			return Color(1, 1, 1, pow(maxf(0.0, 1.0 - absf(p.length() - 0.86) / 0.13), 2.0))))
+	return _ring
 
 
 static func bubble_texture() -> ImageTexture:

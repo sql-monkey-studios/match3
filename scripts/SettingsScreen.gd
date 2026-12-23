@@ -66,7 +66,7 @@ func _add_toggle(rows: VBoxContainer, node_name: String, text: String, on: bool,
 	toggle.name = node_name
 	toggle.text = text
 	toggle.theme_type_variation = "GlassToggle"
-	toggle.custom_minimum_size = Vector2(480, 52)
+	toggle.custom_minimum_size = Vector2(540, 52)
 	toggle.add_theme_font_size_override("font_size", 20)
 	toggle.button_pressed = on
 	toggle.toggled.connect(changed)

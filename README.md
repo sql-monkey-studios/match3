@@ -35,15 +35,28 @@ A match-3 puzzle game with roguelike meta-progression, built in Godot 4. Inspire
 
 ## How to Play
 
-### Setup
+### Play it
+Play in the browser or download the app for Windows or macOS from the [itch.io page](https://pookman4.itch.io/match3).
+
+The downloads are not signed, so the first launch needs one extra step:
+- **Windows:** unzip and run `Match 3.exe`. If "Windows protected your PC" appears, click **More info**, then **Run anyway**.
+- **macOS:** unzip and open `Match 3`. When macOS blocks it, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+Browser saves do not carry over to the app; each keeps its own run and settings.
+
+**Testers in a recorded dev call:** the Windows and macOS apps can record the game screen, like the browser version in Chrome-type browsers. Join the call in the **Feedback** window, then tick **Also record the game screen** (off every time you start the game). It records only the game, no sound, and shows `● REC` with a **Stop** button while it does. After a call the top-right corner shows what is still uploading; keep the game open until that is gone. It needs macOS 11 or later, or Windows running on native OpenGL; elsewhere the box says it isn't available on this computer.
+
+### Run it from source
 1. Download [Godot 4](https://godotengine.org/download) (standard, not .NET)
 2. Clone this repo
-3. Open Godot → Import → select `project.godot`
-4. Hit Play (F5)
+3. Optional, for screen recording in a desktop build: `bash tools/fetch_call_recorder.sh` installs the pinned [desktop call recorder](https://github.com/sql-monkey-studios/claude-hive/tree/main/game-recorder) into `addons/call_recorder/` (git-ignored; needs `curl` or `wget`, and `unzip`). The game runs without it, with the record option hidden. Run it before exporting a desktop app.
+4. Open Godot → Import → select `project.godot`
+5. Hit Play (F5)
 
 ### The basics
 - **Click two adjacent candies to swap them.** If the swap creates a match of 3 or more same-type candies in a row or column, those candies clear and score points. If it doesn't, the swap reverts (no cost).
-- **Each round gives you 20 swaps.** Hit the target score before you run out to win the round.
+- **Each round gives you 16 swaps.** Hit the target score before you run out to win the round.
+- **Optional challenge.** If you accepted one and it is not done when you reach the target score, the round goes on while you have swaps left. It ends, as a win either way, when the challenge is done or the swaps run out. **End round** finishes at any time and keeps the gold for your leftover swaps; a missed challenge costs nothing.
 - **Cascades are your friend.** When candies clear, new ones fall in from above — if they create new matches, the chain continues and each depth adds a score multiplier.
 - **Earn gold** based on how many swaps you have left at the end of a winning round.
 
@@ -75,7 +88,7 @@ Making certain match shapes spawns a **super candy** on the board — a glowing 
 match3/
 ├── .github/
 │   └── workflows/
-│       └── deploy-web.yml  # Auto-deploy web build to itch.io on push to main (via Butler)
+│       └── deploy-web.yml  # Publishes the web, Windows and macOS builds to itch.io on push to main (via Butler)
 ├── assets/
 │   └── icons/
 │       └── candies/     # SVG icons for HUD/Shop candy displays (circle, square, triangle, diamond, cross, hexagon)
@@ -113,7 +126,7 @@ match3/
 │   ├── Bosses.gd        # Static catalog of boss modifiers (see "Content at a glance" for counts)
 │   └── Vouchers.gd      # Static catalog of vouchers (see "Content at a glance" for counts)
 ├── project.godot        # Godot project config (autoloads, viewport, main scene)
-├── export_presets.cfg   # Web export preset (single-threaded, outputs to build/web/)
+├── export_presets.cfg   # Export presets: Web (single-threaded), Windows, macOS (all output under build/)
 ├── CHANGELOG.md         # Running session log — read this to catch up on recent work
 ├── CHANGELOG_ARCHIVE.md # Older session entries (load on demand)
 ├── CLAUDE.md            # Shared Claude context file for both collaborators

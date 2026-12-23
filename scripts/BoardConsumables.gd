@@ -378,30 +378,7 @@ func use_reshuffle() -> void:
 
 
 func _execute_reshuffle() -> void:
-	var include_squares: bool = board._effective_include_squares()
-	var eligible: Array = []
-	for x in range(Board.GRID_WIDTH):
-		for y in range(Board.GRID_HEIGHT):
-			var tile = board.grid[x][y]
-			if tile == null:
-				continue
-			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
-				continue
-			eligible.append(Vector2i(x, y))
-	var max_attempts: int = 20
-	for attempt in range(max_attempts):
-		for cell in eligible:
-			var pick: int = board._weighted_random_type()
-			if RunData.blackout_color >= 0:
-				while pick == RunData.blackout_color:
-					pick = board._weighted_random_type()
-			(board.grid[cell.x][cell.y] as Tile).set_type(pick)
-		if BoardMatcher.find_all_matches(board.grid, include_squares).is_empty():
-			break
-	# Always run the deadlock resolver after — guarantees a valid swap exists
-	# even if max_attempts didn't land on a match-free distribution.
-	board._resolve_deadlock()
+	var eligible: Array = _reshuffle_types()
 	# Brief scale pulse so the player perceives the reassignment.
 	var tween1 := board.create_tween().set_parallel(true)
 	for cell in eligible:
@@ -417,6 +394,27 @@ func _execute_reshuffle() -> void:
 			tween2.tween_property(t, "scale", Vector2.ONE, 0.06)
 	if not eligible.is_empty():
 		await tween2.finished
+
+
+# New colours for every plain candy; returns the cells it recoloured.
+func _reshuffle_types() -> Array:
+	var include_squares: bool = board._effective_include_squares()
+	var eligible: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var tile = board.grid[x][y]
+			if tile == null:
+				continue
+			var t: Tile = tile as Tile
+			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
+				continue
+			eligible.append(Vector2i(x, y))
+	for cell in eligible:
+		(board.grid[cell.x][cell.y] as Tile).set_type(board._shuffle_type())
+	board._break_ready_matches(include_squares)
+	# Always run the deadlock resolver after: it guarantees a valid swap exists.
+	board._resolve_deadlock()
+	return eligible
 
 
 func _handle_detonator_click(cell: Vector2i) -> void:
