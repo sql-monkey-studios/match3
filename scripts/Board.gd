@@ -326,6 +326,7 @@ var _paint_chain: Dictionary = {}
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
 var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
+const HUD_LAYER: int = 1   # Main's UI layer, which lies over the board all round; a pop-up is above it
 
 # Boss state — round-scoped, reset on scene reload (Board reloads each round).
 # Spreading Cotton Candy: every SPREAD_CC_THRESHOLD match groups, convert one
@@ -694,16 +695,16 @@ func _commit_swap(from: Vector2i, to: Vector2i) -> void:
 # we stop processing when the board is disabled.
 func _process(delta: float) -> void:
 	_tick_idle_hint(delta)
-	_update_super_candy_hover()
+	_update_super_candy_hover(get_local_mouse_position())
 
 
-func _update_super_candy_hover() -> void:
-	var local: Vector2 = get_local_mouse_position()
+func _update_super_candy_hover(local: Vector2) -> void:
 	var cell: Vector2i = _pos_to_grid(local)
 	var tile: Node2D = null
 	if _in_bounds(cell):
 		tile = grid[cell.x][cell.y]
-	var is_over_super: bool = tile != null and (tile as Tile).is_super
+	var is_over_super: bool = tile != null and (tile as Tile).is_super \
+			and not GameUI.is_layer_covered(get_viewport(), HUD_LAYER)   # a pop-up is open over the board (#434)
 	if is_over_super:
 		if _hovered_super_cell != cell:
 			_hovered_super_cell = cell

@@ -229,7 +229,7 @@ func run() -> int:
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
 		_report("tool_windows", "the Feedback window, its strips and the Debug Menu in both looks: readable, nothing covered", await _run_tool_windows())
-		_report("covered_hover", "nothing in the shop lights up under the Feedback window or the Glossary", await _run_covered_hover())
+		_report("covered_hover", "nothing in the shop lights up, and no super candy shows its text, under the Feedback window or the Glossary", await _run_covered_hover())
 		_report("swipe", "drag to swap follows the direction, with real mouse events, and may end off the board", await _run_swipe())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
@@ -780,9 +780,10 @@ func _consumable_button(main: Node, id: String) -> Button:
 
 # Every joker (and its Negative variant), item and voucher whose text does not fit
 # its card, shown one by one in card `slot` of an open shop.
-# --- covered_hover (#431) --------------------------------------------------------
+# --- covered_hover (#431, #434) --------------------------------------------------
 # The mouse rests on an upgrade card, then on a joker. Each lights up, stops while a
-# pop-up is open over the shop, and lights up again once it closes.
+# pop-up is open over the shop, and lights up again once it closes. The same for a super
+# candy's tooltip in a round.
 
 func _run_covered_hover() -> Array[String]:
 	var fails: Array[String] = []
@@ -816,8 +817,48 @@ func _run_covered_hover() -> Array[String]:
 				fails.append("the %s stays dark after the %s window closed" % [what, popup])
 	_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
 	await _close_shop(shop)
+	fails.append_array(await _covered_super_candy())
 	RunData.start_new_run()
 	return fails
+
+
+func _covered_super_candy() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1})
+	var main: Node = await _round_screen()
+	await _play_on_idle(main.board)
+	var cell := Vector2i(4, 4)
+	main.board.grid[cell.x][cell.y].is_super = true
+	var glossary: Array = []
+	var popups: Dictionary = {
+		"Feedback": [FeedbackOverlay._open_modal, FeedbackOverlay._close_modal],
+		"Glossary": [func(): glossary.append(GameUI.open_text_modal(main, "Glossary", "text")), func(): glossary.pop_back().queue_free()],
+	}
+	if not await _super_text(main, cell):
+		fails.append("a super candy shows no text under the mouse")
+	for popup in popups:
+		popups[popup][0].call()
+		await tree.process_frame
+		if await _super_text(main, cell):
+			fails.append("a super candy shows its text under the %s window" % popup)
+		popups[popup][1].call()
+		await tree.process_frame
+		if not await _super_text(main, cell):
+			fails.append("a super candy shows no text after the %s window closed" % popup)
+	_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
+	main.queue_free()
+	await tree.process_frame
+	return fails
+
+
+# As _lit, for the super candy at `cell`: is its tooltip on screen?
+func _super_text(main: Node, cell: Vector2i) -> bool:
+	var local: Vector2 = main.board._grid_to_pos(cell.x, cell.y)
+	for step in [Vector2.ZERO, Vector2.ONE]:
+		_mouse(InputEventMouseMotion.new(), main.board.get_global_transform() * local + step)
+		await tree.process_frame
+	main.board._update_super_candy_hover(local)
+	return main.sc_tooltip.visible
 
 
 # Headless, get_mouse_position() never moves, so the shop's two hover functions get the
