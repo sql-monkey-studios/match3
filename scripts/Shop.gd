@@ -474,7 +474,7 @@ func _refresh_all() -> void:
 	if _shown_gold >= 0 and RunData.gold > _shown_gold:
 		AeroMotion.shine(gold_label)
 	_shown_gold = RunData.gold
-	gold_label.text = "Gold: %d" % RunData.gold
+	gold_label.text = CoinGlyph.amount(RunData.gold)
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
 	if _is_boss_shop:
@@ -593,7 +593,7 @@ func _current_reroll_cost() -> int:
 
 func _refresh_reroll_button() -> void:
 	var cost: int = _current_reroll_cost()
-	reroll_button.text = "Reroll (%dg)" % cost
+	reroll_button.text = "Reroll (%s)" % CoinGlyph.amount(cost)
 	reroll_button.disabled = RunData.gold < cost
 
 
@@ -648,7 +648,7 @@ func _refresh_card(i: int) -> void:
 	_fit_desc(card.desc_label, _desc_sizes(card, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12]))
 
 	card.type_label.text = _category_label(offer)
-	card.cost_label.text = "%dg" % offer.cost
+	card.cost_label.text = CoinGlyph.amount(offer.cost)
 
 	# Jokers require an open slot; disable the buy button if full. Negative
 	# jokers don't take a slot, so they ignore the fullness check entirely.
@@ -693,7 +693,7 @@ func _refresh_voucher_card() -> void:
 	_voucher_card.desc_label.text = "[center]%s[/center]" % current_voucher_offer.get("description", "")
 	_fit_desc(_voucher_card.desc_label, _desc_sizes(_voucher_card, [16, 14, 12]))
 	var cost: int = int(current_voucher_offer.get("cost", 0))
-	_voucher_card.cost_label.text = "%dg" % cost
+	_voucher_card.cost_label.text = CoinGlyph.amount(cost)
 	_voucher_card.buy_button.text = "Buy"
 	_voucher_card.buy_button.disabled = RunData.gold < cost
 
@@ -809,7 +809,7 @@ func _on_quit_pressed() -> void:
 # full refresh because freeing a slot or gaining gold can re-enable buy
 # buttons elsewhere on the screen.
 func _on_joker_sold(refund: int, joker: Dictionary) -> void:
-	status_label.text = "Sold %s — +%d gold." % [joker.get("name", "joker"), refund]
+	status_label.text = "Sold %s — +%s." % [joker.get("name", "joker"), CoinGlyph.amount(refund)]
 	_refresh_all()
 
 
@@ -1020,7 +1020,7 @@ func _refresh_upgrade_row() -> void:
 		card.desc_label.text = str(u.get("description", ""))
 		_fit_desc(card.desc_label, [13, 12, 11])   # 3-4 lines at 13pt overran the status line
 		card.status_label.text = AeroTheme.tint("[color=accent_green]%s[/color]" % Upgrades.status_line(id, owned))
-		card.cost_label.text = "%dg" % cost
+		card.cost_label.text = CoinGlyph.amount(cost)
 		card.buy_button.disabled = RunData.gold < cost
 		# Hover text: the full description (the card shrinks long ones) and status.
 		card.root.tooltip_text = "%s

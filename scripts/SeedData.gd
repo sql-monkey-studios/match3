@@ -50,12 +50,12 @@ static func growth_stage(rarity: String, timer: int) -> int:
 	return clampi(BLOOM_STAGE * (total - timer) / total, 0, BLOOM_STAGE - 1)
 
 
-# What a finished hatch gave, for the player (#391). ASCII plus catalog names only.
+# What a finished hatch gave, for the player (#391). ASCII, the coin and catalog names only.
 static func hatch_text(result: Dictionary) -> String:
 	var id: String = str(result.get("id", ""))
 	match str(result.get("kind", "")):
 		"gold":
-			var paid: String = "+%d gold" % int(result.get("gold", 0))
+			var paid: String = "+" + CoinGlyph.amount(int(result.get("gold", 0)))
 			return paid + " instead of a joker" if result.get("from_joker", false) else paid
 		"consumable":
 			return "+1 %s" % Items.by_id(id).get("name", "consumable")

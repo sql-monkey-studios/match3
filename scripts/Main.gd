@@ -307,7 +307,7 @@ func _process(_delta: float) -> void:
 	# Jackpot, Gilded (reads gold for chips but doesn't change it), and Shiny
 	# Candy. Rather than wire a gold_changed signal through RunData, we just
 	# poll cheaply each frame and refresh the label if it moved.
-	var current_gold_text: String = "Gold: %d" % RunData.gold
+	var current_gold_text: String = CoinGlyph.amount(RunData.gold)
 	if gold_label.text != current_gold_text:
 		gold_label.text = current_gold_text
 	_refresh_free_lookahead_button()
@@ -440,7 +440,7 @@ func _on_move_made() -> void:
 		if drain > 0:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
-			hint_label.text = "Gold Drain — -%dg" % drain
+			hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
 	# Not on the swap that won the round: its bombs no longer matter.
 	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
 		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
@@ -615,7 +615,7 @@ func _end_round(won: bool) -> void:
 		RunData.add_gold(interest)
 		# Optional challenge (#317): paid after interest so it never earns interest itself.
 		challenge_result = RunData.settle_challenge()
-		gold_label.text = "Gold: %d" % RunData.gold
+		gold_label.text = CoinGlyph.amount(RunData.gold)
 		# Carry unused banked swaps into the next round. The queued flag means
 		# one was armed but not used — include it in the carry-over count.
 		var leftover_banked: int = board.get_free_moves_armed()
@@ -624,18 +624,18 @@ func _end_round(won: bool) -> void:
 		if leftover_banked > 0:
 			RunData.pending_banked_swaps += leftover_banked
 		RunData.save_game("shop")
-		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
-			RunData.round_number, earned, RunData.moves_remaining,
+		var result_text: String = "Round %d cleared!\n+%s (%d swaps left)" % [
+			RunData.round_number, CoinGlyph.amount(earned), RunData.moves_remaining,
 		]
 		if orchard_gold > 0:
-			result_text += "\n+%d gold (Orchard Keeper, %d hatched)" % [orchard_gold, RunData.orchard_hatches]
+			result_text += "\n+%s (Orchard Keeper, %d hatched)" % [CoinGlyph.amount(orchard_gold), RunData.orchard_hatches]
 		if interest > 0:
-			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
+			result_text += "\n+%s (interest on %s)" % [CoinGlyph.amount(interest), CoinGlyph.amount(gold_before)]
 		if challenge_result.get("met", false):
-			result_text += "\n%s challenge done: +%d gold" % [challenge_result["tier"], challenge_result["gold"]]
+			result_text += "\n%s challenge done: +%s" % [challenge_result["tier"], CoinGlyph.amount(challenge_result["gold"])]
 			if challenge_result["joker"] != "":
 				result_text += "\n+ Joker: %s" % challenge_result["joker_name"]
-		result_text += "\nTotal: %d gold" % RunData.gold
+		result_text += "\nTotal: %s" % CoinGlyph.amount(RunData.gold)
 		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
 		if win_line != "":
 			result_text = "Round %d cleared!\n%s\n" % [RunData.round_number, win_line] \
@@ -645,8 +645,8 @@ func _end_round(won: bool) -> void:
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
 			_layout_win_overlay()
-			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   Gold: %d\n\n" % [
-				RunData.joker_slots.size(), RunData.gold,
+			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   %s\n\n" % [
+				RunData.joker_slots.size(), CoinGlyph.amount(RunData.gold),
 			] + result_text
 	else:
 		RunData.delete_save()
@@ -767,7 +767,7 @@ func _refresh_ui(current_score: int) -> void:
 	else:
 		score_label.text = "Score: %d" % current_score
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
-	gold_label.text = "Gold: %d" % RunData.gold
+	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_refresh_all_win_labels()
 	_refresh_wave_label()
 	_refresh_items_label()
@@ -1023,8 +1023,8 @@ func _fit_joker_panel() -> void:
 # JokerHud refreshes slots itself after a sell — Main only needs to update the
 # round HUD bits that aren't owned by the HUD (hint label, gold display).
 func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
-	hint_label.text = "Sold joker — +%d gold." % refund
-	gold_label.text = "Gold: %d" % RunData.gold
+	hint_label.text = "Sold joker — +%s." % CoinGlyph.amount(refund)
+	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_fit_joker_panel()   # a sold Negative joker takes its slot with it
 	# The sold joker may have been the only way to move (Spark Touch, #149).
 	if not round_over:

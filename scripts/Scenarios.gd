@@ -412,6 +412,19 @@ static func all() -> Array:
 			"expect": {"big_pop_min": 3, "gold_gain_min": 60, "gold_gain_max": 60},
 		},
 		{
+			"name": "challenge_gold_reward",
+			"about": "A finished Gold challenge: the round-end result shows its reward and the free Joker (#392).",
+			"try": "Make the highlighted swap: the Gold challenge is already done, so the round ends and the result lists its reward.",
+			"jokers": [],
+			"gold": 0,
+			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
+			"challenge_progress": 999,
+			"target": 20,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 105, "gold_gain_max": 105},
+		},
+		{
 			"name": "blast_upgrade",
 			"about": "Blast upgrade (chance forced to 100%): the match also explodes a 3x3 (#260).",
 			"try": "Make the highlighted swap: the 3-match also blows up a 3x3 around one of its candies (9+ tiles pop).",
@@ -784,7 +797,7 @@ static func all() -> Array:
 		{
 			"name": "seed_hatch_gold",
 			"about": "Seeds: a finished common seed says what it gave (#391).",
-			"try": "Make the highlighted swap: the seed above the match hatches and '+5 gold' shows over it and in the hint.",
+			"try": "Make the highlighted swap: the seed above the match hatches and '+5' with the coin shows over it and in the hint.",
 			"jokers": [],
 			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
 			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1]]},
@@ -893,6 +906,8 @@ static func apply_round_state(sc: Dictionary) -> void:
 		RunData.wax_joker_id = str(sc.wax)
 	if sc.get("sticky_armed", false):
 		RunData.sticky_candy_armed = true
+	if sc.has("challenge_progress"):
+		RunData.raise_win_progress(str(sc.challenge.type), int(sc.challenge_progress))
 
 
 # Fresh-round start hooks that Main ran before the scenario laid its own board

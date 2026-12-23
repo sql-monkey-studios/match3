@@ -45,7 +45,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_GOLD_DRAIN,
 		"name": "Gold Drain",
-		"description": "Every swap costs 5g (50g max per round). Swaps are free if you have no gold.",
+		"description": "Every swap costs 5" + CoinGlyph.CHAR + " (50" + CoinGlyph.CHAR + " max per round). Swaps are free if you have no gold.",
 		"modifier_type": BOSS_GOLD_DRAIN,
 	})
 	list.append({
@@ -87,7 +87,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": BOSS_MULTI_DEBUFF,
 		"name": "Multi-Debuff",
-		"description": "Endless only. Three modifiers stacked: 8 swaps to start, one color blacked out, and 5g drained per swap.",
+		"description": "Endless only. Three modifiers stacked: 8 swaps to start, one color blacked out, and 5" + CoinGlyph.CHAR + " drained per swap.",
 		"modifier_type": BOSS_MULTI_DEBUFF,
 	})
 	list.append({

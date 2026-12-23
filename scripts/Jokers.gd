@@ -100,7 +100,7 @@ static func _build_catalog() -> Array:
 	var list: Array = []
 
 	# --- On every match -----------------------------------------------------
-	list.append(_make("penny",          "Penny",            "Every match earns +1 gold.",
+	list.append(_make("penny",          "Penny",            "Every match earns +1" + CoinGlyph.CHAR + ".",
 			20,  "on_match", "common"))
 	list.append(_make("lucky_refund",   "Lucky Refund",     "10% chance to refund the swap spent on each match.",
 			28,  "on_match", "common"))
@@ -135,7 +135,7 @@ static func _build_catalog() -> Array:
 			45,  "shape_4", "common"))
 	list.append(_make("move_refund_j",  "Swap Refund",      "When the super candy activates, restores 1 swap.",
 			70,  "shape_4", "uncommon"))
-	list.append(_make("gold_vein",      "Gold Vein",        "When the super candy activates, grants +50 gold.",
+	list.append(_make("gold_vein",      "Gold Vein",        "When the super candy activates, grants +50" + CoinGlyph.CHAR + ".",
 			95,  "shape_4", "uncommon"))
 
 	# --- Intersection (T/L/+) super candy effects --------------------------
@@ -160,7 +160,7 @@ static func _build_catalog() -> Array:
 	# --- 5-in-a-row super candy effects ------------------------------------
 	list.append(_make("move_surge",     "Swap Surge",       "When the super candy activates, restores 3 swaps.",
 			100, "shape_5", "uncommon"))
-	list.append(_make("jackpot",        "Jackpot",          "When the super candy activates, grants +20 gold per on-board tile matching the super candy's color.",
+	list.append(_make("jackpot",        "Jackpot",          "When the super candy activates, grants +20" + CoinGlyph.CHAR + " per on-board tile matching the super candy's color.",
 			110, "shape_5", "uncommon"))
 	list.append(_make("full_cross",     "Full Cross",       "When the super candy activates, clears the entire row AND column of the super candy.",
 			115, "shape_5", "uncommon"))
@@ -191,7 +191,7 @@ static func _build_catalog() -> Array:
 			135, "shape_square", "rare"))
 
 	# --- Passive (non-powerup) ---------------------------------------------
-	list.append(_make("shiny_candy",    "Shiny Candy",      "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5 gold.",
+	list.append(_make("shiny_candy",    "Shiny Candy",      "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5" + CoinGlyph.CHAR + ".",
 			50,  "passive", "common"))
 	list.append(_make("gardener",       "Gardener",
 			"About 1 in 10 newly refilled candies plants a common seed in its cell. At most 3 seeds on the board at once.",
@@ -200,7 +200,7 @@ static func _build_catalog() -> Array:
 			100, "passive", "uncommon"))
 
 	list.append(_make("patience_is_key", "Patience is Key",
-			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +$1 per scored wave (per copy).",
+			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +1" + CoinGlyph.CHAR + " per scored wave (per copy).",
 			100, "passive", "rare"))
 
 	list.append(_make("last_stand",      "Last Stand",
@@ -219,7 +219,7 @@ static func _build_catalog() -> Array:
 	# (= 5). The catalog `sell_price` field below is informational only — the
 	# real sell math lives in `RunData.get_joker_sell_price`.
 	var stonks: Dictionary = _make("stonks", "Stonks",
-			"Gains +1 sell value after every match group. Carries over between rounds. Starts at $5 sell value.",
+			"Gains +1 sell value after every match group. Carries over between rounds. Starts at 5" + CoinGlyph.CHAR + " sell value.",
 			50, "on_match", "common")
 	stonks.sell_price = 5
 	list.append(stonks)
@@ -235,7 +235,7 @@ static func _build_catalog() -> Array:
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
 			60,  "shape_4", "common"))
 	list.append(_make("magpie",         "Magpie",
-			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
+			"When the super candy activates, +2" + CoinGlyph.CHAR + " for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
@@ -276,7 +276,7 @@ static func _build_catalog() -> Array:
 
 	# Orchard Keeper (#114): remembers every seed hatched; pays gold at round win.
 	list.append(_make("orchard_keeper",  "Orchard Keeper",
-			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3 gold for every seed hatched, times the copies you own.",
+			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3" + CoinGlyph.CHAR + " for every seed hatched, times the copies you own.",
 			70,  "passive", "uncommon"))
 
 	# Stonemason (#117): refilled candies may arrive as stones (Board._stonemason_roll).

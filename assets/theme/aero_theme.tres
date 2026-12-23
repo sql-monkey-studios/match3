@@ -2,20 +2,25 @@
 
 [ext_resource type="FontFile" path="res://assets/fonts/nunito/Nunito.ttf" id="1_nunito"]
 
+[ext_resource type="FontFile" path="res://assets/fonts/coin/coin.ttf" id="2_coin"]
+
 [sub_resource type="FontVariation" id="body"]
 base_font = ExtResource("1_nunito")
+fallbacks = Array[Font]([ExtResource("2_coin")])
 variation_opentype = {
 2003265652: 600
 }
 
 [sub_resource type="FontVariation" id="bold"]
 base_font = ExtResource("1_nunito")
+fallbacks = Array[Font]([ExtResource("2_coin")])
 variation_opentype = {
 2003265652: 800
 }
 
 [sub_resource type="FontVariation" id="italic"]
 base_font = ExtResource("1_nunito")
+fallbacks = Array[Font]([ExtResource("2_coin")])
 variation_opentype = {
 2003265652: 600
 }
@@ -23,6 +28,7 @@ variation_transform = Transform2D(1, 0.2, 0, 1, 0, 0)
 
 [sub_resource type="FontVariation" id="bold_italic"]
 base_font = ExtResource("1_nunito")
+fallbacks = Array[Font]([ExtResource("2_coin")])
 variation_opentype = {
 2003265652: 800
 }
