@@ -19,6 +19,8 @@ const STAR_FREE := Rect2(370, 60, 540, 480)   # titles and panels sit here: a st
 
 static var _glow: ImageTexture
 static var _bubble: ImageTexture
+static var _bubble_img: Image
+static var _bead_img: Image
 
 var _still: Node2D
 var _moving: Node2D
@@ -44,6 +46,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if Settings.reduce_motion():
+		return   # the sky stands still
 	_time += delta
 	_moving.queue_redraw()
 
@@ -130,7 +134,7 @@ func _draw_moving() -> void:
 		return
 	for b in _bubbles:
 		var at: Vector2 = bubble_position(b, _time)
-		_moving.draw_texture_rect(_bubble_texture(), Rect2(at - Vector2.ONE * b.r, Vector2.ONE * b.r * 2.0), false)
+		_moving.draw_texture_rect(bubble_texture(), Rect2(at - Vector2.ONE * b.r, Vector2.ONE * b.r * 2.0), false)
 
 
 # Bubbles rise, sway, and come back in at the bottom.
@@ -168,15 +172,30 @@ func _blob(on: Node2D, at: Vector2, r: float, c: Color) -> void:
 	on.draw_texture_rect(_glow, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
 
 
-static func _bubble_texture() -> ImageTexture:
+static func bubble_texture() -> ImageTexture:
 	if _bubble == null:
-		_bubble = ImageTexture.create_from_image(_disc(88, func(p: Vector2) -> Color:
+		_bubble = ImageTexture.create_from_image(bubble_image())
+	return _bubble
+
+
+static func bubble_image() -> Image:
+	if _bubble_img == null:
+		_bubble_img = _disc(88, func(p: Vector2) -> Color:
 			var d: float = p.length()
 			var a: float = 0.06 + 0.55 * pow(d, 7.0)
 			a += 0.75 * pow(maxf(0.0, 1.0 - (p - Vector2(-0.36, -0.42)).length() / 0.30), 1.5)
 			a += 0.25 * pow(maxf(0.0, 1.0 - (p - Vector2(0.38, 0.46)).length() / 0.26), 1.5)
-			return Color(1, 1, 1, clampf(a, 0.0, 1.0) * clampf((1.0 - d) * 20.0, 0.0, 1.0))))
-	return _bubble
+			return Color(1, 1, 1, clampf(a, 0.0, 1.0) * clampf((1.0 - d) * 20.0, 0.0, 1.0)))
+	return _bubble_img
+
+
+# A small solid droplet with a highlight (AeroFx).
+static func bead_image() -> Image:
+	if _bead_img == null:
+		_bead_img = _disc(24, func(p: Vector2) -> Color:
+			var lit: float = 0.72 + 0.28 * maxf(0.0, 1.0 - (p - Vector2(-0.3, -0.35)).length() / 0.5)
+			return Color(lit, lit, lit, clampf((1.0 - p.length()) * 6.0, 0.0, 1.0)))
+	return _bead_img
 
 
 # A size x size image; `shade` gets each pixel's place in the unit disc.
