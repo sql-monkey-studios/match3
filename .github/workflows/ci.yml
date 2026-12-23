@@ -20,6 +20,7 @@ jobs:
   boot-check:
     name: import + boot check
     runs-on: ubuntu-latest
+    timeout-minutes: 15   # a loop that never yields hangs the runners' own time limit too
     container:
       image: barichello/godot-ci:4.6.2
     steps:

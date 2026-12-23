@@ -23,6 +23,7 @@ var _tiles: Array = []
 
 
 func run() -> int:
+	_test_script_errors()
 	_test_matcher()
 	_test_idle_hint()
 	_test_scorer()
@@ -104,6 +105,22 @@ func run() -> int:
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- The runners' script error collector (#384) --------------------------------
+
+func _test_script_errors() -> void:
+	var errors = load("res://tools/script_errors.gd").new()
+	var none: Array[ScriptBacktrace] = []
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "b.gd", 4, "code", "on purpose", false, Logger.ERROR_TYPE_ERROR, none)
+	errors._log_error("f", "b.gd", 5, "code", "on purpose", false, Logger.ERROR_TYPE_WARNING, none)
+	errors._log_error("f", "c.cpp", 6, "Failed to load script \"x.gd\"", "", false, Logger.ERROR_TYPE_ERROR, none)
+	var found: Array = errors.take()
+	_check(found.size() == 2 and found[0] == "script error: Invalid call (a.gd:3)" and found[1].contains("Failed to load script"),
+		"script errors: script errors and scripts that don't load count, once each; pushed ones don't", str(found))
+	_check(errors.take().is_empty(), "script errors: taking them starts a fresh list")
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
