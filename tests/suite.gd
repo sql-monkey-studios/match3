@@ -86,6 +86,7 @@ func run() -> int:
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_spark_touch()
+	_test_shuffle_no_ready_match()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_dynamic_music()
@@ -6226,3 +6227,77 @@ func _test_quarry() -> void:
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
 	RunData.quarry_stones = saved_n
+
+
+# --- A shuffle never leaves a finished match on the board (#382) ---------------
+
+# A board with no valid move and no match (2x2 squares included).
+func _dead_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return b
+
+
+func _test_shuffle_no_ready_match() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_blackout: int = RunData.blackout_color
+	var saved_win: String = RunData.win_condition_type
+	RunData.win_condition_type = RunData.WIN_SCORE
+	for case in ["plain", "squares", "blackout", "blockers", "seed", "seed supers", "seed walled super", "cotton start", "reshuffle", "reshuffle blackout"]:
+		RunData.joker_slots = ["shape_square"] if case == "squares" else []
+		RunData.blackout_color = 5 if case.contains("blackout") else -1
+		var ready_left: int = 0
+		var stuck: int = 0
+		var moved: int = 0
+		for i in range(40):
+			var b: Board = _dead_board()
+			var squares: bool = b._effective_include_squares()
+			if case == "blockers":   # a walled-in super, a stone, a bomb and cotton candy
+				(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+				for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(5, 5)]:
+					(b.grid[c.x][c.y] as Tile).set_stone(true, 2)
+				(b.grid[3][4] as Tile).set_cotton_candy(true)
+				(b.grid[6][2] as Tile).set_bomb(5)
+			if case == "seed supers":   # on the first two seed windows and in the open
+				for c in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 4)]:
+					(b.grid[c.x][c.y] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			if case == "seed walled super":   # stones leave one window, and the super would finish it
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
+							(b.grid[x][y] as Tile).set_stone(true, 2)
+				(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			seed(1000 + i)
+			match case:
+				"seed", "seed supers":
+					for x in range(Board.GRID_WIDTH):
+						for y in range(Board.GRID_HEIGHT):
+							(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
+					b._seed_or_crumble()
+				"cotton start":
+					RunData.win_condition_type = RunData.WIN_COTTON_CANDY
+					RunData.set_win_target(RunData.WIN_COTTON_CANDY, 6)
+					b.spawn_cotton_candy_tiles()
+					RunData.win_condition_type = RunData.WIN_SCORE
+				"reshuffle", "reshuffle blackout":
+					BoardConsumables.new(b)._reshuffle_types()
+				_:
+					if i == 0:
+						_check(not BoardMatcher.has_valid_move(b.grid, squares), "shuffle (%s): the test board starts with no move" % case)
+					b._resolve_deadlock()
+			ready_left += 0 if BoardMatcher.find_all_matches(b.grid, squares).is_empty() else 1
+			stuck += 0 if BoardMatcher.has_valid_move(b.grid, squares) else 1
+			if case == "blockers":
+				var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[5][5] as Tile).stone_hp == 2 and (b.grid[3][4] as Tile).is_cotton_candy and (b.grid[6][2] as Tile).is_bomb
+				moved += 0 if kept else 1
+			_free_board_tiles(b)
+			b.free()
+		_check(ready_left == 0, "shuffle (%s): no ready match is left" % case, "%d of 40 boards" % ready_left)
+		_check(stuck == 0, "shuffle (%s): there is a valid move" % case, "%d of 40 boards" % stuck)
+		_check(moved == 0, "shuffle (%s): special candies stay as they were" % case)
+	RunData.joker_slots = saved_jokers
+	RunData.blackout_color = saved_blackout
+	RunData.win_condition_type = saved_win
