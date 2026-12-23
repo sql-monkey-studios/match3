@@ -11,7 +11,7 @@ Reconciliation of `BALANCE_PASS_AUSTIN.md` and `BALANCE_PROPOSAL_TOMMY.md` after
 
 | Topic | Decision | Rationale |
 |---|---|---|
-| M1: STARTING_MOVES 20→16 | **KEEP at 20** | Tommy's call. Swap-budget gameplay stays additive (Loose Pockets, Extra Turns), not baseline-restrictive. |
+| M1: STARTING_MOVES 20→16 | **KEEP at 20** | Tommy's call. Swap-budget gameplay stays additive (Loose Pockets, Extra Turns), not baseline-restrictive. **Superseded by #388** (2026-12-23): base swaps are now 16. |
 | M2: Cascade mult ×10 cap | **NO cap** | Tommy's call. No hard ceiling on cascade output. |
 | M3: Endless ramp 1.75→1.6 | **DEFER** | Post-EA pass. Endless is its own balancing problem. |
 | M4: Negative chance 8→12% | **KEEP at 8%** | Tommy's call. Negative offer rate is fine. |

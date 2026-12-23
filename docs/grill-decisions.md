@@ -164,3 +164,17 @@ Choices made by the hive for the ticket's other open questions (not owner-answer
 - **Q86 Stacking:** copies add up, capped at 90%. No separate limit on how many glass candies or seeds it leaves on the board; the 10 shatters per move (Q78) still applies.
 - **Q87 Cost:** 45g, uncommon.
 - **Q88 Which breaks count:** every break from hits (adjacent matches, blasts, shards, hatch explosions, consumables, bomb blasts). The deadlock crumble is not a break.
+
+## 2026-12-23, Fewer swaps and a steeper score curve (#388)
+
+Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#6); ticket #388, approved by agage-JG via the hive hub. This **supersedes "keep 20 swaps"**: the M1 row of `BALANCE_PLAN_AUSTIN.md`, `BALANCE_PROPOSAL_TOMMY.md` and the #164 answer of 2026-12-21.
+
+The approval covers the direction: fewer base swaps and a steeper score curve. The triage comment on the ticket adds that the curve is checked against a lightning build as well as a plain one (#318's score half).
+
+The exact numbers are the hive's choice (not owner-answered; change them on review):
+
+- **Base swaps:** 16 (was 20), the number first proposed in `BALANCE_PASS_AUSTIN.md` M1.
+- **Ante base targets:** 400, 900, 1600, 2700, 4300, 6500, 10000, 16000 (was 334, 600, 1100, 1900, 3300, 5700, 9700, 16000).
+- **Unchanged:** the 0.9 / 1.0 / 1.1 round ramp, the x1.75 endless growth, prices and jokers.
+
+Evidence and risks: `docs/plans/388-rebalance-rounds.md`; bot simulation in `test-results/388/balance-sim/`.

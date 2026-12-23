@@ -1031,8 +1031,8 @@ func _run_call_hooks() -> Array[String]:
 # through the real Main scene: real swaps, buttons and consumables. The challenge
 # is Bronze Super Activation with a target of 1, so plain matches never meet it
 # and a swap through a super does. Gold starts at 0 (no interest) and Bronze pays
-# 15g. Leftover swaps pay 10g for the first 5 and 1g after (#258): 20 left pay
-# 65g, 19 pay 64g, 18 pay 63g.
+# 15g. Leftover swaps pay 10g for the first 5 and 1g after (#258): 16 left pay
+# 61g, 15 pay 60g, 14 pay 59g (and the 19 some cases set by hand pay 64g).
 
 const PLAY_ON_SWAP: Array = [Vector2i(5, 4), Vector2i(5, 5)]
 # Each keeps a spare move in the top left, so no deadlock shuffle follows the swap.
@@ -1130,7 +1130,7 @@ func _run_play_on() -> Array[String]:
 		if other.get_global_rect().intersects(button):
 			fails.append("layout: End round %s covers %s %s" % [button, path, other.get_global_rect()])
 	await _play_on_swap(main, PLAY_ON_SUPER)
-	fails.append_array(_won_problems(main, "challenge done", 63 + 15, true))
+	fails.append_array(_won_problems(main, "challenge done", 59 + 15, true))
 	await _play_on_free(main)
 
 	# AC-1: or the swaps run out, still a win, and the missed challenge pays nothing.
@@ -1162,12 +1162,12 @@ func _run_play_on() -> Array[String]:
 	# AC-3: no challenge, a challenge already done, and a boss round end as before.
 	main = await _play_on_main({"challenge": {}})
 	await _play_on_swap(main)
-	fails.append_array(_won_problems(main, "no challenge", 64, false))
+	fails.append_array(_won_problems(main, "no challenge", 60, false))
 	await _play_on_free(main)
 	main = await _play_on_main()
 	RunData.add_win_progress(RunData.WIN_SUPER_ACTIVATION, 1)
 	await _play_on_swap(main)
-	fails.append_array(_won_problems(main, "challenge already done", 64 + 15, true))
+	fails.append_array(_won_problems(main, "challenge already done", 60 + 15, true))
 	await _play_on_free(main)
 	main = await _play_on_main({"round": 3}, Bosses.BOSS_TIGHT_DEADLINE)   # a Score boss
 	await _play_on_swap(main)
@@ -1201,7 +1201,7 @@ func _run_play_on() -> Array[String]:
 	main.board.arm_color_convert(0)
 	main.board._handle_color_convert_click(PLAY_ON_SWAP[0])
 	await _play_on_idle(main.board)
-	fails.append_array(_won_problems(main, "Color Convert does the challenge", 65 + 15, true))
+	fails.append_array(_won_problems(main, "Color Convert does the challenge", 61 + 15, true))
 	await _play_on_free(main)
 
 	# AC-4: a round saved while holding comes back holding.
@@ -1214,10 +1214,10 @@ func _run_play_on() -> Array[String]:
 	main = await _round_screen()
 	await _play_on_idle(main.board)
 	fails.append_array(_holding_problems(main, "reload"))
-	if main.board.score != score or RunData.moves_remaining != 19 or not RunData.challenge_open():
-		fails.append("reload: score %d (want %d), swaps %d (want 19), challenge open %s" % [main.board.score, score, RunData.moves_remaining, RunData.challenge_open()])
+	if main.board.score != score or RunData.moves_remaining != 15 or not RunData.challenge_open():
+		fails.append("reload: score %d (want %d), swaps %d (want 15), challenge open %s" % [main.board.score, score, RunData.moves_remaining, RunData.challenge_open()])
 	main.end_round_button.pressed.emit()
-	fails.append_array(_won_problems(main, "End round after reload", 64, false))
+	fails.append_array(_won_problems(main, "End round after reload", 60, false))
 	await _play_on_free(main)
 
 	# AC-4: Sugar Rush and Mystery Box wait for a still board, so neither saves or

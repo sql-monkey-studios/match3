@@ -84,7 +84,7 @@ offset_right = 340.0
 offset_bottom = 160.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 24
-text = "Swaps: 20"
+text = "Swaps: 16"
 
 [node name="ColorProgressLabel" type="RichTextLabel" parent="UI"]
 theme_type_variation = &"GoalText"
