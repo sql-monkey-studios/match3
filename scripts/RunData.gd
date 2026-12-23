@@ -421,13 +421,15 @@ const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
 # and follow the Score curve: the ante 1 Gold target below, times
 # (this round's Score target / ante 1 round 1's) ^ CHALLENGE_SCORE_EXPONENT.
 # Counts cannot grow as fast as scores do (the swap budget is fixed), hence the
-# root. A cap keeps a count reachable; a target is never below the condition's.
+# root. A cap, applied after repeat picks, keeps a count reachable (cotton candy
+# and jelly are seeded on the 64 cells, one per point); a target is still never
+# below the condition's own, which the cap does not limit.
 const CHALLENGE_BASE_TARGETS: Dictionary = {  # @balance
 	"collect_color": 24, "cotton_candy": 12, "jelly": 18, "cascade_chain": 10,
 	"super_activation": 4, "long_match": 6, "rainbow": 5, "big_pop": 9,
 }
 const CHALLENGE_TARGET_CAPS: Dictionary = {  # @balance
-	"cotton_candy": 32, "jelly": 40, "cascade_chain": 40, "super_activation": 12,
+	"collect_color": 80, "cotton_candy": 32, "jelly": 40, "cascade_chain": 40, "super_activation": 12,
 	"long_match": 18, "rainbow": 8, "big_pop": 24,
 }
 const CHALLENGE_SCORE_EXPONENT: float = 0.25  # @balance
@@ -1120,11 +1122,11 @@ func challenge_full_target(type: String) -> int:
 	var score_growth: float = _score_base_for_ante(get_ante()) * ramp \
 			/ (float(ANTE_BASE_TARGETS[0]) * ROUND_TARGET_RAMP[0])
 	var raw: float = float(CHALLENGE_BASE_TARGETS[type]) * pow(score_growth, CHALLENGE_SCORE_EXPONENT)
-	if CHALLENGE_TARGET_CAPS.has(type):
-		raw = minf(raw, float(CHALLENGE_TARGET_CAPS[type]))
 	raw *= repeat_pick_factor(type)
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw *= 0.9
+	if CHALLENGE_TARGET_CAPS.has(type):
+		raw = minf(raw, float(CHALLENGE_TARGET_CAPS[type]))
 	return maxi(condition, roundi(raw))
 
 

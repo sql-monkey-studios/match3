@@ -553,7 +553,7 @@ func _test_repeat_pick() -> void:
 
 # #389: Gold targets per type at [ante, round] [1,1] [2,2] [4,2] [8,2] [12,2].
 const CHALLENGE_GOLD: Dictionary = {
-	"collect_color": [24, 30, 40, 62, 108],
+	"collect_color": [24, 30, 40, 62, 80],
 	"cotton_candy": [12, 15, 20, 31, 32],
 	"jelly": [18, 23, 30, 40, 40],
 	"cascade_chain": [10, 13, 17, 28, 40],
@@ -599,6 +599,19 @@ func _test_challenge_targets() -> void:
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
 	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 22, "challenge targets: Modest Goals takes 10% off")
 	RunData.purchased_vouchers = []
+	# Repeat picks stop at the cap (a capped cotton candy board still has moves),
+	# unless the condition's own target is already past it.
+	for t in RunData.CHALLENGE_TARGET_CAPS:
+		var past: Array = []
+		for n in [1, 2, 4, 8]:
+			RunData.win_condition_picks[t] = n
+			for r in range(1, 36):
+				RunData.round_number = r
+				var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
+				if RunData.challenge_full_target(t) > limit:
+					past.append([n, r, RunData.challenge_full_target(t)])
+		RunData.win_condition_picks[t] = 0
+		_check(past.is_empty(), "challenge targets: %s repeat picks stay at the cap" % t, str(past.slice(0, 3)))
 	RunData.win_condition_picks = picks
 	RunData.round_number = 1
 
