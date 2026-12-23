@@ -310,6 +310,12 @@ func _draw_super_glow() -> void:
 	# Sharp inner ring.
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 32,
 			Color(1.0, 0.88, 0.25, alpha), 3.0, true)
+	if Settings.reduce_motion():
+		return
+	# Sparkles that come and go around the ring (#369).
+	for i in range(3):
+		AeroFx.draw_star(self, Vector2.from_angle(0.7 + i * 2.2 + floorf(t * 0.8 + i * 0.33) * 1.3) * radius,
+				9.0 * sin(PI * fposmod(t * 0.8 + i * 0.33, 1.0)), AeroTheme.color("sparkle"))
 
 
 # Glass shell (#122): a clear, slightly oversized pane with a bright rim and two

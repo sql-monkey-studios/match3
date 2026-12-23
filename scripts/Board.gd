@@ -302,6 +302,7 @@ var _color_sense_overlay: ColorSenseOverlay = null
 # pops (reset to Lightning.POPS_PER_SWAP_CAP at the top of every _resolve_cascade).
 var _lightning_overlay: LightningOverlay = null
 var _blast_overlay: BlastOverlay = null
+var _fx: AeroFx = null
 var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
 var _glass_overlay: GlassOverlay = null
 # Glass shatters left in this move (#122): restored when the move's cascade ends
@@ -417,6 +418,10 @@ func _ready() -> void:
 	_glass_overlay.name = "GlassOverlay"
 	_glass_overlay.z_index = 4
 	add_child(_glass_overlay)
+	_fx = AeroFx.new()
+	_fx.name = "AeroFx"
+	_fx.z_index = 5
+	add_child(_fx)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -1459,9 +1464,12 @@ func disable() -> void:
 
 # Awards an arbitrary amount of score without triggering any match logic.
 # Used by consumables like Score Burst.
-func add_score(amount: int) -> void:
+# `popup` shows it over the board.
+func add_score(amount: int, popup: bool = false) -> void:
 	score += amount
 	score_changed.emit(score)
+	if popup and _fx != null:
+		_fx.score_popup(Vector2.ONE * AeroFx.AREA * 0.5, amount)
 
 
 func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
@@ -1799,6 +1807,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
 		score_changed.emit(score)
+		_show_score(score_cells, gained, cascade_depth > 0)
 		# Patience is Key (pre-EA rework): at the end of every wave that scored,
 		# pay +$1 per super candy still sitting on the board × copies. The
 		# joker also boosts cascade mult inside _score_wave; the gold trickle
@@ -3191,7 +3200,7 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 	for c in to_destroy.keys():
 		var tile: Node2D = grid[c.x][c.y]
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 	await tween.finished
 	return to_destroy.size()
@@ -3269,7 +3278,7 @@ func _break_stones(cells: Array) -> void:
 		if tile == null:
 			continue
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		removed.append(c)
 	for c in removed:
@@ -3649,6 +3658,28 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	return int(base_total * mult)
 
 
+# Shrink a popped tile away inside `tween`, with its bubble (#369). The extra swell
+# is inside POP_TIME, so a cascade takes as long as it did.
+func _tween_pop(tween: Tween, tile: Node2D) -> void:
+	var shrink: PropertyTweener = tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+	if _fx == null or Settings.reduce_motion():
+		return
+	shrink.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	var t: Tile = tile as Tile
+	var plain: bool = not (t.is_wildcard or t.is_stone or t.is_bomb or t.is_cotton_candy)
+	_fx.pop(tile.position, Tile.COLORS[t.type] if plain else Color.WHITE, t.is_super)
+
+
+# "+120" over the cells that scored (#369).
+func _show_score(cells: Array, gained: int, hot: bool = false) -> void:
+	if _fx == null or cells.is_empty():
+		return
+	var sum := Vector2.ZERO
+	for c in cells:
+		sum += _grid_to_pos(c.x, c.y)
+	_fx.score_popup(sum / cells.size(), gained, hot)
+
+
 # Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
 # (those survive and will be marked as super candies by the caller).
 # `cells` is the full pop set — matches plus any extra_destroys/void_destroys
@@ -3665,7 +3696,7 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		if (tile as Tile).is_stone:
 			continue   # stones are never popped: they crack (_hit_stones) and break there (#116)
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
 	if any:
@@ -4188,6 +4219,7 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 		}
 		var gained: int = _score_wave(pop_cells, mini_wave)
 		score += gained
+		_show_score(pop_cells, gained)
 		score_changed.emit(score)
 	await _pop_matches(pop_cells, {})
 	return true
