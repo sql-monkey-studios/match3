@@ -978,7 +978,7 @@ func _update_upgrade_hover(mouse_pos: Vector2) -> void:
 		var root: Panel = card.root
 		var frame := root.get_node_or_null("HoverFrame") as Panel
 		if frame != null:
-			frame.visible = root.visible and root.get_global_rect().has_point(mouse_pos)
+			frame.visible = root.visible and root.get_global_rect().has_point(mouse_pos) and not GameUI.is_covered(root)
 
 
 func _upgrade_label(parent: Control, pos: Vector2, size: Vector2, font_size: int) -> RichTextLabel:
