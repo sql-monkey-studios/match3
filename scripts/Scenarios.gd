@@ -24,6 +24,7 @@ class_name Scenarios
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
 #   challenge    optional {"type": WIN_*, "tier": 1..3}: the round's optional challenge (#317),
 #                handed to Main as RoundIntro would; read its payout in gold_gain
+#   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);

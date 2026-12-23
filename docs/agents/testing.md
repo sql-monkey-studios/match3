@@ -67,6 +67,6 @@ for an approved exception with the attempted command and reason.
   jokers, boss modifiers) and the result is in the PR body.
 - **Docs in sync:** every PR runs `/wrapup` first (changelog fragment, idea issues,
   CLAUDE.md, README catalog stats; `RunData.VERSION` is stamped at ship time).
-- **Web safety:** no glyph above U+00FF in user-facing text (CLAUDE.md, candy
+- **Web safety:** no glyph above U+00FF in user-facing text (except the bundled coin, `CoinGlyph.CHAR`) (CLAUDE.md, candy
   icons note).
 <!-- atlas-v3:testing:end -->

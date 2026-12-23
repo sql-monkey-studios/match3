@@ -219,7 +219,7 @@ static func _build_catalog() -> Array:
 	# (= 5). The catalog `sell_price` field below is informational only — the
 	# real sell math lives in `RunData.get_joker_sell_price`.
 	var stonks: Dictionary = _make("stonks", "Stonks",
-			"Gains +1 sell value after every match group. Carries over between rounds. Starts at 5" + CoinGlyph.CHAR + " sell value.",
+			"Gains +1" + CoinGlyph.CHAR + " sell value after every match group. Carries over between rounds. Starts at 5" + CoinGlyph.CHAR + " sell value.",
 			50, "on_match", "common")
 	stonks.sell_price = 5
 	list.append(stonks)
