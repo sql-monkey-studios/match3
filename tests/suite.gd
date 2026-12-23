@@ -29,6 +29,7 @@ func run() -> int:
 	_test_scorer()
 	_test_repeat_pick()
 	_test_win_table()
+	_test_rebalance()
 	_test_challenges()
 	_test_catalogs()
 	_test_content_fixes()
@@ -650,12 +651,44 @@ func _test_challenges() -> void:
 		RunData.set(f, keep[f])
 
 
+# --- Fewer swaps, steeper curve (#388) ---------------------------------------
+
+func _test_rebalance() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_bonus: int = RunData.pending_bonus_moves
+	RunData.pending_bonus_moves = 0
+	for row in [[[], 16], [["loose_pockets"], 17], [["spice_up"], 15], [["greed_token"], 14]]:
+		RunData.permanent_items = row[0].duplicate()
+		var swaps: int = RunData.get_starting_moves()
+		_check(swaps == row[1], "rebalance: %d starting swaps with items %s" % [row[1], str(row[0])], str(swaps))
+	RunData.permanent_items = saved_items
+	RunData.pending_bonus_moves = saved_bonus
+
+	var table: Array = RunData.ANTE_BASE_TARGETS
+	var before: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
+	_check(table == [400, 900, 1600, 2700, 4300, 6500, 10000, 16000], "rebalance: ante base targets", str(table))
+	var rises: bool = true
+	var not_lower: bool = table.size() == before.size()
+	for i in range(table.size()):
+		if i > 0 and table[i] <= table[i - 1]:
+			rises = false
+		if i < before.size() and table[i] < before[i]:
+			not_lower = false
+	_check(rises, "rebalance: every ante asks more than the one before", str(table))
+	_check(not_lower, "rebalance: no ante asks less than before #388", str(table))
+
+
 # --- Win-condition table (#89) ------------------------------------------------
 
 # Expected values captured from the pre-refactor code on origin/main by driving
-# the real Main scene (targets, HUD label text, win flag); see the PR.
+# the real Main scene (targets, HUD label text, win flag), except the three
+# score-based ones (score, wave_score, cascade_score): #388 raised the curve, so
+# those are worked out from the formula. Ante base 400 / 900 / 2700 / 16000 for
+# antes 1 / 2 / 4 / 8, and 16000 x 1.75 for ante 9; Score ramps 0.9 / 1.0 / 1.1
+# over the rounds, Wave Score is 0.25 and Cascade Score 0.50 of the base; one
+# pick is x1.5, two are x2.
 const OLD_TARGETS: Dictionary = {
-	"score": [300, 451, 601, 334, 501, 668, 367, 551, 735, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
+	"score": [360, 540, 720, 400, 600, 800, 440, 660, 880, 810, 1215, 1620, 900, 1350, 1800, 990, 1485, 1980, 2430, 3645, 4860, 2700, 4050, 5400, 2970, 4455, 5940, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
 	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 32, 42, 21, 32, 42, 21, 32, 42, 27, 41, 54, 27, 41, 54, 27, 41, 54, 39, 59, 78, 39, 59, 78, 39, 59, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
 	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 14, 18, 9, 14, 18, 9, 14, 18, 11, 17, 22, 11, 17, 22, 11, 17, 22, 15, 23, 30, 15, 23, 30, 15, 23, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
 	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
@@ -663,21 +696,22 @@ const OLD_TARGETS: Dictionary = {
 	"super_activation": [3, 5, 6, 3, 5, 6, 3, 5, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 17, 22, 11, 17, 22, 11, 17, 22],
 	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 8, 10, 5, 8, 10, 5, 8, 10, 7, 11, 14, 7, 11, 14, 7, 11, 14, 11, 17, 22, 11, 17, 22, 11, 17, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
 	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 7, 9, 4, 7, 9, 4, 7, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
-	"wave_score": [83, 125, 166, 83, 125, 166, 83, 125, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 713, 950, 475, 713, 950, 475, 713, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
+	"wave_score": [100, 150, 200, 100, 150, 200, 100, 150, 200, 225, 338, 450, 225, 338, 450, 225, 338, 450, 675, 1013, 1350, 675, 1013, 1350, 675, 1013, 1350, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
 	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
-	"cascade_score": [167, 251, 334, 167, 251, 334, 167, 251, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+	"cascade_score": [200, 300, 400, 200, 300, 400, 200, 300, 400, 450, 675, 900, 450, 675, 900, 450, 675, 900, 1350, 2025, 2700, 1350, 2025, 2700, 1350, 2025, 2700, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
 }
 
+# Ante 3 round 1 (base 1600), one pick each, in WIN_TYPES order.
 const OLD_VOUCHER_TARGETS: Dictionary = {
-	"modest_goals": [1337, 32, 14, 22, 18, 7, 8, 7, 372, 14, 743],
-	"steady_hand": [990, 24, 10, 16, 13, 5, 6, 5, 275, 10, 550],
+	"modest_goals": [1944, 32, 14, 22, 18, 7, 8, 7, 540, 14, 1080],
+	"steady_hand": [1440, 24, 10, 16, 13, 5, 6, 5, 400, 10, 800],
 }
 
 # type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
 const OLD_HUD: Dictionary = {
 	"big_pop": {"target": 8, "hud": ["[color=accent_red]Big Pop[/color]  0 / 8", "[color=accent_red]Big Pop[/color]  7 / 8", "[color=accent_red]Big Pop[/color]  8 / 8 [x]"]},
 	"cascade_chain": {"target": 10, "hud": ["[color=accent_blue]Cascades[/color]  0 / 10", "[color=accent_blue]Cascades[/color]  9 / 10", "[color=accent_blue]Cascades[/color]  10 / 10 [x]"]},
-	"cascade_score": {"target": 300, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 300", "[color=accent_green]Best Cascade[/color]  299 / 300", "[color=accent_green]Best Cascade[/color]  300 / 300 [x]"]},
+	"cascade_score": {"target": 450, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 450", "[color=accent_green]Best Cascade[/color]  449 / 450", "[color=accent_green]Best Cascade[/color]  450 / 450 [x]"]},
 	"collect_color": {"target": 21, "hud": ["[img=22]res://assets/icons/candies/triangle.svg[/img]  0 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  20 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  21 / 21 [x]"]},
 	"cotton_candy": {"target": 9, "hud": ["[color=accent_pink]Candy[/color]  0 / 9", "[color=accent_pink]Candy[/color]  8 / 9", "[color=accent_pink]Candy[/color]  9 / 9 [x]"]},
 	"defuse_bombs": {"target": 6, "hud": ["[color=accent_red][B][/color] Defused  0 / 6", "[color=accent_red][B][/color] Defused  5 / 6", "[color=accent_red][B][/color] Defused  6 / 6 [x]"]},
@@ -685,11 +719,12 @@ const OLD_HUD: Dictionary = {
 	"long_match": {"target": 5, "hud": ["[color=accent_green]Long Matches[/color]  0 / 5", "[color=accent_green]Long Matches[/color]  4 / 5", "[color=accent_green]Long Matches[/color]  5 / 5 [x]"]},
 	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 0/4[/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 3/4[/nobr]", "[color=accent_green]Rainbow complete [x][/color]"]},
 	"super_activation": {"target": 4, "hud": ["[color=gold_text]Supers[/color]  0 / 4", "[color=gold_text]Supers[/color]  3 / 4", "[color=gold_text]Supers[/color]  4 / 4 [x]"]},
-	"wave_score": {"target": 150, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 150", "[color=accent_orange]Best Wave[/color]  149 / 150", "[color=accent_orange]Best Wave[/color]  150 / 150 [x]"]},
+	"wave_score": {"target": 225, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 225", "[color=accent_orange]Best Wave[/color]  224 / 225", "[color=accent_orange]Best Wave[/color]  225 / 225 [x]"]},
 }
 
 # [type, win line, loss text, card title, card goal template] at ante 2 round 2,
-# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro.
+# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro (the
+# Wave Score target in its loss line is the #388 one).
 const OLD_TEXTS: Array = [
 	["cotton_candy", "Destroyed 3 cotton candy", "Out of swaps!\nDestroyed 3 / 9 cotton candy", "Cotton Candy", "Destroy {t} cotton candy"],
 	["jelly", "Cleared 3 jelly cells", "Out of swaps!\nCleared 3 / 14 jelly cells", "Jelly", "Clear {t} jelly cells"],
@@ -698,7 +733,7 @@ const OLD_TEXTS: Array = [
 	["super_activation", "3 supers activated", "Out of swaps!\nSupers: 3 / 4", "Super Activation", "Activate {t} super candies"],
 	["long_match", "3 long matches", "Out of swaps!\nLong matches: 3 / 5", "Long Match", "Make {t} matches of 4+ tiles"],
 	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Match each of 6 colors {t}+ times"],
-	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 150", "Wave Score", "Score {t} in one wave"],
+	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 225", "Wave Score", "Score {t} in one wave"],
 	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Destroy {t} tiles in one resolution"],
 	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} across one cascade chain"],
 ]
@@ -726,7 +761,7 @@ func _test_win_table() -> void:
 	_check(RunData.WIN_CONDITIONS.size() == 12, "win table: 12 entries (11 + defuse_bombs)")
 
 	# compute_target_for: ante [1,2,4,8,9] x round 1..3 x picks 0..2, hard-coded
-	# from the pre-#89 code (captured from origin/main before the refactor).
+	# (see the note on OLD_TARGETS for where each row comes from).
 	for t in WIN_TYPES:
 		var got: Array = []
 		for ante in [1, 2, 4, 8, 9]:
@@ -736,7 +771,7 @@ func _test_win_table() -> void:
 					RunData.win_condition_picks[t] = picks
 					got.append(RunData.compute_target_for(t))
 		RunData.win_condition_picks[t] = 0
-		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches old code" % t, str(got))
+		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches the frozen table" % t, str(got))
 	_check(RunData.compute_target_for(RunData.WIN_DEFUSE_BOMBS) == 0, "win table: defuse_bombs has no computed target")
 	RunData.round_number = 7
 	for v in [Vouchers.VOUCHER_MODEST_GOALS, Vouchers.VOUCHER_STEADY_HAND]:
@@ -746,7 +781,7 @@ func _test_win_table() -> void:
 			RunData.win_condition_picks[t] = 1
 			got2.append(RunData.compute_target_for(t))
 			RunData.win_condition_picks[t] = 0
-		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match old code" % v, str(got2))
+		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match the frozen table" % v, str(got2))
 	RunData.purchased_vouchers = []
 
 	# HUD text + win check before/after progress (ante 2, round 2, color 2).

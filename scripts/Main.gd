@@ -109,6 +109,11 @@ func _ready() -> void:
 	# the UI so that everything sees the restored values from the start.
 	var saved_round: Dictionary = RunData.get_saved_round_state()
 	RunData.clear_saved_round_state()
+	# A continued round keeps the goal it was saved with, so a balance change
+	# cannot take away a met goal. A save with no "target" is from before #388.
+	if not saved_round.is_empty():
+		target_score = int(saved_round.get("target",
+			RunData.compute_target_for(RunData.WIN_SCORE, RunData.PRE_388_ANTE_BASE_TARGETS)))
 
 	if saved_round.is_empty():
 		# Fresh round entry — consume the pending win condition chosen in
@@ -491,6 +496,7 @@ func _save_mid_round() -> void:
 func _round_state() -> Dictionary:
 	var round_state: Dictionary = board.serialize()
 	round_state["score"]           = board.score
+	round_state["target"]          = target_score
 	round_state["moves_remaining"] = RunData.moves_remaining
 	round_state["gold_drain"]      = _gold_drain_this_round
 	round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
