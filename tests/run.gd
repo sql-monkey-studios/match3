@@ -6,8 +6,21 @@ extends SceneTree
 # The suite lives in tests/suite.gd and is loaded at runtime: autoload names
 # (RunData) are not yet compile-time identifiers while a -s script itself is
 # being compiled, so the suite must not be a static dependency of this file.
+# A script error fails the run even when every check that still ran passed (#384).
 
 
 func _initialize() -> void:
-	var suite = load("res://tests/suite.gd").new()
-	quit(suite.run())
+	var errors = load("res://tools/script_errors.gd").new()
+	OS.add_logger(errors)
+	var script = load("res://tests/suite.gd")
+	var code: int = 1
+	if script != null and script.can_instantiate():
+		code = script.new().run()
+	var found: Array = errors.take()
+	OS.remove_logger(errors)
+	for e in found:
+		print("FAIL  " + e)
+	if not found.is_empty():
+		print("FAILED: %d script error(s); the tests they stopped did not finish" % found.size())
+		code = 1
+	quit(code)

@@ -13,19 +13,48 @@ extends SceneTree
 ## out the scenario's board, check that board has no match yet, reset the round
 ## stats, make the scenario's swap through Board._try_swap (the path a click
 ## takes), wait for the cascade to settle, then check `expect` against
-## RunData.round_stats.cur. Ends with "N passed, M failed, T total"; exit code
-## 1 on any failure, 2 on bad arguments or an unknown scenario name. Saving is
+## RunData.round_stats.cur. A script error during a check fails it, and so does a
+## check that takes over CHECK_LIMIT_MS (tools/script_errors.gd, #384).
+## Ends with "N passed, M failed, T total"; exit code 1 on any failure, 2 on bad arguments or an unknown scenario name. Saving is
 ## off for the whole run, so it never touches the real saved game.
 ##
 ## The body lives in tools/scenario_suite.gd and is loaded at runtime: autoload
 ## names (RunData) are not compile-time identifiers while a -s script compiles.
 
 
+const CHECK_LIMIT_MS: int = 120000   # far above the slowest check: only one that hangs gets here
+
+var _errors
+var _suite
+
+
 func _initialize() -> void:
+	_errors = load("res://tools/script_errors.gd").new()
+	OS.add_logger(_errors)
 	_main.call_deferred()
 
 
 func _main() -> void:
-	var suite = load("res://tools/scenario_suite.gd").new(self)
-	var code: int = await suite.run()
+	var script = load("res://tools/scenario_suite.gd")
+	if script == null or not script.can_instantiate():
+		_stop("tools/scenario_suite.gd did not load")
+		return
+	_suite = script.new(self, _errors)
+	var code: int = await _suite.run()
+	OS.remove_logger(_errors)
 	quit(code)
+
+
+func _process(_delta: float) -> bool:
+	if _suite != null and Time.get_ticks_msec() - _suite.last_report_ms > CHECK_LIMIT_MS:
+		_stop("a check never finished; the last one that did was '%s'" % _suite.last_reported)
+	return false
+
+
+func _stop(why: String) -> void:
+	print("FAIL  %s" % why)
+	for e in _errors.take():
+		print("      " + e)
+	OS.remove_logger(_errors)
+	_suite = null
+	quit(1)
