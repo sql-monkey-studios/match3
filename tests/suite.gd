@@ -551,6 +551,71 @@ func _test_repeat_pick() -> void:
 
 # --- Optional challenges (#317) -----------------------------------------------
 
+# #389: Gold targets per type at [ante, round] [1,1] [2,2] [4,2] [8,2] [12,2].
+const CHALLENGE_GOLD: Dictionary = {
+	"collect_color": [24, 30, 40, 62, 80],
+	"cotton_candy": [12, 15, 20, 31, 32],
+	"jelly": [18, 23, 30, 40, 40],
+	"cascade_chain": [10, 13, 17, 28, 40],
+	"super_activation": [4, 5, 7, 10, 14],
+	"long_match": [6, 8, 10, 15, 18],
+	"rainbow": [5, 6, 8, 8, 9],
+	"big_pop": [9, 11, 15, 23, 28],
+	"cascade_score": [216, 540, 1620, 9600, 90037],
+	"wave_score": [108, 270, 810, 4800, 45018],
+}
+
+
+# The caller has cleared vouchers; picks are zeroed here.
+func _test_challenge_targets() -> void:
+	var picks: Dictionary = RunData.win_condition_picks.duplicate(true)
+	var rounds: Array = [1, 5, 11, 23, 35]
+	for t in CHALLENGE_GOLD:
+		RunData.win_condition_picks[t] = 0
+		var got: Array = []
+		for r in rounds:
+			RunData.round_number = r
+			got.append(RunData.challenge_full_target(t))
+		_check(got == CHALLENGE_GOLD[t], "challenge targets: %s table (#389)" % t, str(got))
+		# Higher than the condition's own target at first, never below it later.
+		RunData.round_number = 1
+		_check(RunData.challenge_full_target(t) > RunData.compute_target_for(t), "challenge targets: %s raised at ante 1" % t)
+		var lowest_margin: int = 0
+		var last: int = 0
+		var fell: bool = false
+		for r in range(1, 60):
+			RunData.round_number = r
+			var full: int = RunData.challenge_full_target(t)
+			lowest_margin = mini(lowest_margin, full - RunData.compute_target_for(t))
+			fell = fell or (not RunData.is_boss_round() and full < last)
+			last = full if not RunData.is_boss_round() else last
+		_check(lowest_margin == 0 and not fell, "challenge targets: %s never below the condition or falling" % t)
+	_check(RunData.challenge_full_target(RunData.WIN_DEFUSE_BOMBS) == 0, "challenge targets: none for defuse_bombs")
+	# Repeat picks and Modest Goals still apply.
+	RunData.round_number = 1
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
+	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 36, "challenge targets: a repeat pick adds 50%")
+	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
+	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 22, "challenge targets: Modest Goals takes 10% off")
+	RunData.purchased_vouchers = []
+	# Repeat picks stop at the cap (a capped cotton candy board still has moves),
+	# unless the condition's own target is already past it.
+	for t in RunData.CHALLENGE_TARGET_CAPS:
+		var past: Array = []
+		for n in [1, 2, 4, 8]:
+			RunData.win_condition_picks[t] = n
+			for r in range(1, 36):
+				RunData.round_number = r
+				var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
+				if RunData.challenge_full_target(t) > limit:
+					past.append([n, r, RunData.challenge_full_target(t)])
+		RunData.win_condition_picks[t] = 0
+		_check(past.is_empty(), "challenge targets: %s repeat picks stay at the cap" % t, str(past.slice(0, 3)))
+	RunData.win_condition_picks = picks
+	RunData.round_number = 1
+
+
 func _test_challenges() -> void:
 	var keep: Dictionary = {}
 	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "gold", "round_number",
@@ -563,8 +628,10 @@ func _test_challenges() -> void:
 	RunData.round_number = 1  # ante 1, round 1, not a boss round
 	RunData.apply_win_condition(RunData.WIN_SCORE)
 
-	# Targets: Gold tier is the full condition target, lower tiers scale down.
-	var full: int = RunData.compute_target_for(RunData.WIN_COTTON_CANDY)
+	_test_challenge_targets()
+
+	# Targets: Gold tier is the full challenge target, lower tiers scale down.
+	var full: int = RunData.challenge_full_target(RunData.WIN_COTTON_CANDY)
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 3) == full, "challenge: Gold tier = full target")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 1) == maxi(1, roundi(float(full) * 0.5)), "challenge: Bronze = half")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 9) == 0, "challenge: unknown tier has no target")

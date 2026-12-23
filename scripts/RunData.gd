@@ -24,7 +24,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.416"
+const VERSION: String = "0.417"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -407,7 +407,7 @@ var ante_alt_offers_used: Array = []
 # tier. Finishing it before the round ends pays gold, and the top tier also a
 # Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
 # beside the Score objective; Board hooks go through tracks_win().
-# Tier target = round(compute_target_for(type) * mult); Gold is the full target.
+# Tier target = round(challenge_full_target(type) * mult); Gold is the full target.
 const CHALLENGE_TIERS: Array = [
 	{"id": 1, "name": "Bronze", "mult": 0.5,  "gold": 15, "joker": false},  # @balance
 	{"id": 2, "name": "Silver", "mult": 0.75, "gold": 30, "joker": false},  # @balance
@@ -417,6 +417,25 @@ const CHALLENGE_TIERS: Array = [
 const CHALLENGE_GOLD_PER_ANTE: float = 0.25  # @balance
 # Paid instead of the Joker when every Joker slot is full or no Joker is left.
 const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
+# Challenge targets (#389) are higher than the same condition's boss objective
+# and follow the Score curve: the ante 1 Gold target below, times
+# (this round's Score target / ante 1 round 1's) ^ CHALLENGE_SCORE_EXPONENT.
+# Counts cannot grow as fast as scores do (the swap budget is fixed), hence the
+# root. A cap, applied after repeat picks, keeps a count reachable (cotton candy
+# and jelly are seeded on the 64 cells, one per point); a target is still never
+# below the condition's own, which the cap does not limit.
+const CHALLENGE_BASE_TARGETS: Dictionary = {  # @balance
+	"collect_color": 24, "cotton_candy": 12, "jelly": 18, "cascade_chain": 10,
+	"super_activation": 4, "long_match": 6, "rainbow": 5, "big_pop": 9,
+}
+const CHALLENGE_TARGET_CAPS: Dictionary = {  # @balance
+	"collect_color": 80, "cotton_candy": 32, "jelly": 40, "cascade_chain": 40, "super_activation": 12,
+	"long_match": 18, "rainbow": 8, "big_pop": 24,
+}
+const CHALLENGE_SCORE_EXPONENT: float = 0.25  # @balance
+# Wave Score and Cascade Score are already a share of the ante's Score base:
+# as challenges they ask this much more, with the round's ramp.
+const CHALLENGE_SCORE_FRAC_RAISE: float = 1.2  # @balance
 
 # The challenge in play this round ("" = none) and its tier id (1..3, 0 = none).
 var challenge_type: String = ""
@@ -858,6 +877,16 @@ func repeat_pick_factor(type: String) -> float:
 	return 1.0 + 0.5 * float(int(win_condition_picks.get(type, 0)))
 
 
+const ROUND_TARGET_RAMP: Array = [0.9, 1.0, 1.1]
+
+
+# The ante's Score base, extrapolated past the end of `bases`.
+func _score_base_for_ante(ante: int, bases: Array = ANTE_BASE_TARGETS) -> float:
+	if ante <= bases.size():
+		return float(bases[ante - 1])
+	return float(bases.back()) * pow(1.75, ante - bases.size())
+
+
 # Returns the computed target for a given win condition type, factoring in the
 # current ante and how many times the player has previously chosen that type.
 # Driven by the "target" spec in WIN_CONDITIONS; unknown / spec-less types
@@ -876,16 +905,12 @@ func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 			# Fraction of the ante's Score base (extrapolated past ante 8). Score
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
 			# variants do not, so one big wave is reachable on any round.
-			var scaled: float
-			if ante <= bases.size():
-				scaled = float(bases[ante - 1])
-			else:
-				scaled = float(bases.back()) * pow(1.75, ante - bases.size())
+			var scaled: float = _score_base_for_ante(ante, bases)
 			var frac: float = float(spec["frac"])
 			var base: int = int(scaled * frac) if frac != 1.0 else int(scaled)
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
-				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
+				round_mult = ROUND_TARGET_RAMP[get_round_in_ante() - 1]
 			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 360),
 			# the repeat factor rounds once on the unrounded product (no inner int()).
 			var sx: float = float(base) * round_mult
@@ -1086,10 +1111,29 @@ func challenge_tier_info(tier: int) -> Dictionary:
 	return {}
 
 
+# The Gold-tier target for `type` this round (#389); 0 for a spec-less type.
+func challenge_full_target(type: String) -> int:
+	var condition: int = compute_target_for(type)
+	if condition <= 0:
+		return 0
+	var ramp: float = ROUND_TARGET_RAMP[get_round_in_ante() - 1]
+	if WIN_CONDITIONS[type]["target"]["kind"] == "score_frac":
+		return maxi(condition, roundi(float(condition) * CHALLENGE_SCORE_FRAC_RAISE * ramp))
+	var score_growth: float = _score_base_for_ante(get_ante()) * ramp \
+			/ (float(ANTE_BASE_TARGETS[0]) * ROUND_TARGET_RAMP[0])
+	var raw: float = float(CHALLENGE_BASE_TARGETS[type]) * pow(score_growth, CHALLENGE_SCORE_EXPONENT)
+	raw *= repeat_pick_factor(type)
+	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
+		raw *= 0.9
+	if CHALLENGE_TARGET_CAPS.has(type):
+		raw = minf(raw, float(CHALLENGE_TARGET_CAPS[type]))
+	return maxi(condition, roundi(raw))
+
+
 # Target for `type` at `tier`; 0 for an unknown tier or a spec-less type.
 func challenge_target(type: String, tier: int) -> int:
 	var info: Dictionary = challenge_tier_info(tier)
-	var base: int = compute_target_for(type)
+	var base: int = challenge_full_target(type)
 	if info.is_empty() or base <= 0:
 		return 0
 	return maxi(1, roundi(float(base) * float(info["mult"])))
