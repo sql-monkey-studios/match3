@@ -49,6 +49,12 @@ const TOKENS: Dictionary = {
 	"aurora_blue":   [Color("59bfff"), Color("59bfff")],
 	"firefly":       [Color("ccff73"), Color("ccff73")],
 	"firefly_core":  [Color("ffffcc"), Color("ffffcc")],
+	# Effects (#369): sparkles, and the score a wave shows on the board
+	"sparkle":       [Color("fff3b0"), Color("fff3b0")],
+	"gold_shine":    [Color("e08a00"), Color("fff3b0")],   # over the gold counter's panel
+	"popup":         [Color("ffffff"), Color("ffffff")],
+	"popup_hot":     [Color("ffe14d"), Color("ffe14d")],
+	"popup_edge":    [Color("0a2f52"), Color("041a30")],
 	"modal_dim":     [Color(0.05, 0.06, 0.10, 0.78), Color(0.05, 0.06, 0.10, 0.78)],
 	# Backdrop: sun or moon, and the two hills (top, foot, bright ridge line)
 	"sun":           [Color("fffbe0"), Color("bfe6ff")],
