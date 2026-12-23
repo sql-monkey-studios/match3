@@ -8,7 +8,7 @@ class_name ColorSenseOverlay
 const TILE_SIZE: int = 72
 
 var highlighted_cells: Dictionary = {}
-# Drag-to-swap (#160): the candidate target cell under the cursor, (-1, -1) = none.
+# Drag-to-swap (#160): the cell a release would swap with, (-1, -1) = none.
 var drag_target: Vector2i = Vector2i(-1, -1)
 
 

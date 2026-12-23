@@ -2154,8 +2154,22 @@ func _test_drag_swap() -> void:
 	# Diagonal Hop: eight directions. Without it a diagonal drag takes the nearer axis.
 	RunData.joker_slots = ["diagonal_hop"]
 	board._on_board_press(mid)
-	board._on_board_drag(mid + Vector2(35, 30))
+	board._on_board_drag(mid + Vector2(27, 8))   # starts flat, ends diagonal
+	_check(swaps.is_empty(), "drag: Diagonal Hop does not swap before the release")
+	board._on_board_release(mid + Vector2(300, 280))
 	_check(swaps == [[Vector2i(2, 2), Vector2i(3, 3)]], "drag: Diagonal Hop swipes diagonally", str(swaps))
+	# With either joker, a release on a cell it may swap with takes that cell, wherever
+	# in it the drag began and ended. [joker, press, release, cell]
+	for pick in [["long_reach", Vector2(146, 180), Vector2(284, 180), Vector2i(3, 2)],
+			["long_reach", Vector2(214, 180), Vector2(292, 180), Vector2i(4, 2)],
+			["diagonal_hop", Vector2(212, 180), Vector2(220, 250), Vector2i(3, 3)],
+			["diagonal_hop", Vector2(180, 180), Vector2(220, 220), Vector2i(3, 3)]]:
+		RunData.joker_slots = [pick[0]]
+		swaps.clear()
+		board._on_board_press(pick[1])
+		board._on_board_drag(pick[1].lerp(pick[2], 0.5))
+		board._on_board_release(pick[2])
+		_check(swaps == [[Vector2i(2, 2), pick[3]]], "drag: %s from %s takes the cell at %s" % [pick[0], pick[1], pick[2]], str(swaps))
 	# Long Reach: waits for the release; the distance picks one cell or two.
 	RunData.joker_slots = ["long_reach"]
 	for reach in [[80.0, Vector2i(3, 2)], [150.0, Vector2i(4, 2)], [900.0, Vector2i(4, 2)]]:

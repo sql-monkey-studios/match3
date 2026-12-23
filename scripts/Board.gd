@@ -591,13 +591,13 @@ func _on_board_press(at: Vector2) -> void:
 	_handle_click(cell)
 
 
-# The swap happens as soon as the drag is a swipe. Long Reach waits for the release,
-# since only the final distance says whether one cell or two is meant.
+# The swap happens as soon as the drag is a swipe. Long Reach and Diagonal Hop wait
+# for the release, since more than one cell lies that way and the player picks one.
 func _on_board_drag(at: Vector2) -> void:
 	if _drag_origin == Vector2i(-1, -1):
 		return
 	var target: Vector2i = _swipe_target(at)
-	if target != Vector2i(-1, -1) and not RunData.joker_slots.has("long_reach"):
+	if target != Vector2i(-1, -1) and not _drag_picks_cell():
 		_on_board_release(at)
 		return
 	_update_drag_target(target)
@@ -614,9 +614,17 @@ func _on_board_release(at: Vector2) -> void:
 	_commit_swap(from, target)
 
 
+func _drag_picks_cell() -> bool:
+	return RunData.joker_slots.has("long_reach") or RunData.joker_slots.has("diagonal_hop")
+
+
 # The cell a drag from _drag_start to `at` swaps with, or (-1, -1). Only the direction
-# counts, never the cell under the mouse; diagonals count with Diagonal Hop.
+# counts, not the cell under the mouse, except with Long Reach or Diagonal Hop: there a
+# cell the player may swap with is taken as it is.
 func _swipe_target(at: Vector2) -> Vector2i:
+	var under: Vector2i = _pos_to_grid(at)
+	if _drag_picks_cell() and _in_bounds(under) and _is_legal_swap_distance(under - _drag_origin):
+		return under
 	var moved: Vector2 = at - _drag_start
 	if moved.length() < SWIPE_MIN:
 		return Vector2i(-1, -1)
