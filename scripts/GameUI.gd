@@ -305,10 +305,14 @@ static func glossary_text() -> String:
 # over it. Every pop-up has its own layer. Hover code that compares rectangles instead
 # of using mouse signals must ask this first (#431).
 static func is_covered(c: Control) -> bool:
-	if not c.is_inside_tree():
-		return false
-	var hovered: Control = c.get_viewport().gui_get_hovered_control()
-	return hovered != null and _layer_of(hovered) > _layer_of(c)
+	return c.is_inside_tree() and is_layer_covered(c.get_viewport(), _layer_of(c))
+
+
+# The same for something that is no Control, such as the board: is the mouse on a control
+# of a canvas layer above `layer`?
+static func is_layer_covered(viewport: Viewport, layer: int) -> bool:
+	var hovered: Control = viewport.gui_get_hovered_control()
+	return hovered != null and _layer_of(hovered) > layer
 
 
 static func _layer_of(c: Control) -> int:
