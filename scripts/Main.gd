@@ -424,7 +424,7 @@ func _on_move_made() -> void:
 	boss_banner.hide()
 	# Quick Hands consume lives in Board._try_swap's success branch — it emits
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
-	RunData.moves_remaining -= 1
+	RunData.moves_remaining = maxi(RunData.moves_remaining - 1, 0)   # Reckless costs 2
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
@@ -1265,7 +1265,7 @@ func _refresh_mystery_box_button() -> void:
 
 
 func _on_mystery_box_button_pressed() -> void:
-	if round_over:
+	if round_over or board.busy:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("mystery_box") <= 0:
 		return
@@ -1463,7 +1463,7 @@ func _refresh_sugar_rush_button() -> void:
 
 
 func _on_sugar_rush_pressed() -> void:
-	if round_over:
+	if round_over or board.busy:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("sugar_rush") <= 0:
 		return

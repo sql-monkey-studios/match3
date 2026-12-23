@@ -1219,5 +1219,28 @@ func _run_play_on() -> Array[String]:
 	main.end_round_button.pressed.emit()
 	fails.append_array(_won_problems(main, "End round after reload", 64, false))
 	await _play_on_free(main)
+
+	# AC-4: Sugar Rush and Mystery Box wait for a still board, so neither saves or
+	# ends a half-resolved one.
+	main = await _play_on_main({"items": ["sugar_rush", "mystery_box"]})
+	await _play_on_swap(main)
+	_play_on_revert(main)
+	main.sugar_rush_button.pressed.emit()
+	main.mystery_box_button.pressed.emit()
+	if RunData.count_consumable("sugar_rush") != 1 or RunData.count_consumable("mystery_box") != 1:
+		fails.append("a consumable was used on a moving board")
+	await _play_on_idle(main.board)
+	await _play_on_free(main)
+
+	# A Reckless swap costs 2: on the last swap the count stops at 0.
+	main = await _play_on_main({"jokers": ["reckless"]})
+	await _play_on_swap(main)
+	RunData.moves_remaining = 1
+	_play_on_revert(main)
+	await _play_on_idle(main.board)
+	fails.append_array(_won_problems(main, "Reckless last swap", -1, false))
+	if RunData.moves_remaining != 0:
+		fails.append("Reckless last swap: %d swaps left, want 0" % RunData.moves_remaining)
+	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
