@@ -28,33 +28,46 @@ var _errors
 var _suite
 
 
-func _initialize() -> void:
+# Before the autoloads are created, so their errors are caught too.
+func _init() -> void:
 	_errors = load("res://tools/script_errors.gd").new()
 	OS.add_logger(_errors)
+
+
+func _initialize() -> void:
 	_main.call_deferred()
 
 
 func _main() -> void:
+	var early: Array = _errors.take()
+	if not early.is_empty():
+		_stop("the game's scripts broke while starting", early)
+		return
 	var script = load("res://tools/scenario_suite.gd")
 	if script == null or not script.can_instantiate():
-		_stop("tools/scenario_suite.gd did not load")
+		_stop("tools/scenario_suite.gd did not load", _errors.take())
 		return
 	_suite = script.new(self)
 	_suite.errors = _errors
 	var code: int = await _suite.run()
+	# run() takes every error it lives to see, so one left here cut run() itself short.
+	var left: Array = _errors.take()
+	if not left.is_empty():
+		_stop("the run stopped early", left)
+		return
 	OS.remove_logger(_errors)
 	quit(code)
 
 
 func _process(_delta: float) -> bool:
 	if _suite != null and Time.get_ticks_msec() - _suite.last_report_ms > CHECK_LIMIT_MS:
-		_stop("a check never finished; the last one that did was '%s'" % _suite.last_reported)
+		_stop("a check never finished; the last one that did was '%s'" % _suite.last_reported, _errors.take())
 	return false
 
 
-func _stop(why: String) -> void:
+func _stop(why: String, errors: Array) -> void:
 	print("FAIL  %s" % why)
-	for e in _errors.take():
+	for e in errors:
 		print("      " + e)
 	OS.remove_logger(_errors)
 	_suite = null
