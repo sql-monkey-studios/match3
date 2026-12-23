@@ -9,6 +9,7 @@ const BACK_SCENE: String = "res://scenes/StartMenu.tscn"
 var idle_hint_toggle: CheckButton
 var drag_swap_toggle: CheckButton
 var night_toggle: CheckButton
+var motion_toggle: CheckButton
 
 
 func _ready() -> void:
@@ -46,6 +47,8 @@ func _ready() -> void:
 			Settings.drag_swap_enabled(), func(on: bool): Settings.set_drag_swap_enabled(on))
 	night_toggle = _add_toggle(rows, "NightToggle", "Night look",
 			AeroTheme.mood == AeroStyle.NIGHT, _on_night_toggled)
+	motion_toggle = _add_toggle(rows, "MotionToggle", "Reduce motion (no pops, sparkles or drifting sky)",
+			Settings.reduce_motion(), func(on: bool): Settings.set_reduce_motion(on))
 
 	var back := Button.new()
 	back.name = "BackButton"
@@ -63,7 +66,7 @@ func _add_toggle(rows: VBoxContainer, node_name: String, text: String, on: bool,
 	toggle.name = node_name
 	toggle.text = text
 	toggle.theme_type_variation = "GlassToggle"
-	toggle.custom_minimum_size = Vector2(480, 52)
+	toggle.custom_minimum_size = Vector2(540, 52)
 	toggle.add_theme_font_size_override("font_size", 20)
 	toggle.button_pressed = on
 	toggle.toggled.connect(changed)

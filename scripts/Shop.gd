@@ -76,6 +76,7 @@ const UPGRADE_ROW_TOP: float = 616.0
 const UPGRADE_ROW_BOTTOM: float = 732.0   # the Feedback button starts right below
 
 @onready var gold_label: Label = $GoldLabel
+var _shown_gold: int = -1   # to notice income (-1: none yet)
 @onready var items_label: RichTextLabel = $ItemsLabel
 @onready var subtitle: Label = $Subtitle
 @onready var status_label: Label = $StatusLabel
@@ -470,6 +471,9 @@ func _apply_negative_modifier(offer: Dictionary) -> void:
 # --- UI refresh -------------------------------------------------------------
 
 func _refresh_all() -> void:
+	if _shown_gold >= 0 and RunData.gold > _shown_gold:
+		AeroMotion.shine(gold_label)
+	_shown_gold = RunData.gold
 	gold_label.text = "Gold: %d" % RunData.gold
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
@@ -664,6 +668,10 @@ func _refresh_card(i: int) -> void:
 
 func _paint_card(panel: Panel, rarity: String, negative: bool = false) -> void:
 	panel.add_theme_stylebox_override("panel", AeroStyle.card_box(rarity, negative, AeroTheme.mood))
+	if rarity == "":
+		panel.remove_from_group(AeroMotion.LIFT_GROUP)   # sold out: nothing to pick up
+	else:
+		panel.add_to_group(AeroMotion.LIFT_GROUP)
 
 
 func _refresh_voucher_card() -> void:

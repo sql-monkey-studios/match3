@@ -40,6 +40,7 @@ func run() -> int:
 	_test_aero_backdrop()
 	_test_aero_text_fit()
 	_test_mood_setting()
+	_test_aero_fx()
 	_test_items_hint_underline()
 	_test_boss_banner_popup()
 	_test_debug_win_sticky()
@@ -1777,6 +1778,46 @@ func _test_mood_setting() -> void:
 	Settings.path = real_path
 	Settings.clear_cache()
 	AeroTheme.set_mood(Settings.mood())
+
+
+# Effects (#369): capped, off with Reduce motion, and never on the game's dice.
+func _test_aero_fx() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://fx_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(not Settings.reduce_motion(), "fx: motion is on by default")
+	seed(7)
+	var want: int = randi()
+	seed(7)
+	var fx := AeroFx.new()
+	for i in range(200):
+		fx.pop(Vector2(100, 100), Color.RED, true)
+		fx.score_popup(Vector2(100, 100), 50 + i)
+	_check(randi() == want, "fx: leaves the game's random numbers alone")
+	randomize()   # later tests must not run on this fixed sequence
+	_check(fx._pops.size() == AeroFx.MAX_POPS and fx._sparkles.size() == AeroFx.MAX_SPARKLES and fx._popups.size() == AeroFx.MAX_POPUPS, "fx: every kind stops at its cap")
+	_check(fx._popups.back().get_meta("text") == "+249", "fx: the newest score is the one kept")
+	fx.free()
+	fx = AeroFx.new()
+	fx.score_popup(Vector2(300, 300), 60)
+	fx.score_popup(Vector2(300, 300), 90)
+	_check(absf(fx._popups[0].position.y - fx._popups[1].position.y) >= AeroFx.POPUP_GAP, "fx: two scores in one place don't overprint")
+	fx.score_popup(Vector2(0, 0), 0)
+	_check(fx._popups.size() == 2, "fx: no popup for a wave that scored nothing")
+	fx.free()
+	fx = AeroFx.new()
+	Settings.set_reduce_motion(true)
+	Settings.clear_cache()
+	_check(Settings.reduce_motion(), "fx: Reduce motion is saved")
+	fx.pop(Vector2(100, 100), Color.RED, true)
+	_check(fx.count() == 0, "fx: Reduce motion stops the pops and sparkles")
+	fx.score_popup(Vector2(100, 100), 50)
+	_check(fx.count() == 1, "fx: Reduce motion keeps the score")
+	fx.free()
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
 
 
 func _test_settings_page() -> void:
