@@ -306,7 +306,7 @@ func _how_to_play_text() -> String:
 		+ "[b]Bosses[/b]\n"
 		+ "Every 3rd round is a boss with a special modifier — gravity flips, color blocking, bombs that tick down, layered jelly, and more. Read the boss banner at round start and plan around it.\n\n"
 		+ "[b]Tips[/b]\n"
-		+ "• Gold earns interest at end of round (+10 per 50, capped). Hoarding pays off.\n"
+		+ "• Gold earns interest at end of round (+10" + CoinGlyph.CHAR + " per 50" + CoinGlyph.CHAR + ", capped). Hoarding pays off.\n"
 		+ "• Reroll the shop if you don't see anything good — but reroll cost climbs.\n"
 		+ "• Watch for joker combos: pairing a shape joker with effects like Echo, Sniper, or Patience is Key creates strong builds."
 	)

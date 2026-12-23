@@ -180,7 +180,7 @@ func _build_tier_buttons(card: Panel, template: Button, type: String, color: int
 		b.offset_top = top
 		b.offset_bottom = top + 62.0
 		b.add_theme_font_size_override("font_size", 14)
-		var reward: String = "+%dg" % RunData.challenge_gold(tier)
+		var reward: String = "+" + CoinGlyph.amount(RunData.challenge_gold(tier))
 		if tier_info["joker"]:
 			reward += " + Joker"
 		b.text = "%s  (%s)\n%s" % [tier_info["name"], reward, RunData.challenge_goal_text(type, tier, color)]

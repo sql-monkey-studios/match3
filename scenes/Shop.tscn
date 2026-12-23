@@ -66,7 +66,7 @@ offset_bottom = 58.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 2
-text = "Gold: 0"
+text = "0"
 
 [node name="QuitButton" type="Button" parent="."]
 theme_type_variation = &"HudButton"
@@ -326,7 +326,7 @@ offset_right = 268.0
 offset_bottom = 358.0
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
-text = "0g"
+text = "0"
 
 [node name="BuyButton" type="Button" parent="Card1"]
 theme_type_variation = &"BuyButton"
@@ -383,7 +383,7 @@ offset_right = 268.0
 offset_bottom = 358.0
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
-text = "0g"
+text = "0"
 
 [node name="BuyButton" type="Button" parent="Card2"]
 theme_type_variation = &"BuyButton"
@@ -440,7 +440,7 @@ offset_right = 268.0
 offset_bottom = 358.0
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
-text = "0g"
+text = "0"
 
 [node name="BuyButton" type="Button" parent="Card3"]
 theme_type_variation = &"BuyButton"
@@ -498,7 +498,7 @@ offset_right = 268.0
 offset_bottom = 358.0
 theme_override_font_sizes/font_size = 26
 horizontal_alignment = 1
-text = "0g"
+text = "0"
 
 [node name="BuyButton" type="Button" parent="Card4"]
 theme_type_variation = &"BuyButton"
@@ -576,7 +576,7 @@ offset_top = 740.0
 offset_right = 400.0
 offset_bottom = 792.0
 theme_override_font_sizes/font_size = 22
-text = "Reroll (5g)"
+text = "Reroll"
 
 [node name="NextRoundButton" type="Button" parent="."]
 theme_type_variation = &"PrimaryButton"

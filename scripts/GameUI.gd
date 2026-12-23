@@ -288,7 +288,7 @@ static func glossary_text() -> String:
 		+ "[b]Banked swap[/b] — A stored swap from effects like Reckless or Free Lookahead. Spent automatically to absorb a matchless swap.\n\n"
 		+ "[b]== Economy ==[/b]\n"
 		+ "[b]Gold[/b] — Currency. Earn from leftover swaps at round end plus interest.\n"
-		+ "[b]Interest[/b] — End-of-round bonus: +1 per 5 gold held, capped (raisable by vouchers).\n"
+		+ "[b]Interest[/b] — End-of-round bonus: +1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + " held, capped (raisable by vouchers).\n"
 		+ "[b]Reroll[/b] — Refresh the shop's offers for a cost. The cost climbs with each reroll in the same shop visit.\n"
 		+ "[b]Voucher[/b] — One offered per ante. If bought, the effect persists for the rest of the run.\n\n"
 		+ "[b]== Common joker mechanics ==[/b]\n"

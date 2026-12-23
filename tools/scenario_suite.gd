@@ -1233,7 +1233,7 @@ func _run_wider_selection_shop() -> Array[String]:
 		var want: int = int(float(base.get("cost", 0)) * 0.75)
 		if o.get("is_negative", false):
 			want = int(round(float(want) * RunData.NEGATIVE_COST_MULT))
-		if int(o.get("cost", -1)) != want or str(shop.cards[i].cost_label.text) != "%dg" % want:
+		if int(o.get("cost", -1)) != want or str(shop.cards[i].cost_label.text) != CoinGlyph.amount(want):
 			fails.append("W5: card %d (%s) should cost %dg with Bargain Hunter, got %s / '%s'" % [i, str(o.get("id", "")), want, str(o.get("cost", -1)), str(shop.cards[i].cost_label.text)])
 	await _close_shop(shop)
 	# W6: a shop saved with 3 offers loads after the voucher: the 3 stay, a fresh 4th is added and saved.

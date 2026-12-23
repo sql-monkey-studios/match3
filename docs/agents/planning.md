@@ -17,7 +17,7 @@ invoked skill.
 | discovered repository fact | Change touches gold, items, jokers, round state or the shop | `RunData` is the single source of truth; Board reloads every round, so cross-round state lives only in `RunData`. Read the Architecture section of `CLAUDE.md` first. |
 | discovered repository fact | Change adds a joker, item, boss, voucher or win condition | Follow the static catalog pattern in `CLAUDE.md`, use the string discriminator constants, never mutate memoized catalogs, and run the synergy check (`.claude/commands/new-feature.md`). |
 | discovered repository fact | Change touches scoring, cascades or win conditions | Read the Scoring Formula and Non-Obvious Mechanics sections of `CLAUDE.md` (Reckless ordering, Free Lookahead two-flag system, cascade resolver safety, boss-forced win conditions). |
-| discovered repository fact | User-facing text or glyphs | Web build: nothing above U+00FF; use `GameUI.shape_icon_bbcode` for candy icons. |
+| discovered repository fact | User-facing text or glyphs | Web build: nothing above U+00FF except `CoinGlyph.CHAR`; use `GameUI.shape_icon_bbcode` for candy icons. |
 
 Classifications have distinct authority: confirmed team policy is mandatory;
 Atlas recommendations are proposals; discovered repository facts are evidence;

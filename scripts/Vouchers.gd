@@ -93,7 +93,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_RAISED_INTEREST_CAP,
 		"name": "Raised Interest Cap",
-		"description": "Gold interest cap raised from 50g to 100g per round.",
+		"description": "Gold interest cap raised from 50" + CoinGlyph.CHAR + " to 100" + CoinGlyph.CHAR + " per round.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_RAISED_INTEREST_CAP,
@@ -130,7 +130,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_GENEROUS_PENSION,
 		"name": "Generous Pension",
-		"description": "Each leftover swap at round end pays +2 bonus gold.",
+		"description": "Each leftover swap at round end pays +2" + CoinGlyph.CHAR + " bonus.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_GENEROUS_PENSION,
@@ -232,7 +232,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_COMPOUND_INTEREST,
 		"name": "Compound Interest",
-		"description": "Interest pays 1g per 4g held instead of 1g per 5g.",
+		"description": "Interest pays 1" + CoinGlyph.CHAR + " per 4" + CoinGlyph.CHAR + " held instead of 1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + ".",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_COMPOUND_INTEREST,
@@ -241,7 +241,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_ENDOWMENT,
 		"name": "Endowment",
-		"description": "Gain 20 gold at the start of every round.",
+		"description": "Gain 20" + CoinGlyph.CHAR + " at the start of every round.",
 		"cost": 325,
 		"category": "voucher",
 		"effect": VOUCHER_ENDOWMENT,

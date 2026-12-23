@@ -225,7 +225,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "easy_money",
 		"name": "Easy Money",
-		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1 extra. Stacks.",
+		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1" + CoinGlyph.CHAR + " extra. Stacks.",
 		"cost": 55,
 		"category": "permanent",
 		"effect": "easy_money",
@@ -331,7 +331,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "cash_cascade",
 		"name": "Cash Cascade",
-		"description": "End of round: +1 gold per copy for each cascade depth ≥2 reached during the round.",
+		"description": "End of round: +1" + CoinGlyph.CHAR + " per copy for each cascade depth ≥2 reached during the round.",
 		"cost": 75,
 		"category": "permanent",
 		"effect": "cash_cascade",
@@ -433,7 +433,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "gold_seam",
 		"name": "Gold Seam",
-		"description": "Each broken stone has a 1 in 4 chance to pay 2 gold, rolled once per copy. Stones come from Stonemason.",
+		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "gold_seam",

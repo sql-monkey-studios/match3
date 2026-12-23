@@ -68,13 +68,16 @@ func tint(bbcode: String) -> String:
 	return AeroStyle.tint(bbcode, mood)
 
 
-# A character Nunito lacks is drawn with the engine font, as before Nunito. The
-# web build has no system fonts to fall back on.
+# A character Nunito and the coin font (the theme's own fallback, #392) both lack
+# is drawn with the engine font, as before Nunito. The web build has no system
+# fonts to fall back on.
 func _add_glyph_fallback() -> void:
 	var theme: Theme = ThemeDB.get_project_theme()
 	if theme == null:
 		return
 	for item in ["normal_font", "bold_font", "italics_font", "bold_italics_font"]:
 		var font: Font = theme.get_font(item, "RichTextLabel")
-		if font.fallbacks.is_empty():
-			font.fallbacks = [ThemeDB.fallback_font]
+		if not font.fallbacks.has(ThemeDB.fallback_font):
+			var chain: Array[Font] = font.fallbacks.duplicate()
+			chain.append(ThemeDB.fallback_font)
+			font.fallbacks = chain

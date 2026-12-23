@@ -446,7 +446,7 @@ func show_for_slot(slot_index: int) -> void:
 	if negative:
 		desc += "\n\nNegative — does not count against your joker slot limit."
 	_tip_desc.text = AeroTheme.tint(desc)
-	_sell_button.text = "Sell (%dg)" % RunData.get_joker_sell_price(jid)
+	_sell_button.text = "Sell (%s)" % CoinGlyph.amount(RunData.get_joker_sell_price(jid))
 	_tooltip_index = slot_index
 	_resize_tooltip()
 	_position_tooltip(slot_index)

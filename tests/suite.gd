@@ -39,6 +39,7 @@ func run() -> int:
 	_test_save_roundtrip()
 	_test_settings_page()
 	_test_aero_theme()
+	_test_coin()
 	_test_aero_backdrop()
 	_test_sun_flare()
 	_test_aero_text_fit()
@@ -1798,6 +1799,46 @@ func _test_aero_theme() -> void:
 		if not normal.has_char(ch.unicode_at(0)):
 			missing += ch
 	_check(missing == "", "aero: the font covers Latin-1", missing)
+
+
+# The gold coin that replaces the word "gold" after an amount (#392).
+func _test_coin() -> void:
+	var theme: Theme = ThemeDB.get_project_theme()
+	var fonts: Dictionary = {"default": theme.default_font}
+	for item in ["normal_font", "bold_font", "italics_font", "bold_italics_font"]:
+		fonts[item] = theme.get_font(item, "RichTextLabel")
+	var missing: Array = []
+	for key in fonts:
+		var font: Font = fonts[key]
+		for size in [11, 12, 14, 16, 24, 32, 48]:
+			if not font.has_char(CoinGlyph.CHAR.unicode_at(0)) or font.get_string_size(CoinGlyph.CHAR, 0, -1, size).x < size * 0.6:
+				missing.append("%s at %d" % [key, size])
+	_check(missing.is_empty(), "coin: every theme font draws the coin at every size", str(missing))
+	_check(CoinGlyph.amount(45) == "45" + CoinGlyph.CHAR, "coin: an amount is the number and the coin")
+	var tall: Font = theme.default_font
+	_check(tall.get_string_size("45" + CoinGlyph.CHAR, 0, -1, 32).y == tall.get_string_size("45", 0, -1, 32).y, "coin: a coin does not make its line taller")
+
+	# No player-facing text goes back to "<number> gold", "<number>g" or "$<number>".
+	# Debug tools, logs and feedback text keep the word.
+	var dev_only: Array = ["DebugMenu.gd", "DebugMenu.tscn", "FeedbackOverlay.gd", "PlaytestBoot.gd", "Scenarios.gd"]
+	var literal := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"")
+	var worded := RegEx.create_from_string("(?i)(\\d|%[ds])\\s*(bonus )?(g|gold)\\b|\\bgold: *[%\\d]|\\$[%\\d]")
+	var bad: Array = []
+	var scanned: int = 0
+	for dir in ["res://scripts", "res://scenes"]:
+		for file in DirAccess.get_files_at(dir):
+			if dev_only.has(file) or not (file.ends_with(".gd") or file.ends_with(".tscn")):
+				continue
+			var lines: PackedStringArray = FileAccess.get_file_as_string(dir.path_join(file)).split("\n")
+			for i in range(lines.size()):
+				var line: String = lines[i].strip_edges()
+				if line.begins_with("#") or line.begins_with("print") or line.begins_with("push_"):
+					continue
+				for found in literal.search_all(line):
+					scanned += 1
+					if worded.search(found.get_string()) != null:
+						bad.append("%s:%d %s" % [file, i + 1, found.get_string()])
+	_check(scanned > 500 and bad.is_empty(), "coin: no amount is written with the word gold", "%d literals, %s" % [scanned, bad])
 
 
 # The backdrop (#366): text on it stays readable, and nothing it does touches the
@@ -4136,7 +4177,7 @@ func _test_seeds() -> void:
 	b.grid = _grid([])
 	b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
 	var shown: Array = fx._rewards.map(func(r): return r.get_meta("text"))
-	_check(shown == ["+5 gold", "+10 gold"], "seed: each hatch gets a reward popup with its own text", str(shown))
+	_check(shown == ["+" + CoinGlyph.amount(5), "+" + CoinGlyph.amount(10)], "seed: each hatch gets a reward popup with its own text", str(shown))
 	var spots: Array = fx._rewards.map(func(r): return r.position)
 	_check(spots == [b._grid_to_pos(1, 1), b._grid_to_pos(5, 5)], "seed: each reward popup sits on its seed's cell", str(spots))
 	_check(fx._sparkles.is_empty(), "seed: a gold hatch has no sparkles")
@@ -4198,8 +4239,8 @@ func _test_seed_reward_text() -> void:
 		_check(SeedData.growth_stage(row[0], row[1]) == row[2], "seed stage: %s at timer %d is %d" % row,
 			str(SeedData.growth_stage(row[0], row[1])))
 	var texts: Array = [
-		[{"kind": "gold", "gold": 5}, "+5 gold"],
-		[{"kind": "gold", "gold": 80, "from_joker": true}, "+80 gold instead of a joker"],
+		[{"kind": "gold", "gold": 5}, "+" + CoinGlyph.amount(5)],
+		[{"kind": "gold", "gold": 80, "from_joker": true}, "+%s instead of a joker" % CoinGlyph.amount(80)],
 		[{"kind": "consumable", "id": "cherry_pick"}, "+1 Cherry Pick"],
 		[{"kind": "item", "id": "geode"}, "New item: Geode"],
 		[{"kind": "joker", "id": "mirror"}, "New joker: Mirror"],
@@ -4714,9 +4755,9 @@ func _test_orchard_keeper() -> void:
 	_check(not j.is_empty() and j.name == "Orchard Keeper" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 70, "orchard keeper: catalog entry (passive, uncommon, 70g)")
 	var ascii_ok: bool = true
 	for ch in String(j.get("description", "")):
-		if ch.unicode_at(0) > 255:
+		if ch.unicode_at(0) > 255 and ch != CoinGlyph.CHAR:
 			ascii_ok = false
-	_check(ascii_ok and String(j.description).contains("3 gold"), "orchard keeper: description names 3 gold, no glyphs above U+00FF")
+	_check(ascii_ok and String(j.description).contains(CoinGlyph.amount(3)), "orchard keeper: description names 3 and the coin, no other glyphs above U+00FF")
 	# Pay helper: literals from the spec (3 gold per hatch per copy, before Greed Token).
 	_check(RunData.orchard_keeper_pay(3, 1) == 9, "orchard keeper pay: 3 hatched, 1 copy = 9")
 	_check(RunData.orchard_keeper_pay(3, 2) == 18, "orchard keeper pay: 3 hatched, 2 copies = 18")
