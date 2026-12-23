@@ -113,6 +113,7 @@ const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
 # dozens of iterations from a single swap; 200 leaves ample headroom for legit
 # chains while preventing a freeze if a defer-gravity edge case ever loops.
 const MAX_CASCADE_ITERATIONS: int = 200
+const SHUFFLE_ATTEMPTS: int = 100       # tries before a shuffle falls back to a seeded move
 
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
@@ -1013,12 +1014,7 @@ func spawn_cotton_candy_tiles() -> void:
 			var tile = grid[x][y]
 			if tile != null and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				normal_tiles.append(tile)
-	var attempts: int = 0
-	while not BoardMatcher.has_valid_move(grid, include_squares) and attempts < 100:
-		for t in normal_tiles:
-			(t as Tile).set_type(randi() % NUM_TYPES)
-		attempts += 1
-	if not BoardMatcher.has_valid_move(grid, include_squares):
+	if not _shuffle_types(normal_tiles, include_squares):
 		_seed_or_crumble()
 	_strip_blackout_glass()
 
@@ -4407,23 +4403,42 @@ func _resolve_deadlock() -> void:
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null and not (grid[x][y] as Tile).is_stone:
 				tiles.append(grid[x][y])
-	# Shuffle types until a valid move exists. Normally terminates within a few
-	# attempts — with 6 colors on a 64-cell board, valid swaps are common. If
-	# max_attempts is exhausted (pathological RNG), fall through to a forced
-	# seed: place three same-type tiles in a known row so a valid move is
-	# guaranteed. Prevents a soft-lock where the player can't move.
-	var max_attempts: int = 100
-	var attempt: int = 0
-	while not BoardMatcher.has_valid_move(grid, include_squares) and attempt < max_attempts:
-		tiles.shuffle()
-		for i in range(tiles.size()):
-			tiles[i].set_type(randi() % NUM_TYPES)
-		attempt += 1
-	if not BoardMatcher.has_valid_move(grid, include_squares):
-		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
+	# If every attempt fails (pathological RNG), force a seed: three same-type
+	# tiles one swap from a match. Prevents a soft-lock where the player can't move.
+	if not _shuffle_types(tiles, include_squares):
+		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % SHUFFLE_ATTEMPTS)
 		_seed_or_crumble()
 	_strip_blackout_glass()
 	board_shuffled.emit()
+
+
+# Give `tiles` random types until the board has a valid move and no finished match
+# (#382). Normally the first attempt does. False when every attempt failed.
+func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
+	for attempt in range(SHUFFLE_ATTEMPTS):
+		for t in tiles:
+			(t as Tile).set_type(randi() % NUM_TYPES)
+		if _break_ready_matches(include_squares) and BoardMatcher.has_valid_move(grid, include_squares):
+			return true
+	return false
+
+
+# Re-roll the candies of finished matches until none is left, so a shuffled board
+# never shows a match that sits there unpopped (#382). `keep` lists cells to leave
+# alone, `pick` rolls a type (default: any). Wildcards and supers have no type of
+# their own to change, so a match made only of them and `keep` stays: returns false.
+func _break_ready_matches(include_squares: bool, keep: Array = [], pick: Callable = Callable()) -> bool:
+	for i in range(SHUFFLE_ATTEMPTS):
+		var matched: Array = BoardMatcher.find_all_matches(grid, include_squares)
+		var rolled: bool = false
+		for cell in matched:
+			var t: Tile = grid[cell.x][cell.y] as Tile
+			if not t.is_wildcard and not keep.has(cell):
+				t.set_type(pick.call() if pick.is_valid() else randi() % NUM_TYPES)
+				rolled = true
+		if not rolled:
+			return matched.is_empty()
+	return BoardMatcher.find_all_matches(grid, include_squares).is_empty()
 
 
 # Forces a valid swap by placing a specific 4-tile pattern: two same-type tiles side
@@ -4432,7 +4447,9 @@ func _resolve_deadlock() -> void:
 # so a seed always leaves the board solvable. Scans from the top-left (horizontal
 # pattern first, then vertical) for the first window whose four cells hold no stone,
 # cotton candy or bomb (those can't be swapped or retyped); on an ordinary board that
-# is the top-left window. Returns false when no such window exists.
+# is the top-left window. A window that leaves a finished match is passed over (#382):
+# a wildcard or super in or beside it can complete one. Returns false when no window
+# is left; the last one tried stays seeded, so there is still a move if any fitted.
 # Spawns a fresh tile at any of the seed cells that happens to be null. Jory
 # 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
 # but if a future code path leaves a null at one of the seed cells, set_type
@@ -4452,12 +4469,13 @@ func _seed_guaranteed_match() -> bool:
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
 				_ensure_tile_at(cells[3]).set_type(t)
-				return true
+				if _break_ready_matches(_effective_include_squares(), cells):
+					return true
 	return false
 
 
-# Seed a guaranteed match; when stones leave no room for a 4-cell seed anywhere, crumble
-# them first so the board can never soft-lock (#116).
+# Seed a guaranteed match; when stones leave no room for a clean 4-cell seed anywhere,
+# crumble them first so the board can never soft-lock (#116).
 func _seed_or_crumble() -> void:
 	if not _seed_guaranteed_match():
 		_crumble_all_stones()
