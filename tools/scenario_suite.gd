@@ -113,6 +113,10 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		_fx_seen = board._fx.pops
 		if board.busy:
 			fails.append("the board never settled after the swap")
+		if sc.get("end_round", false):   # #387: an open challenge holds the round
+			if not main.end_round_button.visible:
+				fails.append("no End round button after the swap")
+			main.end_round_button.pressed.emit()
 		if ends_round:
 			var waited_end: int = 0
 			while not main.round_over and waited_end < SETTLE_FRAME_LIMIT:
@@ -228,6 +232,7 @@ func run() -> int:
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
+		_report("play_on", "past the Score goal an open challenge keeps the round going; every way out is a win", await _run_play_on())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -1018,4 +1023,201 @@ func _run_call_hooks() -> Array[String]:
 	shop.queue_free()
 	await tree.process_frame
 	FeedbackOverlay.use_call_link(CallLink.new())
+	return fails
+
+
+# --- play_on (#387) ------------------------------------------------------------
+# Past the Score goal the round goes on while an accepted challenge is open,
+# through the real Main scene: real swaps, buttons and consumables. The challenge
+# is Bronze Super Activation with a target of 1, so plain matches never meet it
+# and a swap through a super does. Gold starts at 0 (no interest) and Bronze pays
+# 15g. Leftover swaps pay 10g for the first 5 and 1g after (#258): 20 left pay
+# 65g, 19 pay 64g, 18 pay 63g.
+
+const PLAY_ON_SWAP: Array = [Vector2i(5, 4), Vector2i(5, 5)]
+# Each keeps a spare move in the top left, so no deadlock shuffle follows the swap.
+const PLAY_ON_MATCH: Dictionary = {Vector2i(3, 4): 0, Vector2i(5, 5): 0, Vector2i(0, 0): 1, Vector2i(2, 1): 1}
+const PLAY_ON_SUPER: Dictionary = {Vector2i(3, 4): "*", Vector2i(5, 5): 0, Vector2i(0, 0): 1, Vector2i(2, 1): 1}
+
+
+# A round screen 10 points short of its real Score goal.
+func _play_on_main(setup: Dictionary = {}, boss: String = "") -> Node:
+	seed(SEED)
+	var sc: Dictionary = {"round": 1, "gold": 0,
+			"challenge": {"type": RunData.WIN_SUPER_ACTIVATION, "tier": 1}}
+	sc.merge(setup, true)
+	Scenarios.apply_setup(sc)
+	if boss != "":
+		RunData.ante_boss_id = boss
+	RunData.purchased_vouchers.append(Vouchers.VOUCHER_SKIP_TOKEN)
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = await _round_screen()
+	if RunData.challenge_type != "":
+		RunData.set_win_target(RunData.challenge_type, 1)
+	await _play_on_idle(main.board)
+	main.board.add_score(main.target_score - 10)
+	return main
+
+
+func _play_on_idle(board: Board) -> void:
+	var waited: int = 0
+	await tree.process_frame
+	while board.busy and waited < SETTLE_FRAME_LIMIT:
+		await tree.process_frame
+		waited += 1
+
+
+func _play_on_swap(main: Node, cells: Dictionary = PLAY_ON_MATCH) -> void:
+	main.board.deserialize(Scenarios.board_data({"cells": cells}))
+	await tree.process_frame
+	seed(SEED)
+	await main.board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
+
+
+# Starts a swap that makes no match on the base board and leaves it reverting.
+func _play_on_revert(main: Node) -> void:
+	main.board.deserialize(Scenarios.board_data({}))
+	main.board._try_swap(Vector2i(0, 0), Vector2i(1, 0))   # not awaited
+
+
+func _play_on_free(main: Node) -> void:
+	main.queue_free()
+	await tree.process_frame
+
+
+func _holding_problems(main: Node, label: String) -> Array[String]:
+	var fails: Array[String] = []
+	if main.round_over:
+		fails.append("%s: the round ended with the challenge still open" % label)
+	if not main.end_round_button.visible:
+		fails.append("%s: no End round button" % label)
+	if main.skip_token_button.visible:
+		fails.append("%s: Skip Token is still offered" % label)
+	return fails
+
+
+func _won_problems(main: Node, label: String, gold: int, paid_challenge: bool) -> Array[String]:
+	var fails: Array[String] = []
+	if not main.round_over or not main.won_this_round:
+		fails.append("%s: the round should have ended as a win (over %s, won %s)" % [label, main.round_over, main.won_this_round])
+		return fails
+	if main.end_round_button.visible:
+		fails.append("%s: End round is still shown" % label)
+	if gold >= 0 and RunData.gold != gold:
+		fails.append("%s: gold %d, want %d" % [label, RunData.gold, gold])
+	if main.result_label.text.contains("challenge done") != paid_challenge:
+		fails.append("%s: the challenge %s be paid: %s" % [label, "should" if paid_challenge else "should not", main.result_label.text])
+	if RunData.challenge_type != "":
+		fails.append("%s: the challenge was left on the run" % label)
+	return fails
+
+
+func _run_play_on() -> Array[String]:
+	var fails: Array[String] = []
+
+	# AC-1: the goal swap holds the round; the swap that does the challenge wins it.
+	var main: Node = await _play_on_main({"items": ["cherry_pick", "joker_polish"]})
+	await _play_on_swap(main)
+	fails.append_array(_holding_problems(main, "goal swap"))
+	if not main.hint_label.text.contains("End round"):
+		fails.append("goal swap: the hint does not say what to do: %s" % main.hint_label.text)
+	var button: Rect2 = main.end_round_button.get_global_rect()
+	if not main.get_viewport_rect().encloses(button):
+		fails.append("layout: End round is off screen: %s" % button)
+	for path in ["BoardWell", "UI/HintLabel", "UI/JokerPolishButton", "UI/ConsumableButtons/CherryPickButton",
+			"UI/QuitButton", "UI/DebugMenuButton", "UI/JokerSlots"]:
+		var other: Control = main.get_node(path)
+		if other.get_global_rect().intersects(button):
+			fails.append("layout: End round %s covers %s %s" % [button, path, other.get_global_rect()])
+	await _play_on_swap(main, PLAY_ON_SUPER)
+	fails.append_array(_won_problems(main, "challenge done", 63 + 15, true))
+	await _play_on_free(main)
+
+	# AC-1: or the swaps run out, still a win, and the missed challenge pays nothing.
+	main = await _play_on_main()
+	RunData.moves_remaining = 2
+	await _play_on_swap(main)
+	fails.append_array(_holding_problems(main, "one swap left"))
+	await _play_on_swap(main)
+	fails.append_array(_won_problems(main, "out of swaps", 0, false))
+	await _play_on_free(main)
+
+	# AC-2: End round keeps the leftover-swap gold. It waits for a moving board and
+	# puts away an armed consumable.
+	main = await _play_on_main({"items": ["detonator"]})
+	await _play_on_swap(main)
+	_play_on_revert(main)
+	main.end_round_button.pressed.emit()
+	if main.round_over:
+		fails.append("End round acted while the board was busy")
+	await _play_on_idle(main.board)
+	RunData.moves_remaining = 19
+	main.detonator_button.pressed.emit()
+	main.end_round_button.pressed.emit()
+	fails.append_array(_won_problems(main, "End round", 64, false))
+	if main.detonator_button.visible or RunData.count_consumable("detonator") != 1:
+		fails.append("End round: the armed Detonator should be put away unused (shown %s, owned %d)" % [main.detonator_button.visible, RunData.count_consumable("detonator")])
+	await _play_on_free(main)
+
+	# AC-3: no challenge, a challenge already done, and a boss round end as before.
+	main = await _play_on_main({"challenge": {}})
+	await _play_on_swap(main)
+	fails.append_array(_won_problems(main, "no challenge", 64, false))
+	await _play_on_free(main)
+	main = await _play_on_main()
+	RunData.add_win_progress(RunData.WIN_SUPER_ACTIVATION, 1)
+	await _play_on_swap(main)
+	fails.append_array(_won_problems(main, "challenge already done", 64 + 15, true))
+	await _play_on_free(main)
+	main = await _play_on_main({"round": 3}, Bosses.BOSS_TIGHT_DEADLINE)   # a Score boss
+	await _play_on_swap(main)
+	fails.append_array(_won_problems(main, "boss round", -1, false))
+	await _play_on_free(main)
+
+	# AC-4: Score Burst reaches the goal; Skip Token does nothing while holding.
+	main = await _play_on_main({"items": ["score_burst"]})
+	main.score_burst_button.pressed.emit()
+	fails.append_array(_holding_problems(main, "Score Burst"))
+	main.skip_token_button.pressed.emit()
+	if main.round_over or RunData.skip_tokens_used_this_ante != 0:
+		fails.append("Skip Token was spent while holding")
+	await _play_on_free(main)
+	# Score Burst while a matchless swap reverts: no swap follows to show the button.
+	main = await _play_on_main({"items": ["score_burst"]})
+	_play_on_revert(main)
+	main.score_burst_button.pressed.emit()
+	await _play_on_idle(main.board)
+	fails.append_array(_holding_problems(main, "Score Burst mid-revert"))
+	await _play_on_free(main)
+
+	# AC-4: a consumable reaches the goal, and a later one does the challenge.
+	main = await _play_on_main({"items": ["cherry_pick", "color_convert"]})
+	main.cherry_pick_button.pressed.emit()
+	main.board._handle_cherry_pick_click(Vector2i(0, 7))
+	await _play_on_idle(main.board)
+	fails.append_array(_holding_problems(main, "Cherry Pick"))
+	main.board.deserialize(Scenarios.board_data({"cells": PLAY_ON_SUPER}))
+	await tree.process_frame
+	main.board.arm_color_convert(0)
+	main.board._handle_color_convert_click(PLAY_ON_SWAP[0])
+	await _play_on_idle(main.board)
+	fails.append_array(_won_problems(main, "Color Convert does the challenge", 65 + 15, true))
+	await _play_on_free(main)
+
+	# AC-4: a round saved while holding comes back holding.
+	main = await _play_on_main()
+	await _play_on_swap(main)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(main._round_state()))
+	var score: int = main.board.score
+	await _play_on_free(main)
+	RunData.set_saved_round_state(saved)
+	main = await _round_screen()
+	await _play_on_idle(main.board)
+	fails.append_array(_holding_problems(main, "reload"))
+	if main.board.score != score or RunData.moves_remaining != 19 or not RunData.challenge_open():
+		fails.append("reload: score %d (want %d), swaps %d (want 19), challenge open %s" % [main.board.score, score, RunData.moves_remaining, RunData.challenge_open()])
+	main.end_round_button.pressed.emit()
+	fails.append_array(_won_problems(main, "End round after reload", 64, false))
+	await _play_on_free(main)
+	RunData.start_new_run()
 	return fails

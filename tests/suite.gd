@@ -586,10 +586,12 @@ func _test_challenges() -> void:
 	_check(RunData.tracks_win(RunData.WIN_LONG_MATCH) and RunData.tracks_win(RunData.WIN_SCORE), "challenge: tracks_win both")
 	_check(not RunData.tracks_win(RunData.WIN_JELLY), "challenge: other types not tracked")
 	_check(not RunData.challenge_met(), "challenge: not met at 0")
+	_check(RunData.challenge_open(), "challenge: unfinished one is open (#387)")
 	_check(RunData.challenge_hud_text().find("Silver") != -1, "challenge: HUD names the tier")
 	var need: int = RunData.win_target(RunData.WIN_LONG_MATCH)
 	RunData.add_win_progress(RunData.WIN_LONG_MATCH, need)
 	_check(RunData.challenge_met(), "challenge: met at target")
+	_check(not RunData.challenge_open(), "challenge: a met one is not open (#387)")
 
 	# Settling pays gold (Greed Token applies), clears, and a second call pays nothing.
 	RunData.gold = 0
@@ -637,6 +639,7 @@ func _test_challenges() -> void:
 	_check(RunData.pending_challenge_type == "", "challenge: pending cleared")
 	RunData.clear_challenge()
 	_check(not RunData.win_state.has(RunData.WIN_JELLY), "challenge: clear drops its win_state entry")
+	_check(not RunData.challenge_open(), "challenge: none accepted is not open (#387)")
 
 	# Round advance drops a leftover challenge.
 	RunData.apply_challenge(RunData.WIN_JELLY, 1)
