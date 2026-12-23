@@ -18,8 +18,6 @@ var _shop_checks: bool = false  # also run the wider_selection_shop check (#143)
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
-
-
 func _init(t: SceneTree) -> void:
 	tree = t
 
