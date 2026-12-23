@@ -193,6 +193,9 @@ var stone_hp_override: int = 0
 # and "geode_kind", never saved.
 var geode_chance_override: float = -1.0
 var geode_kind_override: String = ""
+# Test hook (#391): a SeedData kind that replaces every hatch roll. Read from
+# board_state "seed_hatch", never saved.
+var seed_hatch_override: String = ""
 # Gold Seam (#119): -1 = real chance; 0..1 forces each roll's chance. Read from
 # board_state "stone_gold_chance" (only with a Gold Seam owned), never saved.
 var stone_gold_chance_override: float = -1.0
@@ -377,7 +380,7 @@ func _ready() -> void:
 	jelly_badges.board = self
 	jelly_badges.z_index = 2
 	add_child(jelly_badges)
-	# Seed layer (#111): soil + sprout under the candies, timer badge above.
+	# Seed layer (#111): soil under the candies, rarity frame + growth icon above (#391).
 	var seed_under := SeedLayer.new()
 	seed_under.name = "SeedLayer"
 	seed_under.board = self
@@ -3501,7 +3504,10 @@ func _water_seeds(cleared_cells: Array) -> Array:
 	var blast: Dictionary = {}
 	for h in hatched:
 		var cell: Vector2i = h.cell
-		var res: Dictionary = SeedData.grant(SeedData.roll_hatch(str(h.rarity)))
+		var roll: Dictionary = SeedData.roll_hatch(str(h.rarity))
+		if seed_hatch_override != "":
+			roll["kind"] = seed_hatch_override
+		var res: Dictionary = SeedData.grant(roll)
 		match str(res.kind):
 			"explosion_small", "explosion_big":
 				for c in SeedData.explosion_cells(cell, str(res.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
@@ -3510,9 +3516,20 @@ func _water_seeds(cleared_cells: Array) -> Array:
 				res = _hatch_super(res)
 		if RunData.has_active_joker("orchard_keeper"):
 			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
+		_show_hatch(cell, res)
 		seed_hatched.emit(cell, res)
 	_refresh_seed_overlay()
 	return blast.keys()
+
+
+# What the hatch gave, over the seed's cell (#391). Decoration only.
+func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
+	if _fx == null:
+		return
+	_fx.reward_popup(_grid_to_pos(cell.x, cell.y), SeedData.hatch_text(res),
+			SeedLayer.RARITY_COLORS.get(str(res.get("rarity", "")), SeedLayer.RARITY_COLORS["common"]))
+	if res.has("cell"):   # the candy a super hatch promoted
+		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
 # Hatched super (#111): promote a random plain candy to a super carrying the
@@ -4139,6 +4156,7 @@ func deserialize(data: Dictionary) -> void:
 	stone_hp_override = int(data.get("stone_hp", 0))
 	geode_chance_override = float(data.get("geode_chance", -1.0))
 	geode_kind_override = str(data.get("geode_kind", ""))
+	seed_hatch_override = str(data.get("seed_hatch", ""))
 	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()

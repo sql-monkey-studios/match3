@@ -118,6 +118,19 @@ static func all() -> Array:
 	for cx in range(8):
 		for cy in range(8):
 			lightning_cap_charged.append(Vector2i(cx, cy))
+	# Seeds (#391): a match on the top row, so nothing near the seeds in rows 3, 5
+	# and 7 ever clears and every growth icon stays as laid out. One row per rarity,
+	# stages 0 to 3 left to right, over all six candy colors.
+	# The 1s are a spare move, so no deadlock shuffle follows the swap.
+	var growth_board: Dictionary = {Vector2i(3, 0): 0, Vector2i(4, 0): 0, Vector2i(5, 1): 0, Vector2i(6, 0): 4,
+			Vector2i(0, 0): 1, Vector2i(1, 0): 1, Vector2i(2, 1): 1}
+	var growth_seeds: Array = []
+	var growth_cells: Array = []
+	for row in [[3, "common", [6, 4, 3, 1]], [5, "uncommon", [10, 7, 4, 2]], [7, "rare", [15, 10, 6, 2]]]:
+		for i in range(4):
+			var gx: int = [0, 2, 5, 7][i]
+			growth_seeds.append([gx, row[0], row[1], row[2][i]])
+			growth_cells.append(Vector2i(gx, row[0]))
 	# Glass (#122): every candy glass, so one swap chains to the cap.
 	var all_cells: Array = lightning_cap_charged
 	return [
@@ -612,7 +625,7 @@ static func all() -> Array:
 		{
 			"name": "geode_seed_drop",
 			"about": "Geode: a broken stone leaves a common seed in its cell (#120).",
-			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a seed with timer 6 stays in that cell while candies fill it.",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a new seed stays in that cell while candies fill it.",
 			"jokers": [],
 			"items": ["geode"],
 			"cells": geode_board,
@@ -766,6 +779,40 @@ static func all() -> Array:
 			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
 			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
 			"expect_bombs": {Vector2i(3, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "seed_hatch_gold",
+			"about": "Seeds: a finished common seed says what it gave (#391).",
+			"try": "Make the highlighted swap: the seed above the match hatches and '+5 gold' shows over it and in the hint.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
+			"expect_seeds": [],
+		},
+		{
+			"name": "seed_growth_stages",
+			"about": "Seeds: the four growth icons in all three rarities, over the candies (#391).",
+			"try": "Look at rows 4, 6 and 8 (common, uncommon, rare): seed, shoot, sprout, bud from left to right.",
+			"jokers": [],
+			"cells": growth_board,
+			"board_state": {"seeds": growth_seeds},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": growth_cells,
+		},
+		{
+			"name": "seed_hatch_joker",
+			"about": "Seeds: a rare seed hatches a joker, shown on the board and in the joker row (#391).",
+			"try": "Make the highlighted swap: the joker's name shows over the seed and in the hint, and it takes the first joker slot.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "joker", "seeds": [[4, 3, "rare", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": [],
 			"expect_no_holes": true,
 		},
 	]

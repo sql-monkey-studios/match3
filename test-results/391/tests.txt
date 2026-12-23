@@ -1,0 +1,154 @@
+PASS lines: 1991
+1991 passed, 0 failed
+PASS  pick_different_boss: deterministic with seed
+PASS  blast + lightning: a charged candy in the middle of a blast still fires (20 seeds)
+PASS  stone: no seed window on a checkerboard of stones
+PASS  stone: seed succeeds on an open board
+PASS  stone: seed uses the top-left window on an open board
+PASS  stone: a seed window skips cells holding a stone
+PASS  stone: the seed leaves a stone untouched
+PASS  glass wave: shard cells peel jelly, water seeds and clear cotton candy
+PASS  geode: a seed drop plants a fresh common seed and leaves the cell to gravity
+PASS  geode: seed drops are counted
+PASS  geode: a cell that already holds a seed gets glass and keeps its seed
+PASS  geode save: the glass candy and the seeds round-trip
+PASS  geode: glass and seeds are picked about evenly
+PASS  geode: scenario geode_seed_drop owns the item
+PASS  seed: timers are 6 / 10 / 15 by rarity
+PASS  seed: many cleared cells in one wave water once
+PASS  seed: diagonal and distant clears do not water
+PASS  seed: an orthogonal neighbour waters
+PASS  seed: timer 0 hatches and the seed leaves the layer
+PASS  seed: hatch rolls stay inside the rarity's pool
+PASS  seed: gold hatch pays gold
+PASS  seed: consumable hatch adds a consumable
+PASS  seed: joker hatch fills a slot
+PASS  seed: joker hatch with every slot full pays gold instead
+PASS  seed: explosion footprints are 3x3 / 5x5, clipped to the board
+PASS  seed: one seed per cell
+PASS  seed: a wave waters the Board seed once and a big blast does not destroy it
+PASS  seed: layer survives a mid-round save
+PASS  seed: an old save with no seeds loads clean
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: common hatches roll gold or a 3x3 explosion
+PASS  seed: each hatch gets a reward popup with its own text
+PASS  seed: each reward popup sits on its seed's cell
+PASS  seed: a gold hatch has no sparkles
+PASS  seed: the forced hatch is never saved
+PASS  seed: an old save loads with no forced hatch
+PASS  seed: a super hatch sparkles on the candy it promoted
+PASS  seed: super hatch with no shape joker leaves a wildcard
+PASS  seed: super hatch with a shape joker carries its effect
+PASS  seed stage: common at timer 6 is 0
+PASS  seed stage: common at timer 5 is 0
+PASS  seed stage: common at timer 4 is 1
+PASS  seed stage: common at timer 3 is 2
+PASS  seed stage: common at timer 2 is 2
+PASS  seed stage: common at timer 1 is 3
+PASS  seed stage: uncommon at timer 10 is 0
+PASS  seed stage: uncommon at timer 8 is 0
+PASS  seed stage: uncommon at timer 7 is 1
+PASS  seed stage: uncommon at timer 6 is 1
+PASS  seed stage: uncommon at timer 5 is 2
+PASS  seed stage: uncommon at timer 3 is 2
+PASS  seed stage: uncommon at timer 2 is 3
+PASS  seed stage: uncommon at timer 1 is 3
+PASS  seed stage: rare at timer 15 is 0
+PASS  seed stage: rare at timer 12 is 0
+PASS  seed stage: rare at timer 11 is 1
+PASS  seed stage: rare at timer 8 is 1
+PASS  seed stage: rare at timer 7 is 2
+PASS  seed stage: rare at timer 4 is 2
+PASS  seed stage: rare at timer 3 is 3
+PASS  seed stage: rare at timer 1 is 3
+PASS  seed stage: common at timer 99 is 0
+PASS  seed stage: common at timer 0 is 3
+PASS  seed stage: mythic at timer 6 is 0
+PASS  seed stage: mythic at timer 1 is 3
+PASS  seed text: +5 gold
+PASS  seed text: +80 gold instead of a joker
+PASS  seed text: +1 Cherry Pick
+PASS  seed text: New item: Geode
+PASS  seed text: New joker: Mirror
+PASS  seed text: Explosion!
+PASS  seed text: Big explosion!
+PASS  seed text: Super candy!
+PASS  seed text: Wildcard candy!
+PASS  seed text: No candy to upgrade
+PASS  seed text: no glyph above U+00FF in any reward name
+PASS  seed packet common: consumable catalog entry with its rarity
+PASS  seed packet common: pricier than the rarity below
+PASS  seed packet common: shows its rarity in name and description
+PASS  seed packet uncommon: consumable catalog entry with its rarity
+PASS  seed packet uncommon: pricier than the rarity below
+PASS  seed packet uncommon: shows its rarity in name and description
+PASS  seed packet rare: consumable catalog entry with its rarity
+PASS  seed packet rare: pricier than the rarity below
+PASS  seed packet rare: shows its rarity in name and description
+PASS  seed packet: arming picks the clicked rarity
+PASS  seed packet: plants a rare seed on an empty cell
+PASS  seed packet: one packet consumed, disarmed, signal emitted
+PASS  seed packet: refuses a cell that already has a seed, packet kept and still armed
+PASS  seed packet: refuses a cell with jelly, packet kept and still armed
+PASS  seed packet: re-aim to an empty cell plants a common seed and consumes the packet
+PASS  seed packet: cannot arm without owning one
+PASS  gardener: no seeds without the joker
+PASS  gardener: stops at the seed cap
+PASS  gardener: no seed past the cap
+PASS  gardener: planted seeds are common
+PASS  shuffle (seed): never the Blackout color (#385)
+PASS  shuffle (seed): no ready match is left
+PASS  shuffle (seed): there is a valid move
+PASS  shuffle (seed): special candies stay as they were
+PASS  shuffle (seed supers): never the Blackout color (#385)
+PASS  shuffle (seed supers): no ready match is left
+PASS  shuffle (seed supers): there is a valid move
+PASS  shuffle (seed supers): special candies stay as they were
+PASS  shuffle (seed walled super): the test board starts with no move
+PASS  shuffle (seed walled super): never the Blackout color (#385)
+PASS  shuffle (seed walled super): no ready match is left
+PASS  shuffle (seed walled super): there is a valid move
+PASS  shuffle (seed walled super): special candies stay as they were
+PASS  shuffle (seed walled blackout): never the Blackout color (#385)
+PASS  shuffle (seed walled blackout): no ready match is left
+PASS  shuffle (seed walled blackout): there is a valid move
+PASS  shuffle (seed walled blackout): special candies stay as they were
