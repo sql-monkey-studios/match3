@@ -228,6 +228,7 @@ func run() -> int:
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
+		_report("covered_hover", "nothing in the shop lights up under the Feedback window or the Glossary", await _run_covered_hover())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
@@ -670,6 +671,57 @@ func _consumable_button(main: Node, id: String) -> Button:
 
 # Every joker (and its Negative variant), item and voucher whose text does not fit
 # its card, shown one by one in card `slot` of an open shop.
+# --- covered_hover (#431) --------------------------------------------------------
+# The mouse rests on an upgrade card, then on a joker. Each lights up, stops while a
+# pop-up is open over the shop, and lights up again once it closes.
+
+func _run_covered_hover() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1, "jokers": ["edge_case"]})
+	RunData.gold = 50
+	RunData.set_shop_state(["relay", "reshuffle", "mult_circle", ""], 0, [{}, {}, {}, {}], ["blast", "spark", "lightning"])
+	var shop: Node = await _open_shop()
+	var glossary: Array = []
+	var popups: Dictionary = {
+		"Feedback": [FeedbackOverlay._open_modal, FeedbackOverlay._close_modal],
+		"Glossary": [func(): glossary.append(GameUI.open_text_modal(shop, "Glossary", "text")), func(): glossary.pop_back().queue_free()],
+	}
+	var card: Control = shop._upgrade_cards[0].root
+	var slot: Control = shop._joker_hud._slots_root.get_node("Slot1")
+	for target in [card, slot]:
+		var what: String = "upgrade card" if target == card else "joker"
+		var at: Vector2 = target.get_global_rect().position + Vector2(8, 8)
+		var frame: Panel = target.get_node("HoverFrame")
+		if not await _lit(shop, at, frame):
+			fails.append("the %s does not light up under the mouse" % what)
+		for popup in popups:
+			popups[popup][0].call()
+			await tree.process_frame
+			if await _lit(shop, at, frame):
+				fails.append("the %s lights up under the %s window" % [what, popup])
+			if target == slot and shop.joker_tooltip.visible:
+				fails.append("the joker tooltip shows under the %s window" % popup)
+			popups[popup][1].call()
+			await tree.process_frame
+			if not await _lit(shop, at, frame):
+				fails.append("the %s stays dark after the %s window closed" % [what, popup])
+	_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
+	await _close_shop(shop)
+	RunData.start_new_run()
+	return fails
+
+
+# Headless, get_mouse_position() never moves, so the shop's two hover functions get the
+# position from here. What the mouse is over does follow the events.
+func _lit(shop: Node, at: Vector2, frame: Panel) -> bool:
+	for step in [Vector2.ZERO, Vector2.ONE]:
+		_mouse(InputEventMouseMotion.new(), at + step)
+		await tree.process_frame
+	shop._update_upgrade_hover(at)
+	shop._joker_hud.update_hover(at)
+	return frame.visible
+
+
 # --- juice (#369) --------------------------------------------------------------
 # The same swaps with and without effects must end on the same board and score.
 
