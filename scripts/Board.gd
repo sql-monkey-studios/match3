@@ -4398,13 +4398,15 @@ func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
 func _break_ready_matches(include_squares: bool, keep: Array = [], pick: Callable = Callable()) -> bool:
 	for i in range(SHUFFLE_ATTEMPTS):
 		var matched: Array = BoardMatcher.find_all_matches(grid, include_squares)
-		if matched.is_empty():
-			return true
+		var rolled: bool = false
 		for cell in matched:
 			var t: Tile = grid[cell.x][cell.y] as Tile
 			if not t.is_wildcard and not keep.has(cell):
 				t.set_type(pick.call() if pick.is_valid() else randi() % NUM_TYPES)
-	return false
+				rolled = true
+		if not rolled:
+			return matched.is_empty()
+	return BoardMatcher.find_all_matches(grid, include_squares).is_empty()
 
 
 # Forces a valid swap by placing a specific 4-tile pattern: two same-type tiles side
@@ -4413,7 +4415,9 @@ func _break_ready_matches(include_squares: bool, keep: Array = [], pick: Callabl
 # so a seed always leaves the board solvable. Scans from the top-left (horizontal
 # pattern first, then vertical) for the first window whose four cells hold no stone,
 # cotton candy or bomb (those can't be swapped or retyped); on an ordinary board that
-# is the top-left window. Returns false when no such window exists.
+# is the top-left window. A window that leaves a finished match is passed over (#382):
+# a wildcard or super in or beside it can complete one. Returns false when no window
+# is left; the last one tried stays seeded, so there is still a move if any fitted.
 # Spawns a fresh tile at any of the seed cells that happens to be null. Jory
 # 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
 # but if a future code path leaves a null at one of the seed cells, set_type
@@ -4433,13 +4437,13 @@ func _seed_guaranteed_match() -> bool:
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
 				_ensure_tile_at(cells[3]).set_type(t)
-				_break_ready_matches(_effective_include_squares(), cells)
-				return true
+				if _break_ready_matches(_effective_include_squares(), cells):
+					return true
 	return false
 
 
-# Seed a guaranteed match; when stones leave no room for a 4-cell seed anywhere, crumble
-# them first so the board can never soft-lock (#116).
+# Seed a guaranteed match; when stones leave no room for a clean 4-cell seed anywhere,
+# crumble them first so the board can never soft-lock (#116).
 func _seed_or_crumble() -> void:
 	if not _seed_guaranteed_match():
 		_crumble_all_stones()

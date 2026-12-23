@@ -6205,7 +6205,7 @@ func _test_shuffle_no_ready_match() -> void:
 	var saved_blackout: int = RunData.blackout_color
 	var saved_win: String = RunData.win_condition_type
 	RunData.win_condition_type = RunData.WIN_SCORE
-	for case in ["plain", "squares", "blackout", "blockers", "seed", "cotton start", "reshuffle", "reshuffle blackout"]:
+	for case in ["plain", "squares", "blackout", "blockers", "seed", "seed supers", "seed walled super", "cotton start", "reshuffle", "reshuffle blackout"]:
 		RunData.joker_slots = ["shape_square"] if case == "squares" else []
 		RunData.blackout_color = 5 if case.contains("blackout") else -1
 		var ready_left: int = 0
@@ -6220,9 +6220,18 @@ func _test_shuffle_no_ready_match() -> void:
 					(b.grid[c.x][c.y] as Tile).set_stone(true, 2)
 				(b.grid[3][4] as Tile).set_cotton_candy(true)
 				(b.grid[6][2] as Tile).set_bomb(5)
+			if case == "seed supers":   # on the first two seed windows and in the open
+				for c in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 4)]:
+					(b.grid[c.x][c.y] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			if case == "seed walled super":   # stones leave one window, and the super would finish it
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
+							(b.grid[x][y] as Tile).set_stone(true, 2)
+				(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
 			seed(1000 + i)
 			match case:
-				"seed":
+				"seed", "seed supers":
 					for x in range(Board.GRID_WIDTH):
 						for y in range(Board.GRID_HEIGHT):
 							(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
