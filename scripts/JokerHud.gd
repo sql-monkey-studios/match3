@@ -360,7 +360,15 @@ func slot_index_at(pos: Vector2) -> int:
 
 # Drive tooltip hover/sticky state. Call every frame from owner's _process.
 func update_tooltip() -> void:
-	var mouse_pos: Vector2 = _viewport.get_mouse_position()
+	update_hover(_viewport.get_mouse_position())
+
+
+func update_hover(mouse_pos: Vector2) -> void:
+	if _drag_from < 0 and GameUI.is_covered(_slots_root):   # a pop-up is open over the row (#431)
+		_show_frames(-1, AeroTheme.color(HOVER_TOKEN))
+		if _tooltip_index != -1:
+			hide_tooltip()
+		return
 	if _update_drag_and_hover(mouse_pos):
 		return
 	if not _enabled:

@@ -299,3 +299,18 @@ static func glossary_text() -> String:
 		+ "[b]First Strike[/b] — Boosts the first scored wave of the round, once per round.\n"
 		+ "[b]Compound Sweetness[/b] — Adds a small bonus per cascade wave index, up to wave 5.\n"
 	)
+
+
+# True while the mouse is on a control of a canvas layer above `c`'s, such as a pop-up
+# over it. Every pop-up has its own layer. Hover code that compares rectangles instead
+# of using mouse signals must ask this first (#431).
+static func is_covered(c: Control) -> bool:
+	if not c.is_inside_tree():
+		return false
+	var hovered: Control = c.get_viewport().gui_get_hovered_control()
+	return hovered != null and _layer_of(hovered) > _layer_of(c)
+
+
+static func _layer_of(c: Control) -> int:
+	var layer: CanvasLayer = c.get_canvas_layer_node()
+	return layer.layer if layer != null else 0
