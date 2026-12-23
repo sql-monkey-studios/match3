@@ -28,8 +28,9 @@ const FEEDBACK_ENABLED: bool = true
 # is empty, and is retired with /tf.
 const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/feedback/match3"
 # What the hub accepts (claude-hive hub/src/server/feedback.ts parseReport).
+# The hub keeps up to 8000 characters of context; 6000 keeps the body under its 16 KB.
 const HIVE_TEXT_MAX: int = 1000
-const HIVE_CONTEXT_MAX: int = 700
+const HIVE_CONTEXT_MAX: int = 6000
 const HIVE_NAME_MAX: int = 40
 # A stalled hub must not leave the modal on "Sending..." forever.
 const REQUEST_TIMEOUT_SECONDS: float = 15.0
