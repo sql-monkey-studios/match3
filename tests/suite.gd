@@ -77,6 +77,7 @@ func run() -> int:
 	_test_geode()
 	_test_gold_seam()
 	_test_seeds()
+	_test_seed_reward_text()
 	_test_seed_packets()
 	_test_gardener()
 	_test_charger()
@@ -1929,6 +1930,50 @@ func _test_aero_fx() -> void:
 	fx.score_popup(Vector2(0, 0), 0)
 	_check(fx._popups.size() == 2, "fx: no popup for a wave that scored nothing")
 	fx.free()
+	# Seed rewards (#391): their own list, clear of each other and of the scores.
+	seed(7)
+	want = randi()
+	seed(7)
+	fx = AeroFx.new()
+	fx.reward_popup(Vector2(300, 300), "+5 gold", Color.GREEN)
+	for i in range(10):
+		fx.score_popup(Vector2(300, 300), 100 + i)
+	_check(fx._rewards.size() == 1 and fx._rewards[0].get_meta("text") == "+5 gold", "fx: a long cascade's scores do not evict a reward")
+	_check(fx.count() == 1 + AeroFx.MAX_POPUPS, "fx: the count includes rewards")
+	fx.free()
+	fx = AeroFx.new()
+	for i in range(20):
+		fx.reward_popup(Vector2(100, 100), "New joker: %d" % i, Color.GREEN)
+	_check(fx._rewards.size() == AeroFx.MAX_REWARDS and fx._rewards.back().get_meta("text") == "New joker: 19", "fx: rewards stop at their cap, newest kept")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx._sparkles.size() == 1 and fx.pops == 0, "fx: a sparkle on its own counts no popped candy")
+	_check(randi() == want, "fx: rewards leave the game's random numbers alone")
+	randomize()
+	fx.free()
+	fx = AeroFx.new()
+	var long_text: String = "New joker: A Very Long Joker Name Indeed, Longer Than Any Catalog Entry"
+	for x in [0.0, 576.0]:
+		fx.reward_popup(Vector2(x, 0.0), long_text, Color.GREEN)
+	for r in fx._rewards:
+		var at: Vector2 = r.position
+		var half: float = r.get_meta("half")
+		_check(half > 100.0 and at.x - half >= 0.0 and at.x + half <= AeroFx.AREA and at.y >= 0.0 and at.y <= AeroFx.AREA,
+			"fx: a long reward stays on the board", "%s half %.0f" % [at, half])
+	fx.free()
+	fx = AeroFx.new()
+	fx.score_popup(Vector2(300, 300), 60)
+	fx.reward_popup(Vector2(300, 300), "+80 gold instead of a joker", Color.GREEN)
+	fx.reward_popup(Vector2(300, 300), "New joker: Mirror", Color.GREEN)
+	fx.score_popup(Vector2(420, 300), 90)
+	var all: Array = fx._popups + fx._rewards
+	var clear: bool = true
+	for i in range(all.size()):
+		for j in range(i + 1, all.size()):
+			var gap: Vector2 = (all[i].position - all[j].position).abs()
+			if gap.x < float(all[i].get_meta("half")) + float(all[j].get_meta("half")) and gap.y < AeroFx.POPUP_GAP:
+				clear = false
+	_check(clear, "fx: rewards and scores in one place don't overprint")
+	fx.free()
 	fx = AeroFx.new()
 	Settings.set_reduce_motion(true)
 	Settings.clear_cache()
@@ -1937,6 +1982,10 @@ func _test_aero_fx() -> void:
 	_check(fx.count() == 0, "fx: Reduce motion stops the pops and sparkles")
 	fx.score_popup(Vector2(100, 100), 50)
 	_check(fx.count() == 1, "fx: Reduce motion keeps the score")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx.count() == 1, "fx: Reduce motion stops the reward sparkles")
+	fx.reward_popup(Vector2(100, 100), "+5 gold", Color.GREEN)
+	_check(fx.count() == 2 and fx._rewards.size() == 1, "fx: Reduce motion keeps the reward")
 	fx.free()
 	DirAccess.remove_absolute(Settings.path)
 	Settings.path = real_path
@@ -3975,6 +4024,35 @@ func _test_seeds() -> void:
 			if cells.size() != 9:
 				ok = false
 	_check(ok and blasts > 0 and blasts < 40, "seed: common hatches roll gold or a 3x3 explosion")
+	# Rewards on screen (#391): one popup per hatch, at the seed, saying what it gave.
+	var fx := AeroFx.new()
+	b._fx = fx
+	b.deserialize({"grid": [], "jelly": [], "seed_hatch": "gold",
+			"seeds": [[1, 1, "common", 1], [5, 5, "uncommon", 1]]})
+	b.grid = _grid([])
+	b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
+	var shown: Array = fx._rewards.map(func(r): return r.get_meta("text"))
+	_check(shown == ["+5 gold", "+10 gold"], "seed: each hatch gets a reward popup with its own text", str(shown))
+	_check(fx._sparkles.is_empty(), "seed: a gold hatch has no sparkles")
+	_check(not b.serialize().has("seed_hatch"), "seed: the forced hatch is never saved")
+	b.deserialize({"grid": [], "jelly": []})
+	_check(b.seed_hatch_override == "", "seed: an old save loads with no forced hatch")
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+	b.seed_hatch_override = "super"
+	b._water_seeds([Vector2i(1, 1)])
+	var promoted: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b.grid[x][y] as Tile).is_wildcard:
+				promoted.append(b._grid_to_pos(x, y))
+	_check(fx._rewards.back().get_meta("text") == "Wildcard candy!" and promoted.size() == 1 and fx._sparkles.size() == 1
+			and fx._sparkles[0].position == promoted[0], "seed: a super hatch sparkles on the candy it promoted")
+	b.seed_hatch_override = ""
+	b._fx = null
+	fx.free()
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])
@@ -3999,6 +4077,44 @@ func _test_seeds() -> void:
 	RunData.joker_slots = saved_jokers
 	RunData.bonus_joker_slots = saved_bonus
 	RunData.consumables = saved_cons
+
+
+# Seeds (#391): which growth icon shows, and what a hatch says it gave.
+func _test_seed_reward_text() -> void:
+	# [rarity, timer, stage], both edges of every run in the plan's table.
+	var table: Array = [
+		["common", 6, 0], ["common", 5, 0], ["common", 4, 1], ["common", 3, 2], ["common", 2, 2], ["common", 1, 3],
+		["uncommon", 10, 0], ["uncommon", 8, 0], ["uncommon", 7, 1], ["uncommon", 6, 1], ["uncommon", 5, 2], ["uncommon", 3, 2], ["uncommon", 2, 3], ["uncommon", 1, 3],
+		["rare", 15, 0], ["rare", 12, 0], ["rare", 11, 1], ["rare", 8, 1], ["rare", 7, 2], ["rare", 4, 2], ["rare", 3, 3], ["rare", 1, 3],
+		["common", 99, 0], ["common", 0, 3], ["mythic", 6, 0], ["mythic", 1, 3],
+	]
+	for row in table:
+		_check(SeedData.growth_stage(row[0], row[1]) == row[2], "seed stage: %s at timer %d is %d" % row,
+			str(SeedData.growth_stage(row[0], row[1])))
+	var texts: Array = [
+		[{"kind": "gold", "gold": 5}, "+5 gold"],
+		[{"kind": "gold", "gold": 80, "from_joker": true}, "+80 gold instead of a joker"],
+		[{"kind": "consumable", "id": "cherry_pick"}, "+1 Cherry Pick"],
+		[{"kind": "item", "id": "geode"}, "New item: Geode"],
+		[{"kind": "joker", "id": "mirror"}, "New joker: Mirror"],
+		[{"kind": "explosion_small"}, "Explosion!"],
+		[{"kind": "explosion_big"}, "Big explosion!"],
+		[{"kind": "super", "cell": Vector2i(1, 1)}, "Super candy!"],
+		[{"kind": "super", "cell": Vector2i(1, 1), "wildcard": true}, "Wildcard candy!"],
+		[{"kind": "super"}, "No candy to upgrade"],
+	]
+	for row in texts:
+		_check(SeedData.hatch_text(row[0]) == row[1], "seed text: %s" % row[1], SeedData.hatch_text(row[0]))
+	# Web safe: no name a hatch can print goes past Latin-1.
+	var wide: Array = []
+	for pair in [["item", Items.catalog()], ["joker", Jokers.catalog()]]:
+		for entry in pair[1]:
+			var text: String = SeedData.hatch_text({"kind": pair[0], "id": entry.id})
+			for ch in text:
+				if ch.unicode_at(0) > 0xFF:
+					wide.append(text)
+					break
+	_check(wide.is_empty(), "seed text: no glyph above U+00FF in any reward name", str(wide))
 
 
 # Seed Packet consumables (#112): arm, click an empty cell, plant a seed of the packet's rarity.

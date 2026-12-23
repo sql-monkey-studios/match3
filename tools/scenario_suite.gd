@@ -229,6 +229,7 @@ func run() -> int:
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
+		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
@@ -597,6 +598,70 @@ func _hover_tooltip(c: Control) -> Rect2:
 	return Rect2()
 
 
+# --- seed_hud (#391) -----------------------------------------------------------
+# A real swap in the real Main scene hatches a seed. What Main shows is read at
+# the moment of the hatch, not after something else has refreshed the screen.
+
+func _run_seed_hud() -> Array[String]:
+	var fails: Array[String] = []
+	for case in [["joker", "rare"], ["consumable", "uncommon"]]:
+		var kind: String = case[0]
+		var sc: Dictionary = Scenarios.by_name("seed_hatch_joker").duplicate(true)
+		sc.board_state = {"seed_hatch": kind, "seeds": [[4, 3, case[1], 1]]}
+		seed(SEED)
+		Scenarios.apply_setup(sc)
+		RunData.animation_speed_multiplier = 0.01
+		var main: Node = await _round_screen()
+		await _play_on_idle(main.board)
+		main.target_score = 1 << 30
+		main.board.deserialize(Scenarios.board_data(sc))
+		await tree.process_frame
+		if main.board.get_node("SeedBadgeLayer").z_index <= 0:
+			fails.append("the seed icons are not drawn over the candies")
+		var seen: Array = []
+		# Connected after Main's own handler, so this reads what it left.
+		main.board.seed_hatched.connect(func(_cell: Vector2i, res: Dictionary):
+			var button: Button = _consumable_button(main, str(res.get("id", "")))
+			seen.append({"res": res, "hint": main.hint_label.text,
+					"slot": (main.joker_slots_root.get_node("Slot1/NameLabel") as Label).text,
+					"button": button != null and button.visible}))
+		seed(SEED)
+		await main.board._try_swap(sc.swap[0], sc.swap[1])
+		await _play_on_idle(main.board)
+		if seen.size() != 1 or str(seen[0].res.kind) != kind:
+			fails.append("%s: want one %s hatch, got %s" % [kind, kind, str(seen)])
+		else:
+			var got: Dictionary = seen[0]
+			var want_hint: String = "Seed hatched: %s" % SeedData.hatch_text(got.res)
+			if got.hint != want_hint:
+				fails.append("%s: the hint reads '%s', want '%s'" % [kind, got.hint, want_hint])
+			if kind == "joker" and got.slot != str(Jokers.by_id(str(got.res.id)).name):
+				fails.append("joker: the first joker slot shows '%s' after hatching %s" % [got.slot, got.res.id])
+			if kind == "consumable" and not got.button:
+				fails.append("consumable: no button for the hatched %s" % got.res.id)
+		if kind == "consumable":
+			# Which consumable the seed gives is random, so announce every one it can.
+			for it in Items.catalog():
+				if it.category != "consumable" or it.rarity != SeedData.UNCOMMON:
+					continue
+				RunData.consumables = [it.id]
+				main.board.seed_hatched.emit(Vector2i.ZERO, {"kind": "consumable", "id": it.id})
+				var button: Button = _consumable_button(main, str(it.id))
+				if button == null or not button.visible:
+					fails.append("consumable: no button for %s" % it.id)
+		main.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+# The HUD button that uses consumable `id`; null when Main has none.
+func _consumable_button(main: Node, id: String) -> Button:
+	if id.begins_with("seed_packet_"):
+		return main.seed_packet_buttons.get(id.trim_prefix("seed_packet_"))
+	return main.get("%s_button" % id)
+
+
 # Every joker (and its Negative variant), item and voucher whose text does not fit
 # its card, shown one by one in card `slot` of an open shop.
 # --- juice (#369) --------------------------------------------------------------
@@ -608,7 +673,7 @@ func _run_juice() -> Array[String]:
 	Settings.path = "user://juice_check_tmp.cfg"
 	DirAccess.remove_absolute(Settings.path)
 	Settings.clear_cache()
-	for name in ["mirror_row_clearer", "lightning_cap", "glass_chain_cap", "paint_chain_total"]:
+	for name in ["mirror_row_clearer", "lightning_cap", "glass_chain_cap", "paint_chain_total", "seed_hatch_gold"]:
 		var ends: Array = []
 		for reduced in [false, true]:
 			Settings.set_reduce_motion(reduced)
@@ -636,9 +701,21 @@ func _run_juice() -> Array[String]:
 	for i in range(100):
 		fx.pop(Vector2(200, 200), Color.RED, true)
 		fx.score_popup(Vector2(200, 200), 100)
+		fx.reward_popup(Vector2(200, 200), "+5 gold", Color.GREEN)
 	await tree.create_timer(0.4).timeout
 	if fx.count() != 0 or fx.get_child_count() != 0:
 		fails.append("%d effects and %d nodes are left over" % [fx.count(), fx.get_child_count()])
+	# A seed reward (#391) rises and grows in; with Reduce motion it stands still.
+	for reduced in [false, true]:
+		Settings.set_reduce_motion(reduced)
+		fx.reward_popup(Vector2(200, 200), "+5 gold", Color.GREEN)
+		var reward: Node2D = fx._rewards.back()
+		await tree.create_timer(0.08).timeout
+		var moved: bool = reward.position != Vector2(200, 200) or reward.scale != Vector2.ONE
+		if moved == reduced:
+			fails.append("seed reward with reduce motion %s: at %s, scale %s" % [reduced, reward.position, reward.scale])
+		await tree.create_timer(0.3).timeout
+	Settings.set_reduce_motion(false)
 	fx.queue_free()
 	RunData.animation_speed_multiplier = 1.0
 	# Hover: a Buy button and its card grow, and go back; Reduce motion stops it.

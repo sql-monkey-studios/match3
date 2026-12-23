@@ -218,6 +218,7 @@ func _ready() -> void:
 	board.joker_wax_used.connect(_on_consumable_used)
 	board.gravity_wedge_used.connect(_on_consumable_used)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
 	score_burst_button.pressed.connect(_on_score_burst_pressed)
 	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
@@ -501,6 +502,16 @@ func _round_state() -> Dictionary:
 	round_state["gold_drain"]      = _gold_drain_this_round
 	round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
 	return round_state
+
+
+# A seed hatched (#391): name the reward. Gold is polled every frame; a joker,
+# consumable or item needs the HUD rebuilt to show.
+func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
+	if round_over:
+		return
+	hint_label.text = "Seed hatched: %s" % SeedData.hatch_text(result)
+	if str(result.get("kind", "")) in ["consumable", "item", "joker"]:
+		_refresh_ui(board.score)
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,
