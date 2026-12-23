@@ -5683,6 +5683,18 @@ func _test_call_screen_ui() -> void:
 	o._open_modal()
 	_check(OV.RECORD_TYPED_NOTE in o._call_record_text.text, "screen ui: while recording, the box text says typing is recorded too")
 	o._close_modal()
+	# The desktop app has no page to record: the option is hidden, joining a call is not (#398).
+	var native = _screen_fake()
+	native.page_flag = false
+	native.supported_flag = false
+	var desk = OV.new()
+	desk.use_call_link(_call_fake())
+	desk.use_call_screen(native)
+	desk._open_modal()
+	_check(not desk._call_record_box.visible and not desk._call_record_text.visible, "screen ui: the desktop app hides the record option")
+	_check(desk._call_join_button.visible, "screen ui: the desktop app can still join a call")
+	desk._close_modal()
+	desk.free()
 	o.set_record_wanted(false)
 	_check(not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: the ring and REC are gone after Stop")
 	o.free()

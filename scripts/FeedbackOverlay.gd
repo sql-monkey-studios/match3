@@ -974,7 +974,7 @@ func _refresh_record_row() -> void:
 			_pointer_ring.queue_redraw()
 	if not _modal_open() or _call_record_box == null or not is_instance_valid(_call_record_box):
 		return
-	var shown: bool = call_link != null
+	var shown: bool = call_link != null and (call_screen == null or call_screen.has_page())
 	_call_record_box.visible = shown
 	_call_record_text.visible = shown
 	if not shown:

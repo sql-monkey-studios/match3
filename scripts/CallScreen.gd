@@ -365,6 +365,12 @@ func tick() -> void:
 
 # --- Internals ------------------------------------------------------------------
 
+# True where there is a browser page to record. The desktop app has none, so the
+# Feedback window hides the record option there (#398). Tests override it.
+func has_page() -> bool:
+	return OS.has_feature("web")
+
+
 # The page. Tests override it. On a native build there is no page.
 func _js(expr: String) -> Variant:
 	if not OS.has_feature("web"):
