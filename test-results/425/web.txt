@@ -1,0 +1,3 @@
+Web release export (preset "Web", Godot 4.6.2 web_nothreads template) of this branch, served locally and run in headless Chrome (SwiftShader WebGL 2) at 1280x800.
+Console: Godot Engine v4.6.2.stable; OpenGL ES 3.0 (WebGL 2.0), Compatibility; no errors or warnings.
+Over about 35 s of screenshots the dolphin leapt, with its splash, beside the title screen: web-out.png (leaving the water) and web-leap.png.

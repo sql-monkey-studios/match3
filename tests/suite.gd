@@ -1909,7 +1909,7 @@ func _test_aero_backdrop() -> void:
 		for token in ["ink", "ink_soft", "gold_text", "accent_pink", "accent_blue", "accent_green", "accent_red", "accent_orange", "accent_violet"]:
 			var c: Color = AeroStyle.color(token, mood)
 			var worst: float = 99.0
-			for sky_token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low"]:
+			for sky_token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low", "water_top", "water_low"]:
 				for panel in ["hud_top", "hud_bottom"]:
 					worst = minf(worst, _contrast(c, AeroStyle.color(sky_token, mood).blend(AeroStyle.color(panel, mood))))
 			for sheet in ["sheet_top", "sheet_bottom"]:

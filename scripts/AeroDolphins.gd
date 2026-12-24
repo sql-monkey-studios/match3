@@ -5,8 +5,9 @@ extends Node2D
 # board, with a splash going out and coming back. By day blue-grey with a pale
 # belly; at night a glowing shape. AeroBackdrop owns one.
 #
-# Cheap on purpose (web build): the dolphin and the two splashes are drawn once per
-# mood and only moved after that, and between leaps the node is hidden. Decoration
+# Cheap on purpose (web build): the dolphin and the two splashes are only moved
+# while they show, never redrawn each frame (Godot draws them again when they
+# reappear or the mood changes), and between leaps the node is hidden. Decoration
 # only: nothing waits on it, it has its own random numbers, and Reduce motion stops
 # the leaps.
 
@@ -51,7 +52,7 @@ var _clock: float = -FIRST_WAIT   # seconds into the leap; negative while waitin
 
 
 func _init() -> void:
-	_rng.seed = 425
+	_rng.randomize()   # each screen builds its own backdrop: not the same leaps each time
 	_leap = make_leap(_rng)
 	visible = false
 	var air := Control.new()   # cuts the dolphin off at the water line

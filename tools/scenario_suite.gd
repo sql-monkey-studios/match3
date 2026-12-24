@@ -303,6 +303,28 @@ func _run_theme_live() -> Array[String]:
 	return fails
 
 
+# Runs the backdrop's dolphin into a leap in both looks, so its drawing code runs
+# in the live tree (#425): a script error there fails the check.
+func _dolphin_problems(screen: Node) -> Array[String]:
+	var skies: Array = screen.get_children().filter(func(n: Node) -> bool: return n is AeroBackdrop)
+	if skies.is_empty():
+		return ["the screen has no backdrop"]
+	var dolphins: AeroDolphins = skies[0].dolphins
+	var mood: String = AeroTheme.mood
+	for i in range(600):
+		if dolphins.visible:
+			break
+		dolphins.advance(0.05)
+	var leaping: bool = dolphins.visible
+	for m in AeroStyle.MOODS:
+		AeroTheme.set_mood(m)
+		await tree.process_frame
+	AeroTheme.set_mood(mood)
+	if not leaping:
+		return ["no dolphin leapt on the title screen"]
+	return []
+
+
 # --- night_toggle (#366) -------------------------------------------------------
 # Flip "Night look" on the real Settings screen, then open the title screen and
 # its glossary. Uses its own settings file, never the player's.
@@ -343,6 +365,7 @@ func _run_night_toggle() -> Array[String]:
 		if body.get_theme_color("default_color") != AeroStyle.color("ink", AeroStyle.NIGHT):
 			fails.append("a title screen modal kept the old look")
 	fails.append_array(await _confirm_problems(menu))
+	fails.append_array(await _dolphin_problems(menu))
 	menu.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.path))
 	Settings.path = real_path
