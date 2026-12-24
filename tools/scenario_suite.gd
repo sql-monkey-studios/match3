@@ -275,6 +275,7 @@ func run() -> int:
 		_report("swipe", "drag to swap follows the direction, with real mouse events, and may end off the board", await _run_swipe())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
+		_report("challenge_row", "the rainbow challenge row stays on one line for every tier (#395)", await _run_challenge_row())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
 		var hook_fails: Array[String] = await _run_call_hooks()
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
@@ -769,6 +770,47 @@ func _round_screen() -> Node:
 	await tree.process_frame
 	await tree.process_frame
 	return main
+
+
+# --- challenge_row (#395) ------------------------------------------------------
+# The real ChallengeLabel holds the rainbow chips on one line, at its longest.
+func _run_challenge_row() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 2})
+	RunData.pending_challenge_type = RunData.WIN_RAINBOW
+	RunData.pending_challenge_tier = 1
+	var main: Node = await _round_screen()
+	var label: RichTextLabel = main.challenge_label
+	label.text = "too long for one line ".repeat(4)
+	await tree.process_frame
+	if label.get_line_count() < 2:
+		fails.append("the measurement does not see a wrapped line")
+	for tier in [1, 2, 3]:
+		# [per-color target, count of every color]; [0, 0] = all six done.
+		for case in [[9, 8], [10, 0], [12, 11], [20, 19], [0, 0]]:
+			RunData.apply_win_condition(RunData.WIN_SCORE)
+			RunData.apply_challenge(RunData.WIN_RAINBOW, tier)
+			RunData.set_win_target(RunData.WIN_RAINBOW, case[0] if case[0] > 0 else 1)
+			for c in range(6):
+				for i in range(case[1] if case[0] > 0 else 1):
+					RunData.bump_rainbow_color(c)
+			main._refresh_ui(0)
+			await tree.process_frame
+			if not label.visible or label.get_line_count() != 1 or label.get_content_height() > label.size.y or label.get_content_width() > label.size.x:
+				fails.append("tier %d target %d count %d: %d lines, %d x %d in %s" % [tier, case[0], case[1], label.get_line_count(), label.get_content_width(), label.get_content_height(), label.size])
+			else:
+				print("      challenge row tier %d target %d count %d: width %d of %d" % [tier, case[0], case[1], label.get_content_width(), int(label.size.x)])
+	# As a boss objective the six chips sit in the taller goal row, as icons
+	# and counts with no tag left in the text.
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	main._refresh_ui(0)
+	await tree.process_frame
+	var goal: RichTextLabel = main._win_label(RunData.WIN_RAINBOW)
+	if not goal.visible or goal.get_parsed_text().contains("[") or goal.get_line_count() > 2 or goal.get_content_height() > goal.size.y:
+		fails.append("boss rainbow row: %d lines, %d high, reads '%s'" % [goal.get_line_count(), goal.get_content_height(), goal.get_parsed_text()])
+	main.free()
+	RunData.start_new_run()
+	return fails
 
 
 # --- text_fit (#364) -----------------------------------------------------------
