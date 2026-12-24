@@ -2,9 +2,8 @@ extends RefCounted
 class_name BoardMatcher
 
 # Pure match-detection helpers. No state, no RunData access, no signals.
-# All functions take the board grid explicitly and the include_squares flag
-# (true when the player owns a Square joker — 2×2 clusters only count as
-# matches in that case per the game design).
+# All functions take the board grid explicitly. A match is a line of 3 or more,
+# or a 2×2 square (#161); only the super candy from a square needs a Square joker.
 #
 # Grid format: 2D array grid[x][y] -> Tile or null. Dimensions are inferred
 # from the array so callers don't need to pass width/height.
@@ -25,19 +24,17 @@ const NO_COLOR: int = -1
 # Returns a deduplicated flat array of Vector2i cells currently in any match
 # on the board. Used by swap validation (empty result = invalid swap) and by
 # cascade resolution as the primary "what pops this wave?" source.
-static func find_all_matches(grid: Array, include_squares: bool) -> Array:
+static func find_all_matches(grid: Array) -> Array:
 	var matched: Dictionary = {}
 	_collect_line_matches(grid, matched)
-	if include_squares:
-		_collect_square_matches(grid, matched)
+	_collect_square_matches(grid, matched)
 	return matched.keys()
 
 
 # Classify the current board's matches into shape groups. Each group is:
 #   {shape, cells: Array[Vector2i], type: int, anchor: Vector2i}
 # Line runs that share a cell are union-found into an INTERSECTION component.
-# Square groups are emitted only if include_squares is true.
-static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
+static func classify_match_shapes(grid: Array) -> Array:
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
 
@@ -101,43 +98,41 @@ static func classify_match_shapes(grid: Array, include_squares: bool) -> Array:
 			anchor = _middle_cell(cells, comp.has_h)
 		groups.append({"shape": shape, "cells": cells, "type": ttype, "anchor": anchor})
 
-	# Square groups — only when the player owns a Square joker. Overlapping
-	# 2×2 clusters are collapsed: once a cell is claimed by a square group,
-	# further 2×2s sharing that cell are skipped.
-	if include_squares:
-		var claimed: Dictionary = {}
-		for x in range(w - 1):
-			for y in range(h - 1):
-				var a = grid[x][y]
-				if not _is_matchable(a):
-					continue
-				var b = grid[x + 1][y]
-				var c = grid[x][y + 1]
-				var d = grid[x + 1][y + 1]
-				if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
-					continue
-				var sq_color: int = _resolve_square_color(a, b, c, d)
-				if sq_color < 0:
-					continue
-				var sq_cells: Array = [
-					Vector2i(x, y), Vector2i(x + 1, y),
-					Vector2i(x, y + 1), Vector2i(x + 1, y + 1),
-				]
-				var skip: bool = false
-				for sc in sq_cells:
-					if claimed.has(sc):
-						skip = true
-						break
-				if skip:
-					continue
-				for sc in sq_cells:
-					claimed[sc] = true
-				groups.append({
-					"shape": SHAPE_SQUARE,
-					"cells": sq_cells,
-					"type": sq_color,
-					"anchor": Vector2i(x + 1, y + 1),   # bottom-right of the cluster
-				})
+	# Square groups. Overlapping 2×2 clusters are collapsed: once a cell is
+	# claimed by a square group, further 2×2s sharing that cell are skipped.
+	var claimed: Dictionary = {}
+	for x in range(w - 1):
+		for y in range(h - 1):
+			var a = grid[x][y]
+			if not _is_matchable(a):
+				continue
+			var b = grid[x + 1][y]
+			var c = grid[x][y + 1]
+			var d = grid[x + 1][y + 1]
+			if not _is_matchable(b) or not _is_matchable(c) or not _is_matchable(d):
+				continue
+			var sq_color: int = _resolve_square_color(a, b, c, d)
+			if sq_color < 0:
+				continue
+			var sq_cells: Array = [
+				Vector2i(x, y), Vector2i(x + 1, y),
+				Vector2i(x, y + 1), Vector2i(x + 1, y + 1),
+			]
+			var skip: bool = false
+			for sc in sq_cells:
+				if claimed.has(sc):
+					skip = true
+					break
+			if skip:
+				continue
+			for sc in sq_cells:
+				claimed[sc] = true
+			groups.append({
+				"shape": SHAPE_SQUARE,
+				"cells": sq_cells,
+				"type": sq_color,
+				"anchor": Vector2i(x + 1, y + 1),   # bottom-right of the cluster
+			})
 	return groups
 
 
@@ -241,7 +236,7 @@ static func _resolve_square_color(a, b, c, d) -> int:
 # Simulates each adjacency by swapping Tile references in place, running
 # find_all_matches, then reverting. Safe between cascades — find_all_matches
 # is pure and the grid is only read by the matcher during the call.
-static func find_potential_swap_match_cells(grid: Array, include_squares: bool) -> Dictionary:
+static func find_potential_swap_match_cells(grid: Array) -> Dictionary:
 	var out: Dictionary = {}
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
@@ -250,17 +245,17 @@ static func find_potential_swap_match_cells(grid: Array, include_squares: bool) 
 			if not _is_matchable(grid[x][y]):
 				continue
 			if x + 1 < w and _is_matchable(grid[x + 1][y]):
-				_collect_swap_matches(grid, x, y, x + 1, y, include_squares, out)
+				_collect_swap_matches(grid, x, y, x + 1, y, out)
 			if y + 1 < h and _is_matchable(grid[x][y + 1]):
-				_collect_swap_matches(grid, x, y, x, y + 1, include_squares, out)
+				_collect_swap_matches(grid, x, y, x, y + 1, out)
 	return out
 
 
-static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: int, include_squares: bool, out: Dictionary) -> void:
+static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: int, out: Dictionary) -> void:
 	var tmp = grid[ax][ay]
 	grid[ax][ay] = grid[bx][by]
 	grid[bx][by] = tmp
-	var matches: Array = find_all_matches(grid, include_squares)
+	var matches: Array = find_all_matches(grid)
 	tmp = grid[ax][ay]
 	grid[ax][ay] = grid[bx][by]
 	grid[bx][by] = tmp
@@ -278,7 +273,7 @@ static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: in
 # Returns {"a": Vector2i, "b": Vector2i, "size": int, "cells": Dictionary}
 # where cells holds both swap cells plus every cell of the resulting matches.
 # Same swap-in-place-then-revert simulation as find_potential_swap_match_cells.
-static func find_best_swap(grid: Array, include_squares: bool) -> Dictionary:
+static func find_best_swap(grid: Array) -> Dictionary:
 	var best: Dictionary = {}
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
@@ -287,15 +282,15 @@ static func find_best_swap(grid: Array, include_squares: bool) -> Dictionary:
 			if not _is_matchable(grid[x][y]):
 				continue
 			if x + 1 < w and _is_matchable(grid[x + 1][y]):
-				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x + 1, y), include_squares)
+				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x + 1, y))
 			if y + 1 < h and _is_matchable(grid[x][y + 1]):
-				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x, y + 1), include_squares)
+				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x, y + 1))
 	return best
 
 
 # Single-match highlight (#147): when exactly one adjacent swap produces a match,
 # returns find_best_swap's dict for it; {} when there are none or 2+ swaps.
-static func find_only_swap(grid: Array, include_squares: bool) -> Dictionary:
+static func find_only_swap(grid: Array) -> Dictionary:
 	var found: Dictionary = {}
 	var count: int = 0
 	var w: int = grid.size()
@@ -308,7 +303,7 @@ static func find_only_swap(grid: Array, include_squares: bool) -> Dictionary:
 				var b: Vector2i = Vector2i(x, y) + d
 				if b.x >= w or b.y >= h or not _is_matchable(grid[b.x][b.y]):
 					continue
-				var one: Dictionary = _better_swap({}, grid, Vector2i(x, y), b, include_squares)
+				var one: Dictionary = _better_swap({}, grid, Vector2i(x, y), b)
 				if one.is_empty():
 					continue
 				count += 1
@@ -318,11 +313,11 @@ static func find_only_swap(grid: Array, include_squares: bool) -> Dictionary:
 	return found
 
 
-static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i, include_squares: bool) -> Dictionary:
+static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i) -> Dictionary:
 	var tmp = grid[a.x][a.y]
 	grid[a.x][a.y] = grid[b.x][b.y]
 	grid[b.x][b.y] = tmp
-	var matches: Array = find_all_matches(grid, include_squares)
+	var matches: Array = find_all_matches(grid)
 	tmp = grid[a.x][a.y]
 	grid[a.x][a.y] = grid[b.x][b.y]
 	grid[b.x][b.y] = tmp
@@ -337,7 +332,7 @@ static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i
 # Returns true if any swap on the current board would create a match.
 # Simulates every horizontal+vertical adjacency swap on a flat type grid.
 # Cell values: -1 = unmatchable, WILD_COLOR (-2) = wildcard, >= 0 = color.
-static func has_valid_move(grid: Array, include_squares: bool) -> bool:
+static func has_valid_move(grid: Array) -> bool:
 	var w: int = grid.size()
 	var h: int = grid[0].size() if w > 0 else 0
 	var types: Array = []
@@ -357,10 +352,10 @@ static func has_valid_move(grid: Array, include_squares: bool) -> bool:
 			if types[x][y] == NO_COLOR:
 				continue  # obstacle or empty — not swappable
 			if x + 1 < w and types[x + 1][y] != NO_COLOR:
-				if _swap_creates_match(types, x, y, x + 1, y, include_squares):
+				if _swap_creates_match(types, x, y, x + 1, y):
 					return true
 			if y + 1 < h and types[x][y + 1] != NO_COLOR:
-				if _swap_creates_match(types, x, y, x, y + 1, include_squares):
+				if _swap_creates_match(types, x, y, x, y + 1):
 					return true
 	return false
 
@@ -463,12 +458,12 @@ static func _middle_cell(cells: Array, horizontal: bool) -> Vector2i:
 	return sorted[sorted.size() / 2]
 
 
-static func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int, check_squares: bool) -> bool:
+static func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int) -> bool:
 	var tmp: int = types[ax][ay]
 	types[ax][ay] = types[bx][by]
 	types[bx][by] = tmp
 	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by)
-	if not result and check_squares:
+	if not result:
 		result = _type_in_square(types, ax, ay) or _type_in_square(types, bx, by)
 	types[bx][by] = types[ax][ay]
 	types[ax][ay] = tmp

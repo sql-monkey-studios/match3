@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.445"
+const VERSION: String = "0.446"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1992,8 +1992,8 @@ func sell_joker_at(index: int) -> int:
 
 
 # Does the player own at least one joker in the given shape category?
-# Board uses this to gate super candy spawning (and the square-match
-# existence rule specifically: no square joker → square matches don't exist).
+# Board uses this to gate super candy spawning. Matching never depends on it: a
+# 2×2 square is a match for everyone (#161).
 func has_joker_for_shape(shape_category: String) -> bool:
 	for jid in active_jokers():
 		var j: Dictionary = Jokers.by_id(jid)

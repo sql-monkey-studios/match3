@@ -314,7 +314,7 @@ static func glossary_text() -> String:
 		+ "[b]Bomb[/b] — Counts down each swap. Reach the bottom row to defuse; hitting 0 detonates.\n\n"
 		+ "[b]== Match shapes ==[/b]\n"
 		+ "[b]3-in-a-row[/b] — Standard match. Scores normally; no super.\n"
-		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b] — Special shapes; each spawns a super candy if you own the corresponding joker.\n"
+		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b] — Special shapes; each spawns a super candy if you own the corresponding joker. A 2x2 square is a match with or without one.\n"
 		+ "[b]Long match[/b] — A match of 4 or more tiles. Some win conditions and jokers count these.\n\n"
 		+ "[b]== Round structure ==[/b]\n"
 		+ "[b]Ante[/b] — A group of 3 rounds (2 normal + 1 boss). 8 antes to win.\n"

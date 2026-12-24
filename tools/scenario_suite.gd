@@ -86,7 +86,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var data: Dictionary = Scenarios.board_data(sc)
 	board.deserialize(data)
 	await tree.process_frame
-	if not BoardMatcher.find_all_matches(board.grid, false).is_empty():
+	if not BoardMatcher.find_all_matches(board.grid).is_empty():
 		fails.append("the board already has a match before the swap; fix the scenario's cells")
 	# The layout must still be ours right before the swap (#254: a CI run once
 	# saw the swap do nothing at all; this tells us if something re-dealt it).
@@ -161,6 +161,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			fails.append("stone at %s: has %d hit points, want %d" % [str(cell), got_hp, int(want_stones[cell])])
 	if sc.has("expect_stone_count") and board.count_stones() != int(sc.expect_stone_count):
 		fails.append("stones left: %d, want %d" % [board.count_stones(), int(sc.expect_stone_count)])
+	if sc.has("expect_super_count"):
+		var supers: int = 0
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_super:
+					supers += 1
+		if supers != int(sc.expect_super_count):
+			fails.append("super candies on the board: %d, want %d" % [supers, int(sc.expect_super_count)])
 	# Geode drops (#120): exactly these cells hold glass candies / seeds.
 	if sc.has("expect_glass"):
 		var got_glass: Array = []
@@ -217,6 +225,38 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	return fails
 
 
+# Blackout clears its zone as the round starts (#161): the refilled candies must
+# not form a 2x2 or any other ready match.
+func _run_start_board() -> Array[String]:
+	var fails: Array[String] = []
+	var bad: Array = []
+	for i in range(40):
+		RunData.start_new_run()
+		Scenarios.set_round(3)
+		RunData.clear_saved_round_state()
+		RunData.ante_boss_id = Bosses.BOSS_BLACKOUT
+		RunData.animation_speed_multiplier = 0.01
+		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+		tree.root.add_child(main)
+		var board: Board = main.board
+		var idle: int = 0
+		var waited: int = 0
+		while idle < 5 and waited < SETTLE_FRAME_LIMIT:
+			await tree.process_frame
+			waited += 1
+			idle = idle + 1 if not board.busy else 0
+		if RunData.blackout_color < 0 or board.busy:
+			bad.append("run %d: not a settled Blackout round" % i)
+		var matched: Array = BoardMatcher.find_all_matches(board.grid)
+		if not matched.is_empty():
+			bad.append("run %d: ready match at %s" % [i, str(matched)])
+		main.queue_free()
+		await tree.process_frame
+	if not bad.is_empty():
+		fails.append("%d bad starts, first: %s" % [bad.size(), str(bad.slice(0, 3))])
+	return fails
+
+
 # Runs the scenarios named on the command line; returns the exit code.
 func run() -> int:
 	var names: PackedStringArray = _wanted_names()
@@ -224,6 +264,7 @@ func run() -> int:
 		return 2
 	PlaytestBoot.no_save = true
 	if _call_hooks:
+		_report("start_board", "a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161)", await _run_start_board())
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
