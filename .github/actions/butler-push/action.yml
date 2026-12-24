@@ -1,0 +1,28 @@
+name: Publish to itch.io
+description: Downloads butler and pushes one build to an itch.io channel.
+
+inputs:
+  path:
+    description: File or directory to publish.
+    required: true
+  channel:
+    description: itch.io channel of pookman4/match3.
+    required: true
+  api-key:
+    description: Butler API key. A composite action cannot read secrets itself.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Push with butler
+      shell: bash
+      env:
+        BUTLER_API_KEY: ${{ inputs.api-key }}
+        BUILD_PATH: ${{ inputs.path }}
+        CHANNEL: ${{ inputs.channel }}
+      run: |
+        wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+        unzip butler.zip
+        chmod +x butler
+        ./butler push "$BUILD_PATH" "pookman4/match3:$CHANNEL" --userversion "${{ github.sha }}"
