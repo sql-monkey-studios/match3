@@ -157,7 +157,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
-const GARDENER_SEED_CAP: int = 3               # gardener: max seeds on the board at once
+const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -219,9 +219,11 @@ var _bombs_detonating: bool = false
 # defused bomb mid-swap does not lose a swap to the swap that placed it.
 var _fresh_bombs: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
+# The round is over (disable()): the board stays busy, whatever was still playing out (#415).
+var closed: bool = false
 var busy: bool = false:
 	set(value):
-		busy = value
+		busy = value or closed
 		# A check asked for mid-action runs as soon as the action ends, before
 		# anything saves.
 		if not busy and _deadlock_recheck_pending:
@@ -1488,6 +1490,7 @@ func is_gravity_wedge_armed() -> bool:
 
 # Called by Main to freeze the board at round end.
 func disable() -> void:
+	closed = true
 	busy = true
 	_armed_consumable = ""   # End round (#387) can come while one waits for its click
 	set_process(false)
@@ -1913,7 +1916,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Jelly Farmer (#127): lay after the peel so a fresh layer survives this wave.
 		_jelly_farmer_lay(wave)
 		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
-		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave), spawn_plan)
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
 			await _pop_matches(_seed_blast, {})
@@ -1931,6 +1934,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				# is_wildcard back to true so the super is wild in detection.
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
+		_apply_growth_upgrades(groups)   # Crystallize and Sow (#430)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -2845,6 +2849,38 @@ func _upgrade_chance(copies: int, size: int = 3) -> float:
 	return Upgrades.chance_for_match(copies, size)
 
 
+# One roll of a flat-chance upgrade (#430). Draws no random number without a copy.
+func _flat_upgrade_hits(id: String) -> bool:
+	var copies: int = RunData.upgrade_count(id)
+	if copies <= 0:
+		return false
+	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
+
+
+# Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
+# Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
+# shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
+# Mirror and Relay never touch them.
+func _apply_growth_upgrades(groups: Array) -> void:
+	for g in groups:
+		if _flat_upgrade_hits(Upgrades.UPGRADE_CRYSTALLIZE):
+			var cells: Array = []
+			for x in range(GRID_WIDTH):
+				for y in range(GRID_HEIGHT):
+					cells.append(Vector2i(x, y))
+			cells.shuffle()
+			for c in cells:
+				if spawn_glass(c):   # refuses anything but a plain candy
+					RunData.stat_add("upgrade_glass", 1)
+					if _fx != null:
+						_fx.sparkle(_grid_to_pos(c.x, c.y))
+					break
+		if seeds.size() < GARDENER_SEED_CAP and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
+			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
+			if not free.is_empty() and place_seed(free[randi() % free.size()], SeedData.COMMON):
+				RunData.stat_add("upgrade_seeds", 1)
+
+
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
 # a hit one of its cells (never a super-spawn cell, which survives) becomes a
 # bolt origin even though the candy is not charged. Same random-walk rules and
@@ -3290,7 +3326,12 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = []) -> Array:
 				touched[nc] = true
 	var broken: Array = []
 	for c in touched.keys():
-		if (_stone_at(c) as Tile).hit_stone():
+		var stone: Tile = _stone_at(c) as Tile
+		var gone: bool = stone.hit_stone()
+		if not gone and _flat_upgrade_hits(Upgrades.UPGRADE_PICKAXE):   # this hit counts twice (#430)
+			gone = stone.hit_stone()
+			RunData.stat_add("stone_double_hits", 1)
+		if gone:
 			broken.append(c)
 	return broken
 
@@ -3527,24 +3568,30 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 # Seeds (#111): water every seed touched by `cleared_cells` once (cell or
 # orthogonal neighbour), hatch those that run out, and return the cells a hatch
 # explosion clears (the caller pops them: not scored, not counted for Big Pop or
-# Collect Color). Seeds are never destroyed by blasts, only watered.
-func _water_seeds(cleared_cells: Array) -> Array:
+# Collect Color). Seeds are never destroyed by blasts, only watered. `spawn_plan` holds
+# the cells this wave is about to turn into super candies: a hatched super never lands
+# there, nor on a cell a hatch explosion of the same wave clears (#423).
+func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
 	if seeds.is_empty():
 		return []
 	var hatched: Array = SeedData.water(seeds, cleared_cells)
+	# Roll every hatch first, so a super knows which cells the explosions take.
 	var blast: Dictionary = {}
+	var rolls: Array = []
 	for h in hatched:
-		var cell: Vector2i = h.cell
 		var roll: Dictionary = SeedData.roll_hatch(str(h.rarity))
 		if seed_hatch_override != "":
 			roll["kind"] = seed_hatch_override
-		var res: Dictionary = SeedData.grant(roll)
-		match str(res.kind):
-			"explosion_small", "explosion_big":
-				for c in SeedData.explosion_cells(cell, str(res.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
-					blast[c] = true
-			"super":
-				res = _hatch_super(res)
+		rolls.append(roll)
+		if str(roll.kind).begins_with("explosion"):
+			for c in SeedData.explosion_cells(h.cell, str(roll.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
+				blast[c] = true
+	var taken: Dictionary = spawn_plan.merged(blast)
+	for i in range(hatched.size()):
+		var cell: Vector2i = hatched[i].cell
+		var res: Dictionary = SeedData.grant(rolls[i])
+		if str(res.kind) == "super":
+			res = _hatch_super(res, taken)
 		if RunData.has_active_joker("orchard_keeper"):
 			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
 		_show_hatch(cell, res)
@@ -3564,13 +3611,14 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 
 
 # Hatched super (#111): promote a random plain candy to a super carrying the
-# effects of an owned shape joker, or to a plain wildcard when there is none.
-func _hatch_super(res: Dictionary) -> Dictionary:
+# effects of an owned shape joker, or to a plain wildcard when there is none. Cells in
+# `taken` are skipped.
+func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 	var plain: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
+			if t != null and not taken.has(Vector2i(x, y)) and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -4358,6 +4406,7 @@ func tick_bomb_timers() -> void:
 		else:
 			# An earlier blast took this bomb with it: no second blast, same cost.
 			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	_break_blast_matches()
 	await _resolve_deadlock()   # the refills may have left no move
 	_bombs_detonating = false
 	bombs_settled.emit()
@@ -4371,6 +4420,21 @@ func _expired_bomb_cell() -> Vector2i:
 			if tile != null and (tile as Tile).is_bomb and (tile as Tile).bomb_timer <= 0:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+# A blast never scores, so a match its falling candies land as would sit there
+# unpopped and let the next swap through for free (#408): recolor it away. Glass,
+# charged and shiny candies keep their color unless a match has nothing else to change;
+# they keep what makes them special either way.
+func _break_blast_matches() -> void:
+	var special: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t: Tile = grid[x][y] as Tile
+			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
+				special.append(Vector2i(x, y))
+	if not _break_ready_matches(special):
+		_break_ready_matches()
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast

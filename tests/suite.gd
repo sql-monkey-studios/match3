@@ -80,6 +80,7 @@ func run() -> int:
 	_test_lightning_board()
 	_test_stone()
 	_test_minefield_timers()
+	_test_blast_no_ready_match()
 	_test_glass()
 	_test_shard_seeker()
 	_test_geode()
@@ -91,6 +92,7 @@ func run() -> int:
 	_test_charger()
 	_test_orchard_keeper()
 	_test_stonemason()
+	_test_growth_upgrades()
 	_test_glassblower()
 	_test_glassblower_mult()
 	_test_quarry()
@@ -685,6 +687,46 @@ func _test_challenge_targets() -> void:
 			if RunData.challenge_full_target(t) > limit:
 				past.append([r, RunData.challenge_full_target(t)])
 		_check(past.is_empty(), "challenge targets: %s stays at the cap" % t, str(past.slice(0, 3)))
+	# Cotton candy and jelly fill the board, so nothing takes them past the cap, however
+	# deep the endless run (#419).
+	var over: Array = []
+	for r in range(1, 301):
+		RunData.round_number = r
+		for t in [RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY]:
+			var cap: int = int(RunData.CHALLENGE_TARGET_CAPS[t])
+			if RunData.compute_target_for(t) > cap or RunData.challenge_full_target(t) > cap:
+				over.append([t, r])
+		var layers: int = RunData.jelly_boss_layers_for_ante(RunData.get_ante())
+		if int(RunData.boss_objective(Bosses.BOSS_JELLY)["target"]) > 64 * layers:
+			over.append(["jelly boss", r])
+	_check(over.is_empty(), "targets: cotton candy and jelly never pass their cap", str(over.slice(0, 4)))
+	# Below the cap nothing changed: antes 1 and 8, and the last ante before each cap.
+	var kept: Array = []
+	for r in [1, 22, 73, 46]:
+		RunData.round_number = r
+		kept.append([RunData.compute_target_for(RunData.WIN_COTTON_CANDY), RunData.compute_target_for(RunData.WIN_JELLY)])
+	_check(kept == [[8, 12], [15, 26], [32, 40], [23, 40]], "targets: cotton candy and jelly unchanged below the cap", str(kept))
+	# A board at the cap can still be played.
+	RunData.round_number = 298   # ante 100
+	var saved_win: String = RunData.win_condition_type
+	RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+	var stuck: int = 0
+	var wrong: int = 0
+	for i in range(100):
+		seed(4190 + i)
+		var b: Board = Board.new()
+		b.grid = _grid([])
+		b.spawn_cotton_candy_tiles()
+		stuck += 0 if BoardMatcher.has_valid_move(b.grid) else 1
+		var placed: int = 0
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				placed += 1 if (b.grid[x][y] as Tile).is_cotton_candy else 0
+		wrong += 0 if placed == RunData.win_target(RunData.WIN_COTTON_CANDY) else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(stuck == 0 and wrong == 0, "targets: a cotton candy board at ante 100 has a move and all its pieces", "%d stuck, %d short" % [stuck, wrong])
+	RunData.apply_win_condition(saved_win)
 	RunData.round_number = 1
 
 
@@ -4027,6 +4069,70 @@ func _test_minefield_timers() -> void:
 	_free_board_tiles(b)
 
 
+# A blast leaves no finished match (#408): plain candies are recolored, special ones kept.
+func _test_blast_no_ready_match() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_black: int = RunData.blackout_color
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	var left: int = 0
+	var lost: int = 0
+	var recolored: int = 0
+	var strays: int = 0
+	for i in range(40):
+		seed(408 + i)
+		var b: Board = _stone_board()
+		# Row 0: a super, glass, plain. Row 3: shiny, charged, plain. Row 6: only glass.
+		(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, ["row_clearer"])
+		for c in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]:
+			(b.grid[c.x][c.y] as Tile).set_type(5)
+		(b.grid[1][0] as Tile).set_glass(true)
+		(b.grid[3][3] as Tile).set_shiny(true)
+		(b.grid[4][3] as Tile).set_charged(true)
+		for x in range(3):
+			(b.grid[x][6] as Tile).set_type(4)
+			(b.grid[x][6] as Tile).set_glass(true)
+		(b.grid[7][7] as Tile).set_bomb(true, 4)
+		(b.grid[7][0] as Tile).set_stone(true, 2)
+		(b.grid[6][0] as Tile).set_wildcard(true)
+		b.seeds = {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		if i == 0:
+			var found: Array = BoardMatcher.find_all_matches(b.grid)
+			_check(found.has(Vector2i(2, 0)) and found.has(Vector2i(5, 3)) and found.has(Vector2i(1, 6)), "blast clean-up: the test board starts with three finished matches", str(found))
+		b._break_blast_matches()
+		left += BoardMatcher.find_all_matches(b.grid).size()
+		var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[0][0] as Tile).effects == ["row_clearer"] \
+				and (b.grid[1][0] as Tile).is_glass and (b.grid[3][3] as Tile).is_shiny and (b.grid[4][3] as Tile).is_charged \
+				and (b.grid[0][6] as Tile).is_glass and (b.grid[1][6] as Tile).is_glass and (b.grid[2][6] as Tile).is_glass \
+				and (b.grid[7][7] as Tile).bomb_timer == 4 and (b.grid[7][0] as Tile).stone_hp == 2 and (b.grid[6][0] as Tile).is_wildcard \
+				and b.seeds == {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		lost += 0 if kept else 1
+		_free_board_tiles(b)
+		# With a plain candy in the match, only that one changes color.
+		b.grid = _grid([])
+		for x in range(3):
+			(b.grid[x][0] as Tile).set_type(5)
+		(b.grid[0][0] as Tile).set_glass(true)
+		(b.grid[1][0] as Tile).set_charged(true)
+		b._break_blast_matches()
+		recolored += 0 if (b.grid[0][0] as Tile).type == 5 and (b.grid[1][0] as Tile).type == 5 and (b.grid[2][0] as Tile).type != 5 else 1
+		_free_board_tiles(b)
+		# A board without a finished match is left alone.
+		b.grid = _grid([])
+		var types: Callable = func() -> Array: return b.grid.map(func(col): return col.map(func(t): return t.type))
+		var before: Array = types.call()
+		b._break_blast_matches()
+		strays += 0 if types.call() == before else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(left == 0, "blast clean-up: no finished match is left", "%d matched cells" % left)
+	_check(lost == 0, "blast clean-up: supers, wildcards, bombs, stones, glass, charge, shine and seeds stay", "%d of 40 boards" % lost)
+	_check(recolored == 0, "blast clean-up: a plain candy changes color before a glass or charged one", "%d of 40 boards" % recolored)
+	_check(strays == 0, "blast clean-up: a board with no finished match is not touched", "%d of 40 boards" % strays)
+	RunData.joker_slots = saved_jokers
+	RunData.blackout_color = saved_black
+
+
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
 # deadlock handling and the mid-round save. Plain Tile grids, no tree.
 func _test_stone() -> void:
@@ -4479,6 +4585,49 @@ func _test_seeds() -> void:
 	b.seed_hatch_override = ""
 	b._fx = null
 	fx.free()
+	# A super never hatches where the wave is making one, or in a hatch blast (#423).
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	var only: Vector2i = Vector2i(6, 6)
+	var lost: int = 0
+	for i in range(20):
+		b.grid = _grid([])
+		b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+		b.seed_hatch_override = "super"
+		var plan: Dictionary = {}   # every cell but one is about to become a super
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				if Vector2i(x, y) != only:
+					plan[Vector2i(x, y)] = {}
+		b._water_seeds([Vector2i(1, 1)], plan)
+		lost += 0 if (b.grid[only.x][only.y] as Tile).is_wildcard else 1
+		_free_board_tiles(b)
+	_check(lost == 0, "seed: a hatched super skips the cells this wave turns into supers (#423)", "%d of 20 landed on one" % lost)
+	b.grid = _grid([])
+	var taken: Dictionary = {}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			taken[Vector2i(x, y)] = true
+	_check(not b._hatch_super({"kind": "super"}, taken).has("cell"), "seed: with every cell taken the hatch reports no candy to upgrade")
+	_free_board_tiles(b)
+	b.seed_hatch_override = ""
+	var both: int = 0
+	var blown: int = 0
+	var saved_consumables: Array = RunData.consumables.duplicate()
+	for i in range(400):   # two uncommon seeds, natural rolls: some pairs are a blast and a super
+		b.grid = _grid([])
+		b.seeds = {Vector2i(2, 2): {"rarity": "uncommon", "timer": 1}, Vector2i(5, 5): {"rarity": "uncommon", "timer": 1}}
+		var got: Dictionary = {}
+		var note: Callable = func(_c: Vector2i, r: Dictionary) -> void: got[str(r.kind)] = r
+		b.seed_hatched.connect(note)
+		var blast_cells: Array = b._water_seeds([Vector2i(2, 2), Vector2i(5, 5)])
+		b.seed_hatched.disconnect(note)
+		if got.has("super") and not blast_cells.is_empty():
+			both += 1
+			blown += 1 if blast_cells.has(got["super"].get("cell")) else 0
+		_free_board_tiles(b)
+	RunData.consumables.assign(saved_consumables)
+	_check(both > 0 and blown == 0, "seed: a hatched super is never inside another hatch's explosion (#423)", "%d of %d" % [blown, both])
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])
@@ -5136,6 +5285,90 @@ func _test_glassblower_mult() -> void:
 	RunData.glassblower_shatters = saved_n
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Crystallize, Sow and Pickaxe upgrades (#430).
+func _test_growth_upgrades() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_upgrades: Dictionary = RunData.upgrade_counts
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_black: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Odds, price, texts.
+	for row in [["crystallize", 0.10, 0.15, 17, "match"], ["sow", 0.10, 0.15, 17, "match"], ["pickaxe", 0.20, 0.30, 8, "hit"]]:
+		var id: String = row[0]
+		_check(Upgrades.flat_chance(id, 0) == 0.0 and is_equal_approx(Upgrades.flat_chance(id, 1), row[1]) and is_equal_approx(Upgrades.flat_chance(id, 2), row[2]), "430: %s odds for 0, 1 and 2 copies" % id)
+		_check(is_equal_approx(Upgrades.flat_chance(id, row[3]), 0.90) and is_equal_approx(Upgrades.flat_chance(id, 100), 0.90), "430: %s stops at 90%%" % id)
+		_check(Upgrades.cost_of(id, 0) == 30 and Upgrades.cost_of(id, 1) == 45, "430: %s costs 30, then 45" % id)
+		_check(Upgrades.status_line(id, 1) == "Owned: 1 · %d%% per %s (next: %d%%)" % [roundi(row[1] * 100), row[4], roundi(row[2] * 100)], "430: %s status line" % id, Upgrades.status_line(id, 1))
+		_check(Upgrades.status_line(id, 100).ends_with("(max)"), "430: %s status line at the cap" % id)
+	# The row: glass and seeds from the first shop, the stone one only with the Stonemason.
+	_check(Upgrades.offerable("crystallize") and Upgrades.offerable("sow") and not Upgrades.offerable("pickaxe"), "430: first shop offers Crystallize and Sow, not Pickaxe")
+	RunData.joker_slots = ["stonemason"]
+	_check(Upgrades.offerable("pickaxe"), "430: the Stonemason unlocks Pickaxe")
+	RunData.joker_slots = []
+	var seen: Dictionary = {}
+	for i in range(60):
+		for id in Upgrades.roll_row():
+			seen[id] = true
+	_check(seen.size() == 5, "430: the first shop's row draws from five upgrades", str(seen.keys()))
+	# No copies: nothing happens and no random number is drawn.
+	var b: Board = _stone_board()
+	b.jelly_grid = _empty_board_grid()
+	var group: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	b.upgrade_chance_override = 1.0
+	seed(430)
+	var next: int = randi()
+	seed(430)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and b.seeds.is_empty() and _glass_count(b) == 0, "430: no copies, no effect and no random draw")
+	# Glass: one plain candy per match, never a special one.
+	RunData.upgrade_counts = {"crystallize": 1}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if Vector2i(x, y) != Vector2i(5, 5):
+				(b.grid[x][y] as Tile).set_wildcard(true)
+	b._apply_growth_upgrades([group, group])
+	_check((b.grid[5][5] as Tile).is_glass and _glass_count(b) == 1, "430: Crystallize takes the only plain candy and nothing else")
+	_check(int(RunData.round_stats["cur"]["upgrade_glass"]) == 1, "430: only a real new shell is counted")
+	# Seeds: common, in a cell of the match, full timer, at most 3 on the board.
+	RunData.upgrade_counts = {"sow": 1}
+	b._apply_growth_upgrades([group, group])
+	_check(b.seeds.size() == 2 and b.seeds.keys().all(func(c): return c in group.cells and b.seeds[c].rarity == "common" and b.seeds[c].timer == SeedData.make_seed("common").timer), "430: Sow plants in the match's cells", str(b.seeds))
+	var far: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	b._apply_growth_upgrades([far, far, far])
+	_check(b.seeds.size() == 3, "430: Sow stops at 3 seeds on the board")
+	_free_board_tiles(b)
+	# Stones: a hit counts twice, never more, and only with a copy.
+	for copies in [0, 1]:
+		b.grid = _grid([])
+		RunData.upgrade_counts = {"pickaxe": copies}
+		b.spawn_stone(Vector2i(2, 2), 3)
+		b.spawn_stone(Vector2i(5, 5), 2)
+		var broken: Array = b._hit_stone_cells([Vector2i(2, 3), Vector2i(5, 4)])
+		_check((b.grid[2][2] as Tile).stone_hp == (1 if copies else 2) and broken == ([Vector2i(5, 5)] if copies else []), "430: stone hits with %d Pickaxe" % copies, str(broken))
+		_free_board_tiles(b)
+	b.grid = _grid([])
+	b.spawn_stone(Vector2i(2, 2), 1)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = saved_jokers
+	RunData.upgrade_counts = saved_upgrades
+	RunData.round_stats = saved_stats
+	RunData.blackout_color = saved_black
+
+
+func _glass_count(b: Board) -> int:
+	var n: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			n += 1 if (b.grid[x][y] as Tile).is_glass else 0
+	return n
 
 
 # Orchard Keeper (#114): counts hatches while owned, pays 3 gold per hatch per copy.
