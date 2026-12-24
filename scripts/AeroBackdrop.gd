@@ -41,6 +41,7 @@ static var _bubble_img: Image
 static var _bead_img: Image
 static var _bokeh_tex: ImageTexture
 static var _ring: ImageTexture
+static var _aurora_triangles := PackedInt32Array()
 
 var dolphins: AeroDolphins
 var _still: Node2D
@@ -51,6 +52,7 @@ var _fireflies: Array = []    # [{home, reach, phase, rate}]
 var _stars: Array = []        # [{pos, r, a}]
 var _rays: Array = []         # [{angle, length, width, a}]
 var _bokeh: Array = []        # [{pos, r, a}]
+var _star_shape: CandyArt.Shape   # every star as one triangle list, built once (#471)
 
 
 func _init() -> void:
@@ -149,8 +151,11 @@ func _draw_still() -> void:
 	_blob(_still, SUN, 130.0, Color(AeroTheme.color("sun"), 0.75))
 	_draw_flare()
 	if AeroTheme.mood == AeroStyle.NIGHT:
-		for s in _stars:
-			_still.draw_circle(s.pos, s.r, Color(AeroTheme.color("star"), s.a), true, -1.0, true)
+		if _star_shape == null:
+			_star_shape = CandyArt.Shape.new()
+			for s in _stars:
+				_star_shape.circle(s.pos, s.r, Color(AeroTheme.color("star"), s.a), true)
+		_star_shape.draw(_still.get_canvas_item())
 	_draw_hill("hill_far", 650.0, 34.0, 0.0052, 0.6)
 	_draw_water()
 	_draw_hill("hill_near", 718.0, 26.0, 0.0043, 2.7)
@@ -255,7 +260,6 @@ func _draw_aurora(y: float, height: float, c: Color, phase: float) -> void:
 	const STEPS: int = 32
 	var pts := PackedVector2Array()
 	var cols := PackedColorArray()
-	var idx := PackedInt32Array()
 	for i in range(STEPS + 1):
 		var u: float = float(i) / STEPS
 		var mid: float = y + 46.0 * sin(u * 5.0 + _time * 0.22 + phase) + 16.0 * sin(u * 13.0 - _time * 0.35)
@@ -263,11 +267,12 @@ func _draw_aurora(y: float, height: float, c: Color, phase: float) -> void:
 		for part in [[-height, 0.0], [0.0, 1.0], [height * 0.35, 0.0]]:
 			pts.append(Vector2(u * SIZE.x, mid + part[0]))
 			cols.append(Color(c, c.a * strength * part[1]))
-		if i < STEPS:
+	if _aurora_triangles.is_empty():   # the same every frame: only the points move
+		for i in range(STEPS):
 			var k: int = i * 3
 			for row in [k, k + 1]:
-				idx.append_array([row, row + 1, row + 3, row + 1, row + 4, row + 3])
-	RenderingServer.canvas_item_add_triangle_array(_moving.get_canvas_item(), idx, pts, cols)
+				_aurora_triangles.append_array([row, row + 1, row + 3, row + 1, row + 4, row + 3])
+	RenderingServer.canvas_item_add_triangle_array(_moving.get_canvas_item(), _aurora_triangles, pts, cols)
 
 
 # --- Textures, made once ----------------------------------------------------

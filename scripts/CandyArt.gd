@@ -15,6 +15,198 @@ const SHADOW_LAYERS: int = 3
 static var _outlines: Dictionary = {}   # type -> PackedVector2Array
 static var _parts: Dictionary = {}      # type -> {"upper", "lower", "gloss", "shadow"}
 static var _cloud: PackedVector2Array
+static var _candies: Dictionary = {}    # type and colour -> Shape
+
+
+# --- Stored shapes (#471) ---------------------------------------------------
+
+# Many pieces kept as one triangle list: one draw call, and nothing to work out
+# again. The antialiased lines and circles copy the engine's own geometry
+# (Godot 4.6 renderer_canvas_cull.cpp), so it looks like the draw_* calls it
+# stands for. Pieces are painted in the order they are added. Cached shapes are
+# shared: add nothing to one after it is built.
+class Shape:
+	extends RefCounted
+
+	const FEATHER: float = 1.25   # the engine's antialiasing border
+	const RING: int = 64          # the engine's segments for a circle
+
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func draw(item: RID, alpha: float = 1.0) -> void:
+		var cols: PackedColorArray = colors
+		if alpha < 1.0:
+			cols = colors.duplicate()
+			for i in range(cols.size()):
+				cols[i].a *= alpha
+		RenderingServer.canvas_item_add_triangle_array(item, indices, points, cols)
+
+	func add(pts: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array) -> void:
+		var base: int = points.size()
+		points.append_array(pts)
+		colors.append_array(cols)
+		for i in idx:
+			indices.append(base + i)
+
+	func polygon(pts: PackedVector2Array, cols: PackedColorArray, offset: Vector2 = Vector2.ZERO) -> void:
+		var idx: PackedInt32Array = Geometry2D.triangulate_polygon(pts)
+		var moved := PackedVector2Array()
+		for p in pts:
+			moved.append(p + offset)
+		add(moved, cols, idx)
+
+	func solid(pts: PackedVector2Array, c: Color, offset: Vector2 = Vector2.ZERO) -> void:
+		var cols := PackedColorArray()
+		cols.resize(pts.size())
+		cols.fill(c)
+		polygon(pts, cols, offset)
+
+	# A vertical gradient. The colour is linear in y, so the triangles between
+	# the corners come out right for any shape.
+	func fade(pts: PackedVector2Array, from: Color, to: Color, y0: float, y1: float) -> void:
+		var cols := PackedColorArray()
+		for p in pts:
+			cols.append(from.lerp(to, clampf((p.y - y0) / (y1 - y0), 0.0, 1.0)))
+		polygon(pts, cols)
+
+	func strip(pts: PackedVector2Array, cols: PackedColorArray) -> void:
+		var idx := PackedInt32Array()
+		for i in range(pts.size() - 2):
+			idx.append_array([i, i + 1, i + 2])
+		add(pts, cols, idx)
+
+	# draw_circle: filled, with or without antialiasing.
+	func circle(center: Vector2, r: float, c: Color, antialiased: bool = false) -> void:
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		var feather := PackedVector2Array()
+		var feather_cols := PackedColorArray()
+		for i in range(RING + 1):
+			var dir := Vector2.from_angle(i * TAU / RING)
+			pts.append(center + dir * r)
+			cols.append(c)
+			feather.append_array([center + dir * r, center + dir * (r + FEATHER)])
+			feather_cols.append_array([c, Color(c, 0.0)])
+			if i < RING:
+				idx.append_array([RING + 1, i, i + 1])
+		pts.append(center)
+		cols.append(c)
+		add(pts, cols, idx)
+		if antialiased:
+			strip(feather, feather_cols)
+
+	# draw_arc with antialiasing.
+	func arc(center: Vector2, r: float, a0: float, a1: float, count: int, c: Color, width: float) -> void:
+		var pts := PackedVector2Array()
+		var delta: float = clampf(a1 - a0, -TAU, TAU)
+		for i in range(count):
+			var theta: float = (i / (count - 1.0)) * delta + a0
+			pts.append(center + Vector2(r * cos(theta), r * sin(theta)))
+		line(pts, c, width)
+
+	# draw_polyline with antialiasing (and a width of 1 or more).
+	func line(path: PackedVector2Array, c: Color, width: float) -> void:
+		var count: int = path.size()
+		var loop: bool = path[0].is_equal_approx(path[count - 1])
+		var first := Vector2.ZERO
+		for i in range(1, count):
+			first = (path[i] - path[i - 1]).normalized()
+			if not first.is_zero_approx():
+				break
+		var last := Vector2.ZERO
+		for i in range(count - 1, 0, -1):
+			last = (path[i] - path[i - 1]).normalized()
+			if not last.is_zero_approx():
+				break
+		var clear := Color(c, 0.0)
+		var core := PackedVector2Array()
+		var core_cols := PackedColorArray()
+		var left := PackedVector2Array()
+		var left_cols := PackedColorArray()
+		var right := PackedVector2Array()
+		var right_cols := PackedColorArray()
+		var prev := Vector2.ZERO
+		for i in range(count):
+			var dir: Vector2 = prev
+			if i < count - 1:
+				var next: Vector2 = (path[i + 1] - path[i]).normalized()
+				if not next.is_zero_approx():
+					dir = next
+			if i == 0 and loop:
+				prev = last
+			elif i == count - 1 and loop:
+				prev = first
+			var side: Vector2
+			if i == 0 and not loop:
+				side = first.orthogonal()
+			elif i == count - 1 and not loop:
+				side = last.orthogonal()
+			else:
+				side = _miter(dir, prev)
+			var edge: Vector2 = side * (width * 0.5)
+			var border: Vector2 = side * FEATHER
+			var pos: Vector2 = path[i]
+			if i == 0 and not loop:
+				var back: Vector2 = -dir * FEATHER
+				core.append_array([pos + edge + back, pos - edge + back])
+				core_cols.append_array([clear, clear])
+				left.append_array([pos + edge + back, pos + edge + back + border])
+				left_cols.append_array([clear, clear])
+				right.append_array([pos - edge + back, pos - edge + back - border])
+				right_cols.append_array([clear, clear])
+			core.append_array([pos + edge, pos - edge])
+			core_cols.append_array([c, c])
+			left.append_array([pos + edge, pos + edge + border])
+			left_cols.append_array([c, clear])
+			right.append_array([pos - edge, pos - edge - border])
+			right_cols.append_array([c, clear])
+			if i == count - 1 and not loop:
+				var on: Vector2 = prev * FEATHER
+				core.append_array([pos + edge + on, pos - edge + on])
+				core_cols.append_array([clear, clear])
+				left.append_array([pos + edge, pos + edge + on + border, pos + edge + on])
+				left_cols.append_array([c, clear, clear])
+				right.append_array([pos - edge, pos - edge + on - border, pos - edge + on])
+				right_cols.append_array([c, clear, clear])
+			prev = dir
+		# The engine paints the two borders first, then the middle strip.
+		strip(core, core_cols)
+		strip(left, left_cols)
+		strip(right, right_cols)
+
+	static func _miter(dir: Vector2, prev: Vector2) -> Vector2:
+		var bisector: Vector2 = (prev * dir.length() - dir * prev.length()).normalized()
+		var length: float = 1.0
+		var sin_angle: float = sin(atan2(bisector.cross(prev), bisector.dot(prev)))
+		if not is_zero_approx(sin_angle) and not dir.is_equal_approx(prev):
+			length = clampf(1.0 / sin_angle, -3.0, 3.0)
+		else:
+			bisector = dir.orthogonal()
+		if bisector.is_zero_approx():
+			bisector = dir.orthogonal()
+		return bisector * length
+
+	# A shaded ball: colour runs from `core` at the light spot to `outer` at the edge.
+	func ball(r: float, core: Color, outer: Color) -> void:
+		const STEPS: int = 36
+		var pts := PackedVector2Array([Vector2(-r * 0.25, -r * 0.35)])
+		var cols := PackedColorArray([core])
+		pts.append_array(CandyArt.circle_points(Vector2.ZERO, r, STEPS))
+		var idx := PackedInt32Array()
+		for i in range(STEPS):
+			cols.append(outer)
+			idx.append_array([0, 1 + i, 1 + (i + 1) % STEPS])
+		add(pts, cols, idx)
+
+	# Curved highlight across the top of a ball of radius r.
+	func ball_gloss(r: float, shine: float) -> void:
+		var pts := PackedVector2Array()
+		for p in CandyArt.circle_points(Vector2.ZERO, 1.0, 28):
+			pts.append(Vector2(p.x * r * 0.68, p.y * r * 0.40 - r * 0.46))
+		fade(pts, Color(1, 1, 1, shine), Color(1, 1, 1, 0.04), -r * 0.86, -r * 0.06)
 
 
 # --- Colours: one base colour in, the gel shades out ------------------------
@@ -123,23 +315,29 @@ static func parts_of(pts: PackedVector2Array) -> Dictionary:
 
 # One glossy candy of `type`. `alpha` fades the whole candy (Magnet's recolor).
 static func draw_candy(ci: CanvasItem, type: int, c: Color, alpha: float = 1.0) -> void:
-	if not _parts.has(type):
-		_parts[type] = parts_of(outline(type))
-	draw_gel(ci, outline(type), _parts[type], top_color(c), mid_color(c), low_color(c), rim_color(c), alpha)
+	var key: Array = [type, c]
+	if not _candies.has(key):
+		if not _parts.has(type):
+			_parts[type] = parts_of(outline(type))
+		_candies[key] = gel_shape(outline(type), _parts[type], top_color(c), mid_color(c), low_color(c), rim_color(c))
+	_candies[key].draw(ci.get_canvas_item(), alpha)
 
 
-static func draw_gel(ci: CanvasItem, pts: PackedVector2Array, parts: Dictionary, top: Color, mid: Color, low: Color, rim: Color, alpha: float = 1.0, shine: float = 0.72) -> void:
-	ci.draw_set_transform(Vector2(1.0, 2.5))
+static func gel_shape(pts: PackedVector2Array, parts: Dictionary, top: Color, mid: Color, low: Color, rim: Color, shine: float = 0.72) -> Shape:
+	var shape := Shape.new()
 	for p in parts["shadow"]:
-		ci.draw_colored_polygon(p, Color(SHADOW, SHADOW.a * alpha))
-	ci.draw_set_transform(Vector2.ZERO)
+		shape.solid(p, SHADOW, Vector2(1.0, 2.5))
 	for p in parts["upper"]:
-		fade(ci, p, Color(top, alpha), Color(mid, alpha), -HALF, 0.0)
+		shape.fade(p, top, mid, -HALF, 0.0)
 	for p in parts["lower"]:
-		fade(ci, p, Color(low, alpha), Color(mid.lerp(top, 0.45), alpha), 0.0, HALF)
+		shape.fade(p, low, mid.lerp(top, 0.45), 0.0, HALF)
 	for p in parts["gloss"]:
-		fade(ci, p, Color(1, 1, 1, shine * alpha), Color(1, 1, 1, 0.10 * alpha), -HALF, -HALF * 0.10)
-	edge(ci, pts, Color(rim, alpha), RIM)
+		shape.fade(p, Color(1, 1, 1, shine), Color(1, 1, 1, 0.10), -HALF, -HALF * 0.10)
+	var closed: PackedVector2Array = pts.duplicate()
+	closed.append(pts[0])
+	closed.append(pts[1])
+	shape.line(closed, rim, RIM)
+	return shape
 
 
 # Fill a polygon with a vertical gradient. The colour is linear in y, so the
@@ -157,27 +355,6 @@ static func edge(ci: CanvasItem, pts: PackedVector2Array, c: Color, width: float
 	line.append(pts[0])
 	line.append(pts[1])
 	ci.draw_polyline(line, c, width, true)
-
-
-# A shaded ball: colour runs from `core` at the light spot to `outer` at the edge.
-static func draw_ball(ci: CanvasItem, r: float, core: Color, outer: Color) -> void:
-	const STEPS: int = 36
-	var pts := PackedVector2Array([Vector2(-r * 0.25, -r * 0.35)])
-	var cols := PackedColorArray([core])
-	pts.append_array(circle_points(Vector2.ZERO, r, STEPS))
-	var idx := PackedInt32Array()
-	for i in range(STEPS):
-		cols.append(outer)
-		idx.append_array([0, 1 + i, 1 + (i + 1) % STEPS])
-	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, pts, cols)
-
-
-# Curved highlight across the top of a ball of radius r.
-static func draw_ball_gloss(ci: CanvasItem, r: float, shine: float) -> void:
-	var pts := PackedVector2Array()
-	for p in circle_points(Vector2.ZERO, 1.0, 28):
-		pts.append(Vector2(p.x * r * 0.68, p.y * r * 0.40 - r * 0.46))
-	fade(ci, pts, Color(1, 1, 1, shine), Color(1, 1, 1, 0.04), -r * 0.86, -r * 0.06)
 
 
 # --- HUD icon ---------------------------------------------------------------
