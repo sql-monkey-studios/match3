@@ -828,7 +828,7 @@ func _run_text_fit() -> Array[String]:
 	for f in await _card_text_overflow(shop, 0):
 		fails.append(str(f))
 	# Upgrades: these jokers and Lightning make every one of them offerable.
-	for jid in ["hot_cells", "charger"]:
+	for jid in ["hot_cells", "charger", "stonemason"]:
 		RunData.add_joker(jid)
 	for owned in [0, 3]:
 		for u in Upgrades.catalog():

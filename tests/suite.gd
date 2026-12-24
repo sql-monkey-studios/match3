@@ -92,6 +92,7 @@ func run() -> int:
 	_test_charger()
 	_test_orchard_keeper()
 	_test_stonemason()
+	_test_growth_upgrades()
 	_test_glassblower()
 	_test_glassblower_mult()
 	_test_quarry()
@@ -5284,6 +5285,90 @@ func _test_glassblower_mult() -> void:
 	RunData.glassblower_shatters = saved_n
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Crystallize, Sow and Pickaxe upgrades (#430).
+func _test_growth_upgrades() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_upgrades: Dictionary = RunData.upgrade_counts
+	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
+	var saved_black: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Odds, price, texts.
+	for row in [["crystallize", 0.10, 0.15, 17, "match"], ["sow", 0.10, 0.15, 17, "match"], ["pickaxe", 0.20, 0.30, 8, "hit"]]:
+		var id: String = row[0]
+		_check(Upgrades.flat_chance(id, 0) == 0.0 and is_equal_approx(Upgrades.flat_chance(id, 1), row[1]) and is_equal_approx(Upgrades.flat_chance(id, 2), row[2]), "430: %s odds for 0, 1 and 2 copies" % id)
+		_check(is_equal_approx(Upgrades.flat_chance(id, row[3]), 0.90) and is_equal_approx(Upgrades.flat_chance(id, 100), 0.90), "430: %s stops at 90%%" % id)
+		_check(Upgrades.cost_of(id, 0) == 30 and Upgrades.cost_of(id, 1) == 45, "430: %s costs 30, then 45" % id)
+		_check(Upgrades.status_line(id, 1) == "Owned: 1 · %d%% per %s (next: %d%%)" % [roundi(row[1] * 100), row[4], roundi(row[2] * 100)], "430: %s status line" % id, Upgrades.status_line(id, 1))
+		_check(Upgrades.status_line(id, 100).ends_with("(max)"), "430: %s status line at the cap" % id)
+	# The row: glass and seeds from the first shop, the stone one only with the Stonemason.
+	_check(Upgrades.offerable("crystallize") and Upgrades.offerable("sow") and not Upgrades.offerable("pickaxe"), "430: first shop offers Crystallize and Sow, not Pickaxe")
+	RunData.joker_slots = ["stonemason"]
+	_check(Upgrades.offerable("pickaxe"), "430: the Stonemason unlocks Pickaxe")
+	RunData.joker_slots = []
+	var seen: Dictionary = {}
+	for i in range(60):
+		for id in Upgrades.roll_row():
+			seen[id] = true
+	_check(seen.size() == 5, "430: the first shop's row draws from five upgrades", str(seen.keys()))
+	# No copies: nothing happens and no random number is drawn.
+	var b: Board = _stone_board()
+	b.jelly_grid = _empty_board_grid()
+	var group: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	b.upgrade_chance_override = 1.0
+	seed(430)
+	var next: int = randi()
+	seed(430)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and b.seeds.is_empty() and _glass_count(b) == 0, "430: no copies, no effect and no random draw")
+	# Glass: one plain candy per match, never a special one.
+	RunData.upgrade_counts = {"crystallize": 1}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if Vector2i(x, y) != Vector2i(5, 5):
+				(b.grid[x][y] as Tile).set_wildcard(true)
+	b._apply_growth_upgrades([group, group])
+	_check((b.grid[5][5] as Tile).is_glass and _glass_count(b) == 1, "430: Crystallize takes the only plain candy and nothing else")
+	_check(int(RunData.round_stats["cur"]["upgrade_glass"]) == 1, "430: only a real new shell is counted")
+	# Seeds: common, in a cell of the match, full timer, at most 3 on the board.
+	RunData.upgrade_counts = {"sow": 1}
+	b._apply_growth_upgrades([group, group])
+	_check(b.seeds.size() == 2 and b.seeds.keys().all(func(c): return c in group.cells and b.seeds[c].rarity == "common" and b.seeds[c].timer == SeedData.make_seed("common").timer), "430: Sow plants in the match's cells", str(b.seeds))
+	var far: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	b._apply_growth_upgrades([far, far, far])
+	_check(b.seeds.size() == 3, "430: Sow stops at 3 seeds on the board")
+	_free_board_tiles(b)
+	# Stones: a hit counts twice, never more, and only with a copy.
+	for copies in [0, 1]:
+		b.grid = _grid([])
+		RunData.upgrade_counts = {"pickaxe": copies}
+		b.spawn_stone(Vector2i(2, 2), 3)
+		b.spawn_stone(Vector2i(5, 5), 2)
+		var broken: Array = b._hit_stone_cells([Vector2i(2, 3), Vector2i(5, 4)])
+		_check((b.grid[2][2] as Tile).stone_hp == (1 if copies else 2) and broken == ([Vector2i(5, 5)] if copies else []), "430: stone hits with %d Pickaxe" % copies, str(broken))
+		_free_board_tiles(b)
+	b.grid = _grid([])
+	b.spawn_stone(Vector2i(2, 2), 1)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = saved_jokers
+	RunData.upgrade_counts = saved_upgrades
+	RunData.round_stats = saved_stats
+	RunData.blackout_color = saved_black
+
+
+func _glass_count(b: Board) -> int:
+	var n: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			n += 1 if (b.grid[x][y] as Tile).is_glass else 0
+	return n
 
 
 # Orchard Keeper (#114): counts hatches while owned, pays 3 gold per hatch per copy.
