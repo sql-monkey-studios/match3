@@ -1487,6 +1487,8 @@ func _run_sfx() -> Array[String]:
 			.map(func(e: Dictionary) -> float: return e.pitch)
 	if pitches.size() != 2 or pitches[0] != 1.0 or pitches[1] <= pitches[0]:
 		fails.append("chime pitches %s, want them to climb from 1" % str(pitches))
+	if Sfx.history.any(func(e: Dictionary) -> bool: return not e.audible):
+		fails.append("a sound was logged with no player playing it: %s" % str(Sfx.history))
 
 	heard.clear()
 	fails.append_array(await _run_one(Scenarios.by_name("glass_shatter")))

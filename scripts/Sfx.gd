@@ -21,7 +21,8 @@ const CHIME_STEPS: Array = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
 const HISTORY_CAP: int = 64
 const FADE_SECONDS: float = 0.006
 
-# The sounds started, newest last: {"kind", "pitch", "volume_db"}. For checks.
+# The sounds started, newest last: {"kind", "pitch", "volume_db", "audible"}, read
+# back from the player. For checks.
 var history: Array = []
 
 var _streams: Dictionary = {}   # kind -> AudioStreamWAV
@@ -72,7 +73,8 @@ func _play(kind: String, pitch: float = 1.0) -> void:
 	player.pitch_scale = pitch
 	player.volume_db = QUIET_DB if level == Settings.SFX_QUIET else 0.0
 	player.play()
-	history.append({"kind": kind, "pitch": pitch, "volume_db": player.volume_db})
+	history.append({"kind": kind, "pitch": player.pitch_scale, "volume_db": player.volume_db,
+			"audible": player.playing and player.stream == stream(kind)})
 	if history.size() > HISTORY_CAP:
 		history.pop_front()
 	played.emit(kind, pitch)

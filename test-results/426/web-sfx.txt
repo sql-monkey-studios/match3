@@ -105,3 +105,8 @@ sources started: 0 []
 ASSERT ok: Off: no source started in glass_shatter
 
 PASS
+
+== Volume on web: gain from each sound's source to the speakers (glass_shatter)
+setting On:    [{"d":0.13,"gain":1},{"d":0.24,"gain":1},{"d":0.09,"gain":1}]
+setting Quiet: [{"d":0.13,"gain":0.2512},{"d":0.24,"gain":0.2512},{"d":0.09,"gain":0.2512}] (-12 dB is 0.2512 of On)
+PASS
