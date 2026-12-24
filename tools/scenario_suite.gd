@@ -1564,6 +1564,18 @@ func _run_printed_color_display() -> Array[String]:
 	RunData.blackout_color = -1
 	main.queue_free()
 	await tree.process_frame
+	# The same for Devotion (#137), and the note names the joker.
+	Scenarios.apply_setup({"round": 1, "jokers": ["mirror", "devotion", "devotion"], "joker_colors": [0, 2, 1]})
+	main = await _round_screen()
+	main.set_process(false)
+	hud = main._joker_hud
+	RunData.blackout_color = 2
+	for want in [[0, true], [1, true], [2, false]]:
+		if _tip_text(hud, want[0]).contains("this Devotion does nothing") != want[1]:
+			fails.append("Devotion, slot %d: want the Blackout note %s" % [want[0], str(want[1])])
+	RunData.blackout_color = -1
+	main.queue_free()
+	await tree.process_frame
 	RunData.start_new_run()
 	return fails
 

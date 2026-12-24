@@ -1688,6 +1688,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
+			"from_cascade": true,              # not an item pop: Devotion applies (#137)
 			"cascade_depth": cascade_depth,
 			"gravity_direction": gravity_direction,   # the fall direction this wave scores under (#131)
 			"virtual_depth": cascade_depth + combo_seed_bonus + mult_surge_bonus,
@@ -3658,6 +3659,8 @@ func _scoring_color_for(cell: Vector2i, tile, cell_colors: Dictionary) -> int:
 
 func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary = {}) -> int:
 	var base_total: float = 0.0
+	# Devotion (#137): cascade waves only; item pops and the Blackout sweep are not matches.
+	var devotion_colors: Array = RunData.joker_copy_colors("devotion") if wave.get("from_cascade", false) else []
 	for c in score_cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
@@ -3667,6 +3670,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
 		tile_score *= BoardScorer.sweet_spot_mult(c)
 		tile_score *= BoardScorer.glass_mult(tile)
+		tile_score *= BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color)
 		base_total += tile_score
 	base_total += float(wave.bonus_chips)
 	# First Strike: first match of the round scores ×(1 + 0.75 × copies),

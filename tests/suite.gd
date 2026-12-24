@@ -92,6 +92,7 @@ func run() -> int:
 	_test_paint()
 	_test_paint_after_swap_order()
 	_test_printed_colors()
+	_test_devotion()
 	_test_spark_touch()
 	_test_tooltip_wrap()
 	_test_shuffle_no_ready_match()
@@ -7211,3 +7212,118 @@ func _test_shuffle_no_ready_match() -> void:
 	RunData.blackout_color = saved_blackout
 	RunData.win_condition_type = saved_win
 	RunData.permanent_items.assign(saved_items)
+
+
+# Devotion (#137): candies of a copy's printed color score x1.25, every other color x0.9.
+# Expected scores are worked by hand: a candy is worth 10 before the multiplier.
+func _test_devotion() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	var saved_colors: Array = RunData.joker_colors.duplicate()
+	var saved_polish: String = RunData.polished_joker_id
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_bo: int = RunData.blackout_color
+	var saved_sugar: int = RunData.sugar_rush_charges
+	RunData.permanent_items.clear()
+	RunData.sugar_rush_charges = 0
+	RunData.polished_joker_id = ""
+	RunData.blackout_color = -1
+
+	var j: Dictionary = Jokers.by_id("devotion")
+	_check(not j.is_empty() and j.name == "Devotion" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "devotion: catalog entry (passive, uncommon, 65g)")
+	var desc: String = str(j.get("description", ""))
+	var ascii_ok: bool = true
+	for ch in desc:
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and desc.contains("printed color") and desc.contains("x1.25") and desc.contains("x0.9") and desc.contains("Each copy"), "devotion: ASCII description with both multipliers", desc)
+
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [2], -1), 1.25), "devotion: its color x1.25")
+	_check(is_equal_approx(BoardScorer.devotion_mult(3, [2], -1), 0.9), "devotion: another color x0.9")
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [], -1), 1.0), "devotion: no copies, no change")
+	_check(is_equal_approx(BoardScorer.devotion_mult(-1, [2, 3], -1), 1.0), "devotion: no resolved color is neutral")
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [-1], -1), 1.0), "devotion: a copy without a color does nothing")
+
+	# Through _score_wave, on the top row (outside Sweet Spot's inner 4x4): four color-0 candies.
+	var b: Board = Board.new()
+	b.grid = _grid(["0000"])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
+	RunData.joker_slots = []
+	RunData.joker_colors = []
+	_devotion_case(b, row, 40, "no joker scores 40")
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	_devotion_case(b, row, 50, "on color: 40 x 1.25")
+	RunData.joker_colors = [1]
+	_devotion_case(b, row, 36, "off color: 40 x 0.9")
+	RunData.joker_slots = ["devotion", "devotion"]
+	RunData.joker_colors = [0, 1]
+	_devotion_case(b, row, 45, "two copies of two colors: 40 x 1.25 x 0.9")
+	RunData.joker_slots = ["mirror", "devotion"]
+	RunData.joker_colors = [3, 0]
+	_devotion_case(b, row, 62, "Mirror is a second copy in Devotion's color: 40 x 1.25 x 1.25")
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	RunData.polished_joker_id = "devotion"
+	_devotion_case(b, row, 62, "Polish is a second copy: 40 x 1.25 x 1.25")
+	RunData.polished_joker_id = ""
+
+	# Flat bonus points are not multiplied.
+	var bonus_wave: Dictionary = _cascade_wave()
+	bonus_wave.bonus_chips = 100
+	var with_bonus: int = b._score_wave(row, bonus_wave)
+	_check(with_bonus == 150, "devotion: flat bonus points are unchanged", "got %d" % with_bonus)
+
+	# Item pops and the Blackout sweep build their own waves: not matches, no change.
+	var item_score: int = b._score_wave(row, _lightning_wave())
+	_check(item_score == 40, "devotion: a wave outside the cascade takes neither bonus nor penalty", "got %d" % item_score)
+
+	# Stacks with the candy's own multipliers.
+	(b.grid[0][0] as Tile).is_glass = true
+	_devotion_case(b, [Vector2i(0, 0)], 25, "glass x2 and Devotion x1.25 stack")
+	(b.grid[0][0] as Tile).is_glass = false
+
+	# Blackout: a copy printed in that color does nothing, the other copy still works.
+	for x in range(4):
+		(b.grid[x][0] as Tile).type = 1
+	RunData.blackout_color = 0
+	_devotion_case(b, row, 40, "Blackout-colored copy: no penalty on other colors")
+	RunData.joker_slots = ["devotion", "devotion"]
+	RunData.joker_colors = [0, 1]
+	_devotion_case(b, row, 50, "Blackout: only the other copy counts")
+	RunData.blackout_color = -1
+
+	# Wildcards: a grouped one follows its group's color, an ungrouped one is neutral.
+	for x in range(4):
+		(b.grid[x][0] as Tile).is_wildcard = true
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	_devotion_case(b, row, 40, "ungrouped wildcards are neutral")
+	var grouped: Dictionary = {}
+	for c in row:
+		grouped[c] = 0
+	var on_group: int = b._score_wave(row, _cascade_wave(), grouped)
+	for c in row:
+		grouped[c] = 2
+	var off_group: int = b._score_wave(row, _cascade_wave(), grouped)
+	_check(on_group == 50 and off_group == 36, "devotion: grouped wildcards follow the group color", "got %d and %d" % [on_group, off_group])
+
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = saved_slots
+	RunData.joker_colors = saved_colors
+	RunData.polished_joker_id = saved_polish
+	RunData.permanent_items.assign(saved_items)
+	RunData.blackout_color = saved_bo
+	RunData.sugar_rush_charges = saved_sugar
+
+
+# A wave as _resolve_cascade builds it, as far as _score_wave reads it.
+func _cascade_wave() -> Dictionary:
+	var wave: Dictionary = _lightning_wave()
+	wave["from_cascade"] = true
+	return wave
+
+
+func _devotion_case(b: Board, cells: Array, want: int, label: String) -> void:
+	var got: int = b._score_wave(cells, _cascade_wave())
+	_check(got == want, "devotion: " + label, "got %d, want %d" % [got, want])

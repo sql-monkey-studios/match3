@@ -49,6 +49,24 @@ static func glass_mult(tile: Tile) -> float:
 	return Glass.SCORE_MULT if tile.is_glass else 1.0
 
 
+# Devotion (#137): a scored candy of a copy's printed color is worth more, any other
+# color less. Each copy (`copy_colors`, RunData.joker_copy_colors) applies on its own.
+# A scoring_color < 0 (a wildcard outside any group) is neutral; a copy without a color
+# or printed in the active Blackout color does nothing.
+const DEVOTION_ON_MULT: float = 1.25    # @balance
+const DEVOTION_OFF_MULT: float = 0.9    # @balance
+static func devotion_mult(scoring_color: int, copy_colors: Array, blackout_color: int) -> float:
+	var mult: float = 1.0
+	if scoring_color < 0:
+		return mult
+	for c in copy_colors:
+		var color: int = int(c)
+		if color < 0 or color == blackout_color:
+			continue
+		mult *= DEVOTION_ON_MULT if color == scoring_color else DEVOTION_OFF_MULT
+	return mult
+
+
 # Cascade multiplier for the given (virtual) depth:
 #   depth 0           → 1.0 (first match of a swap, never bonused)
 #   else              → 1 + 0.25 × cascade_bonus_stacks × depth + cascade_flat_bonus()

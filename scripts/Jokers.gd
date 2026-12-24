@@ -306,6 +306,12 @@ static func _build_catalog() -> Array:
 			"Swap a super candy with a neighbour, no match needed, and it fires from where it sat. Costs 1 swap; two supers both fire. Reckless and on-match jokers sit out the activation. Works with Echo and Sniper; Diagonal Hop adds diagonals.",
 			200, "passive", "legendary"))
 
+	# Devotion (#137): a color payoff for its printed color (BoardScorer.devotion_mult).
+	# Name, cost and rarity are placeholders; the numbers are the site decision.
+	list.append(_make("devotion",        "Devotion",
+			"Matched candies of its printed color score x1.25, matched candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
+			65,  "passive", "uncommon"))
+
 	return list
 
 
