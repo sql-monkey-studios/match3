@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.450"
+const VERSION: String = "0.478"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -451,7 +451,7 @@ const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
 # Counts cannot grow as fast as scores do (the swap budget is fixed), hence the
 # root. A cap keeps a count reachable (cotton candy
 # and jelly are seeded on the 64 cells, one per point); a target is still never
-# below the condition's own, which the cap does not limit.
+# below the condition's own, which the cap limits only for those two (#419).
 const CHALLENGE_BASE_TARGETS: Dictionary = {  # @balance
 	"collect_color": 24, "cotton_candy": 12, "jelly": 18, "cascade_chain": 10,
 	"super_activation": 4, "long_match": 6, "rainbow": 5, "big_pop": 9,
@@ -922,6 +922,10 @@ func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = roundi(float(raw) * 0.9)
+	# Cotton candy and jelly put one piece per target point on the board: past these
+	# caps deep endless runs would have no swap left, or more jelly than cells (#419).
+	if type == WIN_COTTON_CANDY or type == WIN_JELLY:
+		raw = mini(raw, int(CHALLENGE_TARGET_CAPS[type]))
 	return raw
 
 
@@ -1113,7 +1117,7 @@ func boss_objective(boss_id: String) -> Dictionary:
 			return {"type": WIN_DEFUSE_BOMBS, "target": 2 + (ante - 1) * 2}
 		Bosses.BOSS_JELLY:
 			# Cells x layers, so the win bar counts each peeled layer.
-			return {"type": WIN_JELLY, "target": (5 + (ante - 1)) * jelly_boss_layers_for_ante(ante)}
+			return {"type": WIN_JELLY, "target": mini(5 + (ante - 1), int(CHALLENGE_TARGET_CAPS[WIN_JELLY])) * jelly_boss_layers_for_ante(ante)}
 		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			return {"type": WIN_COTTON_CANDY, "target": compute_target_for(WIN_COTTON_CANDY)}
 	return {}
