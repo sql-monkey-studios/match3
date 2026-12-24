@@ -343,9 +343,14 @@ func _run_theme_live() -> Array[String]:
 	tree.root.add_child(layer)
 	await tree.process_frame
 	var plain_color: Color = plain.get_theme_color("font_color")
+	var restyles: Array[int] = [0]
+	button.theme_changed.connect(func() -> void: restyles[0] += 1)
 	for mood in [AeroStyle.NIGHT, AeroStyle.DAY]:
+		restyles[0] = 0
 		AeroTheme.set_mood(mood)
 		await tree.process_frame
+		if restyles[0] != 1:   # one batch, or every control restyles per item (#463)
+			fails.append("theme_changed came %d times for the switch to %s, not once" % [restyles[0], mood])
 		if hud.get_theme_color("font_color") != AeroStyle.color("ink", mood):
 			fails.append("HUD label did not turn %s" % mood)
 		if not button.get_theme_stylebox("normal") is StyleBoxTexture:
