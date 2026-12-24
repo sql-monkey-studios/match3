@@ -1913,7 +1913,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Jelly Farmer (#127): lay after the peel so a fresh layer survives this wave.
 		_jelly_farmer_lay(wave)
 		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
-		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave), spawn_plan)
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
 			await _pop_matches(_seed_blast, {})
@@ -3523,24 +3523,30 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 # Seeds (#111): water every seed touched by `cleared_cells` once (cell or
 # orthogonal neighbour), hatch those that run out, and return the cells a hatch
 # explosion clears (the caller pops them: not scored, not counted for Big Pop or
-# Collect Color). Seeds are never destroyed by blasts, only watered.
-func _water_seeds(cleared_cells: Array) -> Array:
+# Collect Color). Seeds are never destroyed by blasts, only watered. `spawn_plan` holds
+# the cells this wave is about to turn into super candies: a hatched super never lands
+# there, nor on a cell a hatch explosion of the same wave clears (#423).
+func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
 	if seeds.is_empty():
 		return []
 	var hatched: Array = SeedData.water(seeds, cleared_cells)
+	# Roll every hatch first, so a super knows which cells the explosions take.
 	var blast: Dictionary = {}
+	var rolls: Array = []
 	for h in hatched:
-		var cell: Vector2i = h.cell
 		var roll: Dictionary = SeedData.roll_hatch(str(h.rarity))
 		if seed_hatch_override != "":
 			roll["kind"] = seed_hatch_override
-		var res: Dictionary = SeedData.grant(roll)
-		match str(res.kind):
-			"explosion_small", "explosion_big":
-				for c in SeedData.explosion_cells(cell, str(res.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
-					blast[c] = true
-			"super":
-				res = _hatch_super(res)
+		rolls.append(roll)
+		if str(roll.kind).begins_with("explosion"):
+			for c in SeedData.explosion_cells(h.cell, str(roll.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
+				blast[c] = true
+	var taken: Dictionary = spawn_plan.merged(blast)
+	for i in range(hatched.size()):
+		var cell: Vector2i = hatched[i].cell
+		var res: Dictionary = SeedData.grant(rolls[i])
+		if str(res.kind) == "super":
+			res = _hatch_super(res, taken)
 		if RunData.has_active_joker("orchard_keeper"):
 			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
 		_show_hatch(cell, res)
@@ -3560,13 +3566,14 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 
 
 # Hatched super (#111): promote a random plain candy to a super carrying the
-# effects of an owned shape joker, or to a plain wildcard when there is none.
-func _hatch_super(res: Dictionary) -> Dictionary:
+# effects of an owned shape joker, or to a plain wildcard when there is none. Cells in
+# `taken` are skipped.
+func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 	var plain: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
+			if t != null and not taken.has(Vector2i(x, y)) and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
