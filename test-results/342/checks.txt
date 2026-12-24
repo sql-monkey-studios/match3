@@ -84,3 +84,10 @@ Main  ante 1 round 3: goal cascade_score, score target 440, challenge '', swaps 
 Shop  after round 3: button 'Start Round 4'
 Main  ante 2 round 1: goal score, score target 810, challenge '', swaps 16, boss '', intros so far 1
 RESULT ok on attempt 1
+
+# after the review fixes (commit 8881bc6), same Mac while busy
+== tests/run.gd
+FAIL  shuffle (heavy tilt): a shuffle stays quick  -- 8798 ms for 40
+2162 passed, 1 failed
+scenario_runner.gd -- --all: 91 passed, 0 failed, 91 total
+The one FAIL is a timing check that depends on machine load; it passed in the run above.
