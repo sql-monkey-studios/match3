@@ -2296,7 +2296,7 @@ func _run_round_flow() -> Array[String]:
 	return fails
 
 
-# The screen a press on `from` opens; still `from` when it opens none.
+# The screen a press on `from` opens. One that opens none fails the check (#465).
 func _screen_after(from: Node, press: Callable) -> Node:
 	var path: String = from.scene_file_path
 	tree.current_scene = from   # so the scene change replaces it
