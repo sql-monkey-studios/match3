@@ -960,6 +960,19 @@ static func all() -> Array:
 			"expect_no_holes": true,
 		},
 		{
+			"name": "minefield_defuse_no_ready_match",
+			"about": "Minefield: candies that fall when a bomb is pushed into the defuse zone never settle as a finished match (#458).",
+			"try": "Swap the bomb down into the green zone: it is defused and the candies above it fall. No three in a row is left sitting on the board.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			# The 3 above the bomb drops next to the two 3s of row 4.
+			"cells": MINEFIELD_CELLS.merged({Vector2i(4, 4): 3, Vector2i(5, 4): 3}),
+			"bombs": {Vector2i(3, 4): 4, Vector2i(0, 0): 4},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"swaps_spent_min": 1, "swaps_spent_max": 1, "big_pop_max": 0},
+			"expect_bombs": {Vector2i(0, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
 			"name": "seed_hatch_gold",
 			"about": "Seeds: a finished common seed says what it gave (#391).",
 			"try": "Make the highlighted swap: the seed above the match hatches and '+5' with the coin shows over it and in the hint.",
