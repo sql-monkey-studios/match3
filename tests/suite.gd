@@ -682,6 +682,46 @@ func _test_challenge_targets() -> void:
 			if RunData.challenge_full_target(t) > limit:
 				past.append([r, RunData.challenge_full_target(t)])
 		_check(past.is_empty(), "challenge targets: %s stays at the cap" % t, str(past.slice(0, 3)))
+	# Cotton candy and jelly fill the board, so nothing takes them past the cap, however
+	# deep the endless run (#419).
+	var over: Array = []
+	for r in range(1, 301):
+		RunData.round_number = r
+		for t in [RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY]:
+			var cap: int = int(RunData.CHALLENGE_TARGET_CAPS[t])
+			if RunData.compute_target_for(t) > cap or RunData.challenge_full_target(t) > cap:
+				over.append([t, r])
+		var layers: int = RunData.jelly_boss_layers_for_ante(RunData.get_ante())
+		if int(RunData.boss_objective(Bosses.BOSS_JELLY)["target"]) > 64 * layers:
+			over.append(["jelly boss", r])
+	_check(over.is_empty(), "targets: cotton candy and jelly never pass their cap", str(over.slice(0, 4)))
+	# Below the cap nothing changed: antes 1 and 8, and the last ante before each cap.
+	var kept: Array = []
+	for r in [1, 22, 73, 46]:
+		RunData.round_number = r
+		kept.append([RunData.compute_target_for(RunData.WIN_COTTON_CANDY), RunData.compute_target_for(RunData.WIN_JELLY)])
+	_check(kept == [[8, 12], [15, 26], [32, 40], [23, 40]], "targets: cotton candy and jelly unchanged below the cap", str(kept))
+	# A board at the cap can still be played.
+	RunData.round_number = 298   # ante 100
+	var saved_win: String = RunData.win_condition_type
+	RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+	var stuck: int = 0
+	var wrong: int = 0
+	for i in range(100):
+		seed(4190 + i)
+		var b: Board = Board.new()
+		b.grid = _grid([])
+		b.spawn_cotton_candy_tiles()
+		stuck += 0 if BoardMatcher.has_valid_move(b.grid) else 1
+		var placed: int = 0
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				placed += 1 if (b.grid[x][y] as Tile).is_cotton_candy else 0
+		wrong += 0 if placed == RunData.win_target(RunData.WIN_COTTON_CANDY) else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(stuck == 0 and wrong == 0, "targets: a cotton candy board at ante 100 has a move and all its pieces", "%d stuck, %d short" % [stuck, wrong])
+	RunData.apply_win_condition(saved_win)
 	RunData.round_number = 1
 
 
