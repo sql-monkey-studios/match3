@@ -5,6 +5,8 @@ extends CanvasLayer
 # day; stars, aurora and fireflies by night. Rays, lens flare and bokeh surround
 # the sun or moon glow (#424). Add one as a child of the screen and
 # drop the flat background. It follows AeroTheme's mood by itself.
+# A bay lies between the two hills, where a dolphin leaps now and then (#425,
+# AeroDolphins).
 #
 # Cheap on purpose (web build): the sky, hills and stars are drawn once per mood;
 # only the few moving things redraw each frame. No shader, no screen reads.
@@ -18,6 +20,8 @@ const STARS: int = 110
 const TWINKLERS: int = 12
 const STAR_FREE := Rect2(370, 60, 540, 480)   # titles and panels sit here: a star reads as a dot in the text
 const SUN := Vector2(1090, 110)   # the sun by day, the moon's glow by night
+const WATER_TOP: float = 668.0   # the bay's far edge; the near hill covers its foot
+const GLINTS: int = 26
 const RAYS: int = 11
 const BOKEH: int = 16
 const BOKEH_FREE := Rect2(260, 40, 760, 620)   # wider than STAR_FREE: also the title's candies and the board
@@ -38,6 +42,7 @@ static var _bead_img: Image
 static var _bokeh_tex: ImageTexture
 static var _ring: ImageTexture
 
+var dolphins: AeroDolphins
 var _still: Node2D
 var _moving: Node2D
 var _time: float = 0.0
@@ -55,6 +60,8 @@ func _init() -> void:
 	_still = Node2D.new()
 	_still.draw.connect(_draw_still)
 	add_child(_still)
+	dolphins = AeroDolphins.new()   # out in the bay: bubbles and fireflies pass in front
+	add_child(dolphins)
 	_moving = Node2D.new()
 	_moving.draw.connect(_draw_moving)
 	add_child(_moving)
@@ -145,6 +152,7 @@ func _draw_still() -> void:
 		for s in _stars:
 			_still.draw_circle(s.pos, s.r, Color(AeroTheme.color("star"), s.a), true, -1.0, true)
 	_draw_hill("hill_far", 650.0, 34.0, 0.0052, 0.6)
+	_draw_water()
 	_draw_hill("hill_near", 718.0, 26.0, 0.0043, 2.7)
 
 
@@ -182,6 +190,21 @@ func _draw_rays(c: Color) -> void:
 
 func _draw_disc(tex: Texture2D, at: Vector2, r: float, c: Color) -> void:
 	_still.draw_texture_rect(tex, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
+
+
+# A strip of clear water: paler far off, deeper near, with soft glints of light on it.
+func _draw_water() -> void:
+	var far: Color = AeroTheme.color("water_top")
+	var deep: Color = AeroTheme.color("water_low")
+	var glint: Color = AeroTheme.color("water_glint")
+	var mid: float = WATER_TOP + 32.0
+	_still.draw_polygon(PackedVector2Array([Vector2(0, WATER_TOP), Vector2(SIZE.x, WATER_TOP), Vector2(SIZE.x, mid), Vector2(0, mid)]),
+			PackedColorArray([far, far, deep, deep]))
+	_still.draw_rect(Rect2(0, mid, SIZE.x, SIZE.y - mid), deep)
+	_still.draw_line(Vector2(0, WATER_TOP), Vector2(SIZE.x, WATER_TOP), Color(glint, glint.a * 0.6), 1.5, true)
+	for i in range(GLINTS):   # a fixed scatter: no random numbers
+		var at := Vector2(fposmod(i * 791.0, SIZE.x), WATER_TOP + 5.0 + fposmod(i * 11.0, 34.0))
+		_still.draw_texture_rect(glow_texture(), Rect2(at, Vector2(34.0 + fposmod(i * 29.0, 50.0), 5.0)), false, glint)
 
 
 func _draw_hill(token: String, base: float, height: float, freq: float, phase: float) -> void:
@@ -250,10 +273,14 @@ func _draw_aurora(y: float, height: float, c: Color, phase: float) -> void:
 # --- Textures, made once ----------------------------------------------------
 
 func _blob(on: Node2D, at: Vector2, r: float, c: Color) -> void:
+	on.draw_texture_rect(glow_texture(), Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
+
+
+static func glow_texture() -> ImageTexture:
 	if _glow == null:
 		_glow = ImageTexture.create_from_image(_disc(48, func(p: Vector2) -> Color:
 			return Color(1, 1, 1, pow(maxf(0.0, 1.0 - p.length()), 2.0))))
-	on.draw_texture_rect(_glow, Rect2(at - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, c)
+	return _glow
 
 
 # An out-of-focus light: a flat pale disc, a little brighter towards its soft edge.
