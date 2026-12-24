@@ -289,16 +289,6 @@ func _ready() -> void:
 	wc_header.add_theme_font_size_override("font_size", 18)
 	wc_header_row.add_child(wc_header)
 
-	var reset_picks_btn := Button.new()
-	reset_picks_btn.text = "Reset Pick Counts"
-	reset_picks_btn.pressed.connect(func():
-		for key in RunData.win_condition_picks.keys():
-			RunData.win_condition_picks[key] = 0
-		RunData.ante_alt_offers_used = []
-		_set_status("Win condition pick counts reset.")
-	)
-	wc_header_row.add_child(reset_picks_btn)
-
 	# HFlowContainer (not HBox) — the alt pool grew past 5 in the May-14 win
 	# conditions pack and a plain row trails off-screen. Same fix as boss /
 	# voucher rows above.
@@ -607,14 +597,10 @@ func _on_force_win_condition(wc_type: String) -> void:
 	RunData.pending_win_condition_color = -1
 	RunData.debug_win_condition = wc_type  # sticky across Restart Round (#173)
 	if wc_type == RunData.WIN_DEFUSE_BOMBS:
-		# Boss-only — not tracked as a player pick. Set both boss IDs so
-		# Main._ready's copy doesn't overwrite our direct write.
-		RunData.current_round_chosen_type = ""
+		# Boss-only. Set both boss IDs so Main._ready's copy doesn't overwrite
+		# our direct write.
 		RunData.current_boss_id = Bosses.BOSS_BOMB_TILES
 		RunData.ante_boss_id = Bosses.BOSS_BOMB_TILES
-	else:
-		# Treat as a real player choice for pick-bump tracking.
-		RunData.current_round_chosen_type = wc_type
 	_set_status("Win condition set to '%s'. Use Restart Round to apply." % wc_type)
 
 

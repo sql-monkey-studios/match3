@@ -427,6 +427,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "paint_chain_total",
+			"round": 2,
 			"about": "Paint: the swap's match and the repaint's match are ONE chain for the best-chain stat and the Cascade Score goal (#136).",
 			"try": "Make the highlighted swap: the swap's match chain (60) and the repaint's 3-match (30) count as one 90-point chain.",
 			"jokers": ["paint"],
@@ -490,6 +491,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "challenge_big_pop",
+			"round": 2,
 			"about": "Optional Bronze Big Pop challenge beside Score: the Blast pop meets it and the round pays its gold (#317).",
 			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (75g in all from 0g).",
 			"jokers": [],
@@ -504,6 +506,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "challenge_missed",
+			"round": 2,
 			"about": "Optional Gold Big Pop challenge the swap cannot meet: the round goes on past the Score goal; End round wins and no challenge gold is paid (#317, #387).",
 			"try": "Make the highlighted swap (it meets the target), then press End round: it pays 60g, no challenge gold.",
 			"jokers": [],
@@ -517,6 +520,7 @@ static func all() -> Array:
 		},
 		{
 			"name": "challenge_gold_reward",
+			"round": 2,
 			"about": "A finished Gold challenge: the round-end result shows its reward and the free Joker (#392).",
 			"try": "Make the highlighted swap: the Gold challenge is already done, so the round ends and the result lists its reward.",
 			"jokers": [],

@@ -56,7 +56,7 @@ Browser saves do not carry over to the app; each keeps its own run and settings.
 ### The basics
 - **Click two adjacent candies to swap them.** If the swap creates a match of 3 or more same-type candies in a row or column, those candies clear and score points. If it doesn't, the swap reverts (no cost).
 - **Each round gives you 16 swaps.** Hit the target score before you run out to win the round.
-- **Optional challenge.** If you accepted one and it is not done when you reach the target score, the round goes on while you have swaps left. It ends, as a win either way, when the challenge is done or the swaps run out. **End round** finishes at any time and keeps the gold for your leftover swaps; a missed challenge costs nothing.
+- **Optional challenge.** Before round 2 of each ante you may also take a challenge (Bronze, Silver or Gold) for extra rewards. If you accepted one and it is not done when you reach the target score, the round goes on while you have swaps left. It ends, as a win either way, when the challenge is done or the swaps run out. **End round** finishes at any time and keeps the gold for your leftover swaps; a missed challenge costs nothing.
 - **Cascades are your friend.** When candies clear, new ones fall in from above — if they create new matches, the chain continues and each depth adds a score multiplier.
 - **Earn gold** based on how many swaps you have left at the end of a winning round.
 
@@ -95,7 +95,7 @@ match3/
 ├── scenes/              # Godot scene files (.tscn)
 │   ├── Main.tscn        # Gameplay scene (board + HUD)
 │   ├── Shop.tscn        # Between-round shop
-│   ├── RoundIntro.tscn  # Round intro between Shop and Main (non-boss rounds): Score + optional tiered challenge
+│   ├── RoundIntro.tscn  # Round intro between Shop and Main (round 2 of each ante): Score + optional tiered challenge
 │   ├── StartMenu.tscn   # Title screen / continue / new game
 │   ├── Board.tscn       # Match-3 board node
 │   ├── Tile.tscn        # Individual candy tile node

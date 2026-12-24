@@ -407,29 +407,12 @@ func has_active_joker(joker_id: String) -> bool:
 
 # --- Win condition choice system --------------------------------------------
 
-# How many times the player has chosen each win condition type (run-long).
-# Drives the (1 + 0.5 * picks) difficulty multiplier applied to that
-# condition's target the next time it is offered.
-var win_condition_picks: Dictionary = {
-	WIN_SCORE:            0,
-	WIN_COLLECT_COLOR:    0,
-	WIN_COTTON_CANDY:     0,
-	WIN_JELLY:            0,
-	WIN_CASCADE_CHAIN:    0,
-	WIN_SUPER_ACTIVATION: 0,
-	WIN_LONG_MATCH:       0,
-	WIN_RAINBOW:          0,
-	WIN_WAVE_SCORE:       0,
-	WIN_BIG_POP:          0,
-	WIN_CASCADE_SCORE:    0,
-}
-
-# Set by RoundIntro when the player picks a condition. Consumed (and cleared)
-# by Main._ready() at fresh round entry. Empty string = not set yet.
+# The round goal stored before a round: Score from RoundIntro, or DebugMenu's
+# forced condition. Consumed (and cleared) by Main._ready() at fresh round entry.
+# Empty string = not set, which Main reads as Score.
 var pending_win_condition: String = ""
 
-# Color rolled for collect_color when the player clicks that card in RoundIntro.
-# -1 = not applicable.
+# Color for a stored collect_color goal. -1 = not applicable.
 var pending_win_condition_color: int = -1
 
 # Dev-only sticky override set by DebugMenu's Force Win Condition. Unlike
@@ -442,24 +425,15 @@ var debug_win_condition: String = ""
 func debug_win_override() -> String:
 	return debug_win_condition if OS.is_debug_build() else ""
 
-# The win-condition type the player actively chose for the current round.
-# Set by RoundIntro on click (and DebugMenu's force-win-condition). Used by
-# advance_round() to bump win_condition_picks ONCE per round transition —
-# decoupling the bump from apply_win_condition() means Restart Round / mid-
-# round saves don't accidentally inflate the difficulty. Empty on boss rounds
-# and on the very first round of a new run (which defaults to Score without
-# a real choice).
-var current_round_chosen_type: String = ""
-
-# Which alt win conditions have already been offered during the current ante
-# (non-boss rounds only). Reset when crossing into a new ante.
+# Which alt win conditions RoundIntro has already offered during the current
+# ante. Reset when crossing into a new ante.
 var ante_alt_offers_used: Array = []
 
 # --- Optional challenges (#317) ----------------------------------------------
-# Score is always the round objective (#316). On a non-boss round the player may
-# also take ONE optional challenge: an alt condition (WIN_CONDITIONS "alt") at a
-# tier. Finishing it before the round ends pays gold, and the top tier also a
-# Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
+# Score is always the round objective (#316). In the challenge round (round 2 of
+# an ante, is_challenge_round(), #342) the player may also take ONE optional
+# challenge: an alt condition (WIN_CONDITIONS "alt") at a tier. Finishing it
+# before the round ends pays gold, and the top tier also a Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
 # beside the Score objective; Board hooks go through tracks_win().
 # Tier target = round(challenge_full_target(type) * mult); Gold is the full target.
 const CHALLENGE_TIERS: Array = [
@@ -475,7 +449,7 @@ const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
 # and follow the Score curve: the ante 1 Gold target below, times
 # (this round's Score target / ante 1 round 1's) ^ CHALLENGE_SCORE_EXPONENT.
 # Counts cannot grow as fast as scores do (the swap budget is fixed), hence the
-# root. A cap, applied after repeat picks, keeps a count reachable (cotton candy
+# root. A cap keeps a count reachable (cotton candy
 # and jelly are seeded on the 64 cells, one per point); a target is still never
 # below the condition's own, which the cap does not limit.
 const CHALLENGE_BASE_TARGETS: Dictionary = {  # @balance
@@ -525,7 +499,6 @@ const WAVE_SCORE_MIN_ANTE: int = 4
 
 # THE win-condition table. To add a condition: add a WIN_* constant, one entry
 # here (insertion order = alt-pool order, which seeds random picks), a
-# win_condition_picks key (start_new_run + load_game build it from the table), a
 # HUD label node named by "hud_node" in Main.tscn, and the Board hook that calls
 # add_win_progress / raise_win_progress. Nothing else needs touching: targets,
 # reset, save/load, HUD text, win check, result/loss text, RoundIntro card text,
@@ -777,23 +750,9 @@ func start_new_run() -> void:
 	round_stats = {}
 	stonks_value = 0
 	polished_joker_id = ""
-	win_condition_picks = {
-		WIN_SCORE:            0,
-		WIN_COLLECT_COLOR:    0,
-		WIN_COTTON_CANDY:     0,
-		WIN_JELLY:            0,
-		WIN_CASCADE_CHAIN:    0,
-		WIN_SUPER_ACTIVATION: 0,
-		WIN_LONG_MATCH:       0,
-		WIN_RAINBOW:          0,
-		WIN_WAVE_SCORE:       0,
-		WIN_BIG_POP:          0,
-		WIN_CASCADE_SCORE:    0,
-	}
 	pending_win_condition = ""
 	pending_win_condition_color = -1
 	debug_win_condition = ""
-	current_round_chosen_type = ""
 	clear_challenge()
 	ante_alt_offers_used = []
 	quick_hands_available = false
@@ -817,12 +776,6 @@ func start_new_run() -> void:
 
 
 func advance_round() -> void:
-	# Bump pick count for the type the player just played (only when it was a
-	# real player choice — boss rounds and very-first-round defaults leave
-	# current_round_chosen_type empty so they don't count).
-	if current_round_chosen_type != "":
-		win_condition_picks[current_round_chosen_type] = int(win_condition_picks.get(current_round_chosen_type, 0)) + 1
-		current_round_chosen_type = ""
 	round_number += 1
 	_shop_state = {}
 	blackout_color = -1
@@ -920,14 +873,6 @@ func _roll_ante_voucher() -> void:
 
 # --- Win condition choice helpers -------------------------------------------
 
-# Repeat-pick difficulty factor (1 + 0.5 * picks). Steady Hand ignores it.
-# Shared by compute_target_for and the RoundIntro cards so they cannot drift.
-func repeat_pick_factor(type: String) -> float:
-	if purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
-		return 1.0
-	return 1.0 + 0.5 * float(int(win_condition_picks.get(type, 0)))
-
-
 const ROUND_TARGET_RAMP: Array = [0.9, 1.0, 1.1]
 
 
@@ -938,20 +883,17 @@ func _score_base_for_ante(ante: int, bases: Array = ANTE_BASE_TARGETS) -> float:
 	return float(bases.back()) * pow(1.75, ante - bases.size())
 
 
-# Returns the computed target for a given win condition type, factoring in the
-# current ante and how many times the player has previously chosen that type.
+# Returns the computed target for a given win condition type at the current ante.
 # Driven by the "target" spec in WIN_CONDITIONS; unknown / spec-less types
 # (defuse_bombs) return 0.
 func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 	var ante: int = get_ante()
-	var mult: float = repeat_pick_factor(type)
 	var raw: int = 0
 	var spec: Dictionary = WIN_CONDITIONS.get(type, {}).get("target", {})
 	match spec.get("kind", ""):
 		"linear":
 			var lin: float = float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])
-			# Picks 0 keeps the floor (Rainbow 4.5 -> 4); the repeat factor rounds.
-			raw = int(lin) if mult == 1.0 else roundi(lin * mult)
+			raw = int(lin)   # truncates (Rainbow 4.5 -> 4)
 		"score_frac":
 			# Fraction of the ante's Score base (extrapolated past ante 8). Score
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
@@ -962,10 +904,7 @@ func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
 				round_mult = ROUND_TARGET_RAMP[get_round_in_ante() - 1]
-			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 360),
-			# the repeat factor rounds once on the unrounded product (no inner int()).
-			var sx: float = float(base) * round_mult
-			raw = int(sx) if mult == 1.0 else roundi(sx * mult)
+			raw = int(float(base) * round_mult)   # truncates, like the linear branch
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = roundi(float(raw) * 0.9)
@@ -1028,9 +967,7 @@ func win_met(type: String) -> bool:
 
 
 # Apply a win condition, resetting all progress and setting the new target.
-# Idempotent — does NOT bump win_condition_picks (that happens on
-# round transition in advance_round, only when the type was player-chosen via
-# RoundIntro / DebugMenu force).
+# Idempotent: applying it again only resets the progress.
 # color_override: pass the rolled color for WIN_COLLECT_COLOR (-1 = roll now).
 func apply_win_condition(type: String, color_override: int = -1) -> void:
 	win_condition_type = type
@@ -1173,7 +1110,6 @@ func challenge_full_target(type: String) -> int:
 	var score_growth: float = _score_base_for_ante(get_ante()) * ramp \
 			/ (float(ANTE_BASE_TARGETS[0]) * ROUND_TARGET_RAMP[0])
 	var raw: float = float(CHALLENGE_BASE_TARGETS[type]) * pow(score_growth, CHALLENGE_SCORE_EXPONENT)
-	raw *= repeat_pick_factor(type)
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw *= 0.9
 	if CHALLENGE_TARGET_CAPS.has(type):
@@ -1513,6 +1449,12 @@ func get_round_in_ante() -> int:
 
 func is_boss_round() -> bool:
 	return get_round_in_ante() == ROUNDS_PER_ANTE
+
+
+# True for the one round of an ante that offers an optional challenge (#342): the
+# Shop opens RoundIntro before it. The only place that knows which round that is.
+func is_challenge_round() -> bool:
+	return get_round_in_ante() == 2
 
 
 func get_starting_moves() -> int:
@@ -2102,7 +2044,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 6
+const SAVE_VERSION: int = 7
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -2115,8 +2057,8 @@ const SAVED_FIELDS: Array = [
 	"_shop_state",
 	"win_condition_type", "win_state",
 	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
-	"boss_rerolled_this_run", "current_round_chosen_type", "purchased_vouchers",
-	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
+	"boss_rerolled_this_run", "purchased_vouchers",
+	"ante_voucher_id", "bonus_joker_slots", "blackout_color",
 	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
 	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",
 	# Tommy's items pack
@@ -2148,7 +2090,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
-	"joker_slots", "joker_colors", "joker_modifiers", "win_condition_picks", "win_state",
+	"joker_slots", "joker_colors", "joker_modifiers", "win_state",
 	"_shop_state", "upgrade_counts",
 ]
 
@@ -2197,15 +2139,12 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 			for key in spec.get("legacy", {}).values():
 				out.erase(key)
 	if version < 3:
-		# v2 -> v3 (#82): removed consumables are refunded; Lucky Spawn left the offer pool.
+		# v2 -> v3 (#82): removed consumables are refunded.
 		if out.get("consumables", null) is Array:
 			var stripped: Dictionary = strip_removed_consumables(out["consumables"])
 			out["consumables"] = stripped["consumables"]
 			if int(stripped["refund"]) > 0:
 				out["gold"] = int(out.get("gold", 0)) + int(stripped["refund"])
-		var purchased = out.get("purchased_vouchers", [])
-		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
-			out.erase("ante_voucher_id")
 	if version < 4:
 		# v3 -> v4 (#83): Match Mulligan merged into Sticky Candy.
 		var cons = out.get("consumables", null)
@@ -2251,6 +2190,12 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 				colors.append(out.get("paint_color", -1) if str(jid) == "paint" else -1)
 			out["joker_colors"] = colors
 		out.erase("paint_color")
+	if version < 7:
+		# v6 -> v7 (#342): an unbought offer of a voucher that is no longer offered
+		# (Lucky Spawn, Steady Hand) is dropped, so load_game rolls another.
+		var purchased = out.get("purchased_vouchers", [])
+		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
+			out.erase("ante_voucher_id")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
@@ -2423,18 +2368,6 @@ func load_game() -> String:
 		if not joker_slots.has(key):
 			joker_modifiers.erase(key)
 
-	# Per-type pick counters: every known type present, unknown keys dropped.
-	var picks: Dictionary = {
-		WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
-		WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
-		WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0, WIN_CASCADE_SCORE: 0,
-	}
-	var wcp = data.get("win_condition_picks", null)
-	if wcp is Dictionary:
-		for k in picks.keys():
-			picks[k] = int(wcp.get(k, 0))
-	win_condition_picks = picks
-
 	win_state = _load_win_state(data.get("win_state", null))
 
 	var ss = data.get("shop_state", {})
@@ -2458,7 +2391,17 @@ func load_game() -> String:
 		_roll_boss()
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
-	return str(data.get("scene", "main"))
+	var scene_hint: String = str(data.get("scene", "main"))
+	# A save can sit on the intro of a round that no longer has one (#342). Go to
+	# the round itself, and drop what the old intro stored for it.
+	if scene_hint == "round_intro" and not is_challenge_round():
+		pending_win_condition = ""
+		pending_win_condition_color = -1
+		pending_challenge_type = ""
+		pending_challenge_tier = 0
+		pending_challenge_color = -1
+		return "main"
+	return scene_hint
 
 
 # Called by Main._ready() after consuming the saved round state. Prevents the

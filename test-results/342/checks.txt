@@ -1,0 +1,86 @@
+# unit: godot --headless --path . -s tests/run.gd (tail)
+PASS  desktop rec: after the call it says what is left to upload
+PASS  desktop rec: ...and counts down
+PASS  desktop rec: ...in the Aero strip look (#378)
+PASS  desktop rec: the count sits in the top-right corner, above every HUD
+PASS  desktop rec: ...and never takes the mouse
+PASS  desktop rec: nothing left, nothing shown
+PASS  desktop rec: the browser build counts nothing
+SKIP  desktop rec add-on: addons/call_recorder is not installed (bash tools/fetch_call_recorder.sh)
+2158 passed, 0 failed
+WARNING: 2 RIDs of type "CanvasItem" were leaked.
+     at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2641)
+ERROR: 5 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+
+# unit: ante-round, Modest Goals and Steady Hand checks
+PASS  modest goals: 3 x 0.9 rounds to 3
+PASS  modest goals: 18 x 0.9 = 16
+PASS  ante rounds: only round 2 of an ante has a challenge
+PASS  steady hand: no longer offered (#342)
+PASS  steady hand: still in the catalog for saves that own it
+PASS  ante saves: an intro saved for round 1 continues in the round
+PASS  ante saves: that round starts with nothing pending
+PASS  ante saves: an intro saved for round 2 stays an intro
+PASS  ante saves: a round 1 challenge in progress is kept
+PASS  ante saves: a save with repeat picks loads with first-pick targets
+PASS  ante saves: the pick counts are gone
+PASS  ante saves: an unbought Steady Hand offer becomes another voucher
+PASS  ante saves: a bought Steady Hand stays owned
+PASS  shuffle (heavy tilt): the test board starts with no move
+PASS  shuffle (heavy tilt): never the Blackout color (#385)
+PASS  shuffle (heavy tilt): a shuffle stays quick
+PASS  shuffle (heavy tilt): no ready match is left
+PASS  shuffle (heavy tilt): there is a valid move
+PASS  shuffle (heavy tilt): special candies stay as they were
+
+# scenarios: godot --headless --path . -s tools/scenario_runner.gd -- --all (tail)
+PASS  geode_seed_drop  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  stone_ignores_far_match  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  freeze_frame_settles  (score 60, big_pop 3, supers 1, swaps 1, gold_gain 0)
+PASS  relay_inactive  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  spark_touch_row  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  spark_touch_without_joker  (score 0, big_pop 0, supers 0, swaps 1, gold_gain 0)
+PASS  spark_touch_over_reckless  (score 110, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  spark_touch_no_match_effects  (score 80, big_pop 8, supers 1, swaps 1, gold_gain 0)
+PASS  spark_touch_echo  (score 110, big_pop 8, supers 2, swaps 1, gold_gain 0)
+PASS  spark_touch_sniper  (score 160, big_pop 16, supers 2, swaps 1, gold_gain 0)
+PASS  spark_touch_diagonal_two_supers  (score 160, big_pop 16, supers 2, swaps 1, gold_gain 0)
+PASS  spark_touch_long_reach  (score 0, big_pop 0, supers 0, swaps 1, gold_gain 0)
+PASS  minefield_two_blasts  (score 70, big_pop 4, supers 0, swaps 1, gold_gain 0)
+PASS  minefield_shared_blast  (score 70, big_pop 4, supers 0, swaps 1, gold_gain 0)
+PASS  seed_hatch_gold  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 5)
+PASS  seed_growth_stages  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  seed_hatch_joker  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+91 passed, 0 failed, 91 total
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2641)
+
+# scenarios: round flow, challenges, play_on
+PASS  play_on  (past the Score goal an open challenge keeps the round going; every way out is a win)
+PASS  round_flow  (the Shop opens the round intro before round 2 of an ante only (#342))
+PASS  paint_chain_total  (score 90, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  challenge_big_pop  (score 100, big_pop 10, supers 0, swaps 1, gold_gain 75)
+PASS  challenge_missed  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 60)
+PASS  challenge_gold_reward  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 105)
+
+# boot check: grep for SCRIPT ERROR / Failed to load script / Parse Error printed nothing
+
+# scripted playthrough, ante 1 round 1 to ante 2 round 1 (real scenes, swaps and buttons; not a human play)
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+--- attempt 1 (seed 1)
+Main  ante 1 round 1: goal score, score target 360, challenge '', swaps 16, boss '', intros so far 0
+      over: won=true score 380, swaps left 10, gold 55 | Round 1 cleared! / +55 (10 swaps left) / Total: 55
+Shop  after round 1: button 'Start Round 2'
+Intro ante 1 round 2: challenge card '  Collect', picks line 'Missing it costs nothing', hint ''; pressing 'Bronze  (+15) | Collect 13 circle tiles'
+Main  ante 1 round 2: goal score, score target 400, challenge 'collect_color', swaps 16, boss '', intros so far 1
+      over: won=true score 900, swaps left 3, gold 110 | Round 2 cleared! / +30 (3 swaps left) / +10 (interest on 55) / Bronze challenge done: +15 / Total: 110
+Shop  after round 2: button 'Start Round 3'
+Main  ante 1 round 3: goal cascade_score, score target 440, challenge '', swaps 16, boss 'gold_drain', intros so far 1
+      over: won=true score 580, swaps left 8, gold 133 | Round 3 cleared! / Best cascade: 210 pts / +53 (8 swaps left) / +10 (interest on 70) / Total: 133
+Shop  after round 3: button 'Start Round 4'
+Main  ante 2 round 1: goal score, score target 810, challenge '', swaps 16, boss '', intros so far 1
+RESULT ok on attempt 1

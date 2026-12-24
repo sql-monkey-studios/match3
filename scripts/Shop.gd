@@ -811,15 +811,12 @@ func _on_reroll_pressed() -> void:
 
 func _on_next_round_pressed() -> void:
 	RunData.advance_round()
-	# Boss rounds skip RoundIntro — their win condition is forced by
-	# _apply_boss_modifiers() in Main. Non-boss rounds go through the
-	# two-card choice screen first.
-	if RunData.is_boss_round():
-		RunData.save_game("main")
-		get_tree().change_scene_to_file("res://scenes/Main.tscn")
-	else:
-		RunData.save_game("round_intro")
-		get_tree().change_scene_to_file("res://scenes/RoundIntro.tscn")
+	# Only the challenge round goes through RoundIntro first (#342); Main sets
+	# up every other round itself.
+	var hint: String = "round_intro" if RunData.is_challenge_round() else "main"
+	RunData.save_game(hint)
+	get_tree().change_scene_to_file(
+			"res://scenes/RoundIntro.tscn" if hint == "round_intro" else "res://scenes/Main.tscn")
 
 
 func _on_debug_menu_pressed() -> void:

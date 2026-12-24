@@ -279,6 +279,7 @@ func run() -> int:
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
 		_report("play_on", "past the Score goal an open challenge keeps the round going; every way out is a win", await _run_play_on())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
+		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -1823,6 +1824,51 @@ func _run_call_hooks() -> Array[String]:
 	shop.queue_free()
 	await tree.process_frame
 	FeedbackOverlay.use_call_link(CallLink.new())
+	return fails
+
+
+# --- round_flow (#342) ---------------------------------------------------------
+# The real Shop's next-round button, pressed after rounds 1 to 4: only round 2 of
+# an ante goes through RoundIntro. Round 1 of the next ante starts on Score with
+# no challenge, whatever the boss round left behind.
+
+func _run_round_flow() -> Array[String]:
+	var fails: Array[String] = []
+	for row in [[1, "RoundIntro"], [2, "Main"], [3, "Main"], [4, "RoundIntro"]]:
+		var played: int = row[0]
+		RunData.start_new_run()
+		Scenarios.set_round(played)
+		RunData.clear_saved_round_state()
+		RunData.animation_speed_multiplier = 0.01
+		if played == 3:
+			RunData.win_condition_type = RunData.WIN_COLLECT_COLOR   # the boss round's
+		var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+		tree.root.add_child(shop)
+		tree.current_scene = shop   # so the button's scene change replaces it
+		await tree.process_frame
+		shop.next_round_button.pressed.emit()
+		var waited: int = 0
+		while (tree.current_scene == null or tree.current_scene.scene_file_path.ends_with("Shop.tscn")) \
+				and waited < SETTLE_FRAME_LIMIT:
+			await tree.process_frame
+			waited += 1
+		var screen: Node = tree.current_scene
+		if screen == null:
+			fails.append("after round %d: no screen opened" % played)
+			continue
+		var opened: String = screen.scene_file_path.get_file().get_basename()
+		if opened != row[1]:
+			fails.append("after round %d: opened %s, want %s" % [played, opened, row[1]])
+		if opened == "Main":
+			while screen._joker_hud == null:
+				await tree.process_frame
+			await _play_on_idle(screen.board)
+			if played == 3 and (RunData.win_condition_type != RunData.WIN_SCORE or RunData.challenge_type != ""):
+				fails.append("round %d: goal %s, challenge '%s', want Score and none" % [
+						RunData.round_number, RunData.win_condition_type, RunData.challenge_type])
+		tree.current_scene = null
+		screen.queue_free()
+		await tree.process_frame
 	return fails
 
 

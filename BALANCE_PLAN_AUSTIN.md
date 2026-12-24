@@ -21,7 +21,7 @@ Reconciliation of `BALANCE_PASS_AUSTIN.md` and `BALANCE_PROPOSAL_TOMMY.md` after
 | Greed Token | **$15 cost, keep −2 swaps** | Your call. Fixes the "free $30 at round start" acquisition without touching the swap budget. |
 | First Strike | **Tommy's formula rework, keep $55** | B4 formula fix is the real lever, not cost. |
 | Patience is Key | **$100 + Tommy's idle-super income** | Mechanical rework solves the design conflict. |
-| Win pick scaling | **Keep 1 + 0.5 × picks** | Tommy's keep. |
+| Win pick scaling | **Keep 1 + 0.5 × picks** | Tommy's keep. Superseded by #342. |
 
 ---
 
@@ -106,7 +106,7 @@ Cost-only edits. Descriptions stay as-is unless noted.
 | Cascade Score | 40% of Score target | **50% of Score target** | Tommy's call |
 | Collect Color | 18 + 3/ante | **keep 18 + 3/ante** | Tommy's call |
 | Super Activation | 4 + 1/ante | **keep 4 + 1/ante** | Tommy's call |
-| Win pick repeat scaling | `1 + 0.5 * picks` | **keep `1 + 0.5 * picks`** | Decided |
+| Win pick repeat scaling | `1 + 0.5 * picks` | **keep `1 + 0.5 * picks`** | Decided; superseded by #342 |
 | All other conditions | — | **keep current** | Both agree |
 
 ## 6. Files touched

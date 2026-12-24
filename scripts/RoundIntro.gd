@@ -1,6 +1,7 @@
 extends Control
 
-# Round intro shown between shop and Main for non-boss rounds (#317). Score is
+# Round intro shown between shop and Main before round 2 of an ante (#317, #342;
+# RunData.is_challenge_round()). Score is
 # always the round goal (card 1: just play). Card 2 = an OPTIONAL challenge: a
 # random alt condition that hasn't been offered this ante, with three tiers
 # (Bronze / Silver / Gold) that each pay gold, Gold also a Joker. Taking one
@@ -141,27 +142,10 @@ func _fill_alt_card_nodes(
 	var card: Dictionary = RunData.win_card_texts(alt_type, alt_color)
 	name_lbl.text = str(card["name"]).replace("[center]", "[center][b]").replace("[/center]", "[/b][/center]")
 	target_lbl.text = card["goal"]
-	_apply_picks_hint(picks_lbl, hint_lbl, alt_type)
+	picks_lbl.text = "Missing it costs nothing"
+	hint_lbl.text = ""
 	target_lbl.text = "Optional challenge"
 	btn.visible = false  # replaced by the three tier buttons
-
-
-func _apply_picks_hint(picks_label: Label, hint_label: Label, type: String) -> void:
-	var picks: int = int(RunData.win_condition_picks.get(type, 0))
-	picks_label.text = "First pick" if picks == 0 else "Picked ×%d" % picks
-	# Issue #91: show the current repeat-pick penalty only when it applies.
-	var factor: float = RunData.repeat_pick_factor(type)
-	if factor > 1.0:
-		var times: String = "once" if picks == 1 else ("twice" if picks == 2 else "%d times" % picks)
-		picks_label.text = "×%.1f (picked %s)" % [factor, times]
-		picks_label.mouse_filter = Control.MOUSE_FILTER_STOP
-		picks_label.tooltip_text = "Each time you pick this goal its target grows 50%."
-	else:
-		picks_label.tooltip_text = ""
-	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
-		hint_label.text = "Steady Hand: no repeat penalty"
-	else:
-		hint_label.text = "Next time: %.1f× harder" % (1.0 + 0.5 * float(picks + 1))
 
 
 func _on_score_chosen() -> void:
@@ -191,19 +175,15 @@ func _build_tier_buttons(card: Panel, template: Button, type: String, color: int
 
 # Records the player's choice and transitions to Main. Score is always the round
 # goal; `type` is the optional challenge ("" = none) at `tier`. The offered alt
-# is recorded as used whether or not it was taken, so the next round's alt rolls
-# from the remaining types; with Branching Path the per-round draw is independent
-# of ante history so nothing is recorded.
-# current_round_chosen_type drives advance_round's pick-bump for the challenge
-# type (decoupled from apply_win_condition so Restart Round / mid-round saves
-# don't double-bump the difficulty).
+# is recorded as used whether or not it was taken, so a run saved later in the
+# ante never rolls it again; with Branching Path the draw is independent of ante
+# history so nothing is recorded.
 func _commit_choice(type: String, tier: int, color: int) -> void:
 	RunData.pending_win_condition = RunData.WIN_SCORE
 	RunData.pending_win_condition_color = -1
 	RunData.pending_challenge_type = type
 	RunData.pending_challenge_tier = tier
 	RunData.pending_challenge_color = color
-	RunData.current_round_chosen_type = type
 	if not _has_branching_path:
 		if not RunData.ante_alt_offers_used.has(_alt_type):
 			RunData.ante_alt_offers_used.append(_alt_type)
