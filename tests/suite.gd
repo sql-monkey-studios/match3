@@ -80,6 +80,7 @@ func run() -> int:
 	_test_lightning_board()
 	_test_stone()
 	_test_minefield_timers()
+	_test_blast_no_ready_match()
 	_test_glass()
 	_test_shard_seeker()
 	_test_geode()
@@ -4025,6 +4026,70 @@ func _test_minefield_timers() -> void:
 		"minefield: from the next swap on it ticks like the others")
 	_check(not b._bombs_detonating, "minefield: nothing to wait for while no bomb runs out")
 	_free_board_tiles(b)
+
+
+# A blast leaves no finished match (#408): plain candies are recolored, special ones kept.
+func _test_blast_no_ready_match() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_black: int = RunData.blackout_color
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	var left: int = 0
+	var lost: int = 0
+	var recolored: int = 0
+	var strays: int = 0
+	for i in range(40):
+		seed(408 + i)
+		var b: Board = _stone_board()
+		# Row 0: a super, glass, plain. Row 3: shiny, charged, plain. Row 6: only glass.
+		(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, ["row_clearer"])
+		for c in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]:
+			(b.grid[c.x][c.y] as Tile).set_type(5)
+		(b.grid[1][0] as Tile).set_glass(true)
+		(b.grid[3][3] as Tile).set_shiny(true)
+		(b.grid[4][3] as Tile).set_charged(true)
+		for x in range(3):
+			(b.grid[x][6] as Tile).set_type(4)
+			(b.grid[x][6] as Tile).set_glass(true)
+		(b.grid[7][7] as Tile).set_bomb(true, 4)
+		(b.grid[7][0] as Tile).set_stone(true, 2)
+		(b.grid[6][0] as Tile).set_wildcard(true)
+		b.seeds = {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		if i == 0:
+			var found: Array = BoardMatcher.find_all_matches(b.grid)
+			_check(found.has(Vector2i(2, 0)) and found.has(Vector2i(5, 3)) and found.has(Vector2i(1, 6)), "blast clean-up: the test board starts with three finished matches", str(found))
+		b._break_blast_matches()
+		left += BoardMatcher.find_all_matches(b.grid).size()
+		var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[0][0] as Tile).effects == ["row_clearer"] \
+				and (b.grid[1][0] as Tile).is_glass and (b.grid[3][3] as Tile).is_shiny and (b.grid[4][3] as Tile).is_charged \
+				and (b.grid[0][6] as Tile).is_glass and (b.grid[1][6] as Tile).is_glass and (b.grid[2][6] as Tile).is_glass \
+				and (b.grid[7][7] as Tile).bomb_timer == 4 and (b.grid[7][0] as Tile).stone_hp == 2 and (b.grid[6][0] as Tile).is_wildcard \
+				and b.seeds == {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		lost += 0 if kept else 1
+		_free_board_tiles(b)
+		# With a plain candy in the match, only that one changes color.
+		b.grid = _grid([])
+		for x in range(3):
+			(b.grid[x][0] as Tile).set_type(5)
+		(b.grid[0][0] as Tile).set_glass(true)
+		(b.grid[1][0] as Tile).set_charged(true)
+		b._break_blast_matches()
+		recolored += 0 if (b.grid[0][0] as Tile).type == 5 and (b.grid[1][0] as Tile).type == 5 and (b.grid[2][0] as Tile).type != 5 else 1
+		_free_board_tiles(b)
+		# A board without a finished match is left alone.
+		b.grid = _grid([])
+		var types: Callable = func() -> Array: return b.grid.map(func(col): return col.map(func(t): return t.type))
+		var before: Array = types.call()
+		b._break_blast_matches()
+		strays += 0 if types.call() == before else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(left == 0, "blast clean-up: no finished match is left", "%d matched cells" % left)
+	_check(lost == 0, "blast clean-up: supers, wildcards, bombs, stones, glass, charge, shine and seeds stay", "%d of 40 boards" % lost)
+	_check(recolored == 0, "blast clean-up: a plain candy changes color before a glass or charged one", "%d of 40 boards" % recolored)
+	_check(strays == 0, "blast clean-up: a board with no finished match is not touched", "%d of 40 boards" % strays)
+	RunData.joker_slots = saved_jokers
+	RunData.blackout_color = saved_black
 
 
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
