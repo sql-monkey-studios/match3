@@ -13,7 +13,8 @@ if files=$(git diff --name-only --no-renames "$1" "$2" 2>/dev/null); then
     build=false
   elif [ "$other" = scripts/RunData.gd ] && [ "$files" != "$other" ]; then
     changed=$(git diff -U0 "$1" "$2" -- "$other" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ')
-    printf '%s\n' "$changed" | grep -qvE '^[-+]const VERSION: String = "[0-9.]+"$' || build=false
+    # a here-string, not a pipe: with pipefail, grep -q leaving early would fail the writer on a large diff
+    grep -qvE '^[-+]const VERSION: String = "[0-9.]+"$' <<<"$changed" || build=false
   fi
 fi
 echo "build=$build"

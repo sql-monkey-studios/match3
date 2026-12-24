@@ -11,6 +11,7 @@ set -uo pipefail
 want="$1"
 shift
 log=$(mktemp)
+trap 'rm -f "$log"' EXIT
 code=0
 "$@" > "$log" 2>&1 || code=$?
 cat "$log"
