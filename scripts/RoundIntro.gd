@@ -94,6 +94,8 @@ func _populate_boss_preview() -> void:
 		boss.get("name", ""), boss.get("description", ""),
 	]
 	boss_preview.text = AeroTheme.tint(text)
+	boss_preview.mouse_filter = Control.MOUSE_FILTER_PASS
+	boss_preview.tooltip_text = RunData.boss_objective_tooltip(RunData.ante_boss_id)
 	boss_preview.show()
 
 
@@ -103,6 +105,9 @@ func _populate_score_card() -> void:
 	score_picks.text = "Always the round goal"
 	score_hint.text = "Or take a challenge for gold >"
 	score_btn.text = "Play"
+	var explain: String = RunData.win_explanation(RunData.WIN_SCORE, str(RunData.compute_target_for(RunData.WIN_SCORE)), -1)
+	score_card.tooltip_text = explain
+	score_btn.tooltip_text = explain
 
 
 func _populate_alt_card() -> void:
@@ -146,6 +151,12 @@ func _fill_alt_card_nodes(
 	hint_lbl.text = ""
 	target_lbl.text = "Optional challenge"
 	btn.visible = false  # replaced by the three tier buttons
+	# Hover on the card names all three tier targets; each button names its own (#394).
+	var targets: Array = []
+	for tier_info in RunData.CHALLENGE_TIERS:
+		targets.append(str(RunData.challenge_target(alt_type, int(tier_info["id"]))))
+	(name_lbl.get_parent() as Control).tooltip_text = "%s\nOptional: the three targets are for Bronze, Silver and Gold. Missing it costs nothing." \
+		% RunData.win_explanation(alt_type, "%s, %s or %s" % targets, alt_color)
 
 
 func _on_score_chosen() -> void:
@@ -168,6 +179,7 @@ func _build_tier_buttons(card: Panel, template: Button, type: String, color: int
 		if tier_info["joker"]:
 			reward += " + Joker"
 		b.text = "%s  (%s)\n%s" % [tier_info["name"], reward, RunData.challenge_goal_text(type, tier, color)]
+		b.tooltip_text = RunData.win_explanation(type, str(RunData.challenge_target(type, tier)), color)
 		b.pressed.connect(_commit_choice.bind(type, tier, color))
 		card.add_child(b)
 		top += 70.0

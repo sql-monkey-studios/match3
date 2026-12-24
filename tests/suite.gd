@@ -33,6 +33,7 @@ func run() -> int:
 	_test_round_rule()
 	_test_steady_hand_retired()
 	_test_win_table()
+	_test_objective_tooltips()
 	_test_rebalance()
 	_test_challenges()
 	_test_catalogs()
@@ -863,19 +864,78 @@ const OLD_TEXTS: Array = [
 	["cotton_candy", "Destroyed 3 cotton candy", "Out of swaps!\nDestroyed 3 / 9 cotton candy", "Cotton Candy", "Destroy {t} cotton candy"],
 	["jelly", "Cleared 3 jelly cells", "Out of swaps!\nCleared 3 / 14 jelly cells", "Jelly", "Clear {t} jelly cells"],
 	["defuse_bombs", "Defused 3 bombs", "Bombs detonated!\nDefused 3 / 6 bombs", "", ""],
-	["cascade_chain", "3 cascade events", "Out of swaps!\nCascades: 3 / 10", "Cascade Chain", "Trigger {t} cascade events"],
+	["cascade_chain", "3 cascade events", "Out of swaps!\nCascades: 3 / 10", "Cascade Chain", "Set off {t} chain reactions"],
 	["super_activation", "3 supers activated", "Out of swaps!\nSupers: 3 / 4", "Super Activation", "Activate {t} super candies"],
 	["long_match", "3 long matches", "Out of swaps!\nLong matches: 3 / 5", "Long Match", "Make {t} matches of 4+ tiles"],
-	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Match each of 6 colors {t}+ times"],
-	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 225", "Wave Score", "Score {t} in one wave"],
-	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Destroy {t} tiles in one resolution"],
-	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} across one cascade chain"],
+	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Clear each of 6 colors {t}+ times"],
+	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 225", "Wave Score", "Score {t} from one clear"],
+	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Clear {t} candies at once"],
+	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} in one swap"],
 ]
 
 const WIN_TYPES: Array = [
 	"score", "collect_color", "cotton_candy", "jelly", "cascade_chain", "super_activation",
 	"long_match", "rainbow", "wave_score", "big_pop", "cascade_score",
 ]
+
+
+# --- Objective hover texts (#394) --------------------------------------------
+
+func _test_objective_tooltips() -> void:
+	var keep: Dictionary = {}
+	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "round_number", "purchased_vouchers"]:
+		var v = RunData.get(f)
+		keep[f] = v.duplicate(true) if (v is Array or v is Dictionary) else v
+	RunData.purchased_vouchers = []
+	RunData.round_number = 1
+	RunData.clear_challenge()
+
+	for t in RunData.WIN_CONDITIONS.keys():
+		var raw: String = str(RunData.WIN_CONDITIONS[t].get("explain", ""))
+		var filled: String = RunData.win_explanation(t, "7", 2)
+		_check(raw.contains("{t}") and filled.contains("7") and not filled.contains("{") and not filled.contains("}"), "objective tooltip: %s is explained with its target" % t, filled)
+		if t == RunData.WIN_SCORE:
+			RunData.apply_win_condition(t)
+			_check(RunData.win_tooltip(t, 360) == RunData.win_explanation(t, "360", -1), "objective tooltip: score takes the round's target")
+			continue
+		RunData.apply_win_condition(t, 2)
+		if t == RunData.WIN_DEFUSE_BOMBS:
+			RunData.set_win_target(t, 6)
+		var tip: String = RunData.win_tooltip(t)
+		_check(tip.begins_with(RunData.win_explanation(t, str(RunData.win_target(t)), 2)) and not tip.contains("{"), "objective tooltip: %s carries the live target" % t, tip)
+	_check(RunData.win_explanation(RunData.WIN_COLLECT_COLOR, "21", 2).contains("triangle"), "objective tooltip: collect names the color")
+
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	RunData.set_win_target(RunData.WIN_RAINBOW, 2)
+	RunData.bump_rainbow_color(0)
+	RunData.bump_rainbow_color(1)
+	RunData.bump_rainbow_color(1)
+	var rainbow: String = RunData.win_tooltip(RunData.WIN_RAINBOW)
+	_check(rainbow.ends_with("\nStill short: circle (1 more), triangle (2 more), diamond (2 more), cross (2 more), hexagon (2 more)."), "objective tooltip: rainbow lists the colors still short", rainbow)
+	for c in range(6):
+		RunData.bump_rainbow_color(c)
+		RunData.bump_rainbow_color(c)
+	_check(RunData.win_tooltip(RunData.WIN_RAINBOW).ends_with("\nAll 6 colors are done."), "objective tooltip: rainbow says when all colors are done")
+	_check(not RunData.win_explanation(RunData.WIN_RAINBOW, "2", -1).contains("Still short"), "objective tooltip: a preview lists no short colors")
+
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	_check(RunData.challenge_tooltip() == "", "objective tooltip: no challenge, no text")
+	RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+	var chall: String = RunData.challenge_tooltip()
+	_check(chall.begins_with("Optional Gold challenge: ") and chall.contains(RunData.win_tooltip(RunData.WIN_BIG_POP)) and chall.contains("costs nothing"), "objective tooltip: the challenge row explains its goal", chall)
+	RunData.clear_challenge()
+
+	# Boss rounds that force an objective preview it with the target Main will set.
+	RunData.round_number = 4   # ante 2
+	_check(RunData.boss_objective(Bosses.BOSS_BOMB_TILES) == {"type": RunData.WIN_DEFUSE_BOMBS, "target": 4}, "objective tooltip: Minefield's bombs")
+	_check(RunData.boss_objective(Bosses.BOSS_JELLY) == {"type": RunData.WIN_JELLY, "target": 12}, "objective tooltip: Layered Jelly's layers")
+	var cc: Dictionary = {"type": RunData.WIN_COTTON_CANDY, "target": RunData.compute_target_for(RunData.WIN_COTTON_CANDY)}
+	_check(RunData.boss_objective(Bosses.BOSS_SPREADING_CC) == cc and RunData.boss_objective(Bosses.BOSS_SPREADING_CC_ENDLESS) == cc, "objective tooltip: Spreading Cotton Candy")
+	_check(RunData.boss_objective(Bosses.BOSS_WAVE).is_empty() and RunData.boss_objective_tooltip(Bosses.BOSS_WAVE) == "", "objective tooltip: a boss that forces nothing has no objective text")
+	_check(RunData.boss_objective_tooltip(Bosses.BOSS_JELLY) == "Boss round goal: " + RunData.win_explanation(RunData.WIN_JELLY, "12", -1), "objective tooltip: the boss preview text")
+
+	for f in keep.keys():
+		RunData.set(f, keep[f])
 
 
 func _test_win_table() -> void:

@@ -912,6 +912,9 @@ func _refresh_boss_preview() -> void:
 		# Long boss texts (Drought) wrapped to a 4th line under the cards (#296):
 		# shrink the font until the whole text fits the banner box.
 		_fit_desc(_boss_banner, BOSS_BANNER_FONT_SIZES)
+		# A boss that forces an objective explains it on hover (#394).
+		_boss_banner.mouse_filter = Control.MOUSE_FILTER_PASS
+		_boss_banner.tooltip_text = RunData.boss_objective_tooltip(RunData.ante_boss_id)
 	_boss_reroll_button.visible = show_banner and RunData.can_reroll_boss()
 
 
