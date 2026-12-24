@@ -25,6 +25,7 @@ var _tiles: Array = []
 
 func run() -> int:
 	_test_script_errors()
+	_deliberate_script_error()
 	_test_matcher()
 	_test_squares_always()
 	_test_idle_hint()
@@ -7839,3 +7840,8 @@ func _cascade_wave() -> Dictionary:
 func _devotion_case(b: Board, cells: Array, want: int, label: String) -> void:
 	var got: int = b._score_wave(cells, _cascade_wave())
 	_check(got == want, "devotion: " + label, "got %d, want %d" % [got, want])
+
+
+func _deliberate_script_error() -> void:
+	var nothing = null
+	nothing.boom()
