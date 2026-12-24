@@ -322,6 +322,17 @@ static func all() -> Array:
 			"expect": {"best_wave_min": 30, "best_wave_max": 30},
 		},
 		{
+			"name": "devotion_paint",
+			"about": "Devotion: a match made by Paint's repaint takes the multiplier too (#137).",
+			"try": "Make the highlighted swap: the repainted candy completes a 3-match in Devotion's color, which scores 37.",
+			"jokers": ["paint", "devotion"],
+			"joker_colors": [5, 5],
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"best_wave_min": 37, "best_wave_max": 37, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
 			"name": "paint_repaint",
 			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies per copy to that copy's printed color (#136).",
 			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn color 5 (a test color here; in a run each copy has its printed color). The test board names the two cells.",

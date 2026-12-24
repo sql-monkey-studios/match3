@@ -309,7 +309,7 @@ static func _build_catalog() -> Array:
 	# Devotion (#137): a color payoff for its printed color (BoardScorer.devotion_mult).
 	# Name, cost and rarity are placeholders; the numbers are the site decision.
 	list.append(_make("devotion",        "Devotion",
-			"Candies of its printed color score x1.25, candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
+			"Matched candies of its printed color score x1.25, matched candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
 			65,  "passive", "uncommon"))
 
 	return list
