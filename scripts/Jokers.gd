@@ -256,7 +256,7 @@ static func _build_catalog() -> Array:
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
-			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies.",
+			"Copies the joker to its right, printed color included, as if you owned another copy of it. Drag your jokers to choose what it copies.",
 			120, "passive", "rare"))
 	# Relay fires its right neighbour once per wave when its left neighbour
 	# fires (Board._dispatch_relays, RunData.relay_pair).
@@ -289,9 +289,9 @@ static func _build_catalog() -> Array:
 			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
 			65,  "passive", "uncommon"))
 
-	# Paint (#136): repaints candies to the run's Paint color after each match swap (Board._paint_repaint).
+	# Paint (#136): repaints candies to its printed color (#135) after each match swap (Board._paint_repaint).
 	list.append(_make("paint",           "Paint",
-			"After every swap that makes a match, repaints 2 random plain candies per copy to your Paint color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies, and does nothing while your Paint color is the Blackout color.",
+			"After every swap that makes a match, each copy repaints 2 random plain candies to its printed color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies; a copy printed in the Blackout color does nothing.",
 			65,  "passive", "uncommon"))
 
 	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run

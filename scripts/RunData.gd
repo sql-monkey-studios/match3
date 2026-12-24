@@ -258,14 +258,6 @@ static func can_polish(joker_id: String) -> bool:
 	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
 
 
-# Paint (#136): the run's Paint color, rolled the first time it is asked for and then kept
-# (and saved). INTERIM stand-in for the per-joker printed colors of #135.
-func paint_color_for_run() -> int:
-	if paint_color < 0 or paint_color >= CANDY_COLOR_COUNT:
-		paint_color = randi() % CANDY_COLOR_COUNT
-	return paint_color
-
-
 # Returns the joker's live copy count: slots holding it, plus Mirrors copying
 # it (#140), plus 1 if it's the currently polished joker. Hot path — used
 # wherever Board needs "how many copies do I own", so it counts in place
@@ -750,11 +742,6 @@ var glassblower_shatters: int = 0
 # Quarry (#118): stones broken while the joker was owned this run. Run-scoped like
 # glassblower_shatters: reset only in start_new_run, saved.
 var quarry_stones: int = 0
-# Paint (#136): the one color Paint repaints to this run. -1 = not rolled yet. INTERIM
-# stand-in: the epic wants a color printed on each joker card, rolled in the shop (#135);
-# until that lands the run rolls one color the first time Paint needs it.
-# Run-scoped like glassblower_shatters: reset in start_new_run, saved.
-var paint_color: int = -1
 # Printed colors (#135): see joker_colors in the header. Read through joker_color_at().
 var joker_colors: Array = []
 
@@ -825,7 +812,6 @@ func start_new_run() -> void:
 	orchard_hatches = 0
 	glassblower_shatters = 0
 	quarry_stones = 0
-	paint_color = -1
 	_roll_ante_voucher()
 	_roll_boss()
 
@@ -2116,7 +2102,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 5
+const SAVE_VERSION: int = 6
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -2125,7 +2111,7 @@ const SAVE_VERSION: int = 5
 # RunData var and fails if one is neither here nor in UNSAVED_ALLOWLIST.
 const SAVED_FIELDS: Array = [
 	"gold", "round_number", "permanent_items", "consumables",
-	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_modifiers",
+	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_colors", "joker_modifiers",
 	"_shop_state",
 	"win_condition_type", "win_state",
 	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
@@ -2137,7 +2123,7 @@ const SAVED_FIELDS: Array = [
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
-	"glassblower_shatters", "quarry_stones", "paint_color",
+	"glassblower_shatters", "quarry_stones",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
 	"pending_challenge_color",
@@ -2153,7 +2139,6 @@ const SAVE_DEFAULTS: Dictionary = {
 	"pending_win_condition_color": -1,
 	"pending_challenge_color": -1,
 	"blackout_color": -1,
-	"paint_color": -1,
 }
 
 # Minimum clamps applied on load.
@@ -2163,7 +2148,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
-	"joker_slots", "joker_modifiers", "win_condition_picks", "win_state",
+	"joker_slots", "joker_colors", "joker_modifiers", "win_condition_picks", "win_state",
 	"_shop_state", "upgrade_counts",
 ]
 
@@ -2255,6 +2240,17 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		out.erase("buffer_used")
 		if out.get("polished_joker_id", "") == "buffer":
 			out["polished_joker_id"] = ""
+	if version < 6:
+		# v5 -> v6 (#135): each joker has a printed color. Paint keeps the run's Paint
+		# color; load_game rolls the rest (this stays pure). After the Buffer step,
+		# which removes slots.
+		var owned = out.get("joker_slots", null)
+		if owned is Array and not out.has("joker_colors"):
+			var colors: Array = []
+			for jid in owned:
+				colors.append(out.get("paint_color", -1) if str(jid) == "paint" else -1)
+			out["joker_colors"] = colors
+		out.erase("paint_color")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
@@ -2357,6 +2353,13 @@ func _coerce_saved(field: String, raw):
 	return raw
 
 
+# A saved printed color (JSON numbers are floats); anything else is rolled anew.
+func _load_printed_color(raw) -> int:
+	if (raw is int or raw is float) and is_candy_color(int(raw)):
+		return int(raw)
+	return roll_printed_color()
+
+
 # Deserialize a save file into RunData. Returns the scene_hint ("main" or
 # "shop") so the caller can change to the right scene, or "" on failure.
 # Also populates _saved_round_state if a mid-round snapshot was present.
@@ -2394,17 +2397,25 @@ func load_game() -> String:
 		set(field, v)
 	# Removed consumables are refunded by _migrate_save (version < 3).
 
-	joker_slots = Array(data.get("joker_slots", []))
+	# Slots and their printed colors in one loop, so a pruned joker takes its color along.
 	# Prune any joker IDs no longer in the catalog (e.g. removed between versions).
 	# Silent demotion to category "99" would otherwise mask data loss.
+	var saved_slots: Array = Array(data.get("joker_slots", []))
+	var saved_colors = data.get("joker_colors", [])
+	if not saved_colors is Array:
+		saved_colors = []
+	joker_slots = []
+	joker_colors = []
 	var pruned: Array = []
-	for jid in joker_slots:
+	for i in range(saved_slots.size()):
+		var jid = saved_slots[i]
 		if Jokers.by_id(jid).is_empty():
 			pruned.append(jid)
+			continue
+		joker_slots.append(jid)
+		joker_colors.append(_load_printed_color(saved_colors[i] if i < saved_colors.size() else null))
 	if not pruned.is_empty():
 		push_warning("[RunData] Dropping unknown joker IDs from save: " + str(pruned))
-		joker_slots = joker_slots.filter(func(jid: String) -> bool:
-			return not Jokers.by_id(jid).is_empty())
 	var jm = data.get("joker_modifiers", {})
 	joker_modifiers = jm if jm is Dictionary else {}
 	# Drop any modifier entries whose joker is no longer in joker_slots.
