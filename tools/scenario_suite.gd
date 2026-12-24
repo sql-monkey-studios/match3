@@ -237,6 +237,7 @@ func run() -> int:
 		var hook_fails: Array[String] = await _run_call_hooks()
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
 		_report("play_on", "past the Score goal an open challenge keeps the round going; every way out is a win", await _run_play_on())
+		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -391,6 +392,153 @@ func _confirm_problems(host: Node) -> Array[String]:
 	if answers != ["Yes"]:
 		fails.append("the confirm box should act on Yes only, got %s" % str(answers))
 	return fails
+
+
+# --- modal_focus (#375) --------------------------------------------------------
+# How to Play and Glossary, driven by real key presses on the title screen and in
+# the Shop: the keyboard never reaches the menu under the window.
+
+func _run_modal_focus() -> Array[String]:
+	var fails: Array[String] = []
+	var menu: Control = load("res://scenes/StartMenu.tscn").instantiate()
+	tree.root.add_child(menu)
+	await tree.process_frame
+	for title in ["How to Play", "Glossary"]:
+		fails.append_array(await _modal_focus_problems(menu, title))
+	menu.free()
+	Scenarios.apply_setup({"round": 1})
+	var shop: Node = await _open_shop()
+	fails.append_array(await _modal_focus_problems(shop, "Glossary"))
+	await _close_shop(shop)
+	return fails
+
+
+# Opens the window named `title` from its button on `screen` and closes it each
+# of the three ways. Enter is only sent to a button known to hold the focus, so a
+# broken window can never press New Game.
+func _modal_focus_problems(screen: Node, title: String) -> Array[String]:
+	var fails: Array[String] = []
+	var where: String = "%s on %s" % [title, screen.name]
+	var opener: Button = _button_with_text(screen, title)
+	# Without a window these keys do move the focus, so staying put below means something.
+	for keycode in [KEY_UP, KEY_TAB]:
+		opener.grab_focus()
+		await _key(keycode)
+		if opener.has_focus():
+			fails.append("%s: %s does not move the focus even with no window open" % [where, OS.get_keycode_string(keycode)])
+	for way in ["Escape", "Got it", "a click outside"]:
+		opener.grab_focus()
+		await _key(KEY_ENTER)
+		var close: Button = _button_with_text(screen, "Got it")
+		if close == null:
+			fails.append("%s: Enter did not open the window" % where)
+			return fails
+		if not close.has_focus():
+			fails.append("%s: Got it does not take the focus" % where)
+		else:
+			for press in [[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT], [KEY_TAB], [KEY_TAB, true]]:
+				await _key(press[0], press.size() > 1)
+				if not close.has_focus():
+					var got: Control = tree.root.gui_get_focus_owner()
+					fails.append("%s: %s%s moved the focus to '%s'" % [where, "Shift+" if press.size() > 1 else "",
+							OS.get_keycode_string(press[0]), got.get("text") if got != null else "nothing"])
+					close.grab_focus()
+		if way == "Escape":
+			await _key(KEY_ESCAPE)
+		elif way == "Got it" and close.has_focus():
+			await _key(KEY_ENTER)
+		else:
+			await _click(Vector2(20, 20))
+		if _button_with_text(screen, "Got it") != null:
+			fails.append("%s: %s did not close the window" % [where, way])
+			_button_with_text(screen, "Got it").pressed.emit()
+			await tree.process_frame
+		if not opener.has_focus():
+			fails.append("%s: after %s the focus is not back on the button that opened it" % [where, way])
+	fails.append_array(await _modal_under_feedback_problems(screen, where, opener))
+	fails.append_array(await _modal_mouse_problems(screen, where, opener))
+	return fails
+
+
+# The Feedback window opened on top of a text window and closed again: Escape
+# must not close the window underneath, and Tab must not reach the screen.
+func _modal_under_feedback_problems(screen: Node, where: String, opener: Button) -> Array[String]:
+	var fails: Array[String] = []
+	var feedback: Node = tree.root.get_node("FeedbackOverlay")
+	opener.grab_focus()
+	await _key(KEY_ENTER)
+	var close: Button = _button_with_text(screen, "Got it")
+	if close == null:
+		return ["%s: Enter did not open the window" % where]
+	feedback._open_modal()
+	await tree.process_frame
+	await _key(KEY_ESCAPE)
+	if _button_with_text(screen, "Got it") == null:
+		feedback._close_modal()
+		await tree.process_frame
+		return ["%s: Escape in the Feedback window closed the window under it" % where]
+	if not feedback._modal_open():
+		fails.append("%s: Escape closed the Feedback window" % where)
+	feedback._close_modal()
+	await tree.process_frame
+	for i in 6:
+		await _key(KEY_TAB)
+		var got: Control = tree.root.gui_get_focus_owner()
+		if got != null and got != close and screen.is_ancestor_of(got):
+			fails.append("%s: after Feedback closed, Tab reached '%s' behind the window" % [where, got.get("text")])
+			break
+	await _key(KEY_ESCAPE)
+	if _button_with_text(screen, "Got it") != null:
+		fails.append("%s: Escape did not close the window after Feedback" % where)
+		_button_with_text(screen, "Got it").pressed.emit()
+		await tree.process_frame
+	return fails
+
+
+# Opened and closed with the mouse: no focus ring appears.
+func _modal_mouse_problems(screen: Node, where: String, opener: Button) -> Array[String]:
+	var fails: Array[String] = []
+	var had: Control = tree.root.gui_get_focus_owner()
+	if had != null:
+		had.release_focus()
+	await _click(opener.get_global_rect().get_center())
+	var close: Button = _button_with_text(screen, "Got it")
+	if close == null:
+		return ["%s: a mouse click did not open the window" % where]
+	if close.has_focus(true):
+		fails.append("%s: a mouse click opens the window with a focus ring on Got it" % where)
+	await _click(Vector2(20, 20))
+	if opener.has_focus(true):
+		fails.append("%s: a mouse click leaves a focus ring on the button that opened the window" % where)
+	return fails
+
+
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		_mouse(click, at)
+	await tree.process_frame
+
+
+func _button_with_text(under: Node, text: String) -> Button:
+	for button in under.find_children("*", "Button", true, false):
+		if button.text == text:
+			return button
+	return null
+
+
+# One key press and release, the way the keyboard sends them.
+func _key(keycode: Key, shift: bool = false) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = keycode
+		event.physical_keycode = keycode
+		event.shift_pressed = shift
+		event.pressed = down
+		tree.root.push_input(event)
+	await tree.process_frame
 
 
 # --- round_look (#367) ---------------------------------------------------------

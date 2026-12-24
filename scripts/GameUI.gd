@@ -112,17 +112,26 @@ static func hint(text: String, body: String) -> String:
 # nulling its own tracker on close — pass a Callable via `on_closed` to be
 # notified. ASCII / Latin-1 only in the body to dodge the itch.io web build's
 # tofu-on-U+00FF+ font issue. `aero`: the new look, for hosts already converted.
+# "Got it" holds the keyboard while the window is open (Escape presses it), and
+# closing gives the focus back to where it was (#375). A mouse player, whose focus
+# is hidden, gets no focus ring from this.
 static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 		on_closed: Callable = Callable()) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	host.add_child(layer)
+	var had: Control = host.get_viewport().gui_get_focus_owner() if host.is_inside_tree() else null
+	var ring: bool = had == null or had.has_focus(true)   # false: the mouse put it there
+	var opener: WeakRef = weakref(had)
 
 	var close_fn := func():
 		if is_instance_valid(layer):
 			layer.queue_free()
 		if on_closed.is_valid():
 			on_closed.call()
+		var back: Control = opener.get_ref() if opener != null else null
+		if back != null and back.is_visible_in_tree():
+			back.grab_focus(not ring)
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -180,10 +189,36 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 	close_btn.custom_minimum_size = Vector2(0, 48)
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.add_theme_font_size_override("font_size", 20)
+	close_btn.shortcut = Shortcut.new()
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	close_btn.shortcut.events = [escape]
+	close_btn.shortcut_in_tooltip = false
 	close_btn.pressed.connect(close_fn)
 	vbox.add_child(close_btn)
+	if close_btn.is_inside_tree():
+		close_btn.grab_focus(not ring)
+		_hold_focus(host, layer, close_btn)
 
 	return layer
+
+
+# The screen under a text window never gets the keyboard back while the window is
+# up, also not after a window on top of it (Feedback) closed and left nothing
+# focused (#375).
+static func _hold_focus(host: Node, layer: CanvasLayer, button: Button) -> void:
+	var viewport := host.get_viewport()
+	var pull := func(node: Control):
+		if layer.is_queued_for_deletion() or not host.is_ancestor_of(node):
+			return
+		var top: Node = node
+		while top.get_parent() != host:
+			top = top.get_parent()
+		if top is CanvasLayer and top.layer >= layer.layer:
+			return   # this window, or another one on top of it
+		button.grab_focus()
+	viewport.gui_focus_changed.connect(pull)
+	layer.tree_exiting.connect(func(): viewport.gui_focus_changed.disconnect(pull))
 
 
 # A yes / no question in the new look (#366). "No" has the focus, so Enter never
