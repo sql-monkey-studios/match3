@@ -4476,6 +4476,49 @@ func _test_seeds() -> void:
 	b.seed_hatch_override = ""
 	b._fx = null
 	fx.free()
+	# A super never hatches where the wave is making one, or in a hatch blast (#423).
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	var only: Vector2i = Vector2i(6, 6)
+	var lost: int = 0
+	for i in range(20):
+		b.grid = _grid([])
+		b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+		b.seed_hatch_override = "super"
+		var plan: Dictionary = {}   # every cell but one is about to become a super
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				if Vector2i(x, y) != only:
+					plan[Vector2i(x, y)] = {}
+		b._water_seeds([Vector2i(1, 1)], plan)
+		lost += 0 if (b.grid[only.x][only.y] as Tile).is_wildcard else 1
+		_free_board_tiles(b)
+	_check(lost == 0, "seed: a hatched super skips the cells this wave turns into supers (#423)", "%d of 20 landed on one" % lost)
+	b.grid = _grid([])
+	var taken: Dictionary = {}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			taken[Vector2i(x, y)] = true
+	_check(not b._hatch_super({"kind": "super"}, taken).has("cell"), "seed: with every cell taken the hatch reports no candy to upgrade")
+	_free_board_tiles(b)
+	b.seed_hatch_override = ""
+	var both: int = 0
+	var blown: int = 0
+	var saved_consumables: Array = RunData.consumables.duplicate()
+	for i in range(400):   # two uncommon seeds, natural rolls: some pairs are a blast and a super
+		b.grid = _grid([])
+		b.seeds = {Vector2i(2, 2): {"rarity": "uncommon", "timer": 1}, Vector2i(5, 5): {"rarity": "uncommon", "timer": 1}}
+		var got: Dictionary = {}
+		var note: Callable = func(_c: Vector2i, r: Dictionary) -> void: got[str(r.kind)] = r
+		b.seed_hatched.connect(note)
+		var blast_cells: Array = b._water_seeds([Vector2i(2, 2), Vector2i(5, 5)])
+		b.seed_hatched.disconnect(note)
+		if got.has("super") and not blast_cells.is_empty():
+			both += 1
+			blown += 1 if blast_cells.has(got["super"].get("cell")) else 0
+		_free_board_tiles(b)
+	RunData.consumables.assign(saved_consumables)
+	_check(both > 0 and blown == 0, "seed: a hatched super is never inside another hatch's explosion (#423)", "%d of %d" % [blown, both])
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])
