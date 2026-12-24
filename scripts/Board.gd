@@ -462,15 +462,11 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	if y >= 2 and grid[x][y - 1] != null and grid[x][y - 2] != null \
 			and grid[x][y - 1].type == grid[x][y - 2].type:
 		forbidden[grid[x][y - 1].type] = true
-	# When 2×2 clusters count as matches (square joker owned, or WIN_LONG_MATCH
-	# surfaces squares for everyone), the starting board must not contain any.
+	# A 2×2 is a match (#161), so the starting board must not contain any either.
 	# Fill order is column-major (x outer, y inner), so at (x, y) the three
 	# cells that could close a 2×2 with us are (x-1, y-1), (x, y-1), (x-1, y)
-	# — all already placed. Boss rounds with long_match miss this filter
-	# (win condition is set in Main._ready after Board._ready); the player
-	# just gets a free 2×2 on their first cascade in that edge case.
+	# — all already placed.
 	if x >= 1 and y >= 1 \
-			and _effective_include_squares() \
 			and grid[x - 1][y - 1] != null \
 			and grid[x][y - 1] != null \
 			and grid[x - 1][y] != null \
@@ -480,9 +476,9 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
 		forbidden[RunData.blackout_color] = true
 	var t: int = _weighted_random_type()
-	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
-	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
-	# we always have room. The while is safe.
+	# At most 4 of the 6 types are forbidden (3-in-a-row horiz, 3-in-a-row vert,
+	# 2×2 square, Blackout on the bottom row), so there is always room. The while
+	# is safe.
 	while forbidden.has(t):
 		t = _weighted_random_type()
 	return t
@@ -785,7 +781,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	# Spark Touch (#149): read the supers from their own cells, before the swap.
 	var touched: Array = _spark_touch_cells(a, b)
 	await _swap_tiles(a, b)
-	var matchless: bool = BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty()
+	var matchless: bool = BoardMatcher.find_all_matches(grid).is_empty()
 	if not matchless:
 		touched = []   # a match resolves as always
 	elif not touched.is_empty():
@@ -1050,8 +1046,7 @@ func spawn_cotton_candy_tiles() -> void:
 	for i in range(mini(count, all_cells.size())):
 		(grid[all_cells[i].x][all_cells[i].y] as Tile).set_cotton_candy(true)
 	# Deadlock check: reshuffle only non-cotton tiles to preserve candy positions.
-	var include_squares: bool = _effective_include_squares()
-	if BoardMatcher.has_valid_move(grid, include_squares):
+	if BoardMatcher.has_valid_move(grid):
 		return
 	var normal_tiles: Array = []
 	for x in range(GRID_WIDTH):
@@ -1059,7 +1054,7 @@ func spawn_cotton_candy_tiles() -> void:
 			var tile = grid[x][y]
 			if tile != null and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				normal_tiles.append(tile)
-	if not _shuffle_types(normal_tiles, include_squares):
+	if not _shuffle_types(normal_tiles):
 		_seed_or_crumble()
 	_strip_blackout_glass()
 
@@ -1100,19 +1095,6 @@ func _initial_gravity_direction() -> String:
 	if RunData.current_boss_id == Bosses.BOSS_GRAVITY_SHIFT:
 		return GRAVITY_DIRECTIONS[randi() % GRAVITY_DIRECTIONS.size()]
 	return "down"
-
-
-# Whether BoardMatcher should detect 2x2 clusters as matches this cascade.
-# Owning the shape_square joker is the primary gate, but the WIN_LONG_MATCH
-# win condition also surfaces 2x2 clusters so players without the joker can
-# still chase it. No super candy spawns from the surfaced squares — that
-# gating lives in _plan_super_candy_spawns (checks actual joker ownership).
-func _effective_include_squares() -> bool:
-	if RunData.has_joker_for_shape("shape_square"):
-		return true
-	if RunData.tracks_win(RunData.WIN_LONG_MATCH):
-		return true
-	return false
 
 
 # Refresh pending_gravity_direction and notify the HUD. Called at round init
@@ -1428,7 +1410,7 @@ func _tick_idle_hint(delta: float) -> void:
 		return
 	if not _single_hint_checked:
 		_single_hint_checked = true
-		var only: Dictionary = BoardMatcher.find_only_swap(grid, _effective_include_squares())
+		var only: Dictionary = BoardMatcher.find_only_swap(grid)
 		# A Spark Touch move is also legal, so the lone matching swap is not the only move.
 		if not only.is_empty() and _spark_touch_move().is_empty():
 			_single_hint_active = true
@@ -1441,7 +1423,7 @@ func _tick_idle_hint(delta: float) -> void:
 
 
 func _show_idle_hint() -> void:
-	var best: Dictionary = BoardMatcher.find_best_swap(grid, _effective_include_squares())
+	var best: Dictionary = BoardMatcher.find_best_swap(grid)
 	if best.is_empty():
 		var touch: Array = _spark_touch_move()   # no match left: point at a Spark Touch move
 		if touch.is_empty():
@@ -1608,7 +1590,6 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		gravity_spin = true
 		gravity_direction = next_spin_direction(gravity_direction)
 		_gravity_flip_carry -= 1
-	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
 	# count is cumulative across the whole round — every match adds to it,
 	# every refill earned deducts the current threshold. Refills fire at the
@@ -1629,7 +1610,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Spark Touch (#149): in its first wave the touched supers stand in for the
 		# matches, with no groups, so nothing that needs a match fires or is spent.
 		var touch_wave: bool = not touched.is_empty()
-		var matches: Array = touched if touch_wave else BoardMatcher.find_all_matches(grid, include_squares)
+		var matches: Array = touched if touch_wave else BoardMatcher.find_all_matches(grid)
 		touched = []
 		if matches.is_empty():
 			# Drought boss: if the cumulative bank has reached the threshold,
@@ -1661,7 +1642,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		if cascade_depth > 0 and RunData.tracks_win(RunData.WIN_CASCADE_CHAIN):
 			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
-		var groups: Array = [] if touch_wave else BoardMatcher.classify_match_shapes(grid, include_squares)
+		var groups: Array = [] if touch_wave else BoardMatcher.classify_match_shapes(grid)
 		# Spreading Cotton Candy boss: every SPREAD_CC_THRESHOLD match groups,
 		# convert one tile to cotton candy and bump the win target proportionally.
 		# Base variant only counts swap-initiated matches (cascade_depth == 0)
@@ -1964,7 +1945,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# the just-popped holes and the natural cascade would be missed.
 		var defer_gravity_for_spawn: bool = false
 		if not spawn_plan.is_empty():
-			var post_spawn_matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
+			var post_spawn_matches: Array = BoardMatcher.find_all_matches(grid)
 			if not post_spawn_matches.is_empty():
 				var post_spawn_set: Dictionary = {}
 				for pc in post_spawn_matches:
@@ -3942,7 +3923,7 @@ func _paint_after_swap_inner() -> void:
 		if _paint_pending:
 			await _resolve_deadlock()
 		return
-	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
+	if BoardMatcher.find_all_matches(grid).is_empty():
 		await _resolve_deadlock()
 		return
 	await get_tree().create_timer(_anim(CONVERT_TIME)).timeout   # let the recolor flash play
@@ -4302,10 +4283,13 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 # Called from Main._ready immediately after _apply_boss_modifiers sets the
 # blackout color. Board._init_grid runs in Board._ready (before Main sets
 # blackout_color) so it can't honor the bottom-row forbid for a fresh round —
-# this catches anything seeded there and clears it without scoring.
+# this catches anything seeded there and clears it without scoring. The refill
+# is random, so any match it leaves is re-rolled: a round never starts with one.
+# The board is busy until then, so no click lands on a half-swept board.
 func clear_blackout_bottom_row_silent() -> void:
 	if RunData.blackout_color < 0:
 		return
+	busy = true
 	# Pop → gravity → refill → repeat. Matches the in-cascade pattern at
 	# _resolve_cascade so newly-fallen blackout tiles get caught too. Direction
 	# is always "down" at round init — BOSS_GRAVITY_SHIFT and Blackout are
@@ -4313,6 +4297,8 @@ func clear_blackout_bottom_row_silent() -> void:
 	while await _pop_blackout_bottom_row(true):
 		await _apply_gravity("down")
 		await _refill("down")
+	_break_ready_matches()
+	busy = false
 
 
 # --- Bomb mechanics ---------------------------------------------------------
@@ -4472,8 +4458,7 @@ func recheck_deadlock() -> void:
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock() -> void:
-	var include_squares: bool = _effective_include_squares()
-	if BoardMatcher.has_valid_move(grid, include_squares) or not _spark_touch_move().is_empty():
+	if BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty():
 		return
 	# Collect all tile nodes in a flat list, shuffle their types.
 	var tiles: Array = []
@@ -4483,7 +4468,7 @@ func _resolve_deadlock() -> void:
 				tiles.append(grid[x][y])
 	# If every attempt fails (pathological RNG), force a seed: three same-type
 	# tiles one swap from a match. Prevents a soft-lock where the player can't move.
-	if not _shuffle_types(tiles, include_squares):
+	if not _shuffle_types(tiles):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % SHUFFLE_ATTEMPTS)
 		_seed_or_crumble()
 	_strip_blackout_glass()
@@ -4492,11 +4477,11 @@ func _resolve_deadlock() -> void:
 
 # Give `tiles` random types until the board has a valid move and no finished match
 # (#382). Normally the first attempt does. False when every attempt failed.
-func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
+func _shuffle_types(tiles: Array) -> bool:
 	for attempt in range(SHUFFLE_ATTEMPTS):
 		for t in tiles:
 			(t as Tile).set_type(_shuffle_type())
-		if _break_ready_matches(include_squares) and BoardMatcher.has_valid_move(grid, include_squares):
+		if _break_ready_matches() and BoardMatcher.has_valid_move(grid):
 			return true
 	return false
 
@@ -4505,9 +4490,9 @@ func _shuffle_types(tiles: Array, include_squares: bool) -> bool:
 # never shows a match that sits there unpopped (#382). `keep` lists cells to leave
 # alone. Wildcards and supers have no type of their own to change, so a match made
 # only of them and `keep` stays: returns false.
-func _break_ready_matches(include_squares: bool, keep: Array = []) -> bool:
+func _break_ready_matches(keep: Array = []) -> bool:
 	for i in range(SHUFFLE_ATTEMPTS):
-		var matched: Array = BoardMatcher.find_all_matches(grid, include_squares)
+		var matched: Array = BoardMatcher.find_all_matches(grid)
 		var rolled: bool = false
 		for cell in matched:
 			var t: Tile = grid[cell.x][cell.y] as Tile
@@ -4516,7 +4501,7 @@ func _break_ready_matches(include_squares: bool, keep: Array = []) -> bool:
 				rolled = true
 		if not rolled:
 			return matched.is_empty()
-	return BoardMatcher.find_all_matches(grid, include_squares).is_empty()
+	return BoardMatcher.find_all_matches(grid).is_empty()
 
 
 # Forces a valid swap by placing a specific 4-tile pattern: two same-type tiles side
@@ -4549,7 +4534,7 @@ func _seed_guaranteed_match() -> bool:
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
 				_ensure_tile_at(cells[3]).set_type(t)
-				if _break_ready_matches(_effective_include_squares(), cells):
+				if _break_ready_matches(cells):
 					return true
 	return false
 

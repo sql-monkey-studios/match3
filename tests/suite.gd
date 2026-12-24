@@ -25,6 +25,7 @@ var _tiles: Array = []
 func run() -> int:
 	_test_script_errors()
 	_test_matcher()
+	_test_squares_always()
 	_test_idle_hint()
 	_test_scorer()
 	_test_repeat_pick()
@@ -162,7 +163,7 @@ func _test_spark_touch() -> void:
 		for y in range(8):
 			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
 	(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
-	_check(not BoardMatcher.has_valid_move(b.grid, false), "spark touch: the test board has no matching swap")
+	_check(not BoardMatcher.has_valid_move(b.grid), "spark touch: the test board has no matching swap")
 	var shuffles: Array = []
 	b.board_shuffled.connect(func() -> void: shuffles.append(1))
 	RunData.joker_slots = ["spark_touch"]
@@ -369,29 +370,29 @@ func _sorted(cells: Array) -> Array:
 func _test_matcher() -> void:
 	RunData.blackout_color = -1
 	var g: Array = _grid(["000"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: 3-in-a-row")
-	var groups: Array = BoardMatcher.classify_match_shapes(g, false)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: 3-in-a-row")
+	var groups: Array = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_3, "matcher: 3-run classified as 3")
 
 	g = _grid(["0000"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_4 and groups[0].cells.size() == 4, "matcher: 4-in-a-row")
 
 	g = _grid(["00000"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_5 and groups[0].cells.size() == 5, "matcher: 5-in-a-row")
 
 	g = _grid(["0", "0", "0"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: vertical 3")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: vertical 3")
 
 	# L shape: horizontal run on row 0 plus vertical run down from (0,0).
 	g = _grid(["000", "0", "0"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_INTERSECTION and groups[0].cells.size() == 5, "matcher: L intersection")
 
 	# T shape: horizontal run on row 1 crossing a vertical run at x=1.
 	g = _grid([".0.", "000", ".0."])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	var tshape_ok: bool = false
 	for gr in groups:
 		if gr.shape == BoardMatcher.SHAPE_INTERSECTION and gr.type == 0:
@@ -399,40 +400,107 @@ func _test_matcher() -> void:
 	_check(tshape_ok, "matcher: T intersection")
 
 	g = _grid(["00"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: 2-run does not match")
-	g = _grid(["00", "00"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: 2x2 ignored without square joker")
-	_check(BoardMatcher.find_all_matches(g, true).size() == 4, "matcher: 2x2 matches with include_squares")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: 2-run does not match")
 
 	# Wildcard pivot case `X S + +`: color 1, wild, 0, 0 -> the wild joins the right-hand run.
 	g = _grid(["1W00"])
-	var cells: Array = _sorted(BoardMatcher.find_all_matches(g, false))
+	var cells: Array = _sorted(BoardMatcher.find_all_matches(g))
 	_check(cells == [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)], "matcher: wildcard pivot X S + + joins right run", str(cells))
 	g = _grid(["0W0"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: wildcard bridges two same-color tiles")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: wildcard bridges two same-color tiles")
 	g = _grid(["WWWWWWWW"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: all-wildcard run does not match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: all-wildcard run does not match")
 
 	# Blackout exclusion: the blackout color cannot match, other colors still do.
 	RunData.blackout_color = 0
 	g = _grid(["000"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: blackout color excluded")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: blackout color excluded")
 	g = _grid(["0W0"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: blackout tiles cannot anchor a wildcard run")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: blackout tiles cannot anchor a wildcard run")
 	g = _grid(["111"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: non-blackout color still matches")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: non-blackout color still matches")
 	RunData.blackout_color = -1
 
 	g = _grid(["000"])
 	g[1][0].is_cotton_candy = true
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: cotton candy blocks match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: cotton candy blocks match")
 	g = _grid(["000"])
 	g[1][0].is_bomb = true
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: bomb blocks match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: bomb blocks match")
 
 	# Swapping (1,0) with (1,1) turns row 0 into 000.
 	g = _grid(["0.0", ".0."])
-	_check(BoardMatcher.has_valid_move(g, false), "matcher: has_valid_move finds a swap")
+	_check(BoardMatcher.has_valid_move(g), "matcher: has_valid_move finds a swap")
+
+
+# --- 2x2 squares are always a match (#161) ----------------------------------
+
+# Four same-type candies in a 2x2 block, read off the tiles themselves.
+func _square_count(grid: Array) -> int:
+	var found: int = 0
+	for x in range(Board.GRID_WIDTH - 1):
+		for y in range(Board.GRID_HEIGHT - 1):
+			var t: int = (grid[x][y] as Tile).type
+			if (grid[x + 1][y] as Tile).type == t and (grid[x][y + 1] as Tile).type == t and (grid[x + 1][y + 1] as Tile).type == t:
+				found += 1
+	return found
+
+
+func _test_squares_always() -> void:
+	var saved_slots: Array = RunData.joker_slots
+	var saved_blackout: int = RunData.blackout_color
+	var saved_win: String = RunData.win_condition_type
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	RunData.win_condition_type = RunData.WIN_SCORE
+
+	var g: Array = _grid(["00", "00"])
+	_check(_sorted(BoardMatcher.find_all_matches(g)) == [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)],
+		"squares: a 2x2 is a match with no joker")
+	var groups: Array = BoardMatcher.classify_match_shapes(g)
+	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_SQUARE and groups[0].cells.size() == 4, "squares: a 2x2 is classified as a square")
+
+	# Two moves on this board: (2,1) <-> (1,1) makes a 2x2 and no line, (1,0) <-> (1,1)
+	# makes a line of 3. Stones everywhere else. The hint takes the bigger one.
+	g = _grid(["00", "010"])
+	for x in range(8):
+		for y in range(8):
+			if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]:
+				(g[x][y] as Tile).set_stone(true, 1)
+	var best: Dictionary = BoardMatcher.find_best_swap(g)
+	_check(not best.is_empty() and best.a == Vector2i(1, 1) and best.b == Vector2i(2, 1) and best.size == 4, "squares: the hint points at a swap that only makes a 2x2", str(best))
+
+	var starting: int = 0
+	var shuffled: int = 0
+	for i in range(200):
+		var b: Board = Board.new()
+		seed(161 + i)
+		b._init_grid()
+		starting += _square_count(b.grid)
+		_free_board_tiles(b)
+		b.free()
+		var d: Board = _dead_board()
+		seed(161 + i)
+		d._resolve_deadlock()
+		shuffled += _square_count(d.grid)
+		_free_board_tiles(d)
+		d.free()
+	_check(starting == 0, "squares: no starting board holds a 2x2", "%d in 200 boards" % starting)
+	_check(shuffled == 0, "squares: no shuffled board holds a 2x2", "%d in 200 boards" % shuffled)
+	randomize()
+
+	var planner: Board = Board.new()
+	planner.grid = _grid(["00", "00"])
+	groups = BoardMatcher.classify_match_shapes(planner.grid)
+	_check(planner._plan_super_candy_spawns(groups).is_empty(), "squares: no super candy without a Square joker")
+	RunData.joker_slots = ["score_mirror"]
+	var square_group: Array = [{"shape": BoardMatcher.SHAPE_SQUARE, "cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)], "type": 0, "anchor": Vector2i(1, 1)}]
+	_check(planner._plan_super_candy_spawns(square_group).has(Vector2i(1, 1)), "squares: a Square joker makes a super candy from a 2x2")
+	planner.free()
+
+	RunData.joker_slots = saved_slots
+	RunData.blackout_color = saved_blackout
+	RunData.win_condition_type = saved_win
 
 
 # --- Scorer -----------------------------------------------------------------
@@ -1649,7 +1717,7 @@ func _test_idle_hint() -> void:
 	for x in range(8):
 		for y in range(8):
 			before.append(g[x][y])
-	var best: Dictionary = BoardMatcher.find_best_swap(g, false)
+	var best: Dictionary = BoardMatcher.find_best_swap(g)
 	_check(not best.is_empty(), "hint: finds a swap")
 	_check(best.get("size", 0) == 5, "hint: prefers the largest match", str(best.get("size", 0)))
 	var pair: Array = [best.get("a"), best.get("b")]
@@ -1675,7 +1743,7 @@ func _test_idle_hint() -> void:
 			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
 			col.append(t)
 		empty_grid.append(col)
-	_check(BoardMatcher.find_best_swap(empty_grid, false).is_empty(), "hint: empty result when no swap matches")
+	_check(BoardMatcher.find_best_swap(empty_grid).is_empty(), "hint: empty result when no swap matches")
 
 	# Catalog: Color Sense is gone; removed-id migration is pure and correct.
 	_check(Items.by_id("color_sense").is_empty(), "hint: color_sense not in item catalog")
@@ -1715,7 +1783,7 @@ func _test_single_match_highlight() -> void:
 			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
 			col.append(t)
 		one_grid.append(col)
-	_check(BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single: no swaps -> empty")
+	_check(BoardMatcher.find_only_swap(one_grid).is_empty(), "single: no swaps -> empty")
 	var found: bool = false
 	for x in range(8):
 		for y in range(8):
@@ -1724,7 +1792,7 @@ func _test_single_match_highlight() -> void:
 			var orig: int = one_grid[x][y].type
 			for ty in range(6):
 				one_grid[x][y].type = ty
-				if not BoardMatcher.find_only_swap(one_grid, false).is_empty():
+				if not BoardMatcher.find_only_swap(one_grid).is_empty():
 					found = true
 					break
 				one_grid[x][y].type = orig
@@ -1742,7 +1810,7 @@ func _test_single_match_highlight() -> void:
 
 	# Two available swaps: no immediate highlight.
 	var two: Array = _grid(["00.00", "..0", "", "", "11.", "..1"])
-	_check(BoardMatcher.find_only_swap(two, false).is_empty(), "single: 2+ swaps -> empty")
+	_check(BoardMatcher.find_only_swap(two).is_empty(), "single: 2+ swaps -> empty")
 	var board2: Board = Board.new()
 	board2.grid = two
 	board2._tick_idle_hint(0.016)
@@ -1764,7 +1832,7 @@ func _test_single_match_highlight() -> void:
 	# turns a corner candy into a super on the shared grid.
 	RunData.joker_slots = ["spark_touch"]
 	(one_grid[7][7] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
-	_check(not BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single+touch: the lone matching swap still exists")
+	_check(not BoardMatcher.find_only_swap(one_grid).is_empty(), "single+touch: the lone matching swap still exists")
 	var touch_board: Board = Board.new()
 	touch_board.grid = one_grid
 	_check(not touch_board._spark_touch_move().is_empty(), "single+touch: a Spark Touch move exists")
@@ -3781,7 +3849,7 @@ func _test_charged_tile() -> void:
 	RunData.blackout_color = -1
 	var g: Array = _grid(["000"])
 	(g[1][0] as Tile).set_charged(true)
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "charged: a charged candy still matches")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "charged: a charged candy still matches")
 	# Save/load: "ch" written only for charged tiles, restored on load, absent = uncharged.
 	var sb: Board = Board.new()
 	sb.grid = _empty_board_grid()
@@ -3873,18 +3941,18 @@ func _test_stone() -> void:
 	# Matcher: a stone is never matchable and a wildcard does not change that.
 	var g: Array = _grid(["000"])
 	g[1][0].set_stone(true, 1)
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: blocks a match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "stone: blocks a match")
 	g = _grid(["0W0"])
 	g[1][0].set_stone(true, 1)
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: a wildcard-flagged stone is still not matchable")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "stone: a wildcard-flagged stone is still not matchable")
 	g = _grid(["0.0", ".0."])
 	g[1][0].set_stone(true, 1)
-	_check(not BoardMatcher.has_valid_move(g, false), "stone: it cannot be swapped into a match")
+	_check(not BoardMatcher.has_valid_move(g), "stone: it cannot be swapped into a match")
 	# Idle hint ignores stones: the only swap would need the stone to move.
-	_check(BoardMatcher.find_best_swap(g, false).is_empty(), "stone: the idle hint never picks a swap with a stone")
+	_check(BoardMatcher.find_best_swap(g).is_empty(), "stone: the idle hint never picks a swap with a stone")
 	g = _grid(["0.0", ".0."])
 	g[0][1].set_stone(true, 1)
-	_check(BoardMatcher.has_valid_move(g, false), "stone: a stone elsewhere does not hide a real swap")
+	_check(BoardMatcher.has_valid_move(g), "stone: a stone elsewhere does not hide a real swap")
 
 	# Swaps are refused.
 	var b: Board = _stone_board()
@@ -3978,7 +4046,7 @@ func _test_stone() -> void:
 	db.stone_broken.connect(func(n: int) -> void: crumbled[0] += n)
 	db._resolve_deadlock()
 	_check(db.count_stones() == 0 and crumbled[0] == 32, "stone: a stone-locked board crumbles its stones", str(crumbled[0]))
-	_check(BoardMatcher.has_valid_move(db.grid, false), "stone: the board is playable after the crumble")
+	_check(BoardMatcher.has_valid_move(db.grid), "stone: the board is playable after the crumble")
 	db.free()
 	# Seed picks a window that avoids a stone, and lands on the top-left window otherwise.
 	var sb: Board = _stone_board()
@@ -6667,7 +6735,7 @@ func _test_glass_tile() -> void:
 	_check(t.is_glass and not Board._is_unswappable(t), "glass: a glass candy can still be swapped")
 	var g: Array = _grid(["000"])
 	(g[1][0] as Tile).set_glass(true)
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "glass: a glass candy matches like the candy inside")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "glass: a glass candy matches like the candy inside")
 	var drops: Dictionary = {
 		"stone": func(x: Tile) -> void: x.set_stone(true, 1),
 		"bomb": func(x: Tile) -> void: x.set_bomb(true, 5),
@@ -6781,7 +6849,7 @@ func _test_glass_board() -> void:
 		for y in range(Board.GRID_HEIGHT):
 			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
 			(b.grid[x][y] as Tile).set_glass(true)
-	_check(not BoardMatcher.has_valid_move(b.grid, false), "glass: the shuffle test board starts deadlocked")
+	_check(not BoardMatcher.has_valid_move(b.grid), "glass: the shuffle test board starts deadlocked")
 	RunData.blackout_color = 5
 	seed(122)
 	b._resolve_deadlock()
@@ -7138,8 +7206,8 @@ func _test_shuffle_no_ready_match() -> void:
 	var saved_win: String = RunData.win_condition_type
 	var saved_items: Array = RunData.permanent_items.duplicate()
 	RunData.win_condition_type = RunData.WIN_SCORE
-	for case in ["plain", "squares", "blackout", "tilt", "heavy tilt", "blockers", "seed", "seed supers", "seed walled super", "seed walled blackout", "cotton start", "reshuffle", "reshuffle blackout"]:
-		RunData.joker_slots = ["shape_square"] if case == "squares" else []
+	for case in ["plain", "blackout", "tilt", "heavy tilt", "blockers", "seed", "seed supers", "seed walled super", "seed walled blackout", "cotton start", "reshuffle", "reshuffle blackout"]:
+		RunData.joker_slots = []
 		RunData.blackout_color = 5 if case.contains("blackout") else -1
 		RunData.permanent_items.assign(saved_items)
 		for n in range({"tilt": 40, "heavy tilt": 1000}.get(case, 0)):
@@ -7152,7 +7220,6 @@ func _test_shuffle_no_ready_match() -> void:
 		var started: int = Time.get_ticks_msec()
 		for i in range(40):
 			var b: Board = _dead_board()
-			var squares: bool = b._effective_include_squares()
 			if case == "blockers":   # a walled-in super, a stone, a bomb and cotton candy
 				(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
 				for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(5, 5)]:
@@ -7187,10 +7254,10 @@ func _test_shuffle_no_ready_match() -> void:
 					BoardConsumables.new(b)._reshuffle_types()
 				_:
 					if i == 0:
-						_check(not BoardMatcher.has_valid_move(b.grid, squares), "shuffle (%s): the test board starts with no move" % case)
+						_check(not BoardMatcher.has_valid_move(b.grid), "shuffle (%s): the test board starts with no move" % case)
 					b._resolve_deadlock()
-			ready_left += 0 if BoardMatcher.find_all_matches(b.grid, squares).is_empty() else 1
-			stuck += 0 if BoardMatcher.has_valid_move(b.grid, squares) else 1
+			ready_left += 0 if BoardMatcher.find_all_matches(b.grid).is_empty() else 1
+			stuck += 0 if BoardMatcher.has_valid_move(b.grid) else 1
 			if case == "blockers":
 				var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[5][5] as Tile).stone_hp == 2 and (b.grid[3][4] as Tile).is_cotton_candy and (b.grid[6][2] as Tile).is_bomb
 				moved += 0 if kept else 1

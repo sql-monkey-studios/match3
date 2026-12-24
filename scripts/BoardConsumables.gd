@@ -398,7 +398,6 @@ func _execute_reshuffle() -> void:
 
 # New colours for every plain candy; returns the cells it recoloured.
 func _reshuffle_types() -> Array:
-	var include_squares: bool = board._effective_include_squares()
 	var eligible: Array = []
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
@@ -411,7 +410,7 @@ func _reshuffle_types() -> Array:
 			eligible.append(Vector2i(x, y))
 	for cell in eligible:
 		(board.grid[cell.x][cell.y] as Tile).set_type(board._shuffle_type())
-	board._break_ready_matches(include_squares)
+	board._break_ready_matches()
 	# Always run the deadlock resolver after: it guarantees a valid swap exists.
 	board._resolve_deadlock()
 	return eligible

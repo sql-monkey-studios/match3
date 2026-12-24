@@ -72,7 +72,7 @@ Making certain match shapes spawns a **super candy** on the board — a glowing 
 - **4-in-a-row** — moderate effects (row/column clears, score spikes, gold)
 - **Intersection (T/L/+)** — strong effects (area bombs, gravity flip, free swaps)
 - **5-in-a-row** — powerful effects (color bombs, score nukes, multiplier locks)
-- **2×2 square** — meta effects (score mirror, combo seed, interest spike). Note: square matches don't exist at all unless you own a square joker.
+- **2×2 square** — meta effects (score mirror, combo seed, interest spike). A 2×2 square clears like any match, with or without a joker; only its super candy needs a Square joker.
 
 ### Tips
 - The reroll cost goes up each time (5g, 7g, 9g...) — spend early if you see something good.

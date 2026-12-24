@@ -51,6 +51,7 @@ class_name Scenarios
 #                cell (0 = no stone there). Stones fall with gravity, so name
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
+#   expect_super_count  optional: how many super candies the settled board holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
@@ -136,7 +137,19 @@ static func all() -> Array:
 			growth_cells.append(Vector2i(gx, row[0]))
 	# Glass (#122): every candy glass, so one swap chains to the cap.
 	var all_cells: Array = lightning_cap_charged
+	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth below (4,5).
+	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
 	return [
+		{
+			"name": "square_no_joker",
+			"about": "A 2x2 pops with no joker and leaves no super candy (#161).",
+			"try": "Swap the highlighted candies: the four of one shape in a 2x2 pop. No super candy appears.",
+			"jokers": [],
+			"cells": square_board,
+			"swap": [Vector2i(4, 5), Vector2i(4, 6)],
+			"expect": {"long_min": 1, "big_pop_min": 4, "supers_max": 0},
+			"expect_super_count": 0,
+		},
 		{
 			"name": "row_clearer_baseline",
 			"about": "Row Clearer alone: activating its super clears one row.",
