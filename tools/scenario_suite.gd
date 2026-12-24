@@ -2308,6 +2308,32 @@ func _run_busy_presses() -> Array[String]:
 		RunData.set(armed, false)
 	await _play_on_free(main)
 
+	# Another item between two Wildcard placements: the button leads back to them (#459).
+	main = await _play_on_main({"items": ["wildcard_candy", "cherry_pick", "reshuffle"], "challenge": {}})
+	board = main.board
+	var wild: Button = main.item_button("wildcard_candy")
+	wild.pressed.emit()
+	board._on_board_press(board._grid_to_pos(0, 0))
+	main.item_button("cherry_pick").pressed.emit()
+	if not board.is_cherry_pick_armed() or not wild.visible or wild.disabled or wild.text != "Place 2 candies":
+		fails.append("wildcard: with Cherry Pick armed its button shows '%s' (visible %s)" % [wild.text, wild.visible])
+	wild.pressed.emit()
+	var placed: int = 0
+	for x in [2, 4]:
+		board._on_board_press(board._grid_to_pos(x, 0))
+		if board.grid[x][0] != null and board.grid[x][0].is_wildcard:
+			placed += 1
+	if placed != 2 or wild.visible:
+		fails.append("wildcard: %d of the 2 placements left worked after another item" % placed)
+	await _play_on_idle(board)
+	# Re-shuffle lets go of a picked candy.
+	board._handle_click(Vector2i(6, 6))
+	main.item_button("reshuffle").pressed.emit()
+	if board.selected != Vector2i(-1, -1):
+		fails.append("reshuffle: the picked candy stays selected")
+	await _play_on_idle(board)
+	await _play_on_free(main)
+
 	# Skip Token ends the round while a swap is still going back: the board stays shut.
 	main = await _play_on_main({"challenge": {}})
 	board = main.board

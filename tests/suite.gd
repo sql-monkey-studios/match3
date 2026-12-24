@@ -88,6 +88,7 @@ func run() -> int:
 	_test_seeds()
 	_test_seed_reward_text()
 	_test_seed_packets()
+	_test_arm_another_item()
 	_test_gardener()
 	_test_charger()
 	_test_orchard_keeper()
@@ -4743,6 +4744,62 @@ func _test_seed_packets() -> void:
 		"seed packet: re-aim to an empty cell plants a common seed and consumes the packet")
 	# Cannot arm without owning one.
 	_check(not b.arm_seed_packet("uncommon"), "seed packet: cannot arm without owning one")
+	b.free()
+	RunData.consumables = saved_cons
+
+
+# Arming another item (#459) keeps Wildcard placements already paid for and
+# leaves no candy selected.
+func _test_arm_another_item() -> void:
+	var saved_cons: Array = RunData.consumables.duplicate()
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for _x in range(Board.GRID_WIDTH):
+		var jc: Array = []
+		jc.resize(Board.GRID_HEIGHT)
+		jc.fill(0)
+		b.jelly_grid.append(jc)
+	var none := Vector2i(-1, -1)
+	RunData.consumables = ["wildcard_candy", "wildcard_candy", "cherry_pick", "color_convert", "seed_packet_common", "swap_anywhere"]
+
+	# Not placed yet: another item simply takes over, and nothing is spent.
+	b.arm_wildcard_candy()
+	b.arm_cherry_pick()
+	_check(b.is_cherry_pick_armed() and b.wildcard_charges_remaining() == 0 and RunData.count_consumable("wildcard_candy") == 2,
+		"arm another item: an unused Wildcard Candy is put away unspent")
+
+	# One placed: the other two wait while a seed packet is used, then come back.
+	b.arm_wildcard_candy()
+	b._dispatch_armed_click(Vector2i(0, 0))
+	_check(b.arm_seed_packet("common") and b.is_seed_packet_armed("common"), "arm another item: works between Wildcard placements")
+	b._dispatch_armed_click(Vector2i(4, 4))
+	_check(b.seeds.has(Vector2i(4, 4)) and b.is_wildcard_candy_armed() and b.wildcard_charges_remaining() == 2,
+		"arm another item: the two Wildcard placements left are armed again after it")
+
+	# The Wildcard button goes back to them too, without starting a second candy.
+	b.arm_cherry_pick()
+	b.arm_wildcard_candy()
+	_check(b.is_wildcard_candy_armed() and b.wildcard_charges_remaining() == 2 and RunData.count_consumable("wildcard_candy") == 1,
+		"arm another item: the Wildcard button resumes the candy in use")
+	b.arm_color_convert(1)
+	b.arm_swap_anywhere()
+	b.arm_swap_anywhere()   # a second press puts it away
+	b._dispatch_armed_click(Vector2i(2, 0))
+	b._dispatch_armed_click(Vector2i(4, 0))
+	_check(b.grid[2][0].is_wildcard and b.grid[4][0].is_wildcard and b._armed_consumable == ""
+		and b.wildcard_charges_remaining() == 0 and RunData.count_consumable("wildcard_candy") == 1,
+		"arm another item: all three placements were usable, for one candy")
+
+	# Swap Anywhere's first candy is let go, whichever item comes next.
+	var pick := Vector2i(6, 6)
+	for next in [b.arm_cherry_pick, b.arm_color_convert.bind(1), b.disable]:
+		b.arm_swap_anywhere()
+		b._dispatch_armed_click(pick)
+		_check(b.grid[6][6].scale != Vector2.ONE, "arm another item: the picked candy is enlarged")
+		next.call()
+		_check(b.grid[6][6].scale == Vector2.ONE and b._swap_anywhere_first_cell == none and b.selected == none,
+			"arm another item: no candy stays selected (%s)" % next.get_method())
+	_check(b._armed_consumable == "", "arm another item: the end of the round leaves nothing armed")
 	b.free()
 	RunData.consumables = saved_cons
 

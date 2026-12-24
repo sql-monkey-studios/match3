@@ -1011,12 +1011,12 @@ func _make_item_rows() -> Array[Dictionary]:
 			"armed": board.is_barrel_roll_armed, "armed_text": "Barrel Roll Armed!"},
 		{"id": "chromatic_bomb", "label": "Chromatic Bomb (%d)", "press": _use_chromatic_bomb, "color": "accent_pink"},
 		{"id": "reshuffle", "label": "Re-shuffle (%d)", "press": board.use_reshuffle, "color": "accent_violet"},
-		# A second press before the first placement puts it away again.
-		{"id": "wildcard_candy", "label": "Wildcard Candy (%d)", "press": board.arm_wildcard_candy,
+		# A second press before the first placement puts it away again. With placements
+		# left it stays while another item is armed: a press goes back to them (#459).
+		{"id": "wildcard_candy", "press": board.arm_wildcard_candy,
 			"color": "accent_pink", "armed": board.is_wildcard_candy_armed, "armed_on": true,
-			"armed_text": func(_n: int) -> String:
-				var left: int = board.wildcard_charges_remaining()
-				return "Place %d %s" % [left, "candy" if left == 1 else "candies"]},
+			"count": func() -> int: return maxi(RunData.count_consumable("wildcard_candy"), mini(board.wildcard_charges_remaining(), 1)),
+			"label": _wildcard_label, "armed_text": _wildcard_label},
 		{"id": "joker_polish", "label": "Joker Polish (%d)", "press": _use_joker_polish, "color": "gold_text",
 			"armed": func() -> bool: return RunData.polished_joker_id != "" and RunData.count_consumable("joker_polish") > 0,
 			"armed_text": "Polish: active (×%d left)"},
@@ -1044,6 +1044,13 @@ func _make_item_rows() -> Array[Dictionary]:
 		rows.append({"id": "seed_packet_" + r, "label": "Seed Packet (%s) (%%d)" % r, "press": _use_seed_packet.bind(r),
 			"mid_swap": true, "armed": board.is_seed_packet_armed.bind(r), "armed_text": "Seed Packet (%s) Armed!" % r})
 	return rows
+
+
+func _wildcard_label(owned: int) -> String:
+	var left: int = board.wildcard_charges_remaining()
+	if left == 0:
+		return "Wildcard Candy (%d)" % owned
+	return "Place %d %s" % [left, "candy" if left == 1 else "candies"]
 
 
 func _build_item_buttons() -> void:
