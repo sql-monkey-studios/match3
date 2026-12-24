@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.491"
+const VERSION: String = "0.494"
 
 const DEBUG_MENU_ENABLED: bool = true
 
