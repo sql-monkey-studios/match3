@@ -1322,6 +1322,10 @@ func _run_printed_color_display() -> Array[String]:
 			fails.append("%s should show color %d, shows '%s'" % [want[0], want[1], _icon_path(slot)])
 		elif (slot.get_node("NameLabel") as Control).get_rect().end.y > (slot.get_node("ColorIcon") as Control).position.y or (slot.get_node("ColorIcon") as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
 			fails.append("%s: the icon overlaps the name or takes the mouse" % want[0])
+		else:
+			var shown: Color = slot.modulate * (slot.get_node("ColorIcon") as Control).self_modulate
+			if not shown.is_equal_approx(Color.WHITE):
+				fails.append("%s: the slot tint shifts the icon color (%s)" % [want[0], shown])
 	if _icon_path(row.get_node("Slot4")) != "":
 		fails.append("an empty slot shows a color")
 	# Tooltips.

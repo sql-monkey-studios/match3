@@ -155,7 +155,7 @@ func refresh_slots() -> void:
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			_show_color_icon(slot, RunData.effective_color_at(i))
+			_show_color_icon(slot, RunData.effective_color_at(i), Jokers.slot_tint(joker.get("category", "")))
 			if i == _drag_from:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
@@ -164,7 +164,7 @@ func refresh_slots() -> void:
 			slot.modulate = Color.WHITE
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
-			_show_color_icon(slot, -1)
+			_show_color_icon(slot, -1, Color.WHITE)
 	# Panels past the limit (it dropped: a Negative joker was sold or removed)
 	# are hidden and lose their index, so they neither show the joker they last
 	# rendered nor take a hover or a drop (#249). _ensure_slot shows them again
@@ -216,10 +216,7 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.offset_right = x + 60.0
 		slot.offset_top = 0.0
 		slot.offset_bottom = 110.0
-	var name_label: Label = slot.get_node("NameLabel") as Label
-	name_label.offset_top = 3.0
-	name_label.offset_bottom = 53.0   # the color icon sits under it
-	name_label.offset_right = 58.0
+	(slot.get_node("NameLabel") as Label).offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
 
@@ -315,11 +312,17 @@ func _make_color_icon() -> TextureRect:
 	return icon
 
 
-func _show_color_icon(slot: Panel, color: int) -> void:
+# `tint` is the slot's modulate; the icon undoes it, or a candy color would shift.
+func _show_color_icon(slot: Panel, color: int, tint: Color) -> void:
 	var icon := slot.get_node("ColorIcon") as TextureRect
 	var path: String = GameUI.shape_icon_path(color)
 	icon.visible = path != ""
 	icon.texture = load(path) if path != "" else null
+	icon.self_modulate = Color(1.0 / tint.r, 1.0 / tint.g, 1.0 / tint.b)
+	# The name makes room for the icon under it.
+	var name_label := slot.get_node("NameLabel") as Label
+	name_label.offset_top = 3.0 if icon.visible else 4.0
+	name_label.offset_bottom = 53.0 if icon.visible else 68.0
 
 
 # A rounded outline drawn just outside the slot, hidden until hover or drag.
