@@ -7,6 +7,8 @@ extends SceneTree
 # (run shards 0..5 side by side), then print the tables from their rows:
 #   godot --headless --path . -s test-results/407/magnet_sim.gd -- report=rows_0.csv,...
 # out= and report= paths are relative to the project folder or absolute.
+# The committed magnet_rows.csv is the six shard files joined: seeds 0-89. To get the
+# same seeds on any machine, pass rounds=90 and a large budget=.
 # The body is loaded at runtime: autoload names are not compile-time
 # identifiers while a -s script itself is being compiled.
 

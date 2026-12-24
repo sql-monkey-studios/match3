@@ -11,7 +11,7 @@ const SWAP_CAP: int = 80
 const LOADOUTS: Array = [
 	{"name": "none", "jokers": [], "cost": 0},
 	{"name": "magnet x1", "jokers": ["magnet"], "cost": 55},
-	{"name": "magnet x2", "jokers": ["magnet", "magnet"], "cost": 110},
+	{"name": "magnet 2copies", "jokers": ["magnet", "magnet"], "cost": 175},
 	{"name": "lone_wolf", "jokers": ["lone_wolf"], "cost": 45},
 	{"name": "high_roller", "jokers": ["high_roller"], "cost": 70},
 	{"name": "corner_pocket", "jokers": ["corner_pocket"], "cost": 65},
@@ -112,8 +112,10 @@ func _report_files(paths: PackedStringArray) -> void:
 	print("\nn = seeds (one whole round each) per loadout. grp/sw, wav/sw = match groups and waves per swap.")
 	print("vs none = paired per-seed score difference. target% = rounds whose final score reached the normal target.")
 	print("Limits: greedy one-swap-ahead player (most cells matched now); one joker type per loadout, no shape")
-	print("jokers, supers, consumables, bosses or challenges; every swap is played (cap %d); copies from Mirror" % SWAP_CAP)
-	print("or Joker Polish are not measured. A planning human may gain more or less than this player does.")
+	print("jokers, supers, consumables, bosses or challenges; every swap is played (cap %d)." % SWAP_CAP)
+	print("'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet; the shop never sells a")
+	print("second Magnet. Lone Wolf is shown at its best (no other joker). Joker Wax, Apprentice and Relay replays")
+	print("of Magnet are not measured. A planning human may gain more or less than this player does.")
 
 
 func _play(cfg: Dictionary, jokers: Array, r: int) -> Dictionary:

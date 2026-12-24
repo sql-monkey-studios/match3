@@ -104,6 +104,7 @@ func run() -> int:
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_magnet_description()
+	_test_magnet_fires_per_group_and_copy()
 	_test_shop_offer_tooltip()
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
@@ -5375,6 +5376,33 @@ func _test_magnet_description() -> void:
 		if ch.unicode_at(0) > 0xFF:
 			latin1 = false
 	_check(latin1 and Jokers.copy_note("magnet") == "", "407: Magnet text is Latin-1 and the copy rule is said once")
+
+
+# What the text promises, on the Board itself (#407): a cascade wave with two
+# groups and two copies converts four candies.
+func _test_magnet_fires_per_group_and_copy() -> void:
+	var saved_slots: Array = RunData.joker_slots
+	var saved_colors: Array = RunData.joker_colors
+	RunData.joker_slots = ["magnet", "magnet"]
+	RunData.joker_colors = [-1, -1]
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for i in range(14):
+		var t: Tile = Tile.new()
+		t.set_type(0 if i < 8 else 1)
+		b.grid[i % 7][i / 7] = t
+	var groups: Array = [{"type": 2, "cells": [Vector2i(7, 7)]}, {"type": 3, "cells": [Vector2i(6, 7)]}]
+	b._dispatch_on_match_effects(groups, {"cascade_depth": 2, "moves_refunded": 0})
+	var zeros: int = 0
+	for x in range(7):
+		for y in range(2):
+			if (b.grid[x][y] as Tile).type == 0:
+				zeros += 1
+	_check(zeros == 12, "407: Magnet converts once per match group and per copy, cascades included", str(zeros))
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = saved_slots
+	RunData.joker_colors = saved_colors
 
 
 # Shop joker offer cards show the name and full text on hover (#407).

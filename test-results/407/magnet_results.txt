@@ -5,7 +5,7 @@ Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
 loadout        cost      n   mean    p25 median    p75   vs none (95% CI)  swaps  grp/sw  wav/sw target%
 none              0     90    930    800    915   1018    +0.0% (+/- 0.0%)   16.0    1.81    1.49  100.0%
 magnet x1        55     90   1421   1180   1400   1578   +52.8% (+/- 8.0%)   16.0    2.72    1.97  100.0%
-magnet x2       110     90   4810   3618   4745   5825  +417.3% (+/-39.8%)   16.0    8.87    4.58  100.0%
+magnet 2copies  175     90   4810   3618   4745   5825  +417.3% (+/-39.8%)   16.0    8.87    4.58  100.0%
 lone_wolf        45     90   1395   1200   1372   1526   +50.0% (+/- 2.1%)   16.0    1.81    1.49  100.0%
 high_roller      70     90   1449   1130   1435   1728   +55.8% (+/- 9.5%)   25.2    1.79    1.47  100.0%
 corner_pocket    65     90    996    872    980   1088    +7.1% (+/- 1.6%)   17.3    1.79    1.48  100.0%
@@ -16,7 +16,7 @@ color_hoarder    35     90   1035    842   1019   1152   +11.3% (+/- 2.1%)   16.
 loadout        cost      n   mean    p25 median    p75   vs none (95% CI)  swaps  grp/sw  wav/sw target%
 none              0     90   1120    926   1085   1280    +0.0% (+/- 0.0%)   16.0    1.78    1.46   11.1%
 magnet x1        55     90   2333   1601   2248   2849  +108.3% (+/-16.1%)   16.0    2.89    2.08   84.4%
-magnet x2       110     90  14955   9009  13232  19559 +1235.2% (+/-147.2%)   16.0    8.68    4.50  100.0%
+magnet 2copies  175     90  14955   9009  13232  19559 +1235.2% (+/-147.2%)   16.0    8.68    4.50  100.0%
 lone_wolf        45     90   1678   1388   1624   1918   +49.8% (+/- 2.7%)   16.0    1.78    1.46   71.1%
 high_roller      70     90   1918   1396   1802   2218   +71.2% (+/-12.7%)   25.8    1.86    1.50   72.2%
 corner_pocket    65     90   1211    991   1198   1368    +8.1% (+/- 1.8%)   17.4    1.77    1.45   17.8%
@@ -26,5 +26,7 @@ color_hoarder    35     90   1236    986   1180   1451   +10.3% (+/- 1.7%)   16.
 n = seeds (one whole round each) per loadout. grp/sw, wav/sw = match groups and waves per swap.
 vs none = paired per-seed score difference. target% = rounds whose final score reached the normal target.
 Limits: greedy one-swap-ahead player (most cells matched now); one joker type per loadout, no shape
-jokers, supers, consumables, bosses or challenges; every swap is played (cap 80); copies from Mirror
-or Joker Polish are not measured. A planning human may gain more or less than this player does.
+jokers, supers, consumables, bosses or challenges; every swap is played (cap 80).
+'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet; the shop never sells a
+second Magnet. Lone Wolf is shown at its best (no other joker). Joker Wax, Apprentice and Relay replays
+of Magnet are not measured. A planning human may gain more or less than this player does.
