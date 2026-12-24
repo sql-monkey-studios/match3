@@ -636,6 +636,7 @@ func _refresh_card(i: int) -> void:
 		card.cost_label.text = ""
 		card.buy_button.text = "Sold"
 		card.buy_button.disabled = true
+		(card.root as Panel).tooltip_text = ""
 		return
 
 	_paint_card(card.root, offer.get("rarity", "common"), offer.get("is_negative", false))
@@ -676,6 +677,7 @@ func _refresh_card(i: int) -> void:
 	_fit_desc(card.desc_label, _desc_sizes(card, [16, 14, 12, 11, 10] if is_joker else [16, 14, 12]))
 
 	card.type_label.text = _category_label(offer)
+	(card.root as Panel).tooltip_text = offer_tooltip(offer)
 	card.cost_label.text = CoinGlyph.amount(offer.cost)
 
 	# Jokers require an open slot; disable the buy button if full. Negative
@@ -692,6 +694,18 @@ func _refresh_card(i: int) -> void:
 		card.buy_button.disabled = false
 
 
+
+
+# Hover text of a joker offer card (#407): the name and the full description (the
+# card shrinks long ones), as plain text. "" for items, which clears the card's
+# tooltip when an item takes a joker's place.
+static func offer_tooltip(offer: Dictionary) -> String:
+	if not offer.get("is_joker", false):
+		return ""
+	var text: String = "%s\n%s" % [offer.name, Jokers.with_copy_note(str(offer.id), offer.description)]
+	if offer.get("is_negative", false):
+		text += "\n\nNegative: +1 joker slot"
+	return text
 
 
 func _paint_card(panel: Panel, rarity: String, negative: bool = false) -> void:
