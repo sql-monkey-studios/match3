@@ -24,6 +24,7 @@ Source: a full game review, then a grilling session. Tickets #82 to #93 (all shi
 - **Q10 Flat-chip jokers:** convert some of them to multipliers; which ones and the numbers to be settled in the plan. (#83)
 - **Q11 Redundant content:** merge Match Mulligan into Sticky Candy; make Gravity Flip clearly different from Gravity Wedge; make the Cascade Boost voucher stack differently from the Cascade Bonus item; fix the Reckless and Buffer anti-synergy. (#83)
 - **Q12 Repeat-pick penalty:** show the `1 + 0.5 × picks` factor on the RoundIntro card with a tooltip, ASCII or Latin-1 text only. (#91)
+  - *Amended by #342: there is no repeat-pick penalty any more, so nothing to show.*
 - **Q13 Color Sense:** replace the consumable with a passive hint that highlights the best swap after about 10 seconds idle, on by default with a setting to turn it off. (#92)
 - **Q14 Boss preview and Crystal Ball:** show the ante's boss for free at the start of each ante; Crystal Ball becomes a boss reroll. (#93; shipped as once per run in #105)
 
@@ -40,6 +41,7 @@ Source: Austin's answers to the open questions in the agent-drafted plans, recor
 - **Q21 Buffer and Cascade Boost:** Buffer makes the first matchless Reckless swap per round cost 0; Cascade Boost gives a flat +0.5x per cascade wave without needing Cascade Bonus. (#83)
 - **Q22 Gravity Flip:** rotates gravity 90 degrees after every wave. (#83)
 - **Q23 Rounding:** Modest Goals and the repeat-pick factor switch from `int()` to `roundi`. (#83)
+  - *Amended by #342: the repeat-pick factor is gone; Modest Goals still uses `roundi`.*
 
 ## Grill round 3: 2026-11-18, build identity (Austin)
 
@@ -133,10 +135,12 @@ Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#3).
 - **Q73 Score stays primary (#316):** every non-boss round is a Score round. Rainbow-style goals (the alt win conditions) stop being the round goal; they become optional challenges that pay gold.
 - **Q74 Tiers (#317):** the round intro offers one challenge (two with Branching Path) at three tiers: Bronze, Silver, Gold. Target = the condition's usual target x 0.5 / 0.75 / 1.0 (the full target is the top tier). Placeholders to tune from round stats (#99): the multipliers and the gold.
   - *Amended 2026-12-23 by #389 (approved by agage-JG via the hive hub: raise challenge targets and scale them with the round's score target):* the full (Gold) target is no longer the condition's usual target. The exact numbers are the hive's choice: an ante 1 target per condition (`CHALLENGE_BASE_TARGETS`) times (this round's Score target / ante 1 round 1's) ^ 0.25, capped where a count would stop being reachable, and never below the condition's usual target. Wave and Cascade Score ask 1.2x their usual target times the round ramp. Boss objectives are unchanged. Repeat picks and Modest Goals still apply. Tight Deadline is a boss with a Score goal, not a challenge, so this does not change it (#388 measured it; it is left to its own ticket). Bot figures for the challenges: `test-results/389/sim/results.txt` (no evidence for Super Activation: no simulated build could make supers).
+  - *Amended by #342: the round intro, and so the challenge, appears in round 2 of each ante only.*
 - **Q75 Rewards:** Bronze 15g, Silver 30g, Gold 45g plus a free Joker (one the player does not own, rarity-weighted like the shop). Gold grows 25% per ante past the first and goes through Greed Token. A full Joker bar, or no Joker left, pays 40g instead. Paid at round end after interest, so reward gold never earns interest.
 - **Q76 Optional means free to fail:** the challenge must be done before the round ends (the Score win ends it). A missed challenge costs nothing. Boss rounds have no challenge; their forced objectives are unchanged.
   - *Amended 2026-12-23 by #387 (approved by agage-JG via the hive hub):* "the Score win ends it" no longer holds. The round continues after the Score goal while an accepted challenge is unfinished. The End round button and play-until-swaps-run-out are the hive's implementation choices.
 - **Q77 Repeat factor:** picking a challenge type still raises its later targets by 50% per pick (Steady Hand cancels it); Score is never "picked", so its target no longer climbs with repeats.
+  - *Amended by #342: targets no longer rise with repeat picks, and Steady Hand is no longer offered.*
 - **Saves:** `challenge_type`, `challenge_tier` and the `pending_challenge_*` hand-off are saved fields; progress lives in `win_state`, so no save version bump.
 
 ## 2026-12-21, Glass candy (#122)
@@ -179,3 +183,14 @@ The exact numbers are the hive's choice (not owner-answered; change them on revi
 - **Unchanged:** the 0.9 / 1.0 / 1.1 round ramp, the x1.75 endless growth, prices and jokers.
 
 Evidence and risks: `docs/plans/388-rebalance-rounds.md`; bot simulation in `test-results/388/balance-sim/`.
+
+## 2026-12-23, Ante rounds: challenge in round 2 only (#342)
+
+Source: decision D67 on #342 (agage-JG). It replaces the ticket body where they differ.
+
+- **D67 Tiers in round 2 only:** keep the optional tiers but offer them only in round 2 of an ante, and make the same target and Steady Hand changes. Round 1 is a Score round with no round intro, round 3 is the boss.
+- **Targets:** no condition's target rises with repeat picks.
+- **Steady Hand:** no longer offered. Retiring it and refunding saves that own it is #343.
+- **Unchanged (#317, #387, #389):** tiers, rewards and targets stay; a missed challenge costs nothing, and the round plays on past the Score goal while a challenge is open.
+
+Plan and risks: `docs/plans/342-ante-rounds.md`.

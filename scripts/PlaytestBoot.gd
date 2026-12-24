@@ -12,7 +12,8 @@ class_name PlaytestBoot
 # keys then add to it. Keys (all optional):
 #   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
 #   scene=main|shop|menu|settings|intro|debug   where to open (default main: a fresh round;
-#                     intro is the round intro before a round, menu the start menu)
+#                     intro is the round intro, which the game only shows before
+#                     round 2 of an ante (use round=2); menu the start menu)
 #   mood=day|night    show that look (default: the saved setting, which is not changed)
 #   jokers=a,b,c      joker ids, added left to right in this slot order; paint:5
 #                     prints candy color 5 on it (#135), else one is rolled

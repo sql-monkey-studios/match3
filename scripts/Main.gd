@@ -117,7 +117,8 @@ func _ready() -> void:
 
 	if saved_round.is_empty():
 		# Fresh round entry — consume the pending win condition chosen in
-		# RoundIntro (non-boss) or leave it for _apply_boss_modifiers (boss).
+		# RoundIntro (challenge round) or DebugMenu (empty means Score), or leave
+		# it for _apply_boss_modifiers (boss).
 		# The save_game() call is deferred until AFTER every fresh-entry
 		# side-effect (boss bombs, banked swaps, cotton candy, jelly tiles)
 		# has run; see the _save_mid_round() at the end of this branch.
@@ -1675,10 +1676,10 @@ func _player_has_joker_id(id: String) -> bool:
 
 # --- Win condition consumption ----------------------------------------------
 
-# Called at fresh round entry. Reads RunData.pending_win_condition (set by
-# RoundIntro or DebugMenu) and applies it via apply_win_condition(). Clears
-# pending afterward. For boss rounds, the condition is set by
-# _apply_boss_modifiers() so we only act on non-boss rounds here.
+# Called at fresh round entry. A boss round rolls its own condition here (and
+# _apply_boss_modifiers() may override it). Any other round applies and clears
+# RunData.pending_win_condition (RoundIntro or DebugMenu); only the challenge
+# round has a RoundIntro (#342), so empty means Score.
 func _consume_pending_win_condition() -> void:
 	# Debug-picked condition is sticky across Restart Round (#173).
 	var forced: String = RunData.debug_win_override()
@@ -1724,7 +1725,7 @@ func _consume_pending_win_condition() -> void:
 	var color: int = RunData.pending_win_condition_color
 	RunData.pending_win_condition = ""
 	RunData.pending_win_condition_color = -1
-	# Empty pending = old save or direct scene jump; default to Score.
+	# Empty pending = a round without a RoundIntro, or a direct scene jump.
 	RunData.apply_win_condition(pending if pending != "" else RunData.WIN_SCORE, color)
 	# After apply_win_condition (it wipes win_state): start the optional challenge (#317).
 	RunData.consume_pending_challenge()

@@ -301,7 +301,7 @@ static func by_id(id: String) -> Dictionary:
 
 
 # Vouchers kept in the catalog (old saves, Board checks) but never offered.
-const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN]
+const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN, VOUCHER_STEADY_HAND]
 
 # Returns vouchers not yet purchased this run. Fresh array, but dicts inside
 # are shared cache references — read-only.

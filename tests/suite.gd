@@ -15,6 +15,7 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 	"_saved_round_state": "load-side holder for the round_state blob; written via the save_game argument",
 	"debug_win_condition": "dev-only sticky Force Win Condition override (#173); never persisted",
 	"_spawn_tilt_id_by_type": "lazily built lookup cache derived from the Items catalog",
+	"voucher_rolled_on_load": "set by load_game for the Shop to save its new voucher roll (#342)",
 }
 
 var _passed: int = 0
@@ -28,7 +29,9 @@ func run() -> int:
 	_test_squares_always()
 	_test_idle_hint()
 	_test_scorer()
-	_test_repeat_pick()
+	_test_modest_goals_rounding()
+	_test_round_rule()
+	_test_steady_hand_retired()
 	_test_win_table()
 	_test_rebalance()
 	_test_challenges()
@@ -592,37 +595,35 @@ func _test_scorer() -> void:
 	RunData.purchased_vouchers = saved_vouchers
 
 
-func _test_repeat_pick() -> void:
-	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
+# roundi (#83): Modest Goals on 3 -> 3 (was 2).
+func _test_modest_goals_rounding() -> void:
 	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
-	RunData.purchased_vouchers = []
-	for type in [RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_SCORE]:
-		RunData.win_condition_picks[type] = 0
-		var base: int = RunData.compute_target_for(type)
-		for picks in range(4):
-			RunData.win_condition_picks[type] = picks
-			var f: float = RunData.repeat_pick_factor(type)
-			_check(_approx(f, 1.0 + 0.5 * picks), "repeat_pick: %s picks=%d factor" % [type, picks])
-			# base is the already-truncated picks-0 target, so allow 2 for the rounded repeat product
-			_check(absi(RunData.compute_target_for(type) - int(float(base) * f)) <= 2, "repeat_pick: %s picks=%d matches compute_target_for" % [type, picks])
-	RunData.win_condition_picks[RunData.WIN_SCORE] = 2
-	RunData.purchased_vouchers = [Vouchers.VOUCHER_STEADY_HAND]
-	_check(_approx(RunData.repeat_pick_factor(RunData.WIN_SCORE), 1.0), "repeat_pick: Steady Hand forces 1.0")
-	# roundi (#83): repeat factor 1.5 on 21 -> 32 (was 31); Modest Goals on 3 -> 3 (was 2).
 	var saved_round: int = RunData.round_number
-	RunData.round_number = 4  # ante 2, round 1: Collect Color base 21
-	RunData.purchased_vouchers = []
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
-	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 32, "repeat_pick: 21 x 1.5 rounds to 32")
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
 	RunData.round_number = 1
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
 	_check(RunData.compute_target_for(RunData.WIN_SUPER_ACTIVATION) == 3, "modest goals: 3 x 0.9 rounds to 3")
 	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 16, "modest goals: 18 x 0.9 = 16")
 	RunData.round_number = saved_round
-	RunData.win_condition_picks = saved_picks
 	RunData.purchased_vouchers = saved_vouchers
 
+
+# --- Ante rounds (#342) -------------------------------------------------------
+
+func _test_round_rule() -> void:
+	var saved_round: int = RunData.round_number
+	var got: Array = []
+	for r in range(1, 7):
+		RunData.round_number = r
+		got.append(RunData.is_challenge_round())
+	_check(got == [false, true, false, false, true, false], "ante rounds: only round 2 of an ante has a challenge", str(got))
+	RunData.round_number = saved_round
+
+
+# Its only effect went with the repeat-pick rise (#342); #343 retires the entry.
+func _test_steady_hand_retired() -> void:
+	var offered: bool = Vouchers.available([]).any(func(v) -> bool: return v.id == "steady_hand")
+	_check(not offered, "steady hand: no longer offered (#342)")
+	_check(not Vouchers.by_id("steady_hand").is_empty(), "steady hand: still in the catalog for saves that own it")
 
 
 # --- Optional challenges (#317) -----------------------------------------------
@@ -642,12 +643,10 @@ const CHALLENGE_GOLD: Dictionary = {
 }
 
 
-# The caller has cleared vouchers; picks are zeroed here.
+# The caller has cleared vouchers.
 func _test_challenge_targets() -> void:
-	var picks: Dictionary = RunData.win_condition_picks.duplicate(true)
 	var rounds: Array = [1, 5, 11, 23, 35]
 	for t in CHALLENGE_GOLD:
-		RunData.win_condition_picks[t] = 0
 		var got: Array = []
 		for r in rounds:
 			RunData.round_number = r
@@ -667,28 +666,21 @@ func _test_challenge_targets() -> void:
 			last = full if not RunData.is_boss_round() else last
 		_check(lowest_margin == 0 and not fell, "challenge targets: %s never below the condition or falling" % t)
 	_check(RunData.challenge_full_target(RunData.WIN_DEFUSE_BOMBS) == 0, "challenge targets: none for defuse_bombs")
-	# Repeat picks and Modest Goals still apply.
+	# Modest Goals still applies.
 	RunData.round_number = 1
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
-	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 36, "challenge targets: a repeat pick adds 50%")
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
 	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 22, "challenge targets: Modest Goals takes 10% off")
 	RunData.purchased_vouchers = []
-	# Repeat picks stop at the cap (a capped cotton candy board still has moves),
+	# The cap holds in every round (a capped cotton candy board still has moves),
 	# unless the condition's own target is already past it.
 	for t in RunData.CHALLENGE_TARGET_CAPS:
 		var past: Array = []
-		for n in [1, 2, 4, 8]:
-			RunData.win_condition_picks[t] = n
-			for r in range(1, 36):
-				RunData.round_number = r
-				var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
-				if RunData.challenge_full_target(t) > limit:
-					past.append([n, r, RunData.challenge_full_target(t)])
-		RunData.win_condition_picks[t] = 0
-		_check(past.is_empty(), "challenge targets: %s repeat picks stay at the cap" % t, str(past.slice(0, 3)))
-	RunData.win_condition_picks = picks
+		for r in range(1, 36):
+			RunData.round_number = r
+			var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
+			if RunData.challenge_full_target(t) > limit:
+				past.append([r, RunData.challenge_full_target(t)])
+		_check(past.is_empty(), "challenge targets: %s stays at the cap" % t, str(past.slice(0, 3)))
 	RunData.round_number = 1
 
 
@@ -696,7 +688,7 @@ func _test_challenges() -> void:
 	var keep: Dictionary = {}
 	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "gold", "round_number",
 			"joker_slots", "joker_modifiers", "bonus_joker_slots", "purchased_vouchers", "permanent_items",
-			"win_condition_picks", "pending_challenge_type", "pending_challenge_tier", "pending_challenge_color"]:
+			"pending_challenge_type", "pending_challenge_tier", "pending_challenge_color"]:
 		var v = RunData.get(f)
 		keep[f] = v.duplicate(true) if (v is Array or v is Dictionary) else v
 	RunData.purchased_vouchers = []
@@ -828,26 +820,25 @@ func _test_rebalance() -> void:
 # score-based ones (score, wave_score, cascade_score): #388 raised the curve, so
 # those are worked out from the formula. Ante base 400 / 900 / 2700 / 16000 for
 # antes 1 / 2 / 4 / 8, and 16000 x 1.75 for ante 9; Score ramps 0.9 / 1.0 / 1.1
-# over the rounds, Wave Score is 0.25 and Cascade Score 0.50 of the base; one
-# pick is x1.5, two are x2.
+# over the rounds, Wave Score is 0.25 and Cascade Score 0.50 of the base. Each
+# row is ante 1, 2, 4, 8, 9, three rounds each.
 const OLD_TARGETS: Dictionary = {
-	"score": [360, 540, 720, 400, 600, 800, 440, 660, 880, 810, 1215, 1620, 900, 1350, 1800, 990, 1485, 1980, 2430, 3645, 4860, 2700, 4050, 5400, 2970, 4455, 5940, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
-	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 32, 42, 21, 32, 42, 21, 32, 42, 27, 41, 54, 27, 41, 54, 27, 41, 54, 39, 59, 78, 39, 59, 78, 39, 59, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
-	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 14, 18, 9, 14, 18, 9, 14, 18, 11, 17, 22, 11, 17, 22, 11, 17, 22, 15, 23, 30, 15, 23, 30, 15, 23, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
-	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
-	"cascade_chain": [7, 11, 14, 7, 11, 14, 7, 11, 14, 10, 15, 20, 10, 15, 20, 10, 15, 20, 16, 24, 32, 16, 24, 32, 16, 24, 32, 28, 42, 56, 28, 42, 56, 28, 42, 56, 31, 47, 62, 31, 47, 62, 31, 47, 62],
-	"super_activation": [3, 5, 6, 3, 5, 6, 3, 5, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 17, 22, 11, 17, 22, 11, 17, 22],
-	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 8, 10, 5, 8, 10, 5, 8, 10, 7, 11, 14, 7, 11, 14, 7, 11, 14, 11, 17, 22, 11, 17, 22, 11, 17, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
-	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 7, 9, 4, 7, 9, 4, 7, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
-	"wave_score": [100, 150, 200, 100, 150, 200, 100, 150, 200, 225, 338, 450, 225, 338, 450, 225, 338, 450, 675, 1013, 1350, 675, 1013, 1350, 675, 1013, 1350, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
-	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
-	"cascade_score": [200, 300, 400, 200, 300, 400, 200, 300, 400, 450, 675, 900, 450, 675, 900, 450, 675, 900, 1350, 2025, 2700, 1350, 2025, 2700, 1350, 2025, 2700, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+	"score": [360, 400, 440, 810, 900, 990, 2430, 2700, 2970, 14400, 16000, 17600, 25200, 28000, 30800],
+	"collect_color": [18, 18, 18, 21, 21, 21, 27, 27, 27, 39, 39, 39, 42, 42, 42],
+	"cotton_candy": [8, 8, 8, 9, 9, 9, 11, 11, 11, 15, 15, 15, 16, 16, 16],
+	"jelly": [12, 12, 12, 14, 14, 14, 18, 18, 18, 26, 26, 26, 28, 28, 28],
+	"cascade_chain": [7, 7, 7, 10, 10, 10, 16, 16, 16, 28, 28, 28, 31, 31, 31],
+	"super_activation": [3, 3, 3, 4, 4, 4, 6, 6, 6, 10, 10, 10, 11, 11, 11],
+	"long_match": [4, 4, 4, 5, 5, 5, 7, 7, 7, 11, 11, 11, 12, 12, 12],
+	"rainbow": [4, 4, 4, 4, 4, 4, 5, 5, 5, 7, 7, 7, 8, 8, 8],
+	"wave_score": [100, 100, 100, 225, 225, 225, 675, 675, 675, 4000, 4000, 4000, 7000, 7000, 7000],
+	"big_pop": [6, 6, 6, 8, 8, 8, 12, 12, 12, 20, 20, 20, 22, 22, 22],
+	"cascade_score": [200, 200, 200, 450, 450, 450, 1350, 1350, 1350, 8000, 8000, 8000, 14000, 14000, 14000],
 }
 
-# Ante 3 round 1 (base 1600), one pick each, in WIN_TYPES order.
+# Ante 3 round 1 (base 1600) under Modest Goals, in WIN_TYPES order.
 const OLD_VOUCHER_TARGETS: Dictionary = {
-	"modest_goals": [1944, 32, 14, 22, 18, 7, 8, 7, 540, 14, 1080],
-	"steady_hand": [1440, 24, 10, 16, 13, 5, 6, 5, 400, 10, 800],
+	"modest_goals": [1296, 22, 9, 14, 12, 5, 5, 5, 360, 9, 720],
 }
 
 # type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
@@ -888,7 +879,6 @@ const WIN_TYPES: Array = [
 
 
 func _test_win_table() -> void:
-	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
 	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
 	var saved_round: int = RunData.round_number
 	var saved_state: Dictionary = RunData.win_state.duplicate(true)
@@ -897,33 +887,28 @@ func _test_win_table() -> void:
 	var saved_jokers: Array = RunData.joker_slots.duplicate()
 	RunData.purchased_vouchers = []
 
-	# Every WIN_* constant used for picks has a table entry (and defuse_bombs too).
+	# Every WIN_* constant has a table entry (and defuse_bombs too).
 	for t in WIN_TYPES:
 		_check(RunData.WIN_CONDITIONS.has(t), "win table: entry for %s" % t)
 	_check(RunData.WIN_CONDITIONS.has(RunData.WIN_DEFUSE_BOMBS), "win table: entry for defuse_bombs")
 	_check(RunData.WIN_CONDITIONS.size() == 12, "win table: 12 entries (11 + defuse_bombs)")
 
-	# compute_target_for: ante [1,2,4,8,9] x round 1..3 x picks 0..2, hard-coded
-	# (see the note on OLD_TARGETS for where each row comes from).
+	# compute_target_for: ante [1,2,4,8,9] x round 1..3, hard-coded (see the note
+	# on OLD_TARGETS for where each row comes from).
 	for t in WIN_TYPES:
 		var got: Array = []
 		for ante in [1, 2, 4, 8, 9]:
 			for r in [1, 2, 3]:
 				RunData.round_number = (ante - 1) * 3 + r
-				for picks in [0, 1, 2]:
-					RunData.win_condition_picks[t] = picks
-					got.append(RunData.compute_target_for(t))
-		RunData.win_condition_picks[t] = 0
+				got.append(RunData.compute_target_for(t))
 		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches the frozen table" % t, str(got))
 	_check(RunData.compute_target_for(RunData.WIN_DEFUSE_BOMBS) == 0, "win table: defuse_bombs has no computed target")
 	RunData.round_number = 7
-	for v in [Vouchers.VOUCHER_MODEST_GOALS, Vouchers.VOUCHER_STEADY_HAND]:
+	for v in OLD_VOUCHER_TARGETS:
 		RunData.purchased_vouchers = [v]
 		var got2: Array = []
 		for t in WIN_TYPES:
-			RunData.win_condition_picks[t] = 1
 			got2.append(RunData.compute_target_for(t))
-			RunData.win_condition_picks[t] = 0
 		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match the frozen table" % v, str(got2))
 	RunData.purchased_vouchers = []
 
@@ -1012,7 +997,6 @@ func _test_win_table() -> void:
 			break
 	_check(RunData.eligible_alt_pool() == ["collect_color", "cotton_candy", "jelly", "cascade_chain", "super_activation", "long_match", "rainbow", "wave_score", "big_pop", "cascade_score"], "win table: ante 4 pool with a super source", str(RunData.eligible_alt_pool()))
 
-	RunData.win_condition_picks = saved_picks
 	RunData.purchased_vouchers = saved_vouchers
 	RunData.round_number = saved_round
 	RunData.win_state = saved_state
@@ -1051,7 +1035,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 6, "win migrate: v1 stamped current (6)")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 7, "win migrate: v1 stamped current (7)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -1107,11 +1091,12 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 	_check(lookup_ok, "catalog %s: by_id resolves every entry" % label)
 
 
-# Catalog ids with no handler reference outside their catalog file (currently none;
-# the scaffolded VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT consts are not catalog
-# entries, so they never reach this check).
-# reason; a listed id that DOES have a handler fails (stale entry).
+# Catalog ids with no handler reference outside their catalog file, each with its
+# reason; a listed id that DOES have a handler fails (stale entry). The scaffolded
+# VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT consts are not catalog entries, so
+# they never reach this check.
 const NO_HANDLER_ALLOWLIST: Dictionary = {
+	"steady_hand": "no effect since #342 removed the repeat-pick rise; retired by #343",
 }
 
 const HANDLER_SOURCES: Array = [
@@ -1303,7 +1288,7 @@ func _test_content_fixes() -> void:
 		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
 	var m: Dictionary = RunData._migrate_save(v2)
 	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
-	_check(m["save_version"] == 6 and not m.has("ante_voucher_id"), "82 migrate: stamped v6, unpurchased lucky_spawn offer erased")
+	_check(m["save_version"] == 7 and not m.has("ante_voucher_id"), "82 migrate: stamped v7, unpurchased lucky_spawn offer erased")
 	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
 	# Buffer joker -> Buffer item (#248).
@@ -1311,7 +1296,7 @@ func _test_content_fixes() -> void:
 		"joker_modifiers": {"buffer": {"is_negative": false}}, "permanent_items": ["easy_money"], "buffer_used": 1}
 	var m4: Dictionary = RunData._migrate_save(v4)
 	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
-	_check(m4["save_version"] == 6 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v6, idempotent, input not mutated")
+	_check(m4["save_version"] == 7 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v7, idempotent, input not mutated")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer"], "polished_joker_id": "buffer"})["polished_joker_id"] == "", "248 migrate: stale polished Buffer id cleared")
 	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
@@ -1347,7 +1332,7 @@ func _test_content_fixes() -> void:
 	var m3: Dictionary = RunData._migrate_save(v3)
 	_check(m3["consumables"] == ["sticky_candy", "sticky_candy"], "83 migrate: match_mulligan becomes sticky_candy", str(m3))
 	_check(m3.get("sticky_candy_armed", false) == true and not m3.has("mulligan_armed"), "83 migrate: mulligan_armed folds into sticky_candy_armed")
-	_check(m3["save_version"] == 6 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v6 and idempotent")
+	_check(m3["save_version"] == 7 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v7 and idempotent")
 	_check(v3["consumables"][0] == "match_mulligan", "83 migrate: input not mutated")
 	var m3b: Dictionary = RunData._migrate_save({"save_version": 3, "consumables": ["sticky_candy"], "mulligan_armed": false, "sticky_candy_armed": true})
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
@@ -1393,11 +1378,6 @@ func _sentinel(field: String, current):
 			return [3, 5]
 		"joker_modifiers":
 			return {Jokers.catalog()[0].id: "negative"}
-		"win_condition_picks":
-			var d: Dictionary = {}
-			for k in current.keys():
-				d[k] = 2
-			return d
 		"win_state":
 			return {
 				"collect_color": {"progress": 4, "target": 8, "color": 3},
@@ -1506,6 +1486,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
 	_test_printed_color_saves()
+	_test_ante_round_saves()
 	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
 
@@ -1580,7 +1561,7 @@ func _test_save_migration() -> void:
 		RunData.set(f, _sentinel(f, RunData.get(f)))
 	RunData.load_game()
 	for f in RunData.SAVED_FIELDS:
-		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks":
+		if f == "ante_boss_id" or f == "ante_voucher_id":
 			continue
 		var got = RunData.get(f)
 		var want
@@ -1659,7 +1640,7 @@ func _copy(v):
 func _test_printed_color_saves() -> void:
 	var v5: Dictionary = {"save_version": 5, "joker_slots": ["penny", "paint"], "paint_color": 2}
 	var m: Dictionary = RunData._migrate_save(v5)
-	_check(m["save_version"] == 6 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
+	_check(m["save_version"] == 7 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
 	_check(v5["paint_color"] == 2 and not v5.has("joker_colors"), "printed color migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "printed color migrate: a second run changes nothing")
 	var buffered: Dictionary = RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer", "paint", "buffer", "penny"], "paint_color": 4})
@@ -1667,7 +1648,9 @@ func _test_printed_color_saves() -> void:
 	var none: Dictionary = RunData._migrate_save({"save_version": 5, "paint_color": 1})
 	_check(not none.has("joker_slots") and not none.has("joker_colors") and not none.has("paint_color"), "printed color migrate: no slots, no colors key")
 	var v6: Dictionary = {"save_version": 6, "joker_slots": ["paint"], "joker_colors": [5]}
-	_check(_same(RunData._migrate_save(v6), v6), "printed color migrate: a v6 save is unchanged")
+	var v7: Dictionary = v6.duplicate(true)
+	v7["save_version"] = 7
+	_check(_same(RunData._migrate_save(v6), v7), "printed color migrate: only the version of a v6 save changes")
 
 	_load_save_dict(v5)
 	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_color_at(1) == 2 and _is_printed(RunData.joker_color_at(0)) and RunData.joker_colors.size() == 2, "printed color load: a v5 file keeps Paint's color and rolls the rest", str(RunData.joker_colors))
@@ -1682,11 +1665,61 @@ func _test_printed_color_saves() -> void:
 	_check(RunData.joker_colors.size() == 1 and _is_printed(RunData.joker_colors[0]), "printed color load: a non-array is rolled")
 
 
-func _load_save_dict(data: Dictionary) -> void:
+func _load_save_dict(data: Dictionary) -> String:
 	var f: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify(data))
 	f.close()
-	RunData.load_game()
+	return RunData.load_game()
+
+
+# Version 6 saves under the ante rounds of #342. Runs inside _test_save_roundtrip
+# so the dev's real save is already backed up.
+func _test_ante_round_saves() -> void:
+	var boss: String = Bosses.catalog()[0].id
+	var clicked: Dictionary = {
+		"save_version": 6, "scene": "round_intro", "round_number": 4, "ante_boss_id": boss, "ante_voucher_id": "",
+		"pending_win_condition": "collect_color", "pending_win_condition_color": 2,
+		"pending_challenge_type": "jelly", "pending_challenge_tier": 2, "pending_challenge_color": 3,
+	}
+	var scene: String = _load_save_dict(clicked)
+	_check(scene == "main", "ante saves: an intro saved for round 1 continues in the round", scene)
+	var left: Array = [RunData.pending_win_condition, RunData.pending_win_condition_color,
+			RunData.pending_challenge_type, RunData.pending_challenge_tier, RunData.pending_challenge_color]
+	_check(left == ["", -1, "", 0, -1], "ante saves: that round starts with nothing pending", str(left))
+
+	var round_two: Dictionary = clicked.duplicate(true)
+	round_two["round_number"] = 5
+	scene = _load_save_dict(round_two)
+	_check(scene == "round_intro", "ante saves: an intro saved for round 2 stays an intro", scene)
+	_check(RunData.pending_challenge_type == "jelly", "ante saves: that intro keeps what was pending", RunData.pending_challenge_type)
+	_check(RunData.next_scene_hint() == "round_intro", "ante saves: round 2 opens the intro", RunData.next_scene_hint())
+	RunData.round_number = 4
+	_check(RunData.next_scene_hint() == "main", "ante saves: round 1 goes to the board", RunData.next_scene_hint())
+
+	scene = _load_save_dict({
+		"save_version": 6, "scene": "main", "round_number": 4, "ante_boss_id": boss, "ante_voucher_id": "",
+		"challenge_type": "jelly", "challenge_tier": 2, "win_state": {"jelly": {"progress": 5, "target": 17}},
+	})
+	var kept: Array = [scene, RunData.challenge_type, RunData.challenge_tier,
+			RunData.win_target("jelly"), RunData.win_progress("jelly")]
+	_check(kept == ["main", "jelly", 2, 17, 5], "ante saves: a round 1 challenge in progress is kept", str(kept))
+
+	# Repeat picks no longer raise anything: 21 and 30 are the zero-pick targets.
+	_load_save_dict({
+		"save_version": 6, "scene": "shop", "round_number": 5, "ante_boss_id": boss, "ante_voucher_id": "",
+		"win_condition_picks": {"collect_color": 3}, "current_round_chosen_type": "collect_color",
+	})
+	var targets: Array = [RunData.round_number, RunData.compute_target_for(RunData.WIN_COLLECT_COLOR),
+			RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR)]
+	_check(targets == [5, 21, 30], "ante saves: a save with repeat picks loads with first-pick targets", str(targets))
+	_check(RunData.get("win_condition_picks") == null, "ante saves: the pick counts are gone")
+
+	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": []})
+	_check(RunData.ante_voucher_id != "steady_hand" and RunData.ante_voucher_id != "",
+			"ante saves: an unbought Steady Hand offer becomes another voucher", RunData.ante_voucher_id)
+	_check(RunData.voucher_rolled_on_load, "ante saves: the Shop is told to save the new voucher")
+	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
+	_check(RunData.purchased_vouchers == ["steady_hand"], "ante saves: a bought Steady Hand stays owned", str(RunData.purchased_vouchers))
 
 
 func _same(a, b) -> bool:
