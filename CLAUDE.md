@@ -32,7 +32,7 @@ Atlas workspace: **match3** (`.atlas/manifest.json`), repository `match3` at `.`
 - Huge or unclear effort: `/wayfinder`, then rejoin at the spec route.
 - Existing ticket, epic, or stable spec: optional `/atlas-plan <work-package>` → `/atlas-implement <work-package>`.
 
-Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier model; implementation delegates to the cheapest capable worker. Invoking `/atlas-implement` approves the fixed work-package contract. `CLAUDE.md` is the agent entry point and policy router; the `docs/agents/*` files are authoritative for their scope. Existing match3 commands (`/wrapup`, `/ship`, `/tf`, `/new-feature`) still apply and sit on top of this flow: `/new-feature` for jokers/items, `/tf` as the tester-feedback intake, `/wrapup` before every PR.
+Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier model; implementation delegates to the cheapest capable worker. Invoking `/atlas-implement` approves the fixed work-package contract. `CLAUDE.md` is the agent entry point and policy router; the `docs/agents/*` files are authoritative for their scope. Existing match3 commands (`/wrapup`, `/ship`, `/new-feature`) still apply and sit on top of this flow: `/new-feature` for jokers/items, `/wrapup` before every PR.
 
 ## Session Protocol
 - **Start:** Read `changelog.d/*` (unfolded entries) and the most recent 1–2 entries in `CHANGELOG.md` to catch up on what your partner did. Older entries live in `CHANGELOG_ARCHIVE.md` — only consult on demand.
@@ -40,7 +40,7 @@ Run `/atlas-plan` and `/atlas-implement` with the most capable approved frontier
 - **New ideas:** file each one as a GitHub issue labelled `needs-triage` (plus a priority), after you search open and closed issues for a duplicate (`gh issue list --state all --search "<keywords>"`). `FUTURE_IDEAS.md` was retired on 2026-11-18; its entries now live as issues, and scrapped ideas are closed `wontfix` issues titled "Scrapped idea: ..." (do not re-propose them).
 - **Roadmap / what's next:** the open issues (`gh issue list`), grouped under the `Epic:` issues.
 - **Catalog sizes** (jokers / items / bosses / vouchers / win conditions) live in the `<!-- CONTENT-STATS:START -->` block in `README.md`. Auto-refreshed by `/wrapup` (Step 5b). Read it for a quick scope snapshot.
-- **Tester feedback:** run `/tf` to pull the playtester Google Sheet, filter against the memory cutoff (`reference_feedback_sheet.md`), and triage each unaddressed row with multiple-choice prompts. Implements actioned rows as a single PR (`feature/tester-feedback-YYYY-MM-DD`) and advances the cutoff. See `.claude/commands/tf.md`.
+- **Tester feedback:** the in-game Feedback button posts to the hive hub, which files each report as a `needs-triage` issue. Start a test report with `[hive-test]` so nothing is posted or filed. See `docs/agents/team-memory.md`.
 
 ## Git Workflow
 - **Never commit to `main`.** Feature branches only: `feature/short-description`.
