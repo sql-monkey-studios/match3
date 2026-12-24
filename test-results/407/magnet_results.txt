@@ -27,6 +27,6 @@ n = seeds (one whole round each) per loadout. grp/sw, wav/sw = match groups and 
 vs none = paired per-seed score difference. target% = rounds whose final score reached the normal target.
 Limits: greedy one-swap-ahead player (most cells matched now); one joker type per loadout, no shape
 jokers, supers, consumables, bosses or challenges; every swap is played (cap 80).
-'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet; the shop does not sell a
+'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet. The shop does not sell a
 second Magnet yet (#285 will). Lone Wolf is shown at its best (no other joker). Joker Wax, Apprentice and Relay replays
 of Magnet are not measured. A planning human may gain more or less than this player does.
