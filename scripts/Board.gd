@@ -4354,6 +4354,7 @@ func tick_bomb_timers() -> void:
 		else:
 			# An earlier blast took this bomb with it: no second blast, same cost.
 			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	_break_blast_matches()
 	await _resolve_deadlock()   # the refills may have left no move
 	_bombs_detonating = false
 	bombs_settled.emit()
@@ -4367,6 +4368,21 @@ func _expired_bomb_cell() -> Vector2i:
 			if tile != null and (tile as Tile).is_bomb and (tile as Tile).bomb_timer <= 0:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+# A blast never scores, so a match its falling candies land as would sit there
+# unpopped and let the next swap through for free (#408): recolor it away. Glass,
+# charged and shiny candies keep their color unless a match has nothing else to change;
+# they keep what makes them special either way.
+func _break_blast_matches() -> void:
+	var special: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t: Tile = grid[x][y] as Tile
+			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
+				special.append(Vector2i(x, y))
+	if not _break_ready_matches(special):
+		_break_ready_matches()
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast
