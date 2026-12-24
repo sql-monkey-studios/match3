@@ -141,7 +141,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var known_stats: Array = RunData.stats_new().keys() + ["gold_gain", "swaps_spent"]
 	for key in expect.keys():
 		var limit: int = int(expect[key])
-		var stat: String = key.trim_suffix("_min").trim_suffix("_max")
+		var stat: String = key.left(-4)   # one suffix only: `x_max_min` is unknown too
 		# A misspelt key would read 0 and pass any `_max` (#465).
 		if not (key.ends_with("_min") or key.ends_with("_max")) or not known_stats.has(stat):
 			fails.append("unknown key '%s' in expect: want <stat>_min or <stat>_max, the stat one of RunData.stats_new(), gold_gain or swaps_spent" % key)
