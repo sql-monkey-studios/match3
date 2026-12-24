@@ -177,18 +177,9 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	board.score_changed.emit(board.score)
 	if wave.moves_refunded > 0:
 		board.move_refunded.emit(wave.moves_refunded)
-	# Count cotton candies popped by this Cherry Pick / Super Cherry Pick wave
-	# so they credit toward the win condition (mirrors the cascade resolver).
-	var _direct_cc: int = 0
-	for cc_cell in pop_cells:
-		var cc_tile = board.grid[cc_cell.x][cc_cell.y]
-		if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
-			_direct_cc += 1
 	board._play_shards(wave.get("shard_paths", []))
 	await board._pop_matches(pop_cells, {})
 	board._damage_jelly_for_consumable(pop_cells, stone_direct)
-	if _direct_cc > 0:
-		board.cotton_candy_destroyed.emit(_direct_cc)
 	if not wave.skip_gravity:
 		var gdir: String = "right" if wave.gravity_flipped else "down"
 		await board._apply_gravity(gdir)
@@ -250,6 +241,7 @@ func _execute_barrel_roll(center: Vector2i) -> void:
 		var dst := Vector2i(center.x + rotated.x, center.y + rotated.y)
 		if not board._in_bounds(dst):
 			if tile != null:
+				board._credit_cotton(tile)
 				tile.queue_free()
 			continue
 		board.grid[dst.x][dst.y] = tile

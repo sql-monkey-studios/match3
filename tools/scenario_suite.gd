@@ -286,6 +286,7 @@ func run() -> int:
 		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
+		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -774,6 +775,71 @@ func _round_screen() -> Node:
 	await tree.process_frame
 	await tree.process_frame
 	return main
+
+
+# --- cotton_routes (#456) ------------------------------------------------------
+# Each case lays exactly one cotton candy on a real round whose goal is Cotton
+# Candy, removes it one way, and wants the goal and the round stat up by 1.
+# The match is (3,4) (4,4) (5,4) after PLAY_ON_SWAP. The seed at (4,3) is watered
+# by a pop at (4,4); its small blast covers (3,2), which touches neither pop.
+
+func _run_cotton_routes() -> Array[String]:
+	var match_cells: Dictionary = {Vector2i(3, 4): 0, Vector2i(4, 4): 0, Vector2i(5, 5): 0}
+	var hatch: Dictionary = {"seed_hatch": "explosion_small", "seeds": [[4, 3, SeedData.COMMON, 1]]}
+	var swap: Callable = func(main: Node):
+		main.board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
+	var cherry_pick: Callable = func(main: Node, cell: Vector2i):
+		main.cherry_pick_button.pressed.emit()
+		main.board._handle_cherry_pick_click(cell)
+	var barrel_roll: Callable = func(main: Node):
+		main.barrel_roll_button.pressed.emit()
+		main.board._handle_barrel_roll_click(Vector2i(0, 3))   # pushes (0,4) off the left edge
+	var fails: Array[String] = []
+	fails.append_array(await _cotton_case("Cherry Pick", Vector2i(3, 4), cherry_pick.bind(Vector2i(3, 4))))
+	fails.append_array(await _cotton_case("Barrel Roll off the edge", Vector2i(0, 4), barrel_roll))
+	fails.append_array(await _cotton_case("seed hatch in a swap", Vector2i(3, 2), swap, match_cells, hatch))
+	fails.append_array(await _cotton_case("seed hatch after Cherry Pick", Vector2i(3, 2), cherry_pick.bind(Vector2i(4, 4)), {}, hatch))
+	fails.append_array(await _cotton_case("adjacent match", Vector2i(3, 3), swap, match_cells))
+	RunData.start_new_run()
+	return fails
+
+
+func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Dictionary = {},
+		board_state: Dictionary = {}) -> Array[String]:
+	var fails: Array[String] = []
+	seed(SEED)
+	Scenarios.apply_setup({"items": ["cherry_pick", "barrel_roll"]})
+	RunData.pending_win_condition = RunData.WIN_COTTON_CANDY
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = await _round_screen()
+	var board: Board = main.board
+	await _play_on_idle(board)
+	main.target_score = 1 << 30
+	var data: Dictionary = Scenarios.board_data({"cells": cells, "board_state": board_state})
+	data.grid[cotton.x][cotton.y]["cc"] = true
+	board.deserialize(data)
+	await tree.process_frame
+	RunData.round_stats["cur"] = RunData.stats_new()
+	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY or RunData.win_progress(RunData.WIN_COTTON_CANDY) != 0:
+		fails.append("%s: the round should start on an unstarted Cotton Candy goal" % label)
+	if not BoardMatcher.find_all_matches(board.grid).is_empty():
+		fails.append("%s: the board has a match before the action" % label)
+	seed(SEED)
+	act.call(main)
+	await _play_on_idle(board)
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if board.grid[x][y] != null and (board.grid[x][y] as Tile).is_cotton_candy:
+				fails.append("%s: the cotton candy is still on the board at (%d, %d)" % [label, x, y])
+	if not board.seeds.is_empty():
+		fails.append("%s: the seed did not hatch" % label)
+	var progress: int = RunData.win_progress(RunData.WIN_COTTON_CANDY)
+	var stat: int = int(RunData.round_stats.cur.get("cotton", 0))
+	if progress != 1 or stat != 1:
+		fails.append("%s: goal progress %d and stat %d, want 1 and 1" % [label, progress, stat])
+	main.queue_free()
+	await tree.process_frame
+	return fails
 
 
 # --- challenge_row (#395) ------------------------------------------------------

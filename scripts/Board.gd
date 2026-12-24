@@ -37,8 +37,8 @@ signal wildcard_candy_used
 # Wildcard Candy: emitted on every successful placement (including the last)
 # so the HUD can refresh its remaining-charges counter mid-use.
 signal wildcard_candy_placement(charges_remaining: int)
-# Emitted once per cascade wave with the count of cotton candy tiles destroyed
-# by adjacency that wave. Main listens to track "cotton_candy" win condition progress.
+# Emitted once per cotton candy tile as it leaves the grid, however it leaves
+# (_credit_cotton). Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
@@ -1867,15 +1867,6 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
 		# Pop everything except super candy anchors (those are promoted below).
-		# Count cotton candies that will get directly popped this wave (via super
-		# effects: Color Bomb, area bombs, row/col clears, color sweep, void).
-		# Without this, those CC destructions never fire cotton_candy_destroyed
-		# and the player gets no win-condition credit for them.
-		var _direct_cc: int = 0
-		for cc_cell in pop_cells:
-			var cc_tile = grid[cc_cell.x][cc_cell.y]
-			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
-				_direct_cc += 1
 		if not lightning_paths.is_empty() and is_inside_tree() and _lightning_overlay != null:
 			await _lightning_overlay.play(lightning_paths, func(lc: Vector2i) -> Vector2: return _grid_to_pos(lc.x, lc.y), _anim(BOLT_TIME))
 		# Blast explosion (#313): starts as the blasted cells pop and plays over the pop.
@@ -1893,15 +1884,12 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		if RunData.tracks_win(RunData.WIN_BIG_POP):
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
-		var _adj_cc: int = await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
-		var _cc_count: int = _direct_cc + _adj_cc
-		if _cc_count > 0:
-			cotton_candy_destroyed.emit(_cc_count)
+		await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
 		# Spreading Cotton Candy boss: drain queued spreads now. Gated on
 		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
 		# cleared the final cotton candy doesn't re-bump the target and rob
-		# the player of the win. Signal handler ran synchronously above, so
-		# RunData.cotton_candy_destroyed already reflects this wave's destroys.
+		# the player of the win. The signal handler runs synchronously, so the
+		# win progress already reflects this wave's destroys.
 		if spread_active:
 			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
 				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
@@ -3253,8 +3241,7 @@ func _find_nearest_other_super(from: Vector2i) -> Vector2i:
 # Cotton candy adjacency destruction: after a match wave, any cotton candy tile
 # that is an N/S/E/W neighbor of a cleared cell is destroyed and refilled
 # normally. Deduped so a tile adjacent to multiple cleared cells only counts once.
-# Emits cotton_candy_destroyed; caller should also emit from Board if count > 0.
-func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
+func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> void:
 	var to_destroy: Dictionary = {}
 	var offsets: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 	for c in cleared_cells:
@@ -3266,15 +3253,23 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 			if tile != null and (tile as Tile).is_cotton_candy:
 				to_destroy[nc] = true
 	if to_destroy.is_empty():
-		return 0
+		return
 	var tween: Tween = create_tween().set_parallel(true)
 	for c in to_destroy.keys():
 		var tile: Node2D = grid[c.x][c.y]
 		grid[c.x][c.y] = null
+		_credit_cotton(tile as Tile)
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 	await tween.finished
-	return to_destroy.size()
+
+
+# Every removal of a tile from the board that can take a cotton candy calls this
+# as the tile leaves the grid, before any await: each one counts, exactly once
+# (#456). The signal handler runs synchronously.
+func _credit_cotton(tile: Tile) -> void:
+	if tile != null and tile.is_cotton_candy:
+		cotton_candy_destroyed.emit(1)
 
 
 # --- Stones (#116) ----------------------------------------------------------
@@ -3796,6 +3791,7 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		if (tile as Tile).is_stone:
 			continue   # stones are never popped: they crack (_hit_stones) and break there (#116)
 		grid[c.x][c.y] = null
+		_credit_cotton(tile as Tile)
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
