@@ -50,6 +50,8 @@ func run() -> int:
 	_test_bay_dolphins()
 	_test_aero_text_fit()
 	_test_mood_setting()
+	_test_sfx_setting()
+	_test_sfx_streams()
 	_test_aero_fx()
 	_test_items_hint_underline()
 	_test_boss_banner_popup()
@@ -2302,6 +2304,71 @@ func _test_aero_text_fit() -> void:
 			if font.get_string_size(word, 0, -1, Jokers.slot_font_size_for(j.name)).x > 56.0:
 				wide.append(j.name)
 	_check(wide.is_empty(), "text fit: every joker name fits its slot", str(wide))
+
+
+# Sound effects level (#426): On / Quiet / Off under its own key.
+func _test_sfx_setting() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://sfx_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: on by default")
+	Settings.set_idle_hint_enabled(false)
+	for level in [Settings.SFX_QUIET, Settings.SFX_OFF, Settings.SFX_ON]:
+		Settings.set_sfx_level(level)
+		Settings.clear_cache()
+		_check(Settings.sfx_level() == level and not Settings.idle_hint_enabled(),
+				"sfx: '%s' is saved next to the other settings" % level)
+	Settings.set_sfx_level(Settings.SFX_OFF)
+	Settings.set_sfx_level("loud")
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: an unknown value is on")
+	var cfg := ConfigFile.new()
+	cfg.load(Settings.path)
+	cfg.set_value("sound", "sfx", 7)
+	cfg.save(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: a bad value in the file is on")
+
+	var page: Control = load("res://scripts/SettingsScreen.gd").new()
+	page._ready()
+	var option: OptionButton = page.sfx_option
+	_check(option != null and option.item_count == 3 and option.get_item_text(option.selected) == "On",
+			"sfx: the Settings row starts on the saved level")
+	option.item_selected.emit(2)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_OFF, "sfx: picking Off in Settings saves it")
+	page.free()
+
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+
+
+# Every sound is made by Sfx itself: it exists, is short, and is not silent.
+func _test_sfx_streams() -> void:
+	var lengths: Array = []
+	for kind in ["plip", "pop", "clink", "chime"]:
+		var stream: AudioStreamWAV = Sfx.stream(kind)
+		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "sfx: %s has a 16-bit stream" % kind)
+		if stream == null:
+			continue
+		var peak: int = 0
+		for i in range(0, stream.data.size() - 1, 2):
+			peak = maxi(peak, absi(stream.data.decode_s16(i)))
+		_check(peak > 3000 and peak < 24000, "sfx: %s is soft but not silent" % kind, str(peak))
+		var seconds: float = stream.data.size() / 2.0 / stream.mix_rate
+		_check(seconds > 0.05 and seconds < 1.0, "sfx: %s is short" % kind, str(seconds))
+		lengths.append(seconds)
+		_check(Sfx.stream(kind) == stream, "sfx: %s is built once" % kind)
+	_check(lengths.size() == 4 and lengths.all(func(v: float) -> bool: return lengths.count(v) == 1), "sfx: four different sounds", str(lengths))
+	_check(Sfx.chime_pitch(1) == 1.0, "sfx: the first follow-on wave chimes at the base note")
+	_check(is_equal_approx(Sfx.chime_pitch(2), pow(2.0, 2.0 / 12.0)) and is_equal_approx(Sfx.chime_pitch(6), 2.0),
+			"sfx: chimes climb a pentatonic ladder")
+	var climbs: bool = true
+	for depth in range(2, 12):
+		climbs = climbs and Sfx.chime_pitch(depth) > Sfx.chime_pitch(depth - 1)
+	_check(climbs and Sfx.chime_pitch(200) == Sfx.chime_pitch(11), "sfx: each wave is higher, up to a ceiling")
 
 
 func _test_mood_setting() -> void:
