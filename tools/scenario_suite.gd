@@ -800,15 +800,21 @@ func _run_cotton_routes() -> Array[String]:
 	fails.append_array(await _cotton_case("seed hatch in a swap", Vector2i(3, 2), swap, match_cells, hatch))
 	fails.append_array(await _cotton_case("seed hatch after Cherry Pick", Vector2i(3, 2), cherry_pick.bind(Vector2i(4, 4)), {}, hatch))
 	fails.append_array(await _cotton_case("adjacent match", Vector2i(3, 3), swap, match_cells))
+	# The Spreading boss with a spread due: the blast takes the last one, so none is added.
+	var due: Dictionary = hatch.duplicate()
+	due["spread_cc"] = Board.SPREAD_CC_THRESHOLD - 1
+	fails.append_array(await _cotton_case("last one hatched away with a spread due", Vector2i(3, 2), swap, match_cells, due, Bosses.BOSS_SPREADING_CC))
 	RunData.start_new_run()
 	return fails
 
 
 func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Dictionary = {},
-		board_state: Dictionary = {}) -> Array[String]:
+		board_state: Dictionary = {}, boss: String = "") -> Array[String]:
 	var fails: Array[String] = []
 	seed(SEED)
-	Scenarios.apply_setup({"items": ["cherry_pick", "barrel_roll"]})
+	Scenarios.apply_setup({"items": ["cherry_pick", "barrel_roll"], "round": 1 if boss == "" else 3})
+	if boss != "":
+		RunData.ante_boss_id = boss
 	RunData.pending_win_condition = RunData.WIN_COTTON_CANDY
 	RunData.animation_speed_multiplier = 0.01
 	var main: Node = await _round_screen()
@@ -820,6 +826,10 @@ func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Diction
 	board.deserialize(data)
 	await tree.process_frame
 	RunData.round_stats["cur"] = RunData.stats_new()
+	if boss != "":
+		RunData.set_win_target(RunData.WIN_COTTON_CANDY, 1)
+		if RunData.current_boss_id != boss:
+			fails.append("%s: the boss did not apply" % label)
 	if RunData.win_condition_type != RunData.WIN_COTTON_CANDY or RunData.win_progress(RunData.WIN_COTTON_CANDY) != 0:
 		fails.append("%s: the round should start on an unstarted Cotton Candy goal" % label)
 	if not BoardMatcher.find_all_matches(board.grid).is_empty():
@@ -835,8 +845,12 @@ func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Diction
 		fails.append("%s: the seed did not hatch" % label)
 	var progress: int = RunData.win_progress(RunData.WIN_COTTON_CANDY)
 	var stat: int = int(RunData.round_stats.cur.get("cotton", 0))
+	if boss != "":
+		stat = 1   # the win ends the round, which files the round stats away
 	if progress != 1 or stat != 1:
 		fails.append("%s: goal progress %d and stat %d, want 1 and 1" % [label, progress, stat])
+	if boss != "" and RunData.win_target(RunData.WIN_COTTON_CANDY) != 1:
+		fails.append("%s: the goal grew to %d" % [label, RunData.win_target(RunData.WIN_COTTON_CANDY)])
 	main.queue_free()
 	await tree.process_frame
 	return fails

@@ -1885,17 +1885,6 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
 		await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
-		# Spreading Cotton Candy boss: drain queued spreads now. Gated on
-		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
-		# cleared the final cotton candy doesn't re-bump the target and rob
-		# the player of the win. The signal handler runs synchronously, so the
-		# win progress already reflects this wave's destroys.
-		if spread_active:
-			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
-				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
-				if RunData.win_progress(RunData.WIN_COTTON_CANDY) >= RunData.win_target(RunData.WIN_COTTON_CANDY):
-					break
-				_spread_one_cotton_candy(pop_cells)
 		# Jelly: decrement layers under each popped cell this wave.
 		var _jelly_count: int = _damage_jelly_at(_layer_cells(pop_cells, wave))
 		if _jelly_count > 0:
@@ -1908,6 +1897,18 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
 			await _pop_matches(_seed_blast, {})
+		# Spreading Cotton Candy boss: drain queued spreads now, after every removal
+		# of this wave (a hatch blast included). Gated on
+		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
+		# cleared the final cotton candy doesn't re-bump the target and rob
+		# the player of the win. The signal handler runs synchronously, so the
+		# win progress already reflects this wave's destroys.
+		if spread_active:
+			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
+				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
+				if RunData.win_progress(RunData.WIN_COTTON_CANDY) >= RunData.win_target(RunData.WIN_COTTON_CANDY):
+					break
+				_spread_one_cotton_candy(pop_cells)
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct)
 		for cell in spawn_plan.keys():
