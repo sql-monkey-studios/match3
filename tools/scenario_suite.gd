@@ -448,19 +448,78 @@ func _modal_focus_problems(screen: Node, title: String) -> Array[String]:
 		elif way == "Got it" and close.has_focus():
 			await _key(KEY_ENTER)
 		else:
-			for down in [true, false]:
-				var click := InputEventMouseButton.new()
-				click.button_index = MOUSE_BUTTON_LEFT
-				click.pressed = down
-				_mouse(click, Vector2(20, 20))
-			await tree.process_frame
+			await _click(Vector2(20, 20))
 		if _button_with_text(screen, "Got it") != null:
 			fails.append("%s: %s did not close the window" % [where, way])
 			_button_with_text(screen, "Got it").pressed.emit()
 			await tree.process_frame
 		if not opener.has_focus():
 			fails.append("%s: after %s the focus is not back on the button that opened it" % [where, way])
+	fails.append_array(await _modal_under_feedback_problems(screen, where, opener))
+	fails.append_array(await _modal_mouse_problems(screen, where, opener))
 	return fails
+
+
+# The Feedback window opened on top of a text window and closed again: Escape
+# must not close the window underneath, and Tab must not reach the screen.
+func _modal_under_feedback_problems(screen: Node, where: String, opener: Button) -> Array[String]:
+	var fails: Array[String] = []
+	var feedback: Node = tree.root.get_node("FeedbackOverlay")
+	opener.grab_focus()
+	await _key(KEY_ENTER)
+	var close: Button = _button_with_text(screen, "Got it")
+	if close == null:
+		return ["%s: Enter did not open the window" % where]
+	feedback._open_modal()
+	await tree.process_frame
+	await _key(KEY_ESCAPE)
+	if _button_with_text(screen, "Got it") == null:
+		feedback._close_modal()
+		await tree.process_frame
+		return ["%s: Escape in the Feedback window closed the window under it" % where]
+	if not feedback._modal_open():
+		fails.append("%s: Escape closed the Feedback window" % where)
+	feedback._close_modal()
+	await tree.process_frame
+	for i in 6:
+		await _key(KEY_TAB)
+		var got: Control = tree.root.gui_get_focus_owner()
+		if got != null and got != close and screen.is_ancestor_of(got):
+			fails.append("%s: after Feedback closed, Tab reached '%s' behind the window" % [where, got.get("text")])
+			break
+	await _key(KEY_ESCAPE)
+	if _button_with_text(screen, "Got it") != null:
+		fails.append("%s: Escape did not close the window after Feedback" % where)
+		_button_with_text(screen, "Got it").pressed.emit()
+		await tree.process_frame
+	return fails
+
+
+# Opened and closed with the mouse: no focus ring appears.
+func _modal_mouse_problems(screen: Node, where: String, opener: Button) -> Array[String]:
+	var fails: Array[String] = []
+	var had: Control = tree.root.gui_get_focus_owner()
+	if had != null:
+		had.release_focus()
+	await _click(opener.get_global_rect().get_center())
+	var close: Button = _button_with_text(screen, "Got it")
+	if close == null:
+		return ["%s: a mouse click did not open the window" % where]
+	if close.has_focus(true):
+		fails.append("%s: a mouse click opens the window with a focus ring on Got it" % where)
+	await _click(Vector2(20, 20))
+	if opener.has_focus(true):
+		fails.append("%s: a mouse click leaves a focus ring on the button that opened the window" % where)
+	return fails
+
+
+func _click(at: Vector2) -> void:
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		_mouse(click, at)
+	await tree.process_frame
 
 
 func _button_with_text(under: Node, text: String) -> Button:

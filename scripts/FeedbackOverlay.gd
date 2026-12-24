@@ -330,6 +330,13 @@ func _open_modal() -> void:
 	_refresh_call_section()
 
 
+# While this window is up, Escape does nothing: How to Play, the Glossary and the
+# yes / no question under it would otherwise close on it, unseen (#375).
+func _input(event: InputEvent) -> void:
+	if _modal_open() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+
+
 func _close_modal() -> void:
 	if _modal_layer != null and is_instance_valid(_modal_layer):
 		_modal_layer.queue_free()
