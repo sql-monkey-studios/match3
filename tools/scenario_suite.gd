@@ -288,6 +288,8 @@ func run() -> int:
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
+		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
+		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -776,6 +778,99 @@ func _round_screen() -> Node:
 	await tree.process_frame
 	await tree.process_frame
 	return main
+
+
+# --- defuse_settles (#458) -----------------------------------------------------
+# Pushes a bomb into the defuse zone without a match, on 120 boards of a real
+# Minefield round: every other one random, the rest with no valid move at all.
+
+func _run_defuse_settles() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	var defused: Array = []
+	board.bomb_defused.connect(func(): defused.append(1))
+	var played: int = 0
+	var bad: Dictionary = {"finished match": 0, "no valid move": 0, "score": 0, "hole": 0, "swap cost": 0}
+	seed(SEED)
+	for i in range(120):
+		var from: Vector2i = Vector2i(randi() % Board.GRID_WIDTH, top - 1)
+		var to: Vector2i = from + Vector2i(0, 1)
+		board.deserialize(Scenarios.board_data({"bombs": {from: 9, Vector2i(0, 0): 9}}))
+		await tree.process_frame
+		if i % 2 == 0:
+			var plain: Array = []
+			for x in range(Board.GRID_WIDTH):
+				plain.append_array(board.grid[x].filter(func(t): return not t.is_bomb))
+			board._shuffle_types(plain)
+		elif BoardMatcher.has_valid_move(board.grid):
+			fails.append("board %d: should start with no valid move" % i)
+		if _swap_would_match(board, from, to):
+			continue
+		RunData.moves_remaining = 16
+		main._moves_since_bomb_spawn = 0
+		var score: int = board.score
+		await board._try_swap(from, to)
+		played += 1
+		bad["finished match"] += int(not BoardMatcher.find_all_matches(board.grid).is_empty())
+		bad["no valid move"] += int(not BoardMatcher.has_valid_move(board.grid))
+		bad["score"] += int(board.score != score)
+		bad["hole"] += int(board.grid.any(func(col): return col.has(null)))
+		bad["swap cost"] += int(RunData.moves_remaining != 15)
+	for what in bad:
+		if bad[what] > 0:
+			fails.append("%s after %d of %d defuses" % [what, bad[what], played])
+	if played < 80 or defused.size() != played:
+		fails.append("%d defuses in %d swaps, want one each and at least 80" % [defused.size(), played])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- bomb_spawn_moves (#454) ---------------------------------------------------
+# The board's only move is a column of three in the rows bombs spawn in, and this
+# swap brings the next two bombs: about one time in four they land on that move.
+
+func _run_bomb_spawn_moves() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	var shuffles: Array = []
+	board.board_shuffled.connect(func(): shuffles.append(1))
+	var stuck: int = 0
+	var bombs_off: int = 0
+	seed(SEED)
+	for i in range(80):
+		board.deserialize(Scenarios.board_data({"cells": {Vector2i(6, 3): 2, Vector2i(7, 2): 2}}))
+		await tree.process_frame
+		if not BoardMatcher.has_valid_move(board.grid):
+			fails.append("board %d: should start with a valid move" % i)
+		RunData.moves_remaining = 16
+		main._moves_since_bomb_spawn = Board.BOMB_SPAWN_INTERVAL - 1
+		await main._on_move_made()
+		var bombs: int = 0
+		for col in board.grid:
+			bombs += col.filter(func(t): return t.is_bomb).size()
+		bombs_off += int(bombs < 1 or bombs > 2)   # both may pick the same candy
+		stuck += int(not BoardMatcher.has_valid_move(board.grid))
+	if stuck > 0:
+		fails.append("no valid move after %d of 80 spawns" % stuck)
+	if bombs_off > 0:
+		fails.append("the bombs did not arrive on %d of 80 boards" % bombs_off)
+	if stuck == 0 and shuffles.is_empty():
+		fails.append("no spawn ever took the last move, so nothing was tested")
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+func _swap_would_match(board: Board, a: Vector2i, b: Vector2i) -> bool:
+	var grid: Array = board.grid.map(func(col): return col.duplicate())
+	grid[a.x][a.y] = board.grid[b.x][b.y]
+	grid[b.x][b.y] = board.grid[a.x][a.y]
+	return not BoardMatcher.find_all_matches(grid).is_empty()
 
 
 # --- cotton_routes (#456) ------------------------------------------------------

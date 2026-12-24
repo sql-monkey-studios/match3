@@ -807,6 +807,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			await _check_bomb_defuses()
 			await _apply_gravity("down")
 			await _refill("down")
+			await _settle_unscored()   # before the move is spent: Main saves the board then
 			# Matchless commit — break the streak (consistent with Reckless and
 			# the revert path). A banked swap, if armed, absorbs the cost so the
 			# defuse is free; emit refund BEFORE move_made so moves_remaining
@@ -4380,6 +4381,15 @@ func spawn_bomb() -> void:
 	_fresh_bombs[bomb.get_instance_id()] = true
 
 
+# Bombs arriving on a settled board. A bomb can't be matched, so they may take away
+# the last valid move (#454). A bomb placed during a defuse needs no check of its
+# own: the board settles afterwards.
+func spawn_bombs(count: int) -> void:
+	for _i in range(count):
+		spawn_bomb()
+	_resolve_deadlock()
+
+
 # Decrement every bomb timer by 1 and detonate those that hit 0, one after the
 # other. Main awaits this on each move_made, and _commit_move keeps the board busy
 # meanwhile. Returns without waiting when nothing explodes.
@@ -4403,8 +4413,7 @@ func tick_bomb_timers() -> void:
 		else:
 			# An earlier blast took this bomb with it: no second blast, same cost.
 			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
-	_break_blast_matches()
-	await _resolve_deadlock()   # the refills may have left no move
+	await _settle_unscored()
 	_bombs_detonating = false
 	bombs_settled.emit()
 
@@ -4419,7 +4428,14 @@ func _expired_bomb_cell() -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-# A blast never scores, so a match its falling candies land as would sit there
+# After a blast (#408) or a defuse without a match (#458) has refilled the board:
+# no finished match is left, and there is a move.
+func _settle_unscored() -> void:
+	_break_blast_matches()
+	await _resolve_deadlock()
+
+
+# Neither a blast nor a defuse scores, so a match the falling candies land as would sit there
 # unpopped and let the next swap through for free (#408): recolor it away. Glass,
 # charged and shiny candies keep their color unless a match has nothing else to change;
 # they keep what makes them special either way.
