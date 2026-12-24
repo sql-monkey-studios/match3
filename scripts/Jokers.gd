@@ -256,7 +256,7 @@ static func _build_catalog() -> Array:
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
-			"Copies the joker to its right, printed color included, as if you owned another copy of it. Drag your jokers to choose what it copies.",
+			"Counts as one more copy of the joker to its right, color too. Drag your jokers to aim it.",
 			120, "passive", "rare"))
 	# Relay fires its right neighbour once per wave when its left neighbour
 	# fires (Board._dispatch_relays, RunData.relay_pair).

@@ -13,6 +13,7 @@ class_name Scenarios
 #   about        one line: what it shows
 #   try          one line for a human: what to do and what to see
 #   jokers       joker ids, left to right
+#   joker_colors optional printed color 0-5 per joker (#135); left out, each is rolled
 #   items        item ids applied as purchases (optional)
 #   polish       joker id to polish for the round (optional)
 #   gold, round  optional (defaults 500 and 1)
@@ -865,10 +866,12 @@ static func apply_setup(sc: Dictionary) -> void:
 	RunData.gold = int(sc.get("gold", DEFAULT_GOLD))
 	set_round(int(sc.get("round", 1)))
 	RunData.clear_saved_round_state()
-	for id in sc.get("jokers", []):
+	var jokers: Array = sc.get("jokers", [])
+	var colors: Array = sc.get("joker_colors", [])
+	for i in range(jokers.size()):
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1
-		RunData.add_joker(id)
+		RunData.add_joker(jokers[i], {}, int(colors[i]) if i < colors.size() else -1)
 	for id in sc.get("items", []):
 		if not RunData.apply_purchase(Items.by_id(id)):
 			push_warning("[Scenarios] item '%s' did not apply" % id)

@@ -4620,6 +4620,16 @@ func _test_printed_colors() -> void:
 	_copy_colors_case(["mirror", "paint"], [0, 3], "paint", [3, 3, 3], "Polish plus Mirror")
 	_copy_colors_case([], [], "paint", [-1], "Polish with no copy owned gives -1")
 	RunData.polished_joker_id = ""
+
+	# Tools name the color: scenarios, the playtest boot and the feedback context.
+	Scenarios.apply_setup({"jokers": ["paint", "penny"], "joker_colors": [5, 1]})
+	_check(RunData.joker_colors == [5, 1], "printed color: the scenario key joker_colors sets them", str(RunData.joker_colors))
+	Scenarios.apply_setup({"jokers": ["paint"]})
+	_check(_is_printed(RunData.joker_color_at(0)), "printed color: a scenario without the key still rolls one")
+	PlaytestBoot.apply(PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "jokers=paint:5,penny"])))
+	_check(RunData.joker_slots == ["paint", "penny"] and RunData.joker_color_at(0) == 5 and _is_printed(RunData.joker_color_at(1)), "printed color: playtest jokers=paint:5", "%s %s" % [str(RunData.joker_slots), str(RunData.joker_colors)])
+	PlaytestBoot.open_scene = ""
+	PlaytestBoot.no_save = false
 	RunData.start_new_run()
 
 

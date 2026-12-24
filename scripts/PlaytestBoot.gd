@@ -14,7 +14,8 @@ class_name PlaytestBoot
 #   scene=main|shop|menu|settings|intro|debug   where to open (default main: a fresh round;
 #                     intro is the round intro before a round, menu the start menu)
 #   mood=day|night    show that look (default: the saved setting, which is not changed)
-#   jokers=a,b,c      joker ids, added left to right in this slot order
+#   jokers=a,b,c      joker ids, added left to right in this slot order; paint:5
+#                     prints candy color 5 on it (#135), else one is rolled
 #   items=x,y         item ids, each applied as if bought (repeat an id for copies)
 #   gold=N            starting gold (default 500)
 #   round=N           absolute round number (default 1)
@@ -140,13 +141,15 @@ static func apply(cfg: Dictionary) -> String:
 		RunData.gold = int(cfg.gold)
 		Scenarios.set_round(int(cfg.round))   # also re-rolls the ante's boss and voucher
 		RunData.clear_saved_round_state()
-	for id in cfg.jokers:
+	for entry in cfg.jokers:
+		var id: String = str(entry).get_slice(":", 0)
+		var color: String = str(entry).get_slice(":", 1) if str(entry).contains(":") else ""
 		if Jokers.by_id(id).is_empty():
 			push_warning("[Playtest] unknown joker id '%s' skipped" % id)
 			continue
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1   # a playtest may ask for more than 5
-		RunData.add_joker(id)
+		RunData.add_joker(id, {}, int(color) if color.is_valid_int() else -1)
 	for id in cfg.items:
 		var item: Dictionary = Items.by_id(id)
 		if item.is_empty():
@@ -163,8 +166,8 @@ static func apply(cfg: Dictionary) -> String:
 			push_warning("[Playtest] unknown upgrade id '%s' skipped" % id)
 			continue
 		RunData.add_upgrade(id)
-	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · upgrades %s · saving %s" % [
-		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
+	print("[Playtest] %s · round %d · %dg · jokers %s colors %s · items %s · upgrades %s · saving %s" % [
+		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots, RunData.joker_colors,
 		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
 	call_wanted = false
 	if str(cfg.get("call", "")) != "":

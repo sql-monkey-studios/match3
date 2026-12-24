@@ -16,9 +16,10 @@ class_name JokerHud
 #                    LAYOUT_ROW_CENTERED (Shop: single row centered)
 #   tooltip_prefer — PREFER_ABOVE (Main) or PREFER_BELOW (Shop). Always flips
 #                    if it would clip the viewport.
-#   description_suffix_provider — Optional Callable(jid, joker) returning a
-#                    String of extra description text. Main uses this for live
-#                    Patience-is-Key and Last-Stand math; Shop leaves it unset.
+#   description_suffix_provider — Optional Callable(jid, joker, slot_index)
+#                    returning a String of extra description text. Main uses this
+#                    for live Patience-is-Key and Last-Stand math and the
+#                    Blackout note on Paint; Shop leaves it unset.
 #   on_sold        — Optional Callable(refund_int, joker_dict) called after a
 #                    successful sale. JokerHud has already refreshed slots and
 #                    hidden the tooltip by the time this fires.
@@ -154,6 +155,7 @@ func refresh_slots() -> void:
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			_show_color_icon(slot, RunData.effective_color_at(i))
 			if i == _drag_from:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
@@ -162,6 +164,7 @@ func refresh_slots() -> void:
 			slot.modulate = Color.WHITE
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
+			_show_color_icon(slot, -1)
 	# Panels past the limit (it dropped: a Negative joker was sold or removed)
 	# are hidden and lose their index, so they neither show the joker they last
 	# rendered nor take a hover or a drop (#249). _ensure_slot shows them again
@@ -196,6 +199,8 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	if slot.get_node_or_null("HoverFrame") == null:
 		slot.add_child(_make_frame())
+	if slot.get_node_or_null("ColorIcon") == null:   # by name: slots are copies of Slot1
+		slot.add_child(_make_color_icon())
 	if _layout == LAYOUT_GRID:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
@@ -211,7 +216,10 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.offset_right = x + 60.0
 		slot.offset_top = 0.0
 		slot.offset_bottom = 110.0
-	(slot.get_node("NameLabel") as Label).offset_right = 58.0
+	var name_label: Label = slot.get_node("NameLabel") as Label
+	name_label.offset_top = 3.0
+	name_label.offset_bottom = 53.0   # the color icon sits under it
+	name_label.offset_right = 58.0
 	(slot.get_node("CategoryLabel") as Label).offset_right = 58.0
 	return slot
 
@@ -292,6 +300,26 @@ func _drop_index_at(pos: Vector2) -> int:
 	if to >= RunData.joker_slots.size():
 		to = RunData.joker_slots.size() - 1
 	return to
+
+
+# The printed color (#135) between a slot's name and category, hidden until set.
+func _make_color_icon() -> TextureRect:
+	var icon := TextureRect.new()
+	icon.name = "ColorIcon"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.position = Vector2(21.0, 53.0)
+	icon.size = Vector2(18.0, 18.0)
+	icon.hide()
+	return icon
+
+
+func _show_color_icon(slot: Panel, color: int) -> void:
+	var icon := slot.get_node("ColorIcon") as TextureRect
+	var path: String = GameUI.shape_icon_path(color)
+	icon.visible = path != ""
+	icon.texture = load(path) if path != "" else null
 
 
 # A rounded outline drawn just outside the slot, hidden until hover or drag.
@@ -437,8 +465,11 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
 			else Jokers.category_tag(joker.get("category", ""))
 	var desc: String = Jokers.with_copy_note(jid, str(joker.get("description", "")))
+	var color: int = RunData.effective_color_at(slot_index)
+	if color >= 0:
+		desc += "\nPrinted color: " + GameUI.shape_icon_bbcode(color, 18)
 	if _desc_suffix_provider.is_valid():
-		desc += str(_desc_suffix_provider.call(jid, joker))
+		desc += str(_desc_suffix_provider.call(jid, joker, slot_index))
 	if jid == "mirror":
 		desc += _mirror_status(slot_index)
 	elif jid == "relay":
@@ -461,21 +492,23 @@ func _status_color(kind: String) -> String:
 func _mirror_status(slot_index: int) -> String:
 	var target: String = RunData.mirror_target(slot_index)
 	if target != "":
-		return "\n\n[color=%s]Copying: %s[/color]" % [_status_color("good"), str(Jokers.by_id(target).get("name", target))]
+		var color: int = RunData.effective_color_at(slot_index)
+		var swatch: String = " " + GameUI.shape_icon_bbcode(color, 18) if color >= 0 else ""
+		return "\n[color=%s]Copying: %s%s[/color]" % [_status_color("good"), str(Jokers.by_id(target).get("name", target)), swatch]
 	var i: int = slot_index + 1
 	while i < RunData.joker_slots.size() and RunData.joker_slots[i] == "mirror":
 		i += 1
 	if i >= RunData.joker_slots.size():
-		return "\n\n[color=%s]Copying nothing: no joker to its right.[/color]" % _status_color("idle")
+		return "\n[color=%s]Copying nothing: no joker to its right.[/color]" % _status_color("idle")
 	var name: String = str(Jokers.by_id(RunData.joker_slots[i]).get("name", "?"))
-	return "\n\n[color=%s]Incompatible: %s can't be copied.[/color]" % [_status_color("bad"), name]
+	return "\n[color=%s]Incompatible: %s can't be copied.[/color]" % [_status_color("bad"), name]
 
 
 # Tooltip line for a Relay (#141): what it wires together, or why it's idle.
 func _relay_status(slot_index: int) -> String:
 	var pair: Array = RunData.relay_pair(slot_index)
 	if not pair.is_empty():
-		return "\n\n[color=%s]Relaying: %s -> %s[/color]" % [_status_color("good"),
+		return "\n[color=%s]Relaying: %s -> %s[/color]" % [_status_color("good"),
 			str(Jokers.by_id(pair[0]).get("name", pair[0])), str(Jokers.by_id(pair[1]).get("name", pair[1]))]
 	var left: String = RunData.effective_joker_at(slot_index - 1)
 	var right: String = RunData.effective_joker_at(slot_index + 1)
@@ -488,7 +521,7 @@ func _relay_status(slot_index: int) -> String:
 		why = "%s on its right can't be relayed" % str(Jokers.by_id(right).get("name", right))
 	else:
 		why = "%s on its right can't be fired an extra time" % str(Jokers.by_id(right).get("name", right))
-	return "\n\n[color=%s]Inactive: %s.[/color]" % [_status_color("bad"), why]
+	return "\n[color=%s]Inactive: %s.[/color]" % [_status_color("bad"), why]
 
 
 # Re-layout so the panel fits the current description text. Children are

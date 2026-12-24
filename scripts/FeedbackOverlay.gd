@@ -544,11 +544,14 @@ func _build_context() -> String:
 		lines.append("Jokers: (none)")
 	else:
 		var jparts: PackedStringArray = PackedStringArray()
-		for jid in RunData.joker_slots:
+		for i in range(RunData.joker_slots.size()):
+			var jid: String = RunData.joker_slots[i]
 			var marker: String = ""
 			if RunData.polished_joker_id == jid:
 				marker = "*"
-			jparts.append("%s%s" % [marker, String(jid)])
+			var color: int = RunData.joker_color_at(i)   # printed color (#135)
+			var suffix: String = ":" + GameUI.shape_name(color) if color >= 0 else ""
+			jparts.append("%s%s%s" % [marker, jid, suffix])
 		lines.append("Jokers (%d): %s" % [RunData.joker_slots.size(), ", ".join(jparts)])
 		if RunData.polished_joker_id != "":
 			lines.append("Polished: %s" % RunData.polished_joker_id)
