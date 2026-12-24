@@ -2,30 +2,22 @@ extends CanvasLayer
 
 # Playtester feedback widget. Autoloaded so a persistent bottom-right
 # "Feedback" button is visible across every scene. Click → modal with
-# Type / message / optional name → POSTs to the Match3 Feedback Google Form
-# (entry IDs below). The Form's linked Sheet is the source of truth Claude
-# reads when the user asks "what did the testers say?"
+# Type / message / optional name → POSTs a JSON report to the hive hub
+# (HIVE_FEEDBACK_URL below), which files it as a ticket.
 #
 # A run-state snapshot is auto-attached as the Context field so reports
 # stay actionable without re-asking testers what their build was.
-
-const FORM_POST_URL: String = "https://docs.google.com/forms/d/e/1FAIpQLSfUChaKNWromZdVw1rLmyrH2E02oAApk5xlWLGqJ4I_XFRskA/formResponse"
-const ENTRY_FEEDBACK: String = "entry.1686804"
-const ENTRY_TYPE: String     = "entry.1366345654"
-const ENTRY_NAME: String     = "entry.1616798117"
-const ENTRY_CONTEXT: String  = "entry.1179478470"
 
 # On since 2026-12-09 (#204): reports go to the hive hub (HIVE_FEEDBACK_URL),
 # which posts them to #match3-bugs and files a needs-triage issue. Set false to
 # hide the button.
 const FEEDBACK_ENABLED: bool = true
 
-# Hive route (#204, grill round 5): when set, Send posts a JSON report to this
-# hive-hub endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits
-# it, posts it to #match3-bugs in the studio Discord and files a needs-triage
-# issue. The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch
-# gets the real status too. The Google Form route below is only used while this
-# is empty, and is retired with /tf.
+# Hive route (#204, grill round 5): Send posts a JSON report to this hive-hub
+# endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits it,
+# posts it to #match3-bugs in the studio Discord and files a needs-triage issue.
+# The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch gets
+# the real status too.
 const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/feedback/match3"
 # What the hub accepts (claude-hive hub/src/server/feedback.ts parseReport).
 # The hub keeps up to 8000 characters of context; 6000 keeps the body under its 16 KB.
@@ -348,7 +340,7 @@ func _on_send_pressed() -> void:
 	if text.is_empty():
 		_status_label.text = "Please describe the feedback first."
 		return
-	if HIVE_FEEDBACK_URL != "" and text.length() > HIVE_TEXT_MAX:
+	if text.length() > HIVE_TEXT_MAX:
 		_status_label.text = "Please keep it under %d characters (now %d)." % [HIVE_TEXT_MAX, text.length()]
 		return
 	_send_button.disabled = true
@@ -362,29 +354,9 @@ func _on_send_pressed() -> void:
 	var name_str: String = _name_input.text.strip_edges()
 	var context: String = _build_context()
 
-	if HIVE_FEEDBACK_URL != "":
-		var json_body: String = JSON.stringify(hive_payload(type_str, text, name_str, context))
-		var json_headers := PackedStringArray(["Content-Type: application/json"])
-		var hive_err: int = _request.request(HIVE_FEEDBACK_URL, json_headers, HTTPClient.METHOD_POST, json_body)
-		if hive_err != OK:
-			_status_label.text = "Couldn't send (network error %d). Try again?" % hive_err
-			_send_button.disabled = false
-			_cancel_button.disabled = false
-		return
-
-	var body_parts: PackedStringArray = PackedStringArray()
-	body_parts.append("%s=%s" % [ENTRY_FEEDBACK, text.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_TYPE, type_str.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_NAME, name_str.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_CONTEXT, context.uri_encode()])
-	var body: String = "&".join(body_parts)
-
-	if OS.has_feature("web"):
-		_submit_via_js(body)
-		return
-
-	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/x-www-form-urlencoded"])
-	var err: int = _request.request(FORM_POST_URL, headers, HTTPClient.METHOD_POST, body)
+	var body: String = JSON.stringify(hive_payload(type_str, text, name_str, context))
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var err: int = _request.request(HIVE_FEEDBACK_URL, headers, HTTPClient.METHOD_POST, body)
 	if err != OK:
 		_status_label.text = "Couldn't send (network error %d). Try again?" % err
 		_send_button.disabled = false
@@ -420,42 +392,8 @@ static func hive_result_text(result: int, code: int) -> String:
 	return "Send failed (HTTP %d). Try again?" % code
 
 
-# Web path: Godot's HTTPRequest issues fetches in CORS mode, and Google Forms'
-# formResponse endpoint doesn't return Access-Control-Allow-Origin headers, so
-# the browser blocks the response and Godot reports RESULT_CONNECTION_ERROR.
-# Bypass it by calling fetch() directly with mode:'no-cors' — the POST still
-# reaches Google (form-urlencoded is a "simple" request, no preflight), the
-# response just comes back opaque. Fire-and-forget; we optimistically show the
-# success toast since the no-cors response carries no status we could inspect.
-# Refs: https://developer.mozilla.org/en-US/docs/Web/API/Request/mode#no-cors
-func _submit_via_js(body: String) -> void:
-	if not Engine.has_singleton("JavaScriptBridge"):
-		_status_label.text = "Web bridge unavailable. Try again?"
-		_send_button.disabled = false
-		_cancel_button.disabled = false
-		return
-	var js_url: String = JSON.stringify(FORM_POST_URL)
-	var js_body: String = JSON.stringify(body)
-	var js: String = (
-		"fetch(%s,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:%s})"
-		+ ".catch(function(e){console.warn('feedback POST error',e);});"
-	) % [js_url, js_body]
-	JavaScriptBridge.eval(js, true)
-	_close_modal()
-	_show_toast("Thanks — feedback sent!")
-
-
 func _on_request_completed(result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
-	# Hive route (native and web): see hive_result_text. Form route (native
-	# only; web goes through _submit_via_js): Google Forms returns 200 or a 302
-	# to "thanks", so anything in [200, 400) counts as accepted.
-	var failed: String
-	if HIVE_FEEDBACK_URL != "":
-		failed = hive_result_text(result, code)
-	elif result != HTTPRequest.RESULT_SUCCESS:
-		failed = "Couldn't reach the server (error %d). Try again?" % result
-	else:
-		failed = "" if (code >= 200 and code < 400) else "Send failed (HTTP %d). Try again?" % code
+	var failed: String = hive_result_text(result, code)
 	if failed == "":
 		_close_modal()
 		_show_toast("Thanks — feedback sent!")
@@ -493,7 +431,7 @@ func _show_toast(msg: String) -> void:
 
 
 # Assembles a human-readable snapshot of the current run for the Context
-# field. Plain-text multiline — easier to skim in the Sheet than JSON.
+# field. Plain-text multiline — easier to skim in a ticket than JSON.
 # Best-effort: anything that can't be read from RunData is omitted, not
 # faked. The function never throws; if any read fails the line is dropped.
 func _build_context() -> String:
