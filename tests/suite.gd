@@ -42,6 +42,7 @@ func run() -> int:
 	_test_coin()
 	_test_aero_backdrop()
 	_test_sun_flare()
+	_test_bay_dolphins()
 	_test_aero_text_fit()
 	_test_mood_setting()
 	_test_aero_fx()
@@ -1935,6 +1936,8 @@ func _test_aero_backdrop() -> void:
 	var want: int = randi()
 	seed(7)
 	var sky := AeroBackdrop.new()
+	for i in range(600):   # through a few dolphin leaps (#425)
+		sky.dolphins.advance(0.05)
 	_check(randi() == want, "backdrop: leaves the game's random numbers alone")
 	randomize()   # later tests must not run on this fixed sequence
 	_check(sky.layer < 0, "backdrop: draws behind the screen")
@@ -1979,6 +1982,65 @@ func _test_sun_flare() -> void:
 			"flare: stars, bubbles and fireflies are where they were")
 	sky.free()
 	again.free()
+
+
+# The dolphin in the bay (#425): it leaps in the water either side of the board,
+# never over it, and Reduce motion stops the leaps.
+func _test_bay_dolphins() -> void:
+	var board := Rect2(352, 112, 576, 576)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var near: Array = []
+	var sides: Dictionary = {}
+	var at_line: bool = true
+	for i in range(200):
+		var leap: Dictionary = AeroDolphins.make_leap(rng)
+		for k in range(51):
+			var at: Vector2 = AeroDolphins.leap_position(leap, lerpf(-AeroDolphins.LEAD, 1.0 + AeroDolphins.LEAD, k / 50.0))
+			if board.grow(50.0).has_point(at) or at.x < 0.0 or at.x > 1280.0:
+				near.append(at)
+		sides[leap.from < 640.0] = true
+		at_line = at_line and is_equal_approx(AeroDolphins.leap_position(leap, 0.0).y, AeroDolphins.LINE) \
+				and is_equal_approx(AeroDolphins.leap_position(leap, 1.0).y, AeroDolphins.LINE) \
+				and AeroDolphins.leap_position(leap, 0.5).y < AeroDolphins.LINE - 50.0
+	_check(near.is_empty(), "dolphin: a leap never comes near the board", str(near.slice(0, 4)))
+	_check(sides.size() == 2, "dolphin: it leaps on both sides of the board")
+	_check(at_line, "dolphin: a leap starts and ends at the water line and rises above it")
+
+	var real_path: String = Settings.path
+	Settings.path = "user://dolphin_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	var sea := AeroDolphins.new()
+	var starts: Array = []
+	var was: bool = false
+	for i in range(2400):   # two minutes, a twentieth of a second at a time
+		sea.advance(0.05)
+		if sea.visible and not was:
+			starts.append(i * 0.05)
+		was = sea.visible
+	var gaps: Array = []
+	for i in range(1, starts.size()):
+		gaps.append(starts[i] - starts[i - 1])
+	_check(starts.size() >= 8 and starts[0] < 5.0, "dolphin: the first leap comes soon", str(starts))
+	_check(gaps.all(func(g: float) -> bool: return g > 5.8 and g < 14.2), "dolphin: then one now and then", str(gaps))
+	for i in range(2400):
+		if sea.visible:
+			break
+		sea.advance(0.05)
+	_check(sea.visible, "dolphin: a leap is in the air")
+	Settings.set_reduce_motion(true)
+	sea.advance(0.05)
+	_check(not sea.visible, "dolphin: Reduce motion switched on mid-leap clears it")
+	var drawn: bool = false
+	for i in range(2400):
+		sea.advance(0.05)
+		drawn = drawn or sea.visible
+	_check(not drawn, "dolphin: Reduce motion draws no leap")
+	sea.free()
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
 
 
 func _contrast(a: Color, b: Color) -> float:

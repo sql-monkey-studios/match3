@@ -71,6 +71,17 @@ const TOKENS: Dictionary = {
 	"hill_near_top": [Color("7fcf45"), Color("0a3f36")],
 	"hill_near_low": [Color("9fdf62"), Color("062a28")],
 	"hill_rim":      [Color(1, 1, 1, 0.55), Color(0.45, 1.0, 0.80, 0.30)],
+	# The bay between the hills (#425): water, the dolphin in it, and its splashes.
+	# By night the dolphin is a pale shape with a glow round it (none by day).
+	"water_top":     [Color("c4f0fb"), Color("12597a")],
+	"water_low":     [Color("47bfe0"), Color("06304d")],
+	"water_glint":   [Color(1, 1, 1, 0.85), Color(0.55, 0.95, 1.0, 0.45)],
+	"dolphin":       [Color("5d86a8"), Color(0.56, 0.93, 0.95, 0.78)],
+	"dolphin_belly": [Color("dbeaf3"), Color(0.90, 1.0, 1.0, 0.75)],
+	"dolphin_edge":  [Color("2d4e6e"), Color(0.80, 1.0, 0.96, 0.95)],
+	"dolphin_eye":   [Color("0d2b45"), Color("04293a")],
+	"dolphin_glow":  [Color(0, 0, 0, 0), Color(0.30, 1.0, 0.86, 0.60)],
+	"splash":        [Color(1, 1, 1, 0.95), Color(0.70, 1.0, 0.95, 0.85)],
 	# Solid sheet for modals, which sit on other text and so can't be see-through
 	"sheet_top":    [Color("fafdff"), Color("124566")],
 	"sheet_bottom": [Color("dcf0fb"), Color("0a2c48")],
