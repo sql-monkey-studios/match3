@@ -25,6 +25,7 @@ var _tiles: Array = []
 
 func run() -> int:
 	_test_script_errors()
+	_check(false, "deliberate failure: CI must go red")
 	_test_matcher()
 	_test_squares_always()
 	_test_idle_hint()
