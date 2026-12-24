@@ -56,6 +56,7 @@ class_name Scenarios
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
+#   blackout_color optional 0-5: the round's Blackout color, set after Main is up
 #   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
 #   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
 #   wax          optional joker id put on Joker Wax after Main is up
@@ -278,6 +279,47 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"shatters_min": 1, "shatters_max": 1},
+		},
+		{
+			"name": "devotion_on_color",
+			"about": "Devotion: candies of its printed color score x1.25 (#137).",
+			"try": "Make the highlighted swap: the circle 3-match scores 37, not 30. Hover Devotion: it is printed with a circle.",
+			"jokers": ["devotion"],
+			"joker_colors": [0],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
+			"name": "devotion_off_color",
+			"about": "Devotion: candies of every other color score x0.9 (#137).",
+			"try": "Make the highlighted swap: Devotion is printed with a square, so the circle 3-match scores 27, not 30.",
+			"jokers": ["devotion"],
+			"joker_colors": [1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 27, "best_wave_max": 27},
+		},
+		{
+			"name": "devotion_two_colors",
+			"about": "Devotion: each copy applies on its own, x1.25 and x0.9 (#137).",
+			"try": "Make the highlighted swap: one Devotion matches the circles and one does not, so the 3-match scores 33.",
+			"jokers": ["devotion", "devotion"],
+			"joker_colors": [0, 1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 33, "best_wave_max": 33},
+		},
+		{
+			"name": "devotion_blackout",
+			"about": "Devotion printed in the Blackout color does nothing that round (#137).",
+			"try": "Make the highlighted swap: Devotion is printed with the blacked-out color, so the circle 3-match scores a plain 30. Hover Devotion: the tooltip says so.",
+			"jokers": ["devotion"],
+			"joker_colors": [1],
+			"blackout_color": 1,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 30, "best_wave_max": 30},
 		},
 		{
 			"name": "paint_repaint",
@@ -940,6 +982,8 @@ static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
 	if sc.has("boss"):
 		RunData.current_boss_id = str(sc.boss)
+	if sc.has("blackout_color"):
+		RunData.blackout_color = int(sc.blackout_color)
 	if sc.get("wedge_armed", false):
 		RunData.gravity_wedge_armed = true
 	if sc.has("wax"):
