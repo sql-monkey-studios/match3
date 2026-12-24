@@ -137,7 +137,7 @@ static func all() -> Array:
 			growth_cells.append(Vector2i(gx, row[0]))
 	# Glass (#122): every candy glass, so one swap chains to the cap.
 	var all_cells: Array = lightning_cap_charged
-	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth below (4,5).
+	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth at (4,6), swapped up into (4,5).
 	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
 	return [
 		{
