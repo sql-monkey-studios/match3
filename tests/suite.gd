@@ -90,6 +90,7 @@ func run() -> int:
 	_test_quarry()
 	_test_paint()
 	_test_paint_after_swap_order()
+	_test_printed_colors()
 	_test_spark_touch()
 	_test_tooltip_wrap()
 	_test_shuffle_no_ready_match()
@@ -4511,6 +4512,89 @@ func _test_glassblower() -> void:
 	b2.free()
 	RunData.joker_slots = saved_slots
 	RunData.round_stats = saved_stats
+
+
+# Printed colors (#135): every joker copy carries a candy color.
+func _test_printed_colors() -> void:
+	RunData.start_new_run()
+	RunData.joker_colors = [1, 2]
+	RunData.start_new_run()
+	_check(RunData.joker_colors.is_empty(), "printed color: a new run starts with no colors")
+
+	var seen: Dictionary = {}
+	for i in range(600):
+		seen[RunData.roll_printed_color()] = true
+	_check(seen.size() == 6 and seen.has(0) and seen.has(5), "printed color: rolls cover exactly the six candy types", str(seen.keys()))
+
+	RunData.add_joker("paint", {}, 4)
+	_check(RunData.joker_color_at(0) == 4, "printed color: add_joker keeps the color passed in")
+	RunData.add_joker("penny")
+	RunData.add_joker("penny", {}, 9)
+	_check(_is_printed(RunData.joker_color_at(1)) and _is_printed(RunData.joker_color_at(2)), "printed color: a missing or out-of-range color is rolled", str(RunData.joker_colors))
+	_check(RunData.joker_color_at(-1) == -1 and RunData.joker_color_at(3) == -1, "printed color: no slot, no color")
+
+	seed(1)
+	var plain: int = randi()
+	seed(1)
+	RunData.add_joker("penny")
+	_check(randi() == plain, "printed color: rolling one does not draw from the global generator")
+
+	# Color follows its joker, also with two copies of one id.
+	RunData.joker_slots = ["paint", "penny", "paint"]
+	RunData.joker_colors = [1, 2, 3]
+	RunData.move_joker(0, 2)
+	_check(RunData.joker_slots == ["penny", "paint", "paint"] and RunData.joker_colors == [2, 3, 1], "printed color: reorder carries the color", str(RunData.joker_colors))
+	RunData.sell_joker_at(1)
+	_check(RunData.joker_colors == [2, 1], "printed color: selling drops that slot's color", str(RunData.joker_colors))
+	RunData.remove_joker_at(0)
+	_check(RunData.joker_colors == [1], "printed color: removing drops that slot's color", str(RunData.joker_colors))
+
+	# Slots assigned directly (tests, tools) have no color; the slot operations pad and cut.
+	RunData.joker_slots = ["paint", "penny"]
+	RunData.joker_colors = []
+	_check(RunData.joker_color_at(1) == -1, "printed color: a slot without a color reads -1")
+	RunData.move_joker(0, 1)
+	_check(RunData.joker_colors == [-1, -1], "printed color: move pads to the slot count", str(RunData.joker_colors))
+	RunData.joker_colors = [5, 4, 3, 2]
+	RunData.add_joker("penny", {}, 0)
+	_check(RunData.joker_colors == [5, 4, 0], "printed color: add cuts stale colors first", str(RunData.joker_colors))
+
+	# Jokers not bought in the shop get a color too.
+	RunData.start_new_run()
+	RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+	RunData.raise_win_progress(RunData.WIN_BIG_POP, 64)
+	var reward: Dictionary = RunData.settle_challenge()
+	_check(str(reward.get("joker", "")) != "" and _is_printed(RunData.joker_color_at(0)), "printed color: a challenge reward joker has one", str(reward))
+	var hatch: Dictionary = SeedData.grant({"kind": "joker", "rarity": SeedData.RARE})
+	_check(hatch.kind == "joker" and _is_printed(RunData.joker_color_at(1)), "printed color: a hatched joker has one", str(hatch))
+
+	# Copies: Mirror and Polish keep the original's color (D62).
+	RunData.start_new_run()
+	_copy_colors_case(["mirror", "paint"], [0, 3], "", [3, 3], "Mirror copies the color")
+	_check(RunData.effective_color_at(0) == 3 and RunData.joker_color_at(0) == 0, "printed color: a copying Mirror shows the copied color and keeps its own")
+	_copy_colors_case(["mirror", "mirror", "paint"], [0, 1, 4], "", [4, 4, 4], "chained Mirrors copy the color")
+	_copy_colors_case(["paint", "mirror"], [2, 5], "", [2], "a Mirror copying nothing adds none")
+	_check(RunData.effective_color_at(1) == 5, "printed color: a Mirror copying nothing shows its own")
+	RunData.joker_slots = ["mirror", "reckless"]
+	RunData.joker_colors = [2, 3]
+	_check(RunData.effective_color_at(0) == 2 and RunData.joker_copy_colors("reckless") == [3], "printed color: an incompatible Mirror keeps its own color")
+	_copy_colors_case(["paint", "paint"], [1, 2], "paint", [1, 2, 1], "Polish adds the first copy's color")
+	_copy_colors_case(["mirror", "paint"], [0, 3], "paint", [3, 3, 3], "Polish plus Mirror")
+	_copy_colors_case([], [], "paint", [-1], "Polish with no copy owned gives -1")
+	RunData.polished_joker_id = ""
+	RunData.start_new_run()
+
+
+func _is_printed(color: int) -> bool:
+	return color >= 0 and color < 6
+
+
+func _copy_colors_case(slots: Array, colors: Array, polished: String, want: Array, label: String) -> void:
+	RunData.joker_slots = slots.duplicate()
+	RunData.joker_colors = colors.duplicate()
+	RunData.polished_joker_id = polished
+	var got: Array = RunData.joker_copy_colors("paint")
+	_check(got == want and got.size() == RunData.count_joker_copies("paint"), "printed color: " + label, "got %s, %d copies" % [str(got), RunData.count_joker_copies("paint")])
 
 
 # Paint (#136): after a match swap, repaints plain candies to the run's Paint color.

@@ -17,6 +17,8 @@ extends Node
 #   joker_slots       — array of joker IDs in player-facing slot order.
 #                       Capped at JOKER_SLOT_LIMIT. Order matters: slot 0 is
 #                       the first card shown in the HUD, slot N is the last.
+#   joker_colors      — the candy color printed on each joker copy (#135), one
+#                       int per slot in the same order; -1 = none.
 #
 # Item catalog lives in scripts/Items.gd. Joker catalog lives in
 # scripts/Jokers.gd. Only IDs are stored here.
@@ -100,8 +102,8 @@ const QUARRY_POINTS_PER_STONE: int = 1  # @balance: owner decision on #118
 # Paint (#136): after each committed swap that resolved a cascade, each copy repaints this
 # many random plain candies to the Paint color (the name is a placeholder).
 const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
-# Candy colors a Paint color can roll (same as Board.NUM_TYPES; RunData never reaches into Board).
-const PAINT_COLOR_COUNT: int = 6
+# The candy colors (same as Board.NUM_TYPES; RunData never reaches into Board).
+const CANDY_COLOR_COUNT: int = 6
 
 
 # Candies Paint repaints per swap: per copy, 0 without copies.
@@ -259,8 +261,8 @@ static func can_polish(joker_id: String) -> bool:
 # Paint (#136): the run's Paint color, rolled the first time it is asked for and then kept
 # (and saved). INTERIM stand-in for the per-joker printed colors of #135.
 func paint_color_for_run() -> int:
-	if paint_color < 0 or paint_color >= PAINT_COLOR_COUNT:
-		paint_color = randi() % PAINT_COLOR_COUNT
+	if paint_color < 0 or paint_color >= CANDY_COLOR_COUNT:
+		paint_color = randi() % CANDY_COLOR_COUNT
 	return paint_color
 
 
@@ -287,13 +289,73 @@ func count_joker_copies(joker_id: String) -> int:
 
 # The joker a Mirror in slot `index` copies, or "" if it copies nothing.
 func mirror_target(index: int) -> String:
+	var i: int = _mirror_source(index)
+	return joker_slots[i] if i >= 0 else ""
+
+
+# The slot a Mirror in slot `index` resolves to, or -1 if it copies nothing.
+func _mirror_source(index: int) -> int:
 	var i: int = index + 1
 	while i < joker_slots.size():
 		var jid: String = joker_slots[i]
 		if jid != "mirror":
-			return jid if can_polish(jid) else ""
+			return i if can_polish(jid) else -1
 		i += 1
-	return ""
+	return -1
+
+
+# --- Printed colors (#135) ------------------------------------------------------
+# Every joker copy has one of the candy colors printed on it, rolled when the shop
+# offers it (or here, for a joker gained any other way). Copies keep the original's
+# color (tkneeland/match3:D62).
+
+# A new printed color. Its own generator: jokers also arrive mid-round, and a draw
+# from the global one would shift seeded refills.
+static func roll_printed_color() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(0, CANDY_COLOR_COUNT - 1)
+
+
+static func is_candy_color(color: int) -> bool:
+	return color >= 0 and color < CANDY_COLOR_COUNT
+
+
+# The color printed on the joker in slot `i`, or -1.
+func joker_color_at(i: int) -> int:
+	if i < 0 or i >= joker_slots.size() or i >= joker_colors.size():
+		return -1
+	return int(joker_colors[i])
+
+
+# The color slot `i` counts as: a Mirror that copies something has the copied
+# joker's color.
+func effective_color_at(i: int) -> int:
+	if i >= 0 and i < joker_slots.size() and joker_slots[i] == "mirror":
+		var source: int = _mirror_source(i)
+		if source >= 0:
+			return joker_color_at(source)
+	return joker_color_at(i)
+
+
+# One color per live copy of `joker_id`, always count_joker_copies(joker_id) of
+# them: slots and Mirrors in slot order, then Polish (the first copy's color).
+func joker_copy_colors(joker_id: String) -> Array:
+	var out: Array = []
+	for i in range(joker_slots.size()):
+		var jid: String = joker_slots[i]
+		if jid == joker_id or (jid == "mirror" and mirror_target(i) == joker_id):
+			out.append(effective_color_at(i))
+	if polished_joker_id == joker_id:
+		out.append(out[0] if not out.is_empty() else -1)
+	return out
+
+
+# joker_colors matches joker_slots again: tests and tools assign slots directly.
+func _sync_joker_colors() -> void:
+	while joker_colors.size() < joker_slots.size():
+		joker_colors.append(-1)
+	joker_colors.resize(joker_slots.size())
 
 
 # The jokers whose effects are live, in slot order: joker_slots with each
@@ -693,6 +755,8 @@ var quarry_stones: int = 0
 # until that lands the run rolls one color the first time Paint needs it.
 # Run-scoped like glassblower_shatters: reset in start_new_run, saved.
 var paint_color: int = -1
+# Printed colors (#135): see joker_colors in the header. Read through joker_color_at().
+var joker_colors: Array = []
 
 
 func _ready() -> void:
@@ -709,6 +773,7 @@ func start_new_run() -> void:
 	pending_bonus_moves = 0
 	pending_banked_swaps = 0
 	joker_slots.clear()
+	joker_colors.clear()
 	joker_modifiers.clear()
 	_shop_state = {}
 	upgrade_counts = {}
@@ -1643,7 +1708,7 @@ func apply_purchase(item: Dictionary) -> bool:
 			# and HUDs that iterate JOKER_SLOT_LIMIT + bonus_joker_slots render
 			# the extra panel. Sell rolls this back in sell_joker_at().
 			bonus_joker_slots += 1
-		var ok: bool = add_joker(item_id, modifier)
+		var ok: bool = add_joker(item_id, modifier, int(item.get("printed_color", -1)))
 		if not ok:
 			if is_negative:
 				bonus_joker_slots = max(0, bonus_joker_slots - 1)
@@ -1841,7 +1906,8 @@ func has_joker_slot_available() -> bool:
 # Negative jokers are NOT special-cased here — the caller (apply_purchase) is
 # responsible for granting +1 bonus_joker_slot before calling so the slot check
 # passes naturally, and for refunding the slot on sell/remove.
-func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
+# `color` is the printed color (#135); anything that is not a candy color is rolled.
+func add_joker(joker_id: String, modifier: Dictionary = {}, color: int = -1) -> bool:
 	if joker_id.is_empty():
 		push_error("[RunData] add_joker: received empty joker id — skipping.")
 		return false
@@ -1852,7 +1918,9 @@ func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
 		return false
 	if not modifier.is_empty():
 		joker_modifiers[joker_id] = modifier.duplicate()
+	_sync_joker_colors()
 	joker_slots.append(joker_id)
+	joker_colors.append(color if is_candy_color(color) else roll_printed_color())
 	return true
 
 
@@ -1866,9 +1934,13 @@ func move_joker(from: int, to: int) -> bool:
 		return false
 	if from == to:
 		return false
+	_sync_joker_colors()
 	var jid: String = joker_slots[from]
 	joker_slots.remove_at(from)
 	joker_slots.insert(to, jid)
+	var color: int = joker_colors[from]
+	joker_colors.remove_at(from)
+	joker_colors.insert(to, color)
 	return true
 
 
@@ -1879,7 +1951,9 @@ func remove_joker_at(index: int) -> bool:
 		return false
 	var jid: String = joker_slots[index]
 	var was_negative: bool = is_joker_negative(jid)
+	_sync_joker_colors()
 	joker_slots.remove_at(index)
+	joker_colors.remove_at(index)
 	joker_modifiers.erase(jid)
 	if was_negative:
 		bonus_joker_slots = max(0, bonus_joker_slots - 1)
@@ -1913,7 +1987,9 @@ func sell_joker_at(index: int) -> int:
 	var jid: String = joker_slots[index]
 	var was_negative: bool = is_joker_negative(jid)
 	var refund: int = get_joker_sell_price(jid)
+	_sync_joker_colors()
 	joker_slots.remove_at(index)
+	joker_colors.remove_at(index)
 	joker_modifiers.erase(jid)
 	if was_negative:
 		# Negative joker grants its own slot on purchase — selling it gives the
