@@ -171,7 +171,8 @@ func _ready() -> void:
 		current_upgrade_ids = Upgrades.roll_row()
 		# Persist the fresh roll so quit + Continue can't reroll it for free.
 		_save_shop_state()
-	if padded:
+	if padded or RunData.voucher_rolled_on_load:
+		RunData.voucher_rolled_on_load = false
 		_save_shop_state()
 	# Voucher offer is sourced from RunData (per-ante) every shop, not from
 	# saved shop state. If it's already been purchased this ante, treat as empty.
@@ -813,7 +814,7 @@ func _on_next_round_pressed() -> void:
 	RunData.advance_round()
 	# Only the challenge round goes through RoundIntro first (#342); Main sets
 	# up every other round itself.
-	var hint: String = "round_intro" if RunData.is_challenge_round() else "main"
+	var hint: String = RunData.next_scene_hint()
 	RunData.save_game(hint)
 	get_tree().change_scene_to_file(
 			"res://scenes/RoundIntro.tscn" if hint == "round_intro" else "res://scenes/Main.tscn")

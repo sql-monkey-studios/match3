@@ -1842,6 +1842,8 @@ func _run_round_flow() -> Array[String]:
 		RunData.animation_speed_multiplier = 0.01
 		if played == 3:
 			RunData.win_condition_type = RunData.WIN_COLLECT_COLOR   # the boss round's
+			RunData.challenge_type = "jelly"   # leftovers the next round must not keep
+			RunData.pending_challenge_type = "jelly"
 		var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
 		tree.root.add_child(shop)
 		tree.current_scene = shop   # so the button's scene change replaces it
@@ -1879,6 +1881,8 @@ func _run_round_flow() -> Array[String]:
 # and a swap through a super does. Gold starts at 0 (no interest) and Bronze pays
 # 15g. Leftover swaps pay 10g for the first 5 and 1g after (#258): 16 left pay
 # 61g, 15 pay 60g, 14 pay 59g (and the 19 some cases set by hand pay 64g).
+# The cases stay on round 1, which no longer offers a challenge (#342): they also
+# cover a round 1 challenge saved before that change.
 
 const PLAY_ON_SWAP: Array = [Vector2i(5, 4), Vector2i(5, 5)]
 # Each keeps a spare move in the top left, so no deadlock shuffle follows the swap.

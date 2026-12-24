@@ -37,7 +37,7 @@ func _ready() -> void:
 	score_card.add_to_group(AeroMotion.LIFT_GROUP)
 	alt_card.add_to_group(AeroMotion.LIFT_GROUP)   # before Branching Path copies it
 	if _has_branching_path:
-		# Branching Path draws 2 distinct alts every round — ignores ante history
+		# Branching Path draws 2 distinct alts every challenge round — ignores ante history
 		# so the player always sees 2 different options. Pool comes from
 		# RunData.eligible_alt_pool() so this stays in sync with roll_alt_offer.
 		var fresh_pool: Array = RunData.eligible_alt_pool()

@@ -1457,6 +1457,16 @@ func is_challenge_round() -> bool:
 	return get_round_in_ante() == 2
 
 
+# The scene that opens the current round, and the save's scene hint for it.
+func next_scene_hint() -> String:
+	return "round_intro" if is_challenge_round() else "main"
+
+
+# Set when load_game rolled a voucher the save does not hold yet: the Shop saves
+# it, so quit + Continue cannot reroll it for free.
+var voucher_rolled_on_load: bool = false
+
+
 func get_starting_moves() -> int:
 	# Spice Up: −1 swap per copy.  Greed Token: −2 swaps per copy.  @balance
 	var penalty: int = count_permanent("spice_up") + count_permanent("greed_token") * 2  # @balance
@@ -2385,7 +2395,8 @@ func load_game() -> String:
 	# Backfills only when the key is genuinely absent (saves predating per-ante
 	# vouchers / boss preview). A present-but-empty value is respected, so a
 	# stale or hand-edited save never has its boss/voucher silently re-rolled.
-	if not data.has("ante_voucher_id") and not Vouchers.available(purchased_vouchers).is_empty():
+	voucher_rolled_on_load = not data.has("ante_voucher_id") and not Vouchers.available(purchased_vouchers).is_empty()
+	if voucher_rolled_on_load:
 		_roll_ante_voucher()
 	if not data.has("ante_boss_id") and not Bosses.catalog().is_empty():
 		_roll_boss()

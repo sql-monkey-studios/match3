@@ -15,6 +15,7 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 	"_saved_round_state": "load-side holder for the round_state blob; written via the save_game argument",
 	"debug_win_condition": "dev-only sticky Force Win Condition override (#173); never persisted",
 	"_spawn_tilt_id_by_type": "lazily built lookup cache derived from the Items catalog",
+	"voucher_rolled_on_load": "set by load_game for the Shop to save its new voucher roll (#342)",
 }
 
 var _passed: int = 0
@@ -1690,6 +1691,10 @@ func _test_ante_round_saves() -> void:
 	round_two["round_number"] = 5
 	scene = _load_save_dict(round_two)
 	_check(scene == "round_intro", "ante saves: an intro saved for round 2 stays an intro", scene)
+	_check(RunData.pending_challenge_type == "jelly", "ante saves: that intro keeps what was pending", RunData.pending_challenge_type)
+	_check(RunData.next_scene_hint() == "round_intro", "ante saves: round 2 opens the intro", RunData.next_scene_hint())
+	RunData.round_number = 4
+	_check(RunData.next_scene_hint() == "main", "ante saves: round 1 goes to the board", RunData.next_scene_hint())
 
 	scene = _load_save_dict({
 		"save_version": 6, "scene": "main", "round_number": 4, "ante_boss_id": boss, "ante_voucher_id": "",
@@ -1712,6 +1717,7 @@ func _test_ante_round_saves() -> void:
 	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": []})
 	_check(RunData.ante_voucher_id != "steady_hand" and RunData.ante_voucher_id != "",
 			"ante saves: an unbought Steady Hand offer becomes another voucher", RunData.ante_voucher_id)
+	_check(RunData.voucher_rolled_on_load, "ante saves: the Shop is told to save the new voucher")
 	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
 	_check(RunData.purchased_vouchers == ["steady_hand"], "ante saves: a bought Steady Hand stays owned", str(RunData.purchased_vouchers))
 

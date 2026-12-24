@@ -117,7 +117,8 @@ func _ready() -> void:
 
 	if saved_round.is_empty():
 		# Fresh round entry — consume the pending win condition chosen in
-		# RoundIntro (non-boss) or leave it for _apply_boss_modifiers (boss).
+		# RoundIntro (challenge round) or DebugMenu (empty means Score), or leave
+		# it for _apply_boss_modifiers (boss).
 		# The save_game() call is deferred until AFTER every fresh-entry
 		# side-effect (boss bombs, banked swaps, cotton candy, jelly tiles)
 		# has run; see the _save_mid_round() at the end of this branch.
