@@ -80,6 +80,7 @@ func run() -> int:
 	_test_lightning_board()
 	_test_stone()
 	_test_minefield_timers()
+	_test_blast_no_ready_match()
 	_test_glass()
 	_test_shard_seeker()
 	_test_geode()
@@ -4067,6 +4068,70 @@ func _test_minefield_timers() -> void:
 	_free_board_tiles(b)
 
 
+# A blast leaves no finished match (#408): plain candies are recolored, special ones kept.
+func _test_blast_no_ready_match() -> void:
+	var saved_jokers: Array = RunData.joker_slots
+	var saved_black: int = RunData.blackout_color
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	var left: int = 0
+	var lost: int = 0
+	var recolored: int = 0
+	var strays: int = 0
+	for i in range(40):
+		seed(408 + i)
+		var b: Board = _stone_board()
+		# Row 0: a super, glass, plain. Row 3: shiny, charged, plain. Row 6: only glass.
+		(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, ["row_clearer"])
+		for c in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]:
+			(b.grid[c.x][c.y] as Tile).set_type(5)
+		(b.grid[1][0] as Tile).set_glass(true)
+		(b.grid[3][3] as Tile).set_shiny(true)
+		(b.grid[4][3] as Tile).set_charged(true)
+		for x in range(3):
+			(b.grid[x][6] as Tile).set_type(4)
+			(b.grid[x][6] as Tile).set_glass(true)
+		(b.grid[7][7] as Tile).set_bomb(true, 4)
+		(b.grid[7][0] as Tile).set_stone(true, 2)
+		(b.grid[6][0] as Tile).set_wildcard(true)
+		b.seeds = {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		if i == 0:
+			var found: Array = BoardMatcher.find_all_matches(b.grid)
+			_check(found.has(Vector2i(2, 0)) and found.has(Vector2i(5, 3)) and found.has(Vector2i(1, 6)), "blast clean-up: the test board starts with three finished matches", str(found))
+		b._break_blast_matches()
+		left += BoardMatcher.find_all_matches(b.grid).size()
+		var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[0][0] as Tile).effects == ["row_clearer"] \
+				and (b.grid[1][0] as Tile).is_glass and (b.grid[3][3] as Tile).is_shiny and (b.grid[4][3] as Tile).is_charged \
+				and (b.grid[0][6] as Tile).is_glass and (b.grid[1][6] as Tile).is_glass and (b.grid[2][6] as Tile).is_glass \
+				and (b.grid[7][7] as Tile).bomb_timer == 4 and (b.grid[7][0] as Tile).stone_hp == 2 and (b.grid[6][0] as Tile).is_wildcard \
+				and b.seeds == {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		lost += 0 if kept else 1
+		_free_board_tiles(b)
+		# With a plain candy in the match, only that one changes color.
+		b.grid = _grid([])
+		for x in range(3):
+			(b.grid[x][0] as Tile).set_type(5)
+		(b.grid[0][0] as Tile).set_glass(true)
+		(b.grid[1][0] as Tile).set_charged(true)
+		b._break_blast_matches()
+		recolored += 0 if (b.grid[0][0] as Tile).type == 5 and (b.grid[1][0] as Tile).type == 5 and (b.grid[2][0] as Tile).type != 5 else 1
+		_free_board_tiles(b)
+		# A board without a finished match is left alone.
+		b.grid = _grid([])
+		var types: Callable = func() -> Array: return b.grid.map(func(col): return col.map(func(t): return t.type))
+		var before: Array = types.call()
+		b._break_blast_matches()
+		strays += 0 if types.call() == before else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(left == 0, "blast clean-up: no finished match is left", "%d matched cells" % left)
+	_check(lost == 0, "blast clean-up: supers, wildcards, bombs, stones, glass, charge, shine and seeds stay", "%d of 40 boards" % lost)
+	_check(recolored == 0, "blast clean-up: a plain candy changes color before a glass or charged one", "%d of 40 boards" % recolored)
+	_check(strays == 0, "blast clean-up: a board with no finished match is not touched", "%d of 40 boards" % strays)
+	RunData.joker_slots = saved_jokers
+	RunData.blackout_color = saved_black
+
+
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
 # deadlock handling and the mid-round save. Plain Tile grids, no tree.
 func _test_stone() -> void:
@@ -4519,6 +4584,49 @@ func _test_seeds() -> void:
 	b.seed_hatch_override = ""
 	b._fx = null
 	fx.free()
+	# A super never hatches where the wave is making one, or in a hatch blast (#423).
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	var only: Vector2i = Vector2i(6, 6)
+	var lost: int = 0
+	for i in range(20):
+		b.grid = _grid([])
+		b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+		b.seed_hatch_override = "super"
+		var plan: Dictionary = {}   # every cell but one is about to become a super
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				if Vector2i(x, y) != only:
+					plan[Vector2i(x, y)] = {}
+		b._water_seeds([Vector2i(1, 1)], plan)
+		lost += 0 if (b.grid[only.x][only.y] as Tile).is_wildcard else 1
+		_free_board_tiles(b)
+	_check(lost == 0, "seed: a hatched super skips the cells this wave turns into supers (#423)", "%d of 20 landed on one" % lost)
+	b.grid = _grid([])
+	var taken: Dictionary = {}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			taken[Vector2i(x, y)] = true
+	_check(not b._hatch_super({"kind": "super"}, taken).has("cell"), "seed: with every cell taken the hatch reports no candy to upgrade")
+	_free_board_tiles(b)
+	b.seed_hatch_override = ""
+	var both: int = 0
+	var blown: int = 0
+	var saved_consumables: Array = RunData.consumables.duplicate()
+	for i in range(400):   # two uncommon seeds, natural rolls: some pairs are a blast and a super
+		b.grid = _grid([])
+		b.seeds = {Vector2i(2, 2): {"rarity": "uncommon", "timer": 1}, Vector2i(5, 5): {"rarity": "uncommon", "timer": 1}}
+		var got: Dictionary = {}
+		var note: Callable = func(_c: Vector2i, r: Dictionary) -> void: got[str(r.kind)] = r
+		b.seed_hatched.connect(note)
+		var blast_cells: Array = b._water_seeds([Vector2i(2, 2), Vector2i(5, 5)])
+		b.seed_hatched.disconnect(note)
+		if got.has("super") and not blast_cells.is_empty():
+			both += 1
+			blown += 1 if blast_cells.has(got["super"].get("cell")) else 0
+		_free_board_tiles(b)
+	RunData.consumables.assign(saved_consumables)
+	_check(both > 0 and blown == 0, "seed: a hatched super is never inside another hatch's explosion (#423)", "%d of %d" % [blown, both])
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])

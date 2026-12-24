@@ -543,9 +543,11 @@ func _on_score_burst_pressed() -> void:
 	_refresh_score_burst_button()
 	_refresh_left_items_label()
 	# Save immediately so the consumed burst and score change survive a quit
-	# even if the player doesn't make another swap before closing.
+	# even if the player doesn't make another swap before closing. Mid-swap it waits
+	# for the next save, so a half-resolved board is never stored (#415).
 	if not pending_win:
-		_save_mid_round()
+		if not board.busy:
+			_save_mid_round()
 	elif _holding():
 		# Shown even mid-swap: a swap that reverts has no move_made after it.
 		_refresh_end_round_button()
@@ -731,8 +733,9 @@ func _on_keep_going_pressed() -> void:
 
 func _on_debug_menu_pressed() -> void:
 	# Mid-swap/cascade the grid has null cells and the move isn't deducted yet;
-	# serializing then would save a corrupt snapshot. Ignore the click.
-	if board.busy:
+	# serializing then would save a corrupt snapshot. Ignore the click. After the
+	# round nothing is saved, and the board stays busy for good (#415).
+	if board.busy and not round_over:
 		return
 	DebugMenu.caller = "main"
 	if not round_over:
@@ -746,7 +749,7 @@ func _on_quit_pressed() -> void:
 	# Save mid-round state (if the round is still live) then return to the
 	# start menu. The start menu is a safer landing spot than quitting outright
 	# since the player might want to start a new run immediately.
-	if board.busy:
+	if board.busy and not round_over:
 		return   # don't snapshot a half-resolved board; player can click again
 	if not round_over:
 		_save_mid_round()
@@ -1527,7 +1530,7 @@ func _refresh_sticky_candy_button() -> void:
 
 
 func _on_sticky_candy_pressed() -> void:
-	if round_over or RunData.sticky_candy_armed:
+	if round_over or board.busy or RunData.sticky_candy_armed:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("sticky_candy") <= 0:
 		return
@@ -1671,7 +1674,7 @@ func _refresh_gravity_wedge_button() -> void:
 
 
 func _on_gravity_wedge_pressed() -> void:
-	if round_over:
+	if round_over or board.busy:   # it saves: never a half-resolved board
 		return
 	if RunData.count_consumable("gravity_wedge") <= 0:
 		return

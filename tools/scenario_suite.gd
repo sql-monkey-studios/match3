@@ -107,11 +107,11 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		seed(SEED)
 		await board._try_swap(swap[0], swap[1])
 		var frames: int = 0
-		while board.busy and frames < SETTLE_FRAME_LIMIT:
+		while board.busy and not board.closed and frames < SETTLE_FRAME_LIMIT:
 			await tree.process_frame
 			frames += 1
 		_fx_seen = board._fx.pops
-		if board.busy:
+		if board.busy and not board.closed:
 			fails.append("the board never settled after the swap")
 		if sc.get("end_round", false):   # #387: an open challenge holds the round
 			if not main.end_round_button.visible:
@@ -212,6 +212,9 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	for field in want_run.keys():
 		if RunData.get(str(field)) != want_run[field]:
 			fails.append("RunData.%s is %s, want %s" % [str(field), str(RunData.get(str(field))), str(want_run[field])])
+	# A settled board never shows a finished match: it would sit there unpopped (#382, #408).
+	if not ends_round and not BoardMatcher.find_all_matches(board.grid).is_empty():
+		fails.append("a finished match is left on the settled board at %s" % str(BoardMatcher.find_all_matches(board.grid)))
 	if sc.get("expect_no_holes", false):
 		var holes: int = 0
 		for gx in range(board.GRID_WIDTH):
@@ -280,6 +283,7 @@ func run() -> int:
 		var hook_fails: Array[String] = await _run_call_hooks()
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
 		_report("play_on", "past the Score goal an open challenge keeps the round going; every way out is a win", await _run_play_on())
+		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 	if _shop_checks:
@@ -1978,15 +1982,7 @@ func _run_round_flow() -> Array[String]:
 			RunData.pending_challenge_type = "jelly"
 		var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
 		tree.root.add_child(shop)
-		tree.current_scene = shop   # so the button's scene change replaces it
-		await tree.process_frame
-		shop.next_round_button.pressed.emit()
-		var waited: int = 0
-		while (tree.current_scene == null or tree.current_scene.scene_file_path.ends_with("Shop.tscn")) \
-				and waited < SETTLE_FRAME_LIMIT:
-			await tree.process_frame
-			waited += 1
-		var screen: Node = tree.current_scene
+		var screen: Node = await _screen_after(shop, func() -> void: shop.next_round_button.pressed.emit())
 		if screen == null:
 			fails.append("after round %d: no screen opened" % played)
 			continue
@@ -2004,6 +2000,19 @@ func _run_round_flow() -> Array[String]:
 		screen.queue_free()
 		await tree.process_frame
 	return fails
+
+
+# The screen a press on `from` opens; still `from` when it opens none.
+func _screen_after(from: Node, press: Callable) -> Node:
+	var path: String = from.scene_file_path
+	tree.current_scene = from   # so the scene change replaces it
+	await tree.process_frame
+	press.call()
+	var waited: int = 0
+	while (tree.current_scene == null or tree.current_scene.scene_file_path == path) and waited < SETTLE_FRAME_LIMIT:
+		await tree.process_frame
+		waited += 1
+	return tree.current_scene
 
 
 # --- play_on (#387) ------------------------------------------------------------
@@ -2044,7 +2053,7 @@ func _play_on_main(setup: Dictionary = {}, boss: String = "") -> Node:
 func _play_on_idle(board: Board) -> void:
 	var waited: int = 0
 	await tree.process_frame
-	while board.busy and waited < SETTLE_FRAME_LIMIT:
+	while board.busy and not board.closed and waited < SETTLE_FRAME_LIMIT:
 		await tree.process_frame
 		waited += 1
 
@@ -2091,6 +2100,65 @@ func _won_problems(main: Node, label: String, gold: int, paid_challenge: bool) -
 		fails.append("%s: the challenge %s be paid: %s" % [label, "should" if paid_challenge else "should not", main.result_label.text])
 	if RunData.challenge_type != "":
 		fails.append("%s: the challenge was left on the run" % label)
+	return fails
+
+
+# Presses while candies move, and the board after the round (#415).
+func _run_busy_presses() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"items": ["sticky_candy", "gravity_wedge", "score_burst"], "challenge": {}})
+	var board: Board = main.board
+	for id in ["sticky_candy", "gravity_wedge"]:
+		var press: Callable = main._on_sticky_candy_pressed if id == "sticky_candy" else main._on_gravity_wedge_pressed
+		var armed: String = id + "_armed"
+		_play_on_revert(main)
+		if not board.busy:
+			fails.append("%s: the swap should still be playing" % id)
+		press.call()
+		if RunData.get(armed) or RunData.count_consumable(id) != 1:
+			fails.append("%s: a press during a swap was taken" % id)
+		await _play_on_idle(board)
+		press.call()
+		if not RunData.get(armed) or RunData.count_consumable(id) != 0:
+			fails.append("%s: a press on a settled board did nothing" % id)
+		RunData.set(armed, false)
+	await _play_on_free(main)
+
+	# Skip Token ends the round while a swap is still going back: the board stays shut.
+	main = await _play_on_main({"challenge": {}})
+	board = main.board
+	_play_on_revert(main)
+	main._on_skip_token_pressed()
+	if not main.round_over:
+		fails.append("round end: Skip Token should have ended the round")
+	for i in range(60):
+		await tree.process_frame
+	if not board.busy:
+		fails.append("round end: the board opened again behind the result")
+	board._on_board_press(board._grid_to_pos(3, 3))
+	if board.selected != Vector2i(-1, -1):
+		fails.append("round end: a candy can still be picked behind the result")
+	await _play_on_free(main)
+
+	# So does the swap that wins the round.
+	main = await _play_on_main({"challenge": {}})
+	await _play_on_swap(main)
+	if not main.round_over or not main.board.busy:
+		fails.append("winning swap: round over %s, board shut %s" % [main.round_over, main.board.busy])
+	await _play_on_free(main)
+
+	# The menu buttons still work on the result screen, though the board stays busy.
+	for want in ["StartMenu", "DebugMenu"]:
+		main = await _play_on_main({"challenge": {}})
+		await _play_on_swap(main)
+		var screen: Node = await _screen_after(main,
+				main._on_quit_pressed if want == "StartMenu" else main._on_debug_menu_pressed)
+		var opened: String = screen.scene_file_path.get_file().get_basename() if screen != null else "nothing"
+		if opened != want:
+			fails.append("result screen: the button opened %s, want %s" % [opened, want])
+		tree.current_scene = null
+		if screen != null:
+			await _play_on_free(screen)
 	return fails
 
 
