@@ -6,6 +6,7 @@ extends SceneTree
 #       -s test-results/407/magnet_sim.gd -- shard=0 of=6 budget=520 out=rows_0.csv
 # (run shards 0..5 side by side), then print the tables from their rows:
 #   godot --headless --path . -s test-results/407/magnet_sim.gd -- report=rows_0.csv,...
+# only=0,1,2 plays just those loadouts (positions in LOADOUTS; #451 used it).
 # out= and report= paths are relative to the project folder or absolute.
 # The committed magnet_rows.csv is the six shard files joined: seeds 0-89. To get the
 # same seeds on any machine, pass rounds=90 and a large budget=.

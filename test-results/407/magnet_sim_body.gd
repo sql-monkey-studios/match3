@@ -52,7 +52,7 @@ var _board_script: GDScript
 # rounds= is reached. report=a.csv,b.csv only reads those files and prints tables.
 func run() -> void:
 	PlaytestBoot.no_save = true
-	var args: Dictionary = {"rounds": "1000", "budget": "600", "shard": "0", "of": "1", "out": "", "report": ""}
+	var args: Dictionary = {"rounds": "1000", "budget": "600", "shard": "0", "of": "1", "out": "", "report": "", "only": ""}
 	for a in OS.get_cmdline_user_args():
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	if args.report != "":
@@ -74,6 +74,8 @@ func run() -> void:
 	while r < int(args.rounds) and Time.get_ticks_msec() - t0 < float(args.budget) * 1000.0:
 		for c in range(CONFIGS.size()):
 			for li in range(LOADOUTS.size()):
+				if args.only != "" and not args.only.split(",").has(str(li)):   # only=0,1,2: these loadouts (#451)
+					continue
 				var res: Dictionary = await _play(CONFIGS[c], LOADOUTS[li].jokers, c * 100000 + r)
 				out.store_line("%d,%d,%d,%d,%d,%d,%d,%d,%d" % [c, li, r, int(res.score), res.swaps,
 						res.start_swaps, res.groups, res.waves, res.target])

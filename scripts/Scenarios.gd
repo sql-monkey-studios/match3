@@ -224,6 +224,15 @@ static func all() -> Array:
 			"expect": {"corner_refunds_min": 1, "corner_refunds_max": 1},
 		},
 		{
+			"name": "magnet_once_per_swap",
+			"about": "Magnet: the swap's own match recolors one candy; the cascade it drops into place recolors none (#451).",
+			"try": "Swap the highlighted candies: one candy flashes and changes color on your match, and none on the match that falls into place after it.",
+			"jokers": ["magnet"],
+			"cells": {Vector2i(3, 4): 1, Vector2i(4, 5): 1, Vector2i(3, 3): 4},
+			"swap": [Vector2i(4, 4), Vector2i(4, 5)],
+			"expect": {"cascades_min": 1, "magnet_recolors_min": 1, "magnet_recolors_max": 1},
+		},
+		{
 			"name": "ground_floor_row",
 			"about": "Ground Floor: a 4-match along the bottom row adds +15 base points per candy (#131).",
 			"try": "Swap the highlighted candies: the 4-run lies on the bottom row, so Ground Floor adds 60 base points.",
