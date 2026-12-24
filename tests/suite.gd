@@ -4645,7 +4645,7 @@ func _copy_colors_case(slots: Array, colors: Array, polished: String, want: Arra
 	_check(got == want and got.size() == RunData.count_joker_copies("paint"), "printed color: " + label, "got %s, %d copies" % [str(got), RunData.count_joker_copies("paint")])
 
 
-# Paint (#136): after a match swap, repaints plain candies to the run's Paint color.
+# Paint (#136): after a match swap, repaints plain candies to its printed color (#135).
 func _test_paint() -> void:
 	var saved_slots: Array = RunData.joker_slots.duplicate()
 	var saved_stats: Dictionary = RunData.round_stats
@@ -4710,7 +4710,7 @@ func _test_paint() -> void:
 	_check(b._paint_repaint() == 4 and _count_color(b, 1) == 2 and _count_color(b, 2) == 2, "paint: two copies repaint 2 each to their own color")
 	RunData.joker_colors = [3, 3]
 	_fill_color(b, 4)
-	_check(b._paint_repaint() == 4 and _count_color(b, 3) == 4, "paint: two copies of one color never repaint a cell twice")
+	_check(b._paint_repaint() == 4 and _count_color(b, 3) == 4, "paint: two copies of one color paint 4 different cells")
 	RunData.joker_slots = ["mirror", "paint"]
 	RunData.joker_colors = [0, 2]
 	_fill_color(b, 4)

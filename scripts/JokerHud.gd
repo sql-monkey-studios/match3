@@ -56,6 +56,8 @@ var _on_sold: Callable = Callable()
 
 var _enabled: bool = true
 var _tooltip_index: int = -1
+# Tooltip text widths, narrowest first (see show_for_slot).
+const TOOLTIP_DESC_WIDTHS: Array[float] = [300.0, 420.0, 540.0]
 
 # Drag-to-reorder (#139): press on a filled slot, a ghost copy follows the
 # mouse, release over another slot to drop it there.
@@ -482,8 +484,14 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_desc.text = AeroTheme.tint(desc)
 	_sell_button.text = "Sell (%s)" % CoinGlyph.amount(RunData.get_joker_sell_price(jid))
 	_tooltip_index = slot_index
-	_resize_tooltip()
-	_position_tooltip(slot_index)
+	# A long text (a Negative joker with all its lines) can be too tall to fit
+	# above or below the slot: widen the panel rather than cover the slot.
+	var slot: Control = _slots_root.get_node_or_null("Slot%d" % (slot_index + 1)) as Control
+	for width in TOOLTIP_DESC_WIDTHS:
+		_resize_tooltip(width)
+		_position_tooltip(slot_index)
+		if slot == null or not _tooltip.get_global_rect().intersects(slot.get_global_rect()):
+			break
 	_tooltip.show()
 
 
@@ -530,10 +538,9 @@ func _relay_status(slot_index: int) -> String:
 # Re-layout so the panel fits the current description text. Children are
 # stacked top → bottom with consistent padding; description gets the height
 # it needs at a fixed width, sell button + panel follow.
-func _resize_tooltip() -> void:
+func _resize_tooltip(desc_width: float) -> void:
 	const PAD: float = 10.0
 	const GAP: float = 4.0
-	const DESC_WIDTH: float = 300.0
 	const NAME_H: float = 26.0
 	const CAT_H: float = 20.0
 	const DESC_MIN_H: float = 30.0
@@ -542,8 +549,8 @@ func _resize_tooltip() -> void:
 	# the tooltip is no taller and still fits above the slots.
 	const BTN_H: float = 40.0
 	const BTN_GAP: float = 6.0
-	var panel_w: float = DESC_WIDTH + PAD * 2.0
-	_tip_desc.size.x = DESC_WIDTH
+	var panel_w: float = desc_width + PAD * 2.0
+	_tip_desc.size.x = desc_width
 	var desc_h: float = max(_tip_desc.get_content_height(), DESC_MIN_H)
 	var name_y: float = PAD
 	var cat_y: float = name_y + NAME_H + GAP
@@ -552,11 +559,11 @@ func _resize_tooltip() -> void:
 	var panel_h: float = btn_y + BTN_H + BTN_GAP
 	_tooltip.size = Vector2(panel_w, panel_h)
 	_tip_name.position = Vector2(PAD, name_y)
-	_tip_name.size = Vector2(DESC_WIDTH, NAME_H)
+	_tip_name.size = Vector2(desc_width, NAME_H)
 	_tip_category.position = Vector2(PAD, cat_y)
-	_tip_category.size = Vector2(DESC_WIDTH, CAT_H)
+	_tip_category.size = Vector2(desc_width, CAT_H)
 	_tip_desc.position = Vector2(PAD, desc_y)
-	_tip_desc.size = Vector2(DESC_WIDTH, desc_h)
+	_tip_desc.size = Vector2(desc_width, desc_h)
 	_sell_button.size = Vector2(BTN_W, BTN_H)
 	_sell_button.position = Vector2((panel_w - BTN_W) * 0.5, btn_y)
 

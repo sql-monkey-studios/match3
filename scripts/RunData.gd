@@ -100,7 +100,7 @@ const GLASSBLOWER_MULT_PER_SHATTER: float = 0.05  # @balance: placeholder, tune 
 # (settled: tkneeland/match3:D50).
 const QUARRY_POINTS_PER_STONE: int = 1  # @balance: owner decision on #118
 # Paint (#136): after each committed swap that resolved a cascade, each copy repaints this
-# many random plain candies to the Paint color (the name is a placeholder).
+# many random plain candies to its printed color (#135; the name is a placeholder).
 const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
 # The candy colors (same as Board.NUM_TYPES; RunData never reaches into Board).
 const CANDY_COLOR_COUNT: int = 6

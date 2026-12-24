@@ -14,7 +14,7 @@ var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
 var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
-var _shop_checks: bool = false  # also run the wider_selection_shop check (#143): --all or --shop-checks
+var _shop_checks: bool = false  # also run the shop screen checks (#143, #135): --all or --shop-checks
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
@@ -1354,16 +1354,25 @@ func _run_printed_color_display() -> Array[String]:
 		fails.append("the 6th slot shows no color")
 	main.queue_free()
 	await tree.process_frame
-	# Every joker's tooltip, with its color line, still fits clear of the slots in the round.
+	# Every joker's tooltip, with its color line, still fits clear of its slot in the
+	# round, also at its longest: Negative, and printed in the Blackout color.
 	for j in Jokers.catalog():
-		Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"]})
-		main = await _round_screen()
-		main.set_process(false)
-		main._joker_hud.show_for_slot(0)
-		await tree.process_frame
-		if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
-			fails.append("the %s tooltip covers its slot (%d px tall)" % [j.id, int(main.joker_tooltip.size.y)])
-		main.free()
+		for negative in [false, true]:
+			Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"], "joker_colors": [0, 1]})
+			if negative:
+				RunData.joker_modifiers = {str(j.id): {"is_negative": true}}
+			main = await _round_screen()
+			main.set_process(false)
+			RunData.blackout_color = 0 if negative else -1
+			main._joker_hud.show_for_slot(0)
+			await tree.process_frame
+			if negative and not str(main._joker_hud._tip_desc.text).contains("Negative"):
+				fails.append("the %s tooltip is not the Negative one" % j.id)
+			if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
+				fails.append("the %s tooltip covers its slot (negative %s, %d px tall)" % [j.id, str(negative), int(main.joker_tooltip.size.y)])
+			main.free()
+	RunData.blackout_color = -1
+	RunData.joker_modifiers = {}
 	# The feedback report names each joker's color.
 	Scenarios.apply_setup({"round": 1, "jokers": ["paint", "penny"], "joker_colors": [5, 0]})
 	main = await _round_screen()
