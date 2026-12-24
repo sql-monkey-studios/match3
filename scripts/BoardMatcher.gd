@@ -14,11 +14,13 @@ const SHAPE_5: String = "5+"
 const SHAPE_INTERSECTION: String = "intersection"
 const SHAPE_SQUARE: String = "square"
 
-# Sentinels for the flat type-grid used by has_valid_move / _swap_creates_match:
-#   -1 = unmatchable (cotton candy, bomb, stone, blackout color, empty)
+# Sentinels for the flat type-grid the swap searches use (_flat_types):
+#   -1 = takes part in no match, but can be swapped (bomb, Blackout candy)
 #   -2 = wildcard (counts as any color)
+#   -3 = cannot be swapped either (cotton candy, stone, empty)
 const WILD_COLOR: int = -2
 const NO_COLOR: int = -1
+const FIXED: int = -3
 
 
 # Returns a deduplicated flat array of Vector2i cells currently in any match
@@ -275,54 +277,28 @@ static func _collect_swap_matches(grid: Array, ax: int, ay: int, bx: int, by: in
 # Same swap-in-place-then-revert simulation as find_potential_swap_match_cells.
 static func find_best_swap(grid: Array) -> Dictionary:
 	var best: Dictionary = {}
-	var w: int = grid.size()
-	var h: int = grid[0].size() if w > 0 else 0
-	for x in range(w):
-		for y in range(h):
-			if not _is_matchable(grid[x][y]):
-				continue
-			if x + 1 < w and _is_matchable(grid[x + 1][y]):
-				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x + 1, y))
-			if y + 1 < h and _is_matchable(grid[x][y + 1]):
-				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x, y + 1))
+	for swap in _matching_swaps(grid):
+		var one: Dictionary = _swap_result(grid, swap[0], swap[1])
+		if best.is_empty() or one["size"] > best["size"]:
+			best = one
 	return best
 
 
 # Single-match highlight (#147): when exactly one adjacent swap produces a match,
 # returns find_best_swap's dict for it; {} when there are none or 2+ swaps.
 static func find_only_swap(grid: Array) -> Dictionary:
-	var found: Dictionary = {}
-	var count: int = 0
-	var w: int = grid.size()
-	var h: int = grid[0].size() if w > 0 else 0
-	for x in range(w):
-		for y in range(h):
-			if not _is_matchable(grid[x][y]):
-				continue
-			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
-				var b: Vector2i = Vector2i(x, y) + d
-				if b.x >= w or b.y >= h or not _is_matchable(grid[b.x][b.y]):
-					continue
-				var one: Dictionary = _better_swap({}, grid, Vector2i(x, y), b)
-				if one.is_empty():
-					continue
-				count += 1
-				if count > 1:
-					return {}
-				found = one
-	return found
+	var swaps: Array = _matching_swaps(grid, 2)
+	return _swap_result(grid, swaps[0][0], swaps[0][1]) if swaps.size() == 1 else {}
 
 
-static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i) -> Dictionary:
+# The full match finder's view of one swap: do it, look, undo it.
+static func _swap_result(grid: Array, a: Vector2i, b: Vector2i) -> Dictionary:
 	var tmp = grid[a.x][a.y]
 	grid[a.x][a.y] = grid[b.x][b.y]
 	grid[b.x][b.y] = tmp
 	var matches: Array = find_all_matches(grid)
-	tmp = grid[a.x][a.y]
-	grid[a.x][a.y] = grid[b.x][b.y]
-	grid[b.x][b.y] = tmp
-	if matches.is_empty() or (not best.is_empty() and matches.size() <= int(best["size"])):
-		return best
+	grid[b.x][b.y] = grid[a.x][a.y]
+	grid[a.x][a.y] = tmp
 	var cells: Dictionary = {a: true, b: true}
 	for c in matches:
 		cells[c] = true
@@ -330,34 +306,49 @@ static func _better_swap(best: Dictionary, grid: Array, a: Vector2i, b: Vector2i
 
 
 # Returns true if any swap on the current board would create a match.
-# Simulates every horizontal+vertical adjacency swap on a flat type grid.
-# Cell values: -1 = unmatchable, WILD_COLOR (-2) = wildcard, >= 0 = color.
 static func has_valid_move(grid: Array) -> bool:
-	var w: int = grid.size()
-	var h: int = grid[0].size() if w > 0 else 0
-	var types: Array = []
+	return not _matching_swaps(grid, 1).is_empty()
+
+
+# The neighbour swaps that make a match, as [a, b] pairs, scanning x then y, right
+# before down; stops at `limit` (0 = all). The deadlock check and both hints share it,
+# so they always agree on what a move is (#461). It works on plain colors and looks
+# only around the two swapped cells, so the board must hold no finished match yet.
+static func _matching_swaps(grid: Array, limit: int = 0) -> Array:
+	var types: Array = _flat_types(grid)
+	var w: int = types.size()
+	var h: int = types[0].size() if w > 0 else 0
+	var swaps: Array = []
 	for x in range(w):
-		var col: Array = []
 		for y in range(h):
-			var tile = grid[x][y]
-			if not _is_matchable(tile):
+			if types[x][y] == FIXED:
+				continue
+			if x + 1 < w and types[x + 1][y] != FIXED and _swap_creates_match(types, x, y, x + 1, y):
+				swaps.append([Vector2i(x, y), Vector2i(x + 1, y)])
+				if swaps.size() == limit:
+					return swaps
+			if y + 1 < h and types[x][y + 1] != FIXED and _swap_creates_match(types, x, y, x, y + 1):
+				swaps.append([Vector2i(x, y), Vector2i(x, y + 1)])
+				if swaps.size() == limit:
+					return swaps
+	return swaps
+
+
+static func _flat_types(grid: Array) -> Array:
+	var types: Array = []
+	for column in grid:
+		var col: Array = []
+		for tile in column:
+			if tile == null or (tile as Tile).is_cotton_candy or (tile as Tile).is_stone:
+				col.append(FIXED)   # the same rule as Board._is_unswappable
+			elif not _is_matchable(tile):
 				col.append(NO_COLOR)
 			elif (tile as Tile).is_wildcard:
 				col.append(WILD_COLOR)
 			else:
 				col.append((tile as Tile).type)
 		types.append(col)
-	for x in range(w):
-		for y in range(h):
-			if types[x][y] == NO_COLOR:
-				continue  # obstacle or empty — not swappable
-			if x + 1 < w and types[x + 1][y] != NO_COLOR:
-				if _swap_creates_match(types, x, y, x + 1, y):
-					return true
-			if y + 1 < h and types[x][y + 1] != NO_COLOR:
-				if _swap_creates_match(types, x, y, x, y + 1):
-					return true
-	return false
+	return types
 
 
 # Maps SHAPE_* -> joker category name (in Jokers.gd). SHAPE_3 is intentionally
@@ -459,102 +450,50 @@ static func _middle_cell(cells: Array, horizontal: bool) -> Vector2i:
 
 
 static func _swap_creates_match(types: Array, ax: int, ay: int, bx: int, by: int) -> bool:
-	var tmp: int = types[ax][ay]
-	types[ax][ay] = types[bx][by]
-	types[bx][by] = tmp
-	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by)
-	if not result:
-		result = _type_in_square(types, ax, ay) or _type_in_square(types, bx, by)
-	types[bx][by] = types[ax][ay]
-	types[ax][ay] = tmp
+	var a: int = types[ax][ay]
+	var b: int = types[bx][by]
+	if a == b:
+		return false
+	types[ax][ay] = b
+	types[bx][by] = a
+	var result: bool = _type_in_match(types, ax, ay) or _type_in_match(types, bx, by) \
+			or _type_in_square(types, ax, ay) or _type_in_square(types, bx, by)
+	types[ax][ay] = a
+	types[bx][by] = b
 	return result
 
 
-# Two flat-grid cells "agree" if neither is unmatchable and either both share
-# a color OR at least one is a wildcard. Used by the swap-simulator scans.
-static func _cells_agree(a: int, b: int) -> bool:
-	if a == NO_COLOR or b == NO_COLOR:
-		return false
-	return a == b or a == WILD_COLOR or b == WILD_COLOR
-
-
-# Walks outward from (x,y) along (dx,dy) and counts how many consecutive cells
-# share a color (wildcards match either side). Returns the length of the run
-# including the starting cell, along with the resolved non-wildcard color, or
-# -1 if every cell in the run was a wildcard (no anchor).
-static func _run_along(types: Array, x: int, y: int, dx: int, dy: int) -> Array:
-	var w: int = types.size()
-	var h: int = types[0].size() if w > 0 else 0
-	var anchor_color: int = types[x][y]
-	if anchor_color == NO_COLOR:
-		return [0, -1]
-	var run_color: int = -1 if anchor_color == WILD_COLOR else anchor_color
-	var length: int = 1
-	# Sweep both directions.
-	for sign in [-1, 1]:
-		var i: int = x + sign * dx
-		var j: int = y + sign * dy
-		while i >= 0 and j >= 0 and i < w and j < h:
-			var c: int = types[i][j]
-			if c == NO_COLOR:
-				break
-			if c == WILD_COLOR:
-				length += 1
-			elif run_color < 0:
-				run_color = c
-				length += 1
-			elif c == run_color:
-				length += 1
-			else:
-				break
-			i += sign * dx
-			j += sign * dy
-	return [length, run_color]
-
-
+# True when (x, y) is part of a line of three: some three cells in a row through it
+# hold one color, wildcards filling in. Each three is judged on its own, so a wildcard
+# between two colors counts for both sides (#461).
 static func _type_in_match(types: Array, x: int, y: int) -> bool:
 	if types[x][y] == NO_COLOR:
 		return false
-	# Horizontal sweep.
-	var h_run: Array = _run_along(types, x, y, 1, 0)
-	if h_run[0] >= 3 and h_run[1] >= 0:
-		return true
-	# Vertical sweep.
-	var v_run: Array = _run_along(types, x, y, 0, 1)
-	return v_run[0] >= 3 and v_run[1] >= 0
+	var w: int = types.size()
+	var col: Array = types[x]
+	for i in range(maxi(x - 2, 0), mini(x, w - 3) + 1):
+		if _one_color(types[i][y], types[i + 1][y], types[i + 2][y]):
+			return true
+	for j in range(maxi(y - 2, 0), mini(y, col.size() - 3) + 1):
+		if _one_color(col[j], col[j + 1], col[j + 2]):
+			return true
+	return false
 
 
 static func _type_in_square(types: Array, x: int, y: int) -> bool:
-	var w: int = types.size()
-	var h: int = types[0].size() if w > 0 else 0
 	if types[x][y] == NO_COLOR:
 		return false
-	for dx in [-1, 0]:
-		for dy in [-1, 0]:
-			var ax: int = x + dx
-			var ay: int = y + dy
-			if ax < 0 or ay < 0 or ax + 1 >= w or ay + 1 >= h:
-				continue
-			var cells: Array = [
-				types[ax][ay], types[ax + 1][ay],
-				types[ax][ay + 1], types[ax + 1][ay + 1],
-			]
-			# All four must be matchable, and the non-wildcards must agree on a
-			# single color (at least one non-wildcard required — pure-wildcard
-			# squares have no anchor, same as line runs).
-			var bad: bool = false
-			var sq_color: int = -1
-			for c in cells:
-				if c == NO_COLOR:
-					bad = true
-					break
-				if c == WILD_COLOR:
-					continue
-				if sq_color < 0:
-					sq_color = c
-				elif c != sq_color:
-					bad = true
-					break
-			if not bad and sq_color >= 0:
+	for i in range(maxi(x - 1, 0), mini(x, types.size() - 2) + 1):
+		var left: Array = types[i]
+		var right: Array = types[i + 1]
+		for j in range(maxi(y - 1, 0), mini(y, left.size() - 2) + 1):
+			if _one_color(left[j], left[j + 1], right[j], right[j + 1]):
 				return true
 	return false
+
+
+# Three or four cells that match: one color, wildcards filling in, at least one real color.
+static func _one_color(a: int, b: int, c: int, d: int = WILD_COLOR) -> bool:
+	var color: int = maxi(maxi(a, b), maxi(c, d))
+	return color >= 0 and (a == color or a == WILD_COLOR) and (b == color or b == WILD_COLOR) \
+			and (c == color or c == WILD_COLOR) and (d == color or d == WILD_COLOR)

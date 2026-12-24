@@ -55,6 +55,7 @@ func run() -> int:
 	_test_boss_banner_popup()
 	_test_debug_win_sticky()
 	_test_single_match_highlight()
+	_test_swap_search()
 	_test_drag_swap()
 	_test_joker_reorder()
 	_test_mirror()
@@ -1996,6 +1997,124 @@ func _test_single_match_highlight() -> void:
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
+
+
+# --- Swap search against the match finder (#461) -------------------------------
+
+# Every swap the player can make that leaves a match, found the slow way: do the
+# swap, run the match finder, undo it. In the hint's order (x, then y, right
+# before down), so the first of equals is the same swap.
+func _full_swap_search(grid: Array) -> Array:
+	var hits: Array = []
+	for x in range(grid.size()):
+		for y in range(grid[0].size()):
+			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+				var b: Vector2i = Vector2i(x, y) + d
+				if b.x >= grid.size() or b.y >= grid[0].size():
+					continue
+				var ta = grid[x][y]
+				var tb = grid[b.x][b.y]
+				if ta == null or tb == null or Board._is_unswappable(ta) or Board._is_unswappable(tb):
+					continue
+				grid[x][y] = tb
+				grid[b.x][b.y] = ta
+				var size: int = BoardMatcher.find_all_matches(grid).size()
+				grid[x][y] = ta
+				grid[b.x][b.y] = tb
+				if size > 0:
+					hits.append({"a": Vector2i(x, y), "b": b, "size": size})
+	return hits
+
+
+# A settled board (no finished match) that often has no move, or only one: the
+# no-swap pattern with some candies changed at random and some specials mixed in.
+func _random_search_grid(rng: RandomNumberGenerator, side: int) -> Array:
+	while true:
+		var grid: Array = []
+		var made: Array = []
+		for x in range(side):
+			var col: Array = []
+			for y in range(side):
+				var t: Tile = Tile.new()
+				made.append(t)
+				t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
+				if rng.randf() < 0.12:
+					t.type = rng.randi() % 6
+				var roll: float = rng.randf()
+				if roll < 0.06:
+					t.is_wildcard = true
+				elif roll < 0.12:
+					t.is_bomb = true
+				elif roll < 0.15:
+					t.is_cotton_candy = true
+				elif roll < 0.18:
+					t.is_stone = true
+				col.append(t)
+			grid.append(col)
+		if BoardMatcher.find_all_matches(grid).is_empty():
+			_tiles.append_array(made)
+			return grid
+		for t in made:
+			t.free()
+	return []
+
+
+func _test_swap_search() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 461
+	var wrong_move: int = 0
+	var wrong_best: int = 0
+	var wrong_only: int = 0
+	var none: int = 0
+	var one: int = 0
+	for i in range(400):
+		RunData.blackout_color = rng.randi() % 6 if i % 2 == 0 else -1
+		var g: Array = _random_search_grid(rng, 8 if i % 10 == 0 else 5)
+		var hits: Array = _full_swap_search(g)
+		none += int(hits.is_empty())
+		one += int(hits.size() == 1)
+		if BoardMatcher.has_valid_move(g) == hits.is_empty():
+			wrong_move += 1
+		var best: Dictionary = {}
+		for h in hits:
+			if best.is_empty() or h.size > best.size:
+				best = h
+		if not _same_swap(BoardMatcher.find_best_swap(g), best):
+			wrong_best += 1
+		if not _same_swap(BoardMatcher.find_only_swap(g), hits[0] if hits.size() == 1 else {}):
+			wrong_only += 1
+	RunData.blackout_color = -1
+	_check(none >= 40 and one >= 40, "swap search: the random boards cover no move and one move", "%d / %d" % [none, one])
+	_check(wrong_move == 0, "swap search: has_valid_move agrees with the match finder", "%d of 400 wrong" % wrong_move)
+	_check(wrong_best == 0, "swap search: find_best_swap picks the full search's swap", "%d of 400 wrong" % wrong_best)
+	_check(wrong_only == 0, "swap search: find_only_swap agrees with the full search", "%d of 400 wrong" % wrong_only)
+
+	var w: int = BoardMatcher.WILD_COLOR
+	_check(BoardMatcher._type_in_square([[w, w], [w, 3]], 0, 0), "swap search: three wildcards and a candy are a square")
+	_check(not BoardMatcher._type_in_square([[w, w], [w, w]], 0, 0), "swap search: four wildcards are not")
+	_check(not BoardMatcher._type_in_square([[w, 2], [w, 3]], 0, 0), "swap search: two colors are not a square")
+
+	# A click on an unchanged board searches nothing; a board that was busy is searched again.
+	var board: Board = Board.new()
+	board.grid = _grid(["00.00", "..0", "", "", "11.", "..1"])
+	board._tick_idle_hint(0.016)
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	board._idle_seconds = 5.0
+	board._input(click)
+	_check(board._idle_seconds == 0.0, "swap search: a click restarts the idle timer")
+	_check(board._single_hint_checked, "swap search: a click on an unchanged board does not search again")
+	board.busy = true
+	board._tick_idle_hint(0.016)
+	_check(not board._single_hint_checked, "swap search: a board that was busy is searched again")
+	board.free()
+
+
+func _same_swap(found: Dictionary, wanted: Dictionary) -> bool:
+	if found.is_empty() or wanted.is_empty():
+		return found.is_empty() and wanted.is_empty()
+	return found.a == wanted.a and found.b == wanted.b and found.size == wanted.size
 
 
 # --- Settings page (#159) -----------------------------------------------------
