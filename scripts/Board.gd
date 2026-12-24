@@ -2369,6 +2369,8 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return _groups_touch_bottom(groups, _wave_direction(wave))
 		"plumb_line":
 			return int(wave.cascade_depth) == 0 and _groups_have_lane_run(groups, _wave_direction(wave))
+		"magnet":
+			return int(wave.cascade_depth) == 0
 		"hot_cells":
 			for g in groups:
 				for c in g.cells:
@@ -2591,6 +2593,11 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var pl: int = PLUMB_LINE_REFUND * RunData.count_joker_copies("plumb_line")
 		wave.moves_refunded += pl
 		RunData.stat_add("lane_refunds", pl)
+	# Magnet (#451): swap's own wave only, one recolor per copy however many groups.
+	# On cascade waves its own recolors kept the chain, and so itself, going.
+	if owned.has("magnet") and int(wave.cascade_depth) == 0:
+		for _i in range(RunData.count_joker_copies("magnet")):
+			_apply_magnet()
 	# Hot Cells (#132): +75 (+25 per Searing) base points per matched candy on a
 	# hot cell, per copy. Once per wave over the deduped cells of every group;
 	# paid cells are used up by _consume_hot_cells at the end of the wave's
@@ -2658,10 +2665,6 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		refund_chance += MOVE_REFUND_HIGH_ROLLER * RunData.count_joker_copies("high_roller")
 	if refund_chance > 0.0 and randf() < refund_chance:
 		wave.moves_refunded += 1
-	# Magnet — converts one random tile to the board's most common color.
-	if owned.has("magnet"):
-		for _i in range(RunData.count_joker_copies("magnet")):
-			_apply_magnet()
 	# Trickle — rolling counter on RunData. +1 swap per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
 		wave.moves_refunded += RunData.bump_trickle(RunData.count_joker_copies("trickle"), TRICKLE_THRESHOLD)
@@ -3140,6 +3143,7 @@ func _apply_magnet() -> void:
 	var old_type: int = converted.type
 	converted.set_type(most_common)
 	converted.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash (#320)
+	RunData.stat_add("magnet_recolors")
 
 
 # --- Phase 3 super helpers -------------------------------------------------

@@ -106,7 +106,7 @@ func run() -> int:
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
 	_test_magnet_description()
-	_test_magnet_fires_per_group_and_copy()
+	_test_magnet_fires_once_per_swap()
 	_test_shop_offer_tooltip()
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
@@ -5598,12 +5598,12 @@ func _test_blackout_candy() -> void:
 	RunData.joker_slots = saved_slots
 
 
-# Magnet's text says when it really fires (#407): per match group, cascades
-# included, once per copy.
+# Magnet's text says when it really fires (#407, #451): on the swap's own match
+# only, once per copy.
 func _test_magnet_description() -> void:
 	var d: String = str(Jokers.by_id("magnet").description)
-	_check(d.contains("match group") and d.contains("cascades included") and d.contains("most common color")
-			and d.contains("Each copy"), "407: Magnet text names match groups, cascades and copies", d)
+	_check(d.contains("your swap") and d.contains("cascades do not set it off") and d.contains("most common color")
+			and d.contains("Each copy"), "451: Magnet text names the swap, cascades and copies", d)
 	var latin1: bool = true
 	for ch in d:
 		if ch.unicode_at(0) > 0xFF:
@@ -5611,9 +5611,9 @@ func _test_magnet_description() -> void:
 	_check(latin1 and Jokers.copy_note("magnet") == "", "407: Magnet text is Latin-1 and the copy rule is said once")
 
 
-# What the text promises, on the Board itself (#407): a cascade wave with two
-# groups and two copies converts four candies.
-func _test_magnet_fires_per_group_and_copy() -> void:
+# What the text promises, on the Board itself (#451): two copies convert two candies
+# on the swap's own wave, however many groups it has, and none on a cascade wave.
+func _test_magnet_fires_once_per_swap() -> void:
 	var saved_slots: Array = RunData.joker_slots
 	var saved_colors: Array = RunData.joker_colors
 	RunData.joker_slots = ["magnet", "magnet"]
@@ -5625,13 +5625,20 @@ func _test_magnet_fires_per_group_and_copy() -> void:
 		t.set_type(0 if i < 8 else 1)
 		b.grid[i % 7][i / 7] = t
 	var groups: Array = [{"type": 2, "cells": [Vector2i(7, 7)]}, {"type": 3, "cells": [Vector2i(6, 7)]}]
-	b._dispatch_on_match_effects(groups, {"cascade_depth": 2, "moves_refunded": 0})
-	var zeros: int = 0
-	for x in range(7):
-		for y in range(2):
-			if (b.grid[x][y] as Tile).type == 0:
-				zeros += 1
-	_check(zeros == 12, "407: Magnet converts once per match group and per copy, cascades included", str(zeros))
+	var zeros := func() -> int:
+		var n: int = 0
+		for i in range(14):
+			n += 1 if (b.grid[i % 7][i / 7] as Tile).type == 0 else 0
+		return n
+	var own: Dictionary = {"cascade_depth": 0, "moves_refunded": 0}
+	var cascade: Dictionary = {"cascade_depth": 1, "moves_refunded": 0}
+	b._dispatch_on_match_effects(groups, cascade)
+	b._dispatch_on_match_effects_for_joker("magnet", groups, cascade)
+	_check(zeros.call() == 8 and not b._on_match_would_fire("magnet", groups, cascade), "451: Magnet does nothing on a cascade wave, replays included", str(zeros.call()))
+	b._dispatch_on_match_effects(groups, own)
+	_check(zeros.call() == 10 and b._on_match_would_fire("magnet", groups, own), "451: Magnet converts once per copy on the swap's own wave, not per group", str(zeros.call()))
+	b._dispatch_on_match_effects_for_joker("magnet", groups, own)
+	_check(zeros.call() == 12, "451: a replay (Joker Wax, Apprentice, Relay) converts once more per copy", str(zeros.call()))
 	_free_board_tiles(b)
 	b.free()
 	RunData.joker_slots = saved_slots
