@@ -4381,6 +4381,15 @@ func spawn_bomb() -> void:
 	_fresh_bombs[bomb.get_instance_id()] = true
 
 
+# Bombs arriving on a settled board. A bomb can't be matched, so they may take away
+# the last valid move (#454). A bomb placed during a defuse needs no check of its
+# own: the board settles afterwards.
+func spawn_bombs(count: int) -> void:
+	for _i in range(count):
+		spawn_bomb()
+	_resolve_deadlock()
+
+
 # Decrement every bomb timer by 1 and detonate those that hit 0, one after the
 # other. Main awaits this on each move_made, and _commit_move keeps the board busy
 # meanwhile. Returns without waiting when nothing explodes.

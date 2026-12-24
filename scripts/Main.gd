@@ -448,8 +448,7 @@ func _on_move_made() -> void:
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
 			_moves_since_bomb_spawn = 0
-			board.spawn_bomb()
-			board.spawn_bomb()
+			board.spawn_bombs(2)
 	# Hot Cells (#132): every committed swap counts toward the next spawn.
 	# Before the end-of-round branches so the mid-round save holds the new cells.
 	board.on_swap_committed()
@@ -1768,8 +1767,7 @@ func _apply_boss_modifiers() -> void:
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
 			# choke at start. Was a flat 3 — overwhelming at ante 1.
 			var initial_bombs: int = clamp(ante, 1, 3)
-			for _i in range(initial_bombs):
-				board.spawn_bomb()
+			board.spawn_bombs(initial_bombs)
 		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
 			# runs later in _ready and reads win_condition_type, so the initial
