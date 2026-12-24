@@ -787,7 +787,7 @@ func _run_challenge_row() -> Array[String]:
 		fails.append("the measurement does not see a wrapped line")
 	for tier in [1, 2, 3]:
 		# [per-color target, count of every color]; [0, 0] = all six done.
-		for case in [[10, 0], [12, 11], [20, 19], [0, 0]]:
+		for case in [[9, 8], [10, 0], [12, 11], [20, 19], [0, 0]]:
 			RunData.apply_win_condition(RunData.WIN_SCORE)
 			RunData.apply_challenge(RunData.WIN_RAINBOW, tier)
 			RunData.set_win_target(RunData.WIN_RAINBOW, case[0] if case[0] > 0 else 1)
@@ -800,6 +800,14 @@ func _run_challenge_row() -> Array[String]:
 				fails.append("tier %d target %d count %d: %d lines, %d x %d in %s" % [tier, case[0], case[1], label.get_line_count(), label.get_content_width(), label.get_content_height(), label.size])
 			else:
 				print("      challenge row tier %d target %d count %d: width %d of %d" % [tier, case[0], case[1], label.get_content_width(), int(label.size.x)])
+	# As a boss objective the six chips sit in the taller goal row, as icons
+	# and counts with no tag left in the text.
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	main._refresh_ui(0)
+	await tree.process_frame
+	var goal: RichTextLabel = main._win_label(RunData.WIN_RAINBOW)
+	if not goal.visible or goal.get_parsed_text().contains("[") or goal.get_line_count() > 2 or goal.get_content_height() > goal.size.y:
+		fails.append("boss rainbow row: %d lines, %d high, reads '%s'" % [goal.get_line_count(), goal.get_content_height(), goal.get_parsed_text()])
 	main.free()
 	RunData.start_new_run()
 	return fails

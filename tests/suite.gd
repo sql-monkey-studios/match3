@@ -771,11 +771,11 @@ func _test_challenges() -> void:
 	RunData.bump_rainbow_color(0)
 	var icon: String = "[img=15]res://assets/icons/candies/%s.svg[/img]"
 	var chips: String = "%s1 %s0 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "square", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
-	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] x2 " + chips), "challenge: rainbow shows progress per color with icons", RunData.challenge_hud_text())
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] 2 each: " + chips), "challenge: rainbow shows progress per color with icons", RunData.challenge_hud_text())
 	RunData.bump_rainbow_color(1)
 	RunData.bump_rainbow_color(1)
 	chips = "%s1 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
-	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] x2 " + chips), "challenge: a finished rainbow color drops off", RunData.challenge_hud_text())
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] 2 each: " + chips), "challenge: a finished rainbow color drops off", RunData.challenge_hud_text())
 	for c in range(6):
 		RunData.bump_rainbow_color(c)
 		RunData.bump_rainbow_color(c)
@@ -865,7 +865,7 @@ const OLD_HUD: Dictionary = {
 	"defuse_bombs": {"target": 6, "hud": ["[color=accent_red][B][/color] Defused  0 / 6", "[color=accent_red][B][/color] Defused  5 / 6", "[color=accent_red][B][/color] Defused  6 / 6 [x]"]},
 	"jelly": {"target": 14, "hud": ["[color=accent_blue]Jelly[/color]  0 / 14", "[color=accent_blue]Jelly[/color]  13 / 14", "[color=accent_blue]Jelly[/color]  14 / 14 [x]"]},
 	"long_match": {"target": 5, "hud": ["[color=accent_green]Long Matches[/color]  0 / 5", "[color=accent_green]Long Matches[/color]  4 / 5", "[color=accent_green]Long Matches[/color]  5 / 5 [x]"]},
-	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 0/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 0/4[/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] 3/4[/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] 3/4[/nobr]", "[color=accent_green]Rainbow complete [x][/color]"]},
+	"rainbow": {"target": 4, "hud": ["[img=18]res://assets/icons/candies/circle.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/square.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/triangle.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/diamond.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/cross.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/hexagon.svg[/img]\u00a00/4", "[img=18]res://assets/icons/candies/circle.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/square.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/triangle.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/diamond.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/cross.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/hexagon.svg[/img]\u00a03/4", "[color=accent_green]Rainbow complete [x][/color]"]},
 	"super_activation": {"target": 4, "hud": ["[color=gold_text]Supers[/color]  0 / 4", "[color=gold_text]Supers[/color]  3 / 4", "[color=gold_text]Supers[/color]  4 / 4 [x]"]},
 	"wave_score": {"target": 225, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 225", "[color=accent_orange]Best Wave[/color]  224 / 225", "[color=accent_orange]Best Wave[/color]  225 / 225 [x]"]},
 }

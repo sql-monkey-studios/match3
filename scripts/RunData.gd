@@ -1035,11 +1035,11 @@ func win_hud_text(type: String) -> String:
 			return "%s  %d / %d%s" % [GameUI.shape_icon_bbcode(win_color(), 22), progress, target, check]
 		"rainbow":
 			# Per-color tally. Completed colors (count >= k) drop off the list so
-			# the HUD only shows what's left. Each chip is [nobr] so a tight panel
-			# can't split "4/4" from its checkmark mid-cell.
+			# the HUD only shows what's left. A no-break space keeps each icon
+			# with its count (Godot has no [nobr] tag: it printed as text).
 			var parts: Array = []
 			for left in _rainbow_short_colors(type):
-				parts.append("[nobr]%s %d/%d[/nobr]" % [
+				parts.append("%s\u00a0%d/%d" % [
 					GameUI.shape_icon_bbcode(left[0], 18), left[1], target])
 			if parts.is_empty():
 				return AeroTheme.tint("[color=accent_green]Rainbow complete [x][/color]")
@@ -1290,7 +1290,7 @@ func challenge_hud_text() -> String:
 			var chips: Array = []
 			for left in _rainbow_short_colors(challenge_type):
 				chips.append("%s%d" % [GameUI.shape_icon_bbcode(left[0], 15), left[1]])
-			var rest: String = "Rainbow  all 6 colors done [x]" if chips.is_empty() else "x%d %s" % [target, " ".join(chips)]
+			var rest: String = "Rainbow  all 6 colors done [x]" if chips.is_empty() else "%s %s" % ["%d each:" % target if target < 10 else "x%d" % target, " ".join(chips)]
 			return AeroTheme.tint("[color=gold_text]%s[/color] %s" % [tier_name, rest])
 	var check: String = " [x]" if progress >= target else ""
 	return AeroTheme.tint("[color=gold_text]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check])
