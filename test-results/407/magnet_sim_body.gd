@@ -113,8 +113,8 @@ func _report_files(paths: PackedStringArray) -> void:
 	print("vs none = paired per-seed score difference. target% = rounds whose final score reached the normal target.")
 	print("Limits: greedy one-swap-ahead player (most cells matched now); one joker type per loadout, no shape")
 	print("jokers, supers, consumables, bosses or challenges; every swap is played (cap %d)." % SWAP_CAP)
-	print("'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet; the shop never sells a")
-	print("second Magnet. Lone Wolf is shown at its best (no other joker). Joker Wax, Apprentice and Relay replays")
+	print("'2copies' is Magnet plus a Mirror (55 + 120 gold, two slots) or a Polished Magnet. The shop does not sell a")
+	print("second Magnet yet (#285 will). Lone Wolf is shown at its best (no other joker). Joker Wax, Apprentice and Relay replays")
 	print("of Magnet are not measured. A planning human may gain more or less than this player does.")
 
 
