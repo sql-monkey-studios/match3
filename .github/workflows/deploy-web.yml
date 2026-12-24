@@ -1,5 +1,5 @@
 # Every push to main publishes the browser, Windows and macOS builds to itch.io,
-# except a push that changes only docs.
+# except a push that changes only docs (tools/ci_build_needed.sh).
 # A PR that changes how the game is exported builds all three without publishing.
 name: Deploy to itch.io
 
@@ -7,22 +7,38 @@ on:
   push:
     branches:
       - main
-    # Nothing here is exported or read by the game, so it cannot change a build.
-    paths-ignore:
-      - '**.md'
-      - docs/**
-      - changelog.d/**
-      - test-results/**
   pull_request:
     paths:
       - export_presets.cfg
       - project.godot
       - tools/fetch_call_recorder.sh
+      - tools/ci_build_needed.sh
       - .github/workflows/deploy-web.yml
       - .github/actions/**
 
 jobs:
+  # A push of docs only builds nothing. The build jobs run unless this job says
+  # build=false, so a pull request, or a failure here, still builds.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Did anything buildable change?
+        id: diff
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash tools/ci_build_needed.sh "$BEFORE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
   export-and-deploy:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.6.2
@@ -54,6 +70,8 @@ jobs:
   # itch.io tags an upload's platform from its channel name.
   desktop:
     name: desktop (${{ matrix.channel }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.6.2
