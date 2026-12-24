@@ -790,10 +790,10 @@ func _run_cotton_routes() -> Array[String]:
 	var swap: Callable = func(main: Node):
 		main.board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
 	var cherry_pick: Callable = func(main: Node, cell: Vector2i):
-		main.cherry_pick_button.pressed.emit()
+		main.item_button("cherry_pick").pressed.emit()
 		main.board._handle_cherry_pick_click(cell)
 	var barrel_roll: Callable = func(main: Node):
-		main.barrel_roll_button.pressed.emit()
+		main.item_button("barrel_roll").pressed.emit()
 		main.board._handle_barrel_roll_click(Vector2i(0, 3))   # pushes (0,4) off the left edge
 	var fails: Array[String] = []
 	fails.append_array(await _cotton_case("Cherry Pick", Vector2i(3, 4), cherry_pick.bind(Vector2i(3, 4))))
