@@ -284,6 +284,7 @@ func run() -> int:
 		_report("call_hooks", "round_start, boss, round_end and the three buys reach the call link", hook_fails)
 		_report("play_on", "past the Score goal an open challenge keeps the round going; every way out is a win", await _run_play_on())
 		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
+		_report("item_buttons", "Item buttons keep their texts, and the round screen never shows old values (#462)", await _run_item_buttons())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
@@ -884,10 +885,10 @@ func _run_cotton_routes() -> Array[String]:
 	var swap: Callable = func(main: Node):
 		main.board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
 	var cherry_pick: Callable = func(main: Node, cell: Vector2i):
-		main.cherry_pick_button.pressed.emit()
+		main.item_button("cherry_pick").pressed.emit()
 		main.board._handle_cherry_pick_click(cell)
 	var barrel_roll: Callable = func(main: Node):
-		main.barrel_roll_button.pressed.emit()
+		main.item_button("barrel_roll").pressed.emit()
 		main.board._handle_barrel_roll_click(Vector2i(0, 3))   # pushes (0,4) off the left edge
 	var fails: Array[String] = []
 	fails.append_array(await _cotton_case("Cherry Pick", Vector2i(3, 4), cherry_pick.bind(Vector2i(3, 4))))
@@ -1304,9 +1305,7 @@ func _run_seed_hud() -> Array[String]:
 
 # The HUD button that uses consumable `id`; null when Main has none.
 func _consumable_button(main: Node, id: String) -> Button:
-	if id.begins_with("seed_packet_"):
-		return main.seed_packet_buttons.get(id.trim_prefix("seed_packet_"))
-	return main.get("%s_button" % id)
+	return main.item_button(id)
 
 
 # Every joker (and its Negative variant), item and voucher whose text does not fit
@@ -2283,13 +2282,113 @@ func _won_problems(main: Node, label: String, gold: int, paid_challenge: bool) -
 	return fails
 
 
+# --- item_buttons (#462) -------------------------------------------------------
+# What each item button says when two are owned and when one is armed, then the
+# three displays that used to go stale.
+func _run_item_buttons() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["lone_wolf"], "challenge": {}})
+	var board: Board = main.board
+	var arm := func(kind: String) -> void: board._armed_consumable = kind
+	# id, text with two owned, how it is armed, armed text, armed button disabled
+	var rows: Array = [
+		["score_burst", "Use Score Burst (×2)"],
+		["cherry_pick", "Cherry Pick (2)", arm.bind("cherry_pick"), "Cherry Pick Armed!", true],
+		["super_cherry_pick", "Super Cherry Pick (2)", arm.bind("super_cherry_pick"), "Super Cherry Pick Armed!", true],
+		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", true],
+		["chromatic_bomb", "Chromatic Bomb (2)"],
+		["reshuffle", "Re-shuffle (2)"],
+		["wildcard_candy", "Wildcard Candy (2)", board.arm_wildcard_candy, "Place 3 candies", false],
+		["mystery_box", "Mystery Box (2)"],
+		["detonator", "Detonator (2)", arm.bind("detonator"), "Detonator: click target", false],
+		["color_convert", "Color Convert (2)", board.arm_color_convert.bind(0), "Color Convert: click a tile", false],
+		["sugar_rush", "Use Sugar Rush (×2)"],
+		["sticky_candy", "Sticky Candy (2)", func(): RunData.sticky_candy_armed = true, "Sticky: ARMED", true],
+		["swap_anywhere", "Swap Anywhere (2)", arm.bind("swap_anywhere"), "Swap Anywhere Armed!", true],
+		["sugar_crusher", "Sugar Crusher (2)", arm.bind("sugar_crusher"), "Sugar Crusher Armed!", true],
+		["joker_wax", "Joker Wax (2)", func(): RunData.wax_joker_id = "lone_wolf", "Wax: armed", true],
+		["gravity_wedge", "Gravity Wedge (2)", func(): RunData.gravity_wedge_armed = true, "Gravity Wedge: ARMED", true],
+		["seed_packet_common", "Seed Packet (common) (2)", arm.bind("seed_packet_common"), "Seed Packet (common) Armed!", true],
+		["seed_packet_uncommon", "Seed Packet (uncommon) (2)", arm.bind("seed_packet_uncommon"), "Seed Packet (uncommon) Armed!", true],
+		["seed_packet_rare", "Seed Packet (rare) (2)", arm.bind("seed_packet_rare"), "Seed Packet (rare) Armed!", true],
+		["joker_polish", "Joker Polish (2)", func(): RunData.polished_joker_id = "lone_wolf", "Polish: active (×2 left)", true],
+	]
+	for it in Items.catalog():
+		if it.category == "consumable" and not rows.any(func(r): return r[0] == it.id):
+			fails.append("%s: a consumable without a row in this check" % it.id)
+	for row in rows:
+		var id: String = row[0]
+		var button: Button = _consumable_button(main, id)
+		if button == null:
+			fails.append("%s: no button" % id)
+			continue
+		RunData.consumables = []
+		main._refresh_ui(0)
+		if button.visible:
+			fails.append("%s: shown with none owned" % id)
+		RunData.consumables = [id, id]
+		main._refresh_ui(0)
+		if not button.visible or button.disabled or button.text != row[1]:
+			fails.append("%s: shown %s, disabled %s, '%s', want '%s'" % [id, button.visible, button.disabled, button.text, row[1]])
+		if row.size() > 2:
+			row[2].call()
+			main._refresh_ui(0)
+			if not button.visible or button.disabled != row[4] or button.text != row[3]:
+				fails.append("%s armed: shown %s, disabled %s, '%s', want '%s'" % [id, button.visible, button.disabled, button.text, row[3]])
+			board._armed_consumable = ""
+			RunData.sticky_candy_armed = false
+			RunData.gravity_wedge_armed = false
+			RunData.wax_joker_id = ""
+			RunData.polished_joker_id = ""
+
+	# Selling the polished joker frees the Polish button and its line in the list.
+	RunData.consumables = ["joker_polish"]
+	RunData.polished_joker_id = "lone_wolf"
+	main._refresh_ui(0)
+	main._joker_hud._tooltip_index = 0
+	main._joker_hud._on_sell_pressed()
+	var polish: Button = _consumable_button(main, "joker_polish")
+	if polish.disabled or polish.text != "Joker Polish (1)" or main.left_items_label.text.contains("Polished:"):
+		fails.append("polished joker sold: button '%s' (disabled %s), list '%s'" % [polish.text, polish.disabled, main.left_items_label.text])
+
+	# An item out of a Mystery Box is in Match Stats at once.
+	seed(SEED)
+	RunData.permanent_items.clear()
+	for i in range(100):
+		if not RunData.permanent_items.is_empty():
+			break
+		RunData.consumables = ["mystery_box"]
+		main._refresh_ui(0)
+		_consumable_button(main, "mystery_box").pressed.emit()
+	var shown: String = main.items_label.text
+	main._refresh_items_label()
+	if RunData.permanent_items.is_empty() or main.items_label.text != shown:
+		fails.append("Mystery Box: got %s, Match Stats shows '%s'" % [RunData.permanent_items, shown])
+
+	# Swaps banked by Free Lookahead are in the list, and go when one is used.
+	RunData.consumables = []
+	board._free_move_armed = 1
+	await tree.process_frame
+	await tree.process_frame
+	if not main.left_items_label.text.contains("Banked Swaps: 1"):
+		fails.append("Free Lookahead: the list shows '%s'" % main.left_items_label.text)
+	main.get_node("UI/ConsumableButtons/FreeLookaheadButton").pressed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	if main.left_items_label.text.contains("Banked Swaps"):
+		fails.append("Free Lookahead: the used swap is still listed")
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
 # Presses while candies move, and the board after the round (#415).
 func _run_busy_presses() -> Array[String]:
 	var fails: Array[String] = []
 	var main: Node = await _play_on_main({"items": ["sticky_candy", "gravity_wedge", "score_burst"], "challenge": {}})
 	var board: Board = main.board
 	for id in ["sticky_candy", "gravity_wedge"]:
-		var press: Callable = main._on_sticky_candy_pressed if id == "sticky_candy" else main._on_gravity_wedge_pressed
+		var press: Callable = main.item_button(id).pressed.emit
 		var armed: String = id + "_armed"
 		_play_on_revert(main)
 		if not board.busy:
@@ -2382,11 +2481,11 @@ func _run_play_on() -> Array[String]:
 		fails.append("End round acted while the board was busy")
 	await _play_on_idle(main.board)
 	RunData.moves_remaining = 19
-	main.detonator_button.pressed.emit()
+	main.item_button("detonator").pressed.emit()
 	main.end_round_button.pressed.emit()
 	fails.append_array(_won_problems(main, "End round", 64, false))
-	if main.detonator_button.visible or RunData.count_consumable("detonator") != 1:
-		fails.append("End round: the armed Detonator should be put away unused (shown %s, owned %d)" % [main.detonator_button.visible, RunData.count_consumable("detonator")])
+	if main.item_button("detonator").visible or RunData.count_consumable("detonator") != 1:
+		fails.append("End round: the armed Detonator should be put away unused (shown %s, owned %d)" % [main.item_button("detonator").visible, RunData.count_consumable("detonator")])
 	await _play_on_free(main)
 
 	# AC-3: no challenge, a challenge already done, and a boss round end as before.
@@ -2406,7 +2505,7 @@ func _run_play_on() -> Array[String]:
 
 	# AC-4: Score Burst reaches the goal; Skip Token does nothing while holding.
 	main = await _play_on_main({"items": ["score_burst"]})
-	main.score_burst_button.pressed.emit()
+	main.item_button("score_burst").pressed.emit()
 	fails.append_array(_holding_problems(main, "Score Burst"))
 	main.skip_token_button.pressed.emit()
 	if main.round_over or RunData.skip_tokens_used_this_ante != 0:
@@ -2415,14 +2514,14 @@ func _run_play_on() -> Array[String]:
 	# Score Burst while a matchless swap reverts: no swap follows to show the button.
 	main = await _play_on_main({"items": ["score_burst"]})
 	_play_on_revert(main)
-	main.score_burst_button.pressed.emit()
+	main.item_button("score_burst").pressed.emit()
 	await _play_on_idle(main.board)
 	fails.append_array(_holding_problems(main, "Score Burst mid-revert"))
 	await _play_on_free(main)
 
 	# AC-4: a consumable reaches the goal, and a later one does the challenge.
 	main = await _play_on_main({"items": ["cherry_pick", "color_convert"]})
-	main.cherry_pick_button.pressed.emit()
+	main.item_button("cherry_pick").pressed.emit()
 	main.board._handle_cherry_pick_click(Vector2i(0, 7))
 	await _play_on_idle(main.board)
 	fails.append_array(_holding_problems(main, "Cherry Pick"))
@@ -2486,8 +2585,8 @@ func _run_play_on() -> Array[String]:
 	main = await _play_on_main({"items": ["sugar_rush", "mystery_box"]})
 	await _play_on_swap(main)
 	_play_on_revert(main)
-	main.sugar_rush_button.pressed.emit()
-	main.mystery_box_button.pressed.emit()
+	main.item_button("sugar_rush").pressed.emit()
+	main.item_button("mystery_box").pressed.emit()
 	if RunData.count_consumable("sugar_rush") != 1 or RunData.count_consumable("mystery_box") != 1:
 		fails.append("a consumable was used on a moving board")
 	await _play_on_idle(main.board)
