@@ -1,0 +1,9 @@
+# #440: call-recorder 1.1.0
+
+release sha256 (.sha256 file and the downloaded zip agree): 3d7449744be84d5a895a7d16ff9dbdb4390e9602bca2b057dc568f6d015d3d08
+
+## bash tools/fetch_call_recorder.sh
+call recorder 1.1.0 installed
+
+## godot --headless --path . -s tests/run.gd (Godot 4.6.2, macOS)
+2122 passed, 0 failed
