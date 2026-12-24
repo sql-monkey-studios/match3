@@ -1024,6 +1024,15 @@ func _run_shop_look() -> Array[String]:
 			fails.append("%s: the upgrade tooltip is too wide or off the screen: %s" % [mood, tip_rect])
 		if ThemeDB.get_project_theme().get_stylebox("panel", "TooltipPanel").get("texture") != AeroStyle.sheet_box(mood).texture:
 			fails.append("%s: hover text is not on a solid sheet" % mood)
+		# A joker offer card explains itself on hover, over its labels too (#407).
+		_mouse(InputEventMouseMotion.new(), Vector2.ZERO)
+		await tree.process_frame
+		var offer: Control = shop.cards[0].root
+		var offer_rect: Rect2 = await _hover_tooltip(shop.cards[0].name_label)
+		if offer.tooltip_text == "" or offer_rect.size == Vector2.ZERO:
+			fails.append("%s: hovering a joker offer's name shows no tooltip" % mood)
+		elif offer_rect.size.x > 440.0 or not Rect2(0, 0, 1280, 800).encloses(offer_rect):
+			fails.append("%s: the joker offer tooltip is too wide or off the screen: %s" % [mood, offer_rect])
 		await _close_shop(shop)
 	AeroTheme.set_mood(before)
 	RunData.start_new_run()
