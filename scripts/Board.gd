@@ -219,9 +219,11 @@ var _bombs_detonating: bool = false
 # defused bomb mid-swap does not lose a swap to the swap that placed it.
 var _fresh_bombs: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
+# The round is over (disable()): the board stays busy, whatever was still playing out (#415).
+var closed: bool = false
 var busy: bool = false:
 	set(value):
-		busy = value
+		busy = value or closed
 		# A check asked for mid-action runs as soon as the action ends, before
 		# anything saves.
 		if not busy and _deadlock_recheck_pending:
@@ -1488,6 +1490,7 @@ func is_gravity_wedge_armed() -> bool:
 
 # Called by Main to freeze the board at round end.
 func disable() -> void:
+	closed = true
 	busy = true
 	_armed_consumable = ""   # End round (#387) can come while one waits for its click
 	set_process(false)
