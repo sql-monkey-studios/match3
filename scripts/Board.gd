@@ -157,7 +157,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
-const GARDENER_SEED_CAP: int = 3               # gardener: max seeds on the board at once
+const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -1931,6 +1931,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				# is_wildcard back to true so the super is wild in detection.
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
+		_apply_growth_upgrades(groups)   # Crystallize and Sow (#430)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -2842,6 +2843,38 @@ func _upgrade_chance(copies: int, size: int = 3) -> float:
 	return Upgrades.chance_for_match(copies, size)
 
 
+# One roll of a flat-chance upgrade (#430). Draws no random number without a copy.
+func _flat_upgrade_hits(id: String) -> bool:
+	var copies: int = RunData.upgrade_count(id)
+	if copies <= 0:
+		return false
+	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
+
+
+# Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
+# Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
+# shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
+# Mirror and Relay never touch them.
+func _apply_growth_upgrades(groups: Array) -> void:
+	for g in groups:
+		if _flat_upgrade_hits(Upgrades.UPGRADE_CRYSTALLIZE):
+			var cells: Array = []
+			for x in range(GRID_WIDTH):
+				for y in range(GRID_HEIGHT):
+					cells.append(Vector2i(x, y))
+			cells.shuffle()
+			for c in cells:
+				if spawn_glass(c):   # refuses anything but a plain candy
+					RunData.stat_add("upgrade_glass", 1)
+					if _fx != null:
+						_fx.sparkle(_grid_to_pos(c.x, c.y))
+					break
+		if seeds.size() < GARDENER_SEED_CAP and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
+			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
+			if not free.is_empty() and place_seed(free[randi() % free.size()], SeedData.COMMON):
+				RunData.stat_add("upgrade_seeds", 1)
+
+
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
 # a hit one of its cells (never a super-spawn cell, which survives) becomes a
 # bolt origin even though the candy is not charged. Same random-walk rules and
@@ -3286,7 +3319,12 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = []) -> Array:
 				touched[nc] = true
 	var broken: Array = []
 	for c in touched.keys():
-		if (_stone_at(c) as Tile).hit_stone():
+		var stone: Tile = _stone_at(c) as Tile
+		var gone: bool = stone.hit_stone()
+		if not gone and _flat_upgrade_hits(Upgrades.UPGRADE_PICKAXE):   # this hit counts twice (#430)
+			gone = stone.hit_stone()
+			RunData.stat_add("stone_double_hits", 1)
+		if gone:
 			broken.append(c)
 	return broken
 

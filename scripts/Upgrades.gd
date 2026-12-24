@@ -23,12 +23,17 @@ const UPGRADE_CHAIN_LENGTH: String = "chain_length"
 # Fork (#188) and Charge Rate (#189).
 const UPGRADE_FORK: String = "fork"
 const UPGRADE_CHARGE_RATE: String = "charge_rate"
+# Glass, seeds and stones (#430). Names are placeholders.
+const UPGRADE_CRYSTALLIZE: String = "crystallize"
+const UPGRADE_SOW: String = "sow"
+const UPGRADE_PICKAXE: String = "pickaxe"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
 const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_interval()
 const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by id (#132)
 const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning boosters (#187)
+const KIND_FLAT_CHANCE: String = "flat_chance"  # own odds, match length ignored, see flat_chance() (#430)
 
 const BASE_COST: int = 30
 # #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
@@ -69,6 +74,13 @@ const FORK_MAX_COPIES: int = 4
 # candy per copy at round start, max 10 copies.
 const CHARGE_RATE_PER_COPY: float = 0.03
 const CHARGE_RATE_MAX_COPIES: int = 10
+# Crystallize, Sow and Pickaxe (#430): [first copy, each extra copy], capped at CHANCE_CAP.
+const FLAT_CHANCES: Dictionary = {   # @balance: start low, tune after playtest
+	UPGRADE_CRYSTALLIZE: [0.10, 0.05],
+	UPGRADE_SOW: [0.10, 0.05],
+	UPGRADE_PICKAXE: [0.20, 0.10],
+}
+const STONEMASON_JOKER: String = "stonemason"
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -155,6 +167,28 @@ static func _build_catalog() -> Array:
 			"base_cost": CHARGE_RATE_COST,
 			"description": "Charger: refills are 3% more likely per copy to arrive charged, and each copy charges 1 random candy when a round starts.",
 		},
+		{
+			"id": UPGRADE_CRYSTALLIZE,
+			"name": "Crystallize",
+			"kind": KIND_FLAT_CHANCE,
+			"per": "match",
+			"description": "Each match has a chance to turn a random candy on the board into glass. Glass scores double and shatters into shards that pop its neighbours.",
+		},
+		{
+			"id": UPGRADE_SOW,
+			"name": "Sow",
+			"kind": KIND_FLAT_CHANCE,
+			"per": "match",
+			"description": "Each match has a chance to plant a common seed in one of its cells, while fewer than 3 seeds are on the board. Matches next to a seed grow it until it hatches.",
+		},
+		{
+			"id": UPGRADE_PICKAXE,
+			"name": "Pickaxe",
+			"kind": KIND_FLAT_CHANCE,
+			"per": "hit",
+			"requires_joker": STONEMASON_JOKER,
+			"description": "Stonemason: each hit on a stone has a chance to count twice.",
+		},
 	]
 
 
@@ -192,6 +226,14 @@ static func chance_for_match(copies: int, size: int) -> float:
 	if size == 4:
 		return maxf(p, CHANCE_FLOOR_4)
 	return p
+
+
+# Chance (0..1) of a flat-chance upgrade (#430) with `copies` owned.
+static func flat_chance(id: String, copies: int) -> float:
+	if copies <= 0 or not FLAT_CHANCES.has(id):
+		return 0.0
+	var odds: Array = FLAT_CHANCES[id]
+	return minf(CHANCE_CAP, float(odds[0]) + float(odds[1]) * float(copies - 1))
 
 
 # Blast chance (0..1) for a match group on a cascade wave (#314): a quarter of the
@@ -320,6 +362,11 @@ static func status_line(id: String, owned: int) -> String:
 		if chance(owned + 1) <= chance(owned):
 			return "Owned: %d · %s per match (max)" % [owned, _pct(chance(owned))]
 		return "Owned: %d · %s per match (next: %s)" % [owned, _pct(chance(owned)), _pct(chance(owned + 1))]
+	if u.get("kind", "") == KIND_FLAT_CHANCE:
+		var now: String = "Owned: %d · %s per %s" % [owned, _pct(flat_chance(id, owned)), u.per]
+		if flat_chance(id, owned + 1) <= flat_chance(id, owned):
+			return now + " (max)"
+		return now + " (next: %s)" % _pct(flat_chance(id, owned + 1))
 	if u.get("kind", "") == KIND_EVERY_NTH:
 		if owned <= 0:
 			return "Owned: 0 · next: every %d matches" % spark_interval(1)
