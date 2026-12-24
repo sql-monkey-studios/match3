@@ -231,7 +231,6 @@ func _run_start_board() -> Array[String]:
 	var fails: Array[String] = []
 	var bad: Array = []
 	for i in range(40):
-		seed(SEED + i)
 		RunData.start_new_run()
 		Scenarios.set_round(3)
 		RunData.clear_saved_round_state()
@@ -247,10 +246,10 @@ func _run_start_board() -> Array[String]:
 			waited += 1
 			idle = idle + 1 if not board.busy else 0
 		if RunData.blackout_color < 0 or board.busy:
-			bad.append("seed %d: not a settled Blackout round" % i)
+			bad.append("run %d: not a settled Blackout round" % i)
 		var matched: Array = BoardMatcher.find_all_matches(board.grid)
 		if not matched.is_empty():
-			bad.append("seed %d: ready match at %s" % [i, str(matched)])
+			bad.append("run %d: ready match at %s" % [i, str(matched)])
 		main.queue_free()
 		await tree.process_frame
 	if not bad.is_empty():
