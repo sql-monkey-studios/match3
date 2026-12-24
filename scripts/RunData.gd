@@ -517,12 +517,12 @@ const WAVE_SCORE_MIN_ANTE: int = 4
 const WIN_CONDITIONS: Dictionary = {
 	WIN_SCORE: {
 		"label": "Score", "mode": "sum",
-		"explain": "Score {t} points this round. Every candy you clear adds points, including ones cleared by chain reactions (new matches made by falling candies), special effects and items.",
+		"explain": "Score {t} points this round. Every candy you clear adds points, including ones cleared by chain reactions (new matches made by falling candies), special effects and items. Candies a Void removes score nothing.",
 		"target": {"kind": "score_frac", "frac": 1.0, "round_ramp": true},
 	},
 	WIN_COLLECT_COLOR: {
 		"label": "Collect Color", "mode": "sum",
-		"explain": "Collect {t} {c} candies this round. Every {c} candy cleared counts: in your matches, in chain reactions, or blown up by a special effect or item.",
+		"explain": "Collect {t} {c} candies this round. Every {c} candy cleared counts: in your matches, in chain reactions, or blown up by a special effect or item. Ones a Void removes do not.",
 		"target": {"kind": "linear", "base": BASE_TARGET_COLOR_TILES, "per_ante": TARGET_COLOR_TILES_PER_ANTE},
 		"hud_kind": "color", "hud_node": "ColorProgressLabel",
 		"card_name": "{icon} Collect", "card_goal": "Collect {t} {c} tiles",
@@ -546,7 +546,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_JELLY: {
 		"label": "Jelly", "mode": "sum",
-		"explain": "Remove {t} layers of jelly. Clearing a candy on a jelly square, by a match, blast or item, removes one layer. Some squares have more than one.",
+		"explain": "Remove {t} layers of jelly. Clearing a candy on a jelly square, by a match, blast or item, removes one layer (lightning bolts do not). Some squares may have more than one.",
 		"target": {"kind": "linear", "base": BASE_JELLY_COUNT, "per_ante": JELLY_PER_ANTE},
 		"hud": "[color=accent_blue]Jelly[/color]", "hud_node": "JellyProgressLabel",
 		"card_name": "Jelly", "card_goal": "Clear {t} jelly cells",
@@ -567,7 +567,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_CASCADE_CHAIN: {
 		"label": "Cascade Chain", "mode": "sum",
-		"explain": "Set off {t} chain reactions this round. Each time falling candies make a new match by themselves counts 1, even if several matches land at once. The match from your own swap does not count.",
+		"explain": "Set off {t} chain reactions this round. Each time falling candies make a new match by themselves counts 1, even if several matches land at once. The match from your own swap, or the first one after using an item, does not count.",
 		"target": {"kind": "linear", "base": BASE_CASCADE_EVENTS, "per_ante": CASCADE_EVENTS_PER_ANTE},
 		"hud": "[color=accent_blue]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
 		"on_score": true, "needs_target": true,
@@ -580,7 +580,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_SUPER_ACTIVATION: {
 		"label": "Super Activation", "mode": "sum",
-		"explain": "Set off {t} super candies this round. A super candy is the glowing candy a special match leaves behind when you own a Joker for that shape. It counts whether you match it or a blast hits it.",
+		"explain": "Set off {t} super candies this round. A super candy is the glowing candy a special match leaves behind when you own a Joker for that shape. It counts each time one is set off, by your match or a blast. Ones removed by Sugar Crusher, Detonator or a Void are not set off.",
 		"target": {"kind": "linear", "base": BASE_SUPER_ACTIVATIONS, "per_ante": SUPER_ACTIVATIONS_PER_ANTE},
 		"hud": "[color=gold_text]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
 		"on_score": true, "needs_target": true,
@@ -606,7 +606,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_RAINBOW: {
 		"label": "Rainbow", "mode": "rainbow",
-		"explain": "Clear each of the 6 colors {t} times this round. A color gets 1 each time any of its candies are cleared by a match or its effects, so two matches of one color at the same moment count once. Candies popped directly by an item do not count.",
+		"explain": "Clear each of the 6 colors {t} times this round. A color gets 1 each time any of its candies are cleared by a match or its effects, so two matches of one color at the same moment count once. Candies popped directly by an item or removed by a Void do not count.",
 		"target": {"kind": "linear", "base": BASE_RAINBOW_PER_COLOR, "per_ante": RAINBOW_PER_COLOR_PER_ANTE},
 		"hud_kind": "rainbow", "hud_node": "RainbowProgressLabel",
 		"on_score": true, "needs_target": true,
@@ -619,7 +619,7 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_WAVE_SCORE: {
 		"label": "Wave Score", "mode": "max",
-		"explain": "Score {t} points from one clear. Only candies cleared at the same moment add up; each chain reaction after it starts again from zero. Your best one this round is shown.",
+		"explain": "Score {t} points from one clear. Only candies cleared at the same moment add up; each chain reaction after it starts again from zero, and candies popped directly by an item do not count. Your best one this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.25, "round_ramp": false},
 		"hud": "[color=accent_orange]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
 		"on_score": true, "needs_target": true,
@@ -647,7 +647,7 @@ const WIN_CONDITIONS: Dictionary = {
 	# generic "Round N - score / target" fallback (preserved by the #89 refactor).
 	WIN_CASCADE_SCORE: {
 		"label": "Cascade Score", "mode": "max",
-		"explain": "Score {t} points in one swap: your match plus every chain reaction it sets off, added together. It does not carry over to the next swap. Your best this round is shown.",
+		"explain": "Score {t} points in one swap: your match plus every chain reaction it sets off, added together. It does not carry over to the next swap, and candies popped directly by an item do not count. Your best this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.50, "round_ramp": false},
 		"hud": "[color=accent_green]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
 		"on_score": true, "needs_target": true,
