@@ -194,3 +194,25 @@ Source: decision D67 on #342 (agage-JG). It replaces the ticket body where they 
 - **Unchanged (#317, #387, #389):** tiers, rewards and targets stay; a missed challenge costs nothing, and the round plays on past the Score goal while a challenge is open.
 
 Plan and risks: `docs/plans/342-ante-rounds.md`.
+
+## Grill round 7: 2026-12-24, upgrade builds (Austin)
+
+Source: grill session with Austin, after #430 added Crystallize, Sow and Pickaxe. Tickets, in build order: #482 stones, #483 seeds, #484 glass, #485 starters, #486 later boosters.
+
+- **Q89 Goal:** the Upgrades row should give runs something to build toward. Austin: "we need to get identities in the game so that there is something to build towards. Lightning I think is pretty fleshed out. I wish we could get more things similar to that."
+- **Q90 Defaults:** 8 was the target; the four starters picked in Q92 make it 9 (Blast, Spark, Lightning, Crystallize, Sow, stones, jelly, color, super).
+- **Q91 Row:** stays at 3 cards and fully random (keeps Q60). No reserved card for starters or boosters.
+- **Q92 Build shape:** each build has a default starter upgrade that opens its boosters. New starters: stones, jelly, color, super candies. Boosters first for stones, seeds and glass.
+- **Q93 Unlock rule:** the starter or a joker that makes that tile opens the boosters. Pickaxe follows this too, so it no longer needs Stonemason specifically.
+- **Q94 Seed boosters:** Harvest (hatches score, growing over the run), Rich Soil (chance of rarer seeds), Rainfall (1 less watering), Bigger Garden (1 more seed on the board).
+- **Q95 Jokers from seeds:** "should be extremely rare": 5% of rare seeds, down from 30%, Seed Packets included.
+- **Q96 Stone impact:** every stone that falls 2 or more cells slams down and breaks random pieces around it, 1 per cell fallen. At most 6 impacts per swap. Austin's idea, instead of shrapnel, which was too close to glass.
+- **Q97 Stone starter and boosters:** the starter turns a candy into a stone every 8th match. Boosters: Heavy Stones (1 more break per impact), Dense Ore (broken stones score, tougher ones more), Rockslide (more stones), Bedrock (start each round with stones).
+- **Q98 Glass boosters:** Fine Crystal (+0.5x glass score), Refraction (a shard can turn a candy into glass), Chain Limit (2 more shatters per move per copy, on top of Q78's 10). Shard Seeker stays an item.
+- **Q99 Jelly starter:** a weaker Jelly Farmer: 10% chance per match to lay jelly, +5% per copy.
+- **Q100 Color starter:** the color is printed on the card. Once a copy is owned that color shows up more often, "but other colors can still show up to lean into multiple candies if wanted."
+- **Q101 Super starter:** start each round with a super on the board, or a wildcard while no super joker is owned.
+- **Q102 Prices:** starters 30g, boosters 45g, build multipliers (Heavy Stones, Refraction, Chain Limit) 90g; still +50% per copy owned.
+- **Q103 Order:** stones, seeds, glass, then the jelly, color and super starters, one ticket and PR each, so each can be played before the next. Boosters for jelly, color and super get their own grill after that.
+
+Names are placeholders. Every number not listed here is the hive's starting value, marked as such on its ticket.
