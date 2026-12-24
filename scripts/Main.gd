@@ -193,7 +193,6 @@ func _ready() -> void:
 	board.detonator_used.connect(_on_consumable_used)
 	board.color_convert_used.connect(_on_consumable_used)
 	# Tommy's items pack signals
-	board.sugar_rush_used.connect(_on_consumable_used)
 	board.sticky_candy_used.connect(_on_sticky_candy_used)
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
@@ -396,6 +395,7 @@ func _on_move_made() -> void:
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
 	RunData.moves_remaining = maxi(RunData.moves_remaining - 1, 0)   # Reckless costs 2
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
+	_refresh_item_buttons()   # a swap uses up a Sugar Rush charge (#457)
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
 			and RunData.gold > 0 and _gold_drain_this_round < GOLD_DRAIN_ROUND_CAP:

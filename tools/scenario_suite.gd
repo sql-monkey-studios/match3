@@ -2283,6 +2283,26 @@ func _run_item_buttons() -> Array[String]:
 	if main.left_items_label.text.contains("Banked Swaps"):
 		fails.append("Free Lookahead: the used swap is still listed")
 	await _play_on_free(main)
+
+	# One Sugar Rush lasts three matching swaps, counted down in the list, and the
+	# other copy is still there to use after them (#457).
+	main = await _play_on_main({"items": ["sugar_rush", "sugar_rush"]})
+	var rush: Button = main.item_button("sugar_rush")
+	rush.pressed.emit()
+	for left in [3, 2, 1, 0]:
+		if left < 3:
+			await _play_on_swap(main)
+			await _play_on_idle(main.board)
+		var listed: String = main.left_items_label.text
+		var counter_ok: bool = listed.contains("Sugar Rush ×%d[" % left) if left > 0 else not listed.contains("Sugar Rush ×")
+		if RunData.sugar_rush_charges != left or RunData.count_consumable("sugar_rush") != 1 or not counter_ok \
+				or rush.visible != (left == 0):
+			fails.append("Sugar Rush with %d left: %d charges, %d owned, button shown %s, list '%s'" % [left,
+					RunData.sugar_rush_charges, RunData.count_consumable("sugar_rush"), rush.visible, listed])
+	rush.pressed.emit()
+	if RunData.sugar_rush_charges != 3 or RunData.count_consumable("sugar_rush") != 0:
+		fails.append("second Sugar Rush: %d charges, %d owned, want 3 and 0" % [RunData.sugar_rush_charges, RunData.count_consumable("sugar_rush")])
+	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
 

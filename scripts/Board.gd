@@ -73,7 +73,6 @@ signal detonator_used
 # Color Convert: emitted after a successful conversion + any cascade resolution.
 signal color_convert_used
 # --- Tommy's items pack signals ---
-signal sugar_rush_used
 signal sticky_candy_used
 signal swap_anywhere_used
 signal sugar_crusher_used
@@ -875,13 +874,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			await _paint_after_swap()
 		# Sugar Rush: consume one charge on each successful swap.
 		if RunData.sugar_rush_charges > 0:
-			RunData.sugar_rush_charges -= 1
-			if RunData.sugar_rush_charges <= 0:
-				# Stacked purchases leave multiple consumable entries (each adds
-				# +3 charges). Drain them all when charges hit 0 so orphan
-				# entries don't linger in the inventory doing nothing.
-				while RunData.consume("sugar_rush"):
-					pass
+			RunData.sugar_rush_charges -= 1   # the HUD follows in Main._on_move_made
 		# Free Lookahead: if the player manually armed a free swap, refund the move.
 		var swap_refunded: bool = false
 		if _free_swap_queued:
