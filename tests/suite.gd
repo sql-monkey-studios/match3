@@ -104,6 +104,9 @@ func run() -> int:
 	_test_shuffle_no_ready_match()
 	_test_blackout_candy()
 	_test_magnet_convert_animation()
+	_test_magnet_description()
+	_test_magnet_fires_per_group_and_copy()
+	_test_shop_offer_tooltip()
 	_test_dynamic_music()
 	_test_scenario_stats_survive_round_end()
 	_test_joker_hud_bonus_slots_wired()
@@ -5424,6 +5427,102 @@ func _test_blackout_candy() -> void:
 	bt.free()
 	ot.free()
 	RunData.blackout_color = saved_blackout
+	RunData.joker_slots = saved_slots
+
+
+# Magnet's text says when it really fires (#407): per match group, cascades
+# included, once per copy.
+func _test_magnet_description() -> void:
+	var d: String = str(Jokers.by_id("magnet").description)
+	_check(d.contains("match group") and d.contains("cascades included") and d.contains("most common color")
+			and d.contains("Each copy"), "407: Magnet text names match groups, cascades and copies", d)
+	var latin1: bool = true
+	for ch in d:
+		if ch.unicode_at(0) > 0xFF:
+			latin1 = false
+	_check(latin1 and Jokers.copy_note("magnet") == "", "407: Magnet text is Latin-1 and the copy rule is said once")
+
+
+# What the text promises, on the Board itself (#407): a cascade wave with two
+# groups and two copies converts four candies.
+func _test_magnet_fires_per_group_and_copy() -> void:
+	var saved_slots: Array = RunData.joker_slots
+	var saved_colors: Array = RunData.joker_colors
+	RunData.joker_slots = ["magnet", "magnet"]
+	RunData.joker_colors = [-1, -1]
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for i in range(14):
+		var t: Tile = Tile.new()
+		t.set_type(0 if i < 8 else 1)
+		b.grid[i % 7][i / 7] = t
+	var groups: Array = [{"type": 2, "cells": [Vector2i(7, 7)]}, {"type": 3, "cells": [Vector2i(6, 7)]}]
+	b._dispatch_on_match_effects(groups, {"cascade_depth": 2, "moves_refunded": 0})
+	var zeros: int = 0
+	for x in range(7):
+		for y in range(2):
+			if (b.grid[x][y] as Tile).type == 0:
+				zeros += 1
+	_check(zeros == 12, "407: Magnet converts once per match group and per copy, cascades included", str(zeros))
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = saved_slots
+	RunData.joker_colors = saved_colors
+
+
+# Shop joker offer cards show the name and full text on hover (#407).
+func _test_shop_offer_tooltip() -> void:
+	var saved_slots: Array = RunData.joker_slots.duplicate()
+	RunData.joker_slots = []
+	var shop: Control = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	var card: Dictionary = shop._card_refs(shop.get_node("Card1"))
+	shop.cards = [card]
+	var root: Panel = card.root
+
+	var magnet: Dictionary = Jokers.by_id("magnet").duplicate(true)
+	var plain: String = "Magnet\n" + str(magnet.description)
+	shop.current_offers = [magnet]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == plain, "407: joker offer card tooltip is the name and full text", root.tooltip_text)
+
+	var negative: Dictionary = magnet.duplicate(true)
+	negative["is_negative"] = true
+	shop.current_offers = [negative]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == plain + "\n\nNegative: +1 joker slot",
+			"407: a Negative offer's tooltip adds the slot line without BBCode", root.tooltip_text)
+
+	shop.current_offers = [{}]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == "", "407: a sold-out card keeps no joker tooltip", root.tooltip_text)
+
+	shop.current_offers = [magnet]
+	shop._refresh_card(0)
+	shop.current_offers = [Items.catalog()[0].duplicate(true)]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == "", "407: an item offer keeps no joker tooltip", root.tooltip_text)
+
+	var every_ok: bool = true
+	for j in Jokers.catalog():
+		shop.current_offers = [j.duplicate(true)]
+		shop._refresh_card(0)
+		var tip: String = root.tooltip_text
+		# begins_with: the name, the description and, for some jokers, a copy note.
+		if not tip.begins_with(str(j.name) + "\n" + Jokers.with_copy_note(j.id, str(j.description))) or tip.contains("[/"):
+			every_ok = false
+	_check(every_ok, "407: every joker offer has the tooltip, copy note included")
+	shop.current_offers = [Jokers.by_id("mirror").duplicate(true)]
+	shop._refresh_card(0)
+	_check(root.tooltip_text.contains("Can't copy: "), "407: the tooltip carries the joker's copy note", root.tooltip_text)
+
+	# The labels cover most of the card: they must pass the hover up to it.
+	var passes: bool = true
+	for n in range(1, 5):
+		for nm in ["NameLabel", "DescLabel"]:
+			var label: Control = shop.get_node("Card%d/%s" % [n, nm])
+			passes = passes and label.mouse_filter == Control.MOUSE_FILTER_PASS
+	_check(passes, "407: card labels let the hover reach the card's tooltip")
+	shop.free()
 	RunData.joker_slots = saved_slots
 
 

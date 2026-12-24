@@ -1,0 +1,9 @@
+hover Card2/DescLabel -> ""
+hover Card3/DescLabel -> "Magnet\nEach match group, cascades included, turns one\ncandy of another color into the board's most\ncommon color. Each copy does this.\n\nNegative: +1 joker slot"
+hover Card1/NameLabel -> "Magnet\nEach match group, cascades included, turns one\ncandy of another color into the board's most\ncommon color. Each copy does this."
+hover Card1 -> "Magnet\nEach match group, cascades included, turns one\ncandy of another color into the board's most\ncommon color. Each copy does this."
+hover Card1/DescLabel -> "Magnet\nEach match group, cascades included, turns one\ncandy of another color into the board's most\ncommon color. Each copy does this."
+hover box open for the screenshot: true
+screenshot shop_magnet_tooltip.png (ok)
+hover Card1/DescLabel under the Glossary -> ""
+RESULT ok
