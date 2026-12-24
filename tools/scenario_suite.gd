@@ -290,6 +290,7 @@ func run() -> int:
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
+		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -1460,6 +1461,85 @@ func _drag_to(at: Vector2) -> void:
 	var move := InputEventMouseMotion.new()
 	move.button_mask = MOUSE_BUTTON_MASK_LEFT
 	_mouse(move, at)
+
+
+# --- candy_redraw (#471) -------------------------------------------------------
+
+# A tile is drawn once per state and its moving parts only move. Each step below
+# changes one tile that stays: it must redraw, and keep only the moving parts of
+# its new state.
+func _run_candy_redraw() -> Array[String]:
+	var fails: Array[String] = []
+	var scene: PackedScene = load("res://scenes/Tile.tscn")
+	var tile: Tile = scene.instantiate()
+	var draws: Array[int] = [0]
+	tile.draw.connect(func() -> void: draws[0] += 1)
+	tree.root.add_child(tile)
+	var was_mood: String = AeroTheme.mood
+	var was_blackout: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	AeroTheme.set_mood(AeroStyle.DAY)
+	await _frames(3)
+	# Each step: what changes, the change, and the parts it leaves moving.
+	var steps: Array = [
+		["another colour", func() -> void: tile.set_type(2), []],
+		["shiny", func() -> void: tile.set_shiny(true), ["gold"]],
+		["charged", func() -> void: tile.set_charged(true), ["charge0", "charge1", "gold"]],
+		["selected", func() -> void: tile.set_selected(true), ["charge0", "charge1", "gold", "select_back", "select_glow", "select_ring"]],
+		["let go", func() -> void: tile.set_selected(false), ["charge0", "charge1", "gold"]],
+		["super", func() -> void: tile.mark_super("4", []), ["charge0", "charge1", "halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["plain again", func() -> void:
+			tile.clear_super()
+			tile.set_shiny(false)
+			tile.set_charged(false), []],
+		["wildcard", func() -> void: tile.set_wildcard(true), ["halo", "wedges"]],
+		["cotton candy", func() -> void:
+			tile.set_wildcard(false)
+			tile.set_cotton_candy(true), ["halo", "halo_outer", "swirl"]],
+		["a calm bomb", func() -> void:
+			tile.set_cotton_candy(false)
+			tile.set_bomb(true, 3), []],
+		["a bomb tick", func() -> void: tile.tick_bomb(), ["fuse_spark", "urgency"]],
+		["a stone", func() -> void: tile.set_stone(true, 3), []],
+		["a cracked stone", func() -> void: tile.hit_stone(), []],
+		["a candy again", func() -> void: tile.set_stone(false), []],
+		["glass", func() -> void: tile.set_glass(true), []],
+		["super again", func() -> void:
+			tile.set_glass(false)
+			tile.mark_super("4", []), ["halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["the mood", func() -> void: AeroTheme.set_mood(AeroStyle.NIGHT), ["halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["shiny again", func() -> void:
+			tile.clear_super()
+			tile.set_shiny(true), ["gold"]],
+		["its colour blacked out", func() -> void: RunData.blackout_color = tile.type, ["blackout", "gold"]],
+		["the blackout over", func() -> void: RunData.blackout_color = -1, ["gold"]],
+	]
+	for step in steps:
+		var before: int = draws[0]
+		step[1].call()
+		await _frames(3)
+		if draws[0] == before:
+			fails.append("%s: the tile kept its old drawing" % step[0])
+		var parts: Array = tile.moving_parts().keys()
+		parts.sort()
+		if parts != step[2]:
+			fails.append("%s: moving parts %s, want %s" % [step[0], parts, step[2]])
+		var settled: int = draws[0]
+		var moved_from: String = var_to_str(tile.moving_parts())
+		await tree.create_timer(0.15, true, false, true).timeout
+		if draws[0] != settled:
+			fails.append("%s: redrawn %d times with nothing changed" % [step[0], draws[0] - settled])
+		if not step[2].is_empty() and var_to_str(tile.moving_parts()) == moved_from:
+			fails.append("%s: nothing moved" % step[0])
+	AeroTheme.set_mood(was_mood)
+	RunData.blackout_color = was_blackout
+	tile.queue_free()
+	return fails
+
+
+func _frames(count: int) -> void:
+	for i in range(count):
+		await tree.process_frame
 
 
 # --- juice (#369) --------------------------------------------------------------

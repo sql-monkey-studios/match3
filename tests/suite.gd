@@ -114,6 +114,7 @@ func run() -> int:
 	_test_boss_banner_clears_joker_row()
 	_test_candy_shapes_distinct()
 	_test_candy_palette()
+	_test_tile_still_and_moving()
 	_test_call_screen()
 	_test_call_screen_node()
 	_test_call_screen_ui()
@@ -1362,6 +1363,28 @@ func _palette_worst(colors: Array, vision: String) -> float:
 		for j in range(i + 1, colors.size()):
 			worst = minf(worst, _lab_as_seen(colors[i], vision).distance_to(_lab_as_seen(colors[j], vision)))
 	return worst
+
+
+# A tile runs every frame only while something on it moves (#471).
+func _test_tile_still_and_moving() -> void:
+	var t := Tile.new()
+	_check(not t.is_processing(), "tile motion: a plain candy stands still")
+	t.set_bomb(true, 3)
+	_check(not t.is_processing(), "tile motion: a calm bomb stands still")
+	t.tick_bomb()
+	_check(t.is_processing(), "tile motion: a bomb moves once its timer is 2")
+	t.set_bomb(true, 5)
+	_check(not t.is_processing(), "tile motion: a bomb given a new, longer timer stands still again")
+	t.set_selected(true)
+	_check(t.is_processing(), "tile motion: a selected calm bomb moves")
+	t.set_selected(false)
+	_check(not t.is_processing(), "tile motion: and stops when it is let go")
+	t.set_bomb(false)
+	t.set_shiny(true)
+	_check(t.is_processing(), "tile motion: a shiny candy moves")
+	t.set_stone(true, 2)
+	_check(not t.is_processing(), "tile motion: a stone stands still")
+	t.free()
 
 
 func _test_candy_palette() -> void:
