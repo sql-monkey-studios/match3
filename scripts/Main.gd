@@ -767,6 +767,8 @@ func _refresh_ui(current_score: int) -> void:
 		score_label.text = "Score: %d / %d" % [current_score, target_score]
 	else:
 		score_label.text = "Score: %d" % current_score
+	_set_hover(score_label, RunData.win_tooltip(RunData.WIN_SCORE, target_score)
+			if RunData.win_condition_type == RunData.WIN_SCORE else "")
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_refresh_all_win_labels()
@@ -830,6 +832,7 @@ func _refresh_win_label(type: String) -> void:
 			score_label.show()
 		return
 	label.text = RunData.win_hud_text(type)
+	_set_hover(label, RunData.win_tooltip(type))
 	score_label.hide()
 	label.show()
 
@@ -838,6 +841,13 @@ func _refresh_all_win_labels() -> void:
 	for type in RunData.WIN_CONDITIONS.keys():
 		_refresh_win_label(type)
 	_refresh_challenge_label()
+
+
+# An objective's hover text (#394). The HUD labels ignore the mouse in the scene;
+# PASS lets them show it without taking clicks.
+func _set_hover(label: Control, text: String) -> void:
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.tooltip_text = text
 
 
 # Optional challenge row (#317): tier + progress beside the Score line.
@@ -849,6 +859,7 @@ func _refresh_challenge_label() -> void:
 		challenge_label.hide()
 		return
 	challenge_label.text = text
+	_set_hover(challenge_label, RunData.challenge_tooltip())
 	challenge_label.show()
 
 
@@ -1747,7 +1758,8 @@ func _apply_boss_modifiers() -> void:
 			# Pre-EA tuning (May 17 feedback): lowered base 3 → 2. Tommy ran out
 			# of swaps at 1/3 on ante 1; the boss is too punishing with the per-
 			# ante slope of 2 starting from 3. Now ante 1 = 2 / ante 2 = 4 / 3+ = 6.
-			RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 2 + (ante - 1) * 2)
+			RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS,
+				RunData.boss_objective(RunData.current_boss_id)["target"])
 			RunData.set_win_progress(RunData.WIN_DEFUSE_BOMBS, 0)
 			# Initial bombs scale with ante: max(1, ante). 1 at ante 1, 2 at ante 2,
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
@@ -1774,14 +1786,13 @@ func _apply_boss_modifiers() -> void:
 		Bosses.BOSS_JELLY:
 			# Force the jelly win condition with multi-layer cells. spawn_jelly_tiles
 			# runs later in _ready and adapts its layer count based on this boss id.
-			# Target = cells * layers so the win bar still counts each peeled layer.
+			# The target counts layers (RunData.boss_objective).
 			# Layers ramp by ante (2 at ante 1, 3 at ante 2+) so the boss isn't
 			# crushing in the first run.
 			var ante: int = RunData.get_ante()
-			var cells: int = 5 + (ante - 1)
-			var layers_per_cell: int = RunData.jelly_boss_layers_for_ante(ante)
 			RunData.apply_win_condition(RunData.WIN_JELLY)
-			RunData.set_win_target(RunData.WIN_JELLY, cells * layers_per_cell)
+			RunData.set_win_target(RunData.WIN_JELLY,
+				RunData.boss_objective(RunData.current_boss_id)["target"])
 		Bosses.BOSS_WAVE:
 			# Board reads current_boss_id during cascade and suppresses in-cascade
 			# refills, then refills once per cleared threshold. Set the starting

@@ -268,6 +268,7 @@ func run() -> int:
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
 		_report("round_look", "round pop-ups are solid and fit, no raw tags", await _run_round_look())
+		_report("objective_tooltips", "every objective explains itself on hover, follows progress and takes no click (#394)", await _run_objective_tooltips())
 		_report("shop_look", "the Shop in both looks: no raw tags, nothing overlaps, the tooltip is solid", await _run_shop_look())
 		_report("tool_windows", "the Feedback window, its strips and the Debug Menu in both looks: readable, nothing covered", await _run_tool_windows())
 		_report("covered_hover", "nothing in the shop lights up, and no super candy shows its text, under the Feedback window or the Glossary", await _run_covered_hover())
@@ -676,6 +677,86 @@ func _run_round_look() -> Array[String]:
 			fails.append("%s: the boss preview covers a card" % mood)
 		intro.free()
 	AeroTheme.set_mood(before)
+	RunData.start_new_run()
+	return fails
+
+
+# --- objective_tooltips (#394) -------------------------------------------------
+# The hover texts on the real round, round-intro and shop screens.
+
+func _run_objective_tooltips() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1})
+	var main: Node = await _round_screen()
+	var score: Label = main.score_label
+	if score.tooltip_text != RunData.win_tooltip(RunData.WIN_SCORE, main.target_score) or score.mouse_filter != Control.MOUSE_FILTER_PASS:
+		fails.append("the Score line does not explain the Score goal: %s" % score.tooltip_text)
+	for type in RunData.WIN_CONDITIONS.keys():
+		if main._win_label(type) == null:
+			continue
+		RunData.apply_win_condition(type, 2)
+		RunData.set_win_target(type, 3)
+		main._refresh_ui(0)
+		var label: RichTextLabel = main._win_label(type)
+		if label.tooltip_text != RunData.win_tooltip(type) or label.mouse_filter != Control.MOUSE_FILTER_PASS:
+			fails.append("the %s line does not explain it: %s" % [type, label.tooltip_text])
+		if label.get_global_rect().intersects(main.board.get_global_transform() * Rect2(0, 0, 576, 576)):
+			fails.append("the %s line lies over the board" % type)
+	# Progress and a changed target reach the hover text; a real hover opens it, wrapped.
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	main._refresh_ui(0)
+	var rainbow: RichTextLabel = main._win_label(RunData.WIN_RAINBOW)
+	var before: String = rainbow.tooltip_text
+	for i in range(RunData.win_target(RunData.WIN_RAINBOW)):
+		RunData.bump_rainbow_color(0)
+	main.board.score_changed.emit(main.board.score)
+	if not before.contains("circle (") or rainbow.tooltip_text.contains("circle ("):
+		fails.append("the Rainbow hover text does not follow progress: %s" % rainbow.tooltip_text)
+	RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+	main._refresh_ui(0)
+	RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
+	main.board.cotton_candy_target_changed.emit()
+	var cotton: RichTextLabel = main._win_label(RunData.WIN_COTTON_CANDY)
+	if not cotton.tooltip_text.contains("Destroy %d " % RunData.win_target(RunData.WIN_COTTON_CANDY)):
+		fails.append("the hover text does not follow a changed target: %s" % cotton.tooltip_text)
+	var tip: Rect2 = await _hover_tooltip(cotton)
+	if not tip.has_area() or tip.size.x > AeroTheme.TOOLTIP_WIDTH + 60.0 or not Rect2(0, 0, 1280, 800).encloses(tip):
+		fails.append("hovering the objective line shows no readable tooltip: %s" % tip)
+	main.free()
+	Scenarios.apply_setup({"round": 2})
+	RunData.pending_challenge_type = RunData.WIN_BIG_POP
+	RunData.pending_challenge_tier = 2
+	main = await _round_screen()
+	if main.challenge_label.tooltip_text != RunData.challenge_tooltip() or main.challenge_label.mouse_filter != Control.MOUSE_FILTER_PASS:
+		fails.append("the challenge row does not explain it: %s" % main.challenge_label.tooltip_text)
+	main.free()
+	Scenarios.apply_setup({"round": 2})
+	RunData.ante_boss_id = Bosses.BOSS_JELLY
+	var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+	tree.root.add_child(intro)
+	await tree.process_frame
+	var explain: String = RunData.win_explanation(RunData.WIN_SCORE, str(RunData.compute_target_for(RunData.WIN_SCORE)), -1)
+	if intro.score_card.tooltip_text != explain or intro.score_btn.tooltip_text != explain:
+		fails.append("the Score card does not explain the Score goal")
+	if not intro.alt_card.tooltip_text.contains("Bronze, Silver and Gold"):
+		fails.append("the challenge card does not explain its goal: %s" % intro.alt_card.tooltip_text)
+	var tier: int = 0
+	for b in intro.alt_card.find_children("*", "Button", true, false):
+		if not b.visible:
+			continue
+		tier += 1
+		var want: String = RunData.win_explanation(intro._alt_type, str(RunData.challenge_target(intro._alt_type, tier)), intro._alt_color)
+		if b.tooltip_text != want:
+			fails.append("the tier %d button does not explain its goal: %s" % [tier, b.tooltip_text])
+	if tier != 3:
+		fails.append("expected 3 tier buttons, found %d" % tier)
+	if intro.boss_preview.tooltip_text != RunData.boss_objective_tooltip(Bosses.BOSS_JELLY):
+		fails.append("the intro's boss preview does not explain the boss goal")
+	intro.free()
+	var shop: Node = await _open_shop()
+	if shop._boss_banner.tooltip_text != RunData.boss_objective_tooltip(Bosses.BOSS_JELLY):
+		fails.append("the Shop's boss preview does not explain the boss goal: %s" % shop._boss_banner.tooltip_text)
+	await _close_shop(shop)
 	RunData.start_new_run()
 	return fails
 
