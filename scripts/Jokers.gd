@@ -110,7 +110,7 @@ static func _build_catalog() -> Array:
 			38,  "on_match", "common"))
 	list.append(_make("trickle",        "Trickle",          "Every 10 matches restores +1 swap.",
 			38,  "on_match", "uncommon"))
-	list.append(_make("magnet",         "Magnet",           "After every match, converts one random tile to the most common color currently on the board.",
+	list.append(_make("magnet",         "Magnet",           "Each match group, cascades included, turns one candy of another color into the board's most common color. Each copy does this.",
 			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
