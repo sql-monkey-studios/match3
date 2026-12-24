@@ -800,6 +800,9 @@ func _run_cotton_routes() -> Array[String]:
 	fails.append_array(await _cotton_case("seed hatch in a swap", Vector2i(3, 2), swap, match_cells, hatch))
 	fails.append_array(await _cotton_case("seed hatch after Cherry Pick", Vector2i(3, 2), cherry_pick.bind(Vector2i(4, 4)), {}, hatch))
 	fails.append_array(await _cotton_case("adjacent match", Vector2i(3, 3), swap, match_cells))
+	var bomb_blast: Callable = func(main: Node):
+		await main.board._detonate_bomb_at(Vector2i(3, 4))
+	fails.append_array(await _cotton_case("bomb blast", Vector2i(3, 3), bomb_blast))
 	# The Spreading boss with a spread due: the blast takes the last one, so none is added.
 	var due: Dictionary = hatch.duplicate()
 	due["spread_cc"] = Board.SPREAD_CC_THRESHOLD - 1
@@ -834,8 +837,10 @@ func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Diction
 		fails.append("%s: the round should start on an unstarted Cotton Candy goal" % label)
 	if not BoardMatcher.find_all_matches(board.grid).is_empty():
 		fails.append("%s: the board has a match before the action" % label)
+	var credited: Array[int] = []
+	board.cotton_candy_destroyed.connect(func(n: int): credited.append(n))
 	seed(SEED)
-	act.call(main)
+	await act.call(main)
 	await _play_on_idle(board)
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
@@ -845,10 +850,10 @@ func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Diction
 		fails.append("%s: the seed did not hatch" % label)
 	var progress: int = RunData.win_progress(RunData.WIN_COTTON_CANDY)
 	var stat: int = int(RunData.round_stats.cur.get("cotton", 0))
-	if boss != "":
-		stat = 1   # the win ends the round, which files the round stats away
-	if progress != 1 or stat != 1:
-		fails.append("%s: goal progress %d and stat %d, want 1 and 1" % [label, progress, stat])
+	if progress != 1 or credited.size() != 1:
+		fails.append("%s: goal progress %d from %d credits, want 1 and 1" % [label, progress, credited.size()])
+	if boss == "" and stat != 1:   # a boss case is won, which files the round stats away
+		fails.append("%s: round stat %d, want 1" % [label, stat])
 	if boss != "" and RunData.win_target(RunData.WIN_COTTON_CANDY) != 1:
 		fails.append("%s: the goal grew to %d" % [label, RunData.win_target(RunData.WIN_COTTON_CANDY)])
 	main.queue_free()
