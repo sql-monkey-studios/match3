@@ -22,4 +22,4 @@ Commit 14c7c33 against base 64f1d1a, Godot 4.6.2 on Windows. The desktop builds 
 - Web: served locally, headless Chrome; start menu drawn (web-export-starts/start-menu.png), no script errors or load failures.
 - Windows: `Match 3.exe --headless --quit-after 120`, exit 0, no errors. The first launch was refused by this machine's
   Windows Code Integrity policy (unsigned exe); the same command then ran.
-- macOS: not run on a Mac. Its pck started with the Windows Godot (`--main-pack`), exit 0, no errors.
+- macOS app: BLOCKED, this machine cannot run a Mac app. In its place its pck was started with the Windows Godot (`--main-pack`), exit 0, no errors.
