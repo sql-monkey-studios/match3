@@ -1037,18 +1037,25 @@ func win_hud_text(type: String) -> String:
 			# Per-color tally. Completed colors (count >= k) drop off the list so
 			# the HUD only shows what's left. Each chip is [nobr] so a tight panel
 			# can't split "4/4" from its checkmark mid-cell.
-			var counts: Dictionary = win_state.get(type, {}).get("counts", {})
 			var parts: Array = []
-			for c in range(6):
-				var count: int = int(counts.get(c, 0))
-				if count >= target:
-					continue
+			for left in _rainbow_short_colors(type):
 				parts.append("[nobr]%s %d/%d[/nobr]" % [
-					GameUI.shape_icon_bbcode(c, 18), count, target])
+					GameUI.shape_icon_bbcode(left[0], 18), left[1], target])
 			if parts.is_empty():
 				return AeroTheme.tint("[color=accent_green]Rainbow complete [x][/color]")
 			return "  ".join(parts)
 	return AeroTheme.tint("%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check])
+
+
+# [color, count] for every color still short of the rainbow target, in color order.
+func _rainbow_short_colors(type: String) -> Array:
+	var counts: Dictionary = win_state.get(type, {}).get("counts", {})
+	var short: Array = []
+	for c in range(6):
+		var count: int = int(counts.get(c, 0))
+		if count < win_target(type):
+			short.append([c, count])
+	return short
 
 
 # RoundIntro card texts for a condition: {"name": BBCode title, "goal": line}.
@@ -1273,17 +1280,18 @@ func challenge_hud_text() -> String:
 	var progress: int = win_progress(challenge_type)
 	var target: int = win_target(challenge_type)
 	var what: String = str(spec.get("hud", ""))
+	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
 	match spec.get("hud_kind", "counter"):
 		"color":
 			what = "Collect %s" % GameUI.shape_name(win_color())
 		"rainbow":
-			what = "Rainbow"
-			progress = 0
-			var counts: Dictionary = win_state.get(challenge_type, {}).get("counts", {})
-			for c in range(6):
-				progress += mini(int(counts.get(c, 0)), target)
-			target *= 6
-	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
+			# An icon and count per color still short (#395). The target is stated
+			# once: "n/t" on all six does not fit the row, nor do icons over 15.
+			var chips: Array = []
+			for left in _rainbow_short_colors(challenge_type):
+				chips.append("%s%d" % [GameUI.shape_icon_bbcode(left[0], 15), left[1]])
+			var rest: String = "Rainbow  all 6 colors done [x]" if chips.is_empty() else "x%d %s" % [target, " ".join(chips)]
+			return AeroTheme.tint("[color=gold_text]%s[/color] %s" % [tier_name, rest])
 	var check: String = " [x]" if progress >= target else ""
 	return AeroTheme.tint("[color=gold_text]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check])
 

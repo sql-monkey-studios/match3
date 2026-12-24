@@ -762,11 +762,24 @@ func _test_challenges() -> void:
 	res = RunData.settle_challenge()
 	_check(res["joker"] == "" and RunData.gold == 45 + RunData.CHALLENGE_JOKER_FALLBACK_GOLD, "challenge: full Joker bar pays fallback gold")
 
-	# Rainbow counts toward the compact HUD tally.
+	# Rainbow shows the per-color target once and a candy icon + count for each
+	# color still short, in color order (#395). That it fits the row on one line
+	# needs a live tree: `challenge_row` in tools/scenario_suite.gd.
 	RunData.apply_win_condition(RunData.WIN_SCORE)
-	RunData.apply_challenge(RunData.WIN_RAINBOW, 1)
+	RunData.apply_challenge(RunData.WIN_RAINBOW, 2)
+	RunData.set_win_target(RunData.WIN_RAINBOW, 2)
 	RunData.bump_rainbow_color(0)
-	_check(RunData.challenge_hud_text().find("1 / ") != -1, "challenge: rainbow tally shown")
+	var icon: String = "[img=15]res://assets/icons/candies/%s.svg[/img]"
+	var chips: String = "%s1 %s0 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "square", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] x2 " + chips), "challenge: rainbow shows progress per color with icons", RunData.challenge_hud_text())
+	RunData.bump_rainbow_color(1)
+	RunData.bump_rainbow_color(1)
+	chips = "%s1 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] x2 " + chips), "challenge: a finished rainbow color drops off", RunData.challenge_hud_text())
+	for c in range(6):
+		RunData.bump_rainbow_color(c)
+		RunData.bump_rainbow_color(c)
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] Rainbow  all 6 colors done [x]"), "challenge: rainbow says when all colors are done", RunData.challenge_hud_text())
 
 	# Pending hand-off from RoundIntro, and refusal clears it.
 	RunData.apply_win_condition(RunData.WIN_SCORE)
