@@ -14,7 +14,7 @@ var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
 var _call_hooks: bool = false   # also run the call_hooks check (#349): --all or --call-hooks
-var _shop_checks: bool = false  # also run the wider_selection_shop check (#143): --all or --shop-checks
+var _shop_checks: bool = false  # also run the shop screen checks (#143, #135): --all or --shop-checks
 var last_detail: String = ""   # score and key stats of the last scenario run, for the log
 
 
@@ -240,6 +240,8 @@ func run() -> int:
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
+		_report("printed_color_shop", "joker offers carry a color that survives reopening and buying (#135)", await _run_printed_color_shop())
+		_report("printed_color_display", "the printed color shows on card, slot and tooltip; the Blackout note only in the round (#135)", await _run_printed_color_display())
 	for name in names:
 		if name == "call_hooks":
 			continue
@@ -1059,8 +1061,10 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 	var card: Dictionary = shop.cards[slot]
 	var pool: Array = []
 	for j in Jokers.catalog():
-		pool.append(j.duplicate(true))
-		var neg: Dictionary = j.duplicate(true)
+		var plain: Dictionary = j.duplicate(true)
+		plain["printed_color"] = pool.size() % 6   # joker offers always carry one (#135)
+		pool.append(plain)
+		var neg: Dictionary = plain.duplicate(true)
 		shop._apply_negative_modifier(neg)
 		pool.append(neg)
 	for it in Items.catalog():
@@ -1168,6 +1172,228 @@ func _layout_problems(shop: Node, label: String) -> Array[String]:
 		for b in blockers:
 			if r.intersects(b[1]):
 				fails.append("%s: card %d overlaps %s" % [label, i, b[0]])
+	return fails
+
+
+# --- printed_color_shop (#135) -----------------------------------------------
+# Joker offers carry a candy color in the real Shop scene: rolled when they appear,
+# kept through leaving and reopening, and on the joker you buy.
+
+func _offer_colors(shop: Node) -> Array:
+	var out: Array = []
+	for o in shop.current_offers:
+		out.append(int(o.get("printed_color", -1)) if not o.is_empty() else -1)
+	return out
+
+
+# Jokers need a color 0..5, items must have none. Returns the problems.
+func _color_problems(shop: Node, label: String) -> Array[String]:
+	var fails: Array[String] = []
+	for o in shop.current_offers:
+		if o.is_empty():
+			continue
+		var color: int = int(o.get("printed_color", -1))
+		if o.get("is_joker", false) and not RunData.is_candy_color(color):
+			fails.append("%s: joker offer %s has no color" % [label, o.get("id", "")])
+		elif not o.get("is_joker", false) and o.has("printed_color"):
+			fails.append("%s: item %s has a color" % [label, o.get("id", "")])
+	return fails
+
+
+# The saved shop, as a reload reads it back.
+func _shop_state_through_json() -> void:
+	RunData._shop_state = JSON.parse_string(JSON.stringify(RunData.get_shop_state()))
+
+
+func _run_printed_color_shop() -> Array[String]:
+	var fails: Array[String] = []
+	seed(SEED)
+	# P1: fresh shop and rerolls.
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 1000000
+	var shop: Node = await _open_shop()
+	fails.append_array(_color_problems(shop, "P1 fresh"))
+	var seen: Dictionary = {}
+	for i in range(80):
+		shop._on_reroll_pressed()
+		fails.append_array(_color_problems(shop, "P1 reroll"))
+		for c in _offer_colors(shop):
+			if c >= 0:
+				seen[c] = true
+		if not fails.is_empty():
+			break
+	if seen.size() != 6:
+		fails.append("P1: over 80 rerolls want all six colors, saw %s" % str(seen.keys()))
+	await _close_shop(shop)
+	# P2: the joker you buy keeps the color on its card, for each of the six.
+	for color in range(6):
+		Scenarios.apply_setup({"round": 1})
+		RunData.gold = 999
+		var negative: bool = color == 5
+		RunData.set_shop_state(["penny", "score_burst", "paint"], 0,
+				[{"printed_color": color, "is_negative": negative}, {}, {"printed_color": (color + 1) % 6}], Upgrades.roll_row())
+		shop = await _open_shop()
+		shop._on_buy_pressed(0)
+		if RunData.joker_slots != ["penny"] or RunData.joker_color_at(0) != color:
+			fails.append("P2: bought a color %d Penny, got %s colored %s" % [color, str(RunData.joker_slots), str(RunData.joker_colors)])
+		await _close_shop(shop)
+	# P3: leaving and reopening keeps the colors; a shop saved without them gets them once.
+	for saved_mods in [[{"printed_color": 4}, {}, {"printed_color": 0}], [{}, {}, {}]]:
+		Scenarios.apply_setup({"round": 1})
+		RunData.set_shop_state(["penny", "score_burst", "paint"], 0, saved_mods, Upgrades.roll_row())
+		var first: Array = []
+		for visit in range(3):
+			_shop_state_through_json()
+			shop = await _open_shop()
+			fails.append_array(_color_problems(shop, "P3"))
+			if visit == 0:
+				first = _offer_colors(shop)
+				if not saved_mods[0].is_empty() and first != [4, -1, 0]:
+					fails.append("P3: the saved colors should be applied, got %s" % str(first))
+			elif _offer_colors(shop) != first:
+				fails.append("P3: reopening changed the colors from %s to %s (saved %s)" % [str(first), str(_offer_colors(shop)), str(saved_mods)])
+			await _close_shop(shop)
+	# P4: Wider Selection's 4th offer (bought here, or on restore) gets a color; the three keep theirs.
+	for bought_in_shop in [true, false]:
+		var jokers_fourth: int = 0
+		for attempt in range(40):
+			Scenarios.apply_setup({"round": 1})
+			RunData.gold = 999
+			RunData.ante_voucher_id = Vouchers.VOUCHER_WIDER_SELECTION
+			RunData.set_shop_state(["penny", "score_burst", "paint"], 0, [{"printed_color": 3}, {}, {"printed_color": 1}], Upgrades.roll_row())
+			if not bought_in_shop:
+				RunData.purchased_vouchers.append(Vouchers.VOUCHER_WIDER_SELECTION)
+			shop = await _open_shop()
+			if bought_in_shop:
+				shop._on_voucher_buy_pressed()
+			fails.append_array(_color_problems(shop, "P4"))
+			var colors: Array = _offer_colors(shop)
+			if colors.size() != 4 or colors.slice(0, 3) != [3, -1, 1]:
+				fails.append("P4: want the three saved colors and a 4th offer, got %s" % str(colors))
+			elif shop.current_offers[3].get("is_joker", false):
+				jokers_fourth += 1
+				var saved: Array = RunData.get_shop_state().get("offer_modifiers", [])
+				if saved.size() != 4 or int(saved[3].get("printed_color", -1)) != colors[3]:
+					fails.append("P4: the 4th color was not saved: %s" % str(saved))
+			await _close_shop(shop)
+			if jokers_fourth >= 3 or not fails.is_empty():
+				break
+		if jokers_fourth == 0:
+			fails.append("P4: no joker ever appeared in the 4th slot (bought in shop %s)" % str(bought_in_shop))
+	RunData.start_new_run()
+	return fails
+
+
+# --- printed_color_display (#135) --------------------------------------------
+# The color is shown on the card, the owned-joker slot and the tooltip; the Blackout
+# note shows only in the round.
+
+func _icon_path(slot: Node) -> String:
+	var icon := slot.get_node_or_null("ColorIcon") as TextureRect
+	if icon == null or not icon.visible or icon.texture == null:
+		return ""
+	return icon.texture.resource_path
+
+
+func _tip_text(hud: JokerHud, index: int) -> String:
+	hud.show_for_slot(index)
+	return (hud._tip_desc as RichTextLabel).text
+
+
+func _run_printed_color_display() -> Array[String]:
+	var fails: Array[String] = []
+	# Card: the icon sits on the rarity line of a joker, never on an item.
+	Scenarios.apply_setup({"round": 1, "jokers": ["mirror", "paint", "penny"], "joker_colors": [0, 3, 2]})
+	RunData.set_shop_state(["penny", "score_burst", "paint"], 0, [{"printed_color": 4, "is_negative": true}, {}, {"printed_color": 1}], Upgrades.roll_row())
+	RunData.blackout_color = 3   # still set in the shop after a boss round
+	var shop: Node = await _open_shop()
+	shop.set_process(false)   # it hides the tooltip while no mouse is on the slot
+	for want in [[0, 4], [2, 1]]:
+		if not str(shop.cards[want[0]].name_label.text).contains(GameUI.shape_icon_bbcode(want[1], 20)):
+			fails.append("card %d does not show color %d: %s" % [want[0], want[1], shop.cards[want[0]].name_label.text])
+	if str(shop.cards[1].name_label.text).contains("assets/icons/candies"):
+		fails.append("an item card shows a color")
+	# Slots: the printed color, the copied one on a Mirror, nothing on an empty slot.
+	var hud: JokerHud = shop._joker_hud
+	var row: Control = shop.joker_slots_root
+	for want in [["Slot1", 3], ["Slot2", 3], ["Slot3", 2]]:
+		var slot: Panel = row.get_node(want[0])
+		if _icon_path(slot) != GameUI.shape_icon_path(want[1]):
+			fails.append("%s should show color %d, shows '%s'" % [want[0], want[1], _icon_path(slot)])
+		elif (slot.get_node("NameLabel") as Control).get_rect().end.y > (slot.get_node("ColorIcon") as Control).position.y or (slot.get_node("ColorIcon") as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			fails.append("%s: the icon overlaps the name or takes the mouse" % want[0])
+		else:
+			var shown: Color = slot.modulate * (slot.get_node("ColorIcon") as Control).self_modulate
+			if not shown.is_equal_approx(Color.WHITE):
+				fails.append("%s: the slot tint shifts the icon color (%s)" % [want[0], shown])
+	if _icon_path(row.get_node("Slot4")) != "":
+		fails.append("an empty slot shows a color")
+	# Tooltips.
+	var tip: String = _tip_text(hud, 0)
+	if not tip.contains("Printed color: " + GameUI.shape_icon_bbcode(3, 18)) or not tip.contains("Copying: Paint " + GameUI.shape_icon_bbcode(3, 18)):
+		fails.append("the Mirror tooltip should show the copied color twice: %s" % tip)
+	if not _tip_text(hud, 2).contains("Printed color: " + GameUI.shape_icon_bbcode(2, 18)):
+		fails.append("the Penny tooltip does not show its color")
+	if _tip_text(hud, 1).contains("Blacked out"):
+		fails.append("the Blackout note shows in the shop")
+	# Reorder and a slot without a color.
+	RunData.move_joker(2, 0)
+	hud.refresh_slots()
+	if _icon_path(row.get_node("Slot1")) != GameUI.shape_icon_path(2):
+		fails.append("the icon did not move with its joker")
+	RunData.joker_colors = [-1, -1, -1]
+	hud.refresh_slots()
+	if _icon_path(row.get_node("Slot1")) != "" or _tip_text(hud, 0).contains("Printed color"):
+		fails.append("a joker without a color still shows one")
+	RunData.blackout_color = -1
+	await _close_shop(shop)
+	# A bonus (6th) slot gets the icon too.
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny", "penny", "penny", "penny", "penny", "paint"], "joker_colors": [0, 0, 0, 0, 0, 5]})
+	var main: Node = await _round_screen()
+	if _icon_path(main.joker_slots_root.get_node("Slot6")) != GameUI.shape_icon_path(5):
+		fails.append("the 6th slot shows no color")
+	main.queue_free()
+	await tree.process_frame
+	# Every joker's tooltip, with its color line, still fits clear of its slot in the
+	# round, also at its longest: Negative, and printed in the Blackout color.
+	for j in Jokers.catalog():
+		for negative in [false, true]:
+			Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"], "joker_colors": [0, 1]})
+			if negative:
+				RunData.joker_modifiers = {str(j.id): {"is_negative": true}}
+			main = await _round_screen()
+			main.set_process(false)
+			RunData.blackout_color = 0 if negative else -1
+			main._joker_hud.show_for_slot(0)
+			await tree.process_frame
+			if negative and not str(main._joker_hud._tip_desc.text).contains("Negative"):
+				fails.append("the %s tooltip is not the Negative one" % j.id)
+			if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
+				fails.append("the %s tooltip covers its slot (negative %s, %d px tall)" % [j.id, str(negative), int(main.joker_tooltip.size.y)])
+			main.free()
+	RunData.blackout_color = -1
+	RunData.joker_modifiers = {}
+	# The feedback report names each joker's color.
+	Scenarios.apply_setup({"round": 1, "jokers": ["paint", "penny"], "joker_colors": [5, 0]})
+	main = await _round_screen()
+	if not FeedbackOverlay._build_context().contains("paint:hexagon, penny:circle"):
+		fails.append("the feedback context does not name the colors")
+	main.queue_free()
+	await tree.process_frame
+	# Blackout note in the round, also on a Mirror copying that Paint.
+	Scenarios.apply_setup({"round": 1, "jokers": ["mirror", "paint", "paint"], "joker_colors": [0, 2, 1]})
+	main = await _round_screen()
+	main.set_process(false)
+	hud = main._joker_hud
+	for case in [[2, [true, true, false]], [-1, [false, false, false]], [0, [false, false, false]]]:
+		RunData.blackout_color = case[0]
+		for i in range(3):
+			if _tip_text(hud, i).contains("Blacked out") != case[1][i]:
+				fails.append("Blackout color %d, slot %d: want the note %s" % [case[0], i, str(case[1][i])])
+	RunData.blackout_color = -1
+	main.queue_free()
+	await tree.process_frame
+	RunData.start_new_run()
 	return fails
 
 

@@ -90,6 +90,7 @@ func run() -> int:
 	_test_quarry()
 	_test_paint()
 	_test_paint_after_swap_order()
+	_test_printed_colors()
 	_test_spark_touch()
 	_test_tooltip_wrap()
 	_test_shuffle_no_ready_match()
@@ -980,7 +981,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 5, "win migrate: v1 stamped current (5)")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 6, "win migrate: v1 stamped current (6)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -1232,7 +1233,7 @@ func _test_content_fixes() -> void:
 		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
 	var m: Dictionary = RunData._migrate_save(v2)
 	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
-	_check(m["save_version"] == 5 and not m.has("ante_voucher_id"), "82 migrate: stamped v5, unpurchased lucky_spawn offer erased")
+	_check(m["save_version"] == 6 and not m.has("ante_voucher_id"), "82 migrate: stamped v6, unpurchased lucky_spawn offer erased")
 	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
 	# Buffer joker -> Buffer item (#248).
@@ -1240,7 +1241,7 @@ func _test_content_fixes() -> void:
 		"joker_modifiers": {"buffer": {"is_negative": false}}, "permanent_items": ["easy_money"], "buffer_used": 1}
 	var m4: Dictionary = RunData._migrate_save(v4)
 	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
-	_check(m4["save_version"] == 5 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v5, idempotent, input not mutated")
+	_check(m4["save_version"] == 6 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v6, idempotent, input not mutated")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer"], "polished_joker_id": "buffer"})["polished_joker_id"] == "", "248 migrate: stale polished Buffer id cleared")
 	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
@@ -1276,7 +1277,7 @@ func _test_content_fixes() -> void:
 	var m3: Dictionary = RunData._migrate_save(v3)
 	_check(m3["consumables"] == ["sticky_candy", "sticky_candy"], "83 migrate: match_mulligan becomes sticky_candy", str(m3))
 	_check(m3.get("sticky_candy_armed", false) == true and not m3.has("mulligan_armed"), "83 migrate: mulligan_armed folds into sticky_candy_armed")
-	_check(m3["save_version"] == 5 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v5 and idempotent")
+	_check(m3["save_version"] == 6 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v6 and idempotent")
 	_check(v3["consumables"][0] == "match_mulligan", "83 migrate: input not mutated")
 	var m3b: Dictionary = RunData._migrate_save({"save_version": 3, "consumables": ["sticky_candy"], "mulligan_armed": false, "sticky_candy_armed": true})
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
@@ -1318,6 +1319,8 @@ func _sentinel(field: String, current):
 	match field:
 		"joker_slots":
 			return [Jokers.catalog()[0].id, Jokers.catalog()[1].id]
+		"joker_colors":
+			return [3, 5]
 		"joker_modifiers":
 			return {Jokers.catalog()[0].id: "negative"}
 		"win_condition_picks":
@@ -1432,6 +1435,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.consumables == ["score_burst"], "save: removed color_sense consumable dropped on load", str(RunData.consumables))
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
+	_test_printed_color_saves()
 	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
 
@@ -1580,6 +1584,41 @@ func _copy(v):
 
 
 # Deep equality (dict/array aware).
+# Printed colors in the save (#135): v5 -> v6, and bad values. Runs inside
+# _test_save_roundtrip so the dev's real save is already backed up.
+func _test_printed_color_saves() -> void:
+	var v5: Dictionary = {"save_version": 5, "joker_slots": ["penny", "paint"], "paint_color": 2}
+	var m: Dictionary = RunData._migrate_save(v5)
+	_check(m["save_version"] == 6 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
+	_check(v5["paint_color"] == 2 and not v5.has("joker_colors"), "printed color migrate: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "printed color migrate: a second run changes nothing")
+	var buffered: Dictionary = RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer", "paint", "buffer", "penny"], "paint_color": 4})
+	_check(buffered["joker_slots"] == ["paint", "penny"] and buffered["joker_colors"] == [4, -1], "printed color migrate: colors line up after the Buffer jokers leave", str(buffered))
+	var none: Dictionary = RunData._migrate_save({"save_version": 5, "paint_color": 1})
+	_check(not none.has("joker_slots") and not none.has("joker_colors") and not none.has("paint_color"), "printed color migrate: no slots, no colors key")
+	var v6: Dictionary = {"save_version": 6, "joker_slots": ["paint"], "joker_colors": [5]}
+	_check(_same(RunData._migrate_save(v6), v6), "printed color migrate: a v6 save is unchanged")
+
+	_load_save_dict(v5)
+	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_color_at(1) == 2 and _is_printed(RunData.joker_color_at(0)) and RunData.joker_colors.size() == 2, "printed color load: a v5 file keeps Paint's color and rolls the rest", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny", "not_a_joker", "paint"], "joker_colors": [1, 2, 3]})
+	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_colors == [1, 3], "printed color load: dropping an unknown joker drops its color", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny", "penny", "penny", "penny", "penny"], "joker_colors": [2.0, "3", null, 9]})
+	var bad: Array = RunData.joker_colors
+	_check(bad.size() == 5 and bad.all(func(c) -> bool: return typeof(c) == TYPE_INT and _is_printed(c)) and bad[0] == 2, "printed color load: float, string, null, 9 and a short list all become 0..5", str(bad))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny"], "joker_colors": [4, 1, 1]})
+	_check(RunData.joker_colors == [4], "printed color load: extra colors are cut", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny"], "joker_colors": "red"})
+	_check(RunData.joker_colors.size() == 1 and _is_printed(RunData.joker_colors[0]), "printed color load: a non-array is rolled")
+
+
+func _load_save_dict(data: Dictionary) -> void:
+	var f: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+	RunData.load_game()
+
+
 func _same(a, b) -> bool:
 	if a is Dictionary and b is Dictionary:
 		if a.size() != b.size():
@@ -4513,12 +4552,105 @@ func _test_glassblower() -> void:
 	RunData.round_stats = saved_stats
 
 
-# Paint (#136): after a match swap, repaints plain candies to the run's Paint color.
+# Printed colors (#135): every joker copy carries a candy color.
+func _test_printed_colors() -> void:
+	RunData.start_new_run()
+	RunData.joker_colors = [1, 2]
+	RunData.start_new_run()
+	_check(RunData.joker_colors.is_empty(), "printed color: a new run starts with no colors")
+
+	var seen: Dictionary = {}
+	for i in range(600):
+		seen[RunData.roll_printed_color()] = true
+	_check(seen.size() == 6 and seen.has(0) and seen.has(5), "printed color: rolls cover exactly the six candy types", str(seen.keys()))
+
+	RunData.add_joker("paint", {}, 4)
+	_check(RunData.joker_color_at(0) == 4, "printed color: add_joker keeps the color passed in")
+	RunData.add_joker("penny")
+	RunData.add_joker("penny", {}, 9)
+	_check(_is_printed(RunData.joker_color_at(1)) and _is_printed(RunData.joker_color_at(2)), "printed color: a missing or out-of-range color is rolled", str(RunData.joker_colors))
+	_check(RunData.joker_color_at(-1) == -1 and RunData.joker_color_at(3) == -1, "printed color: no slot, no color")
+
+	seed(1)
+	var plain: int = randi()
+	seed(1)
+	RunData.add_joker("penny")
+	_check(randi() == plain, "printed color: rolling one does not draw from the global generator")
+
+	# Color follows its joker, also with two copies of one id.
+	RunData.joker_slots = ["paint", "penny", "paint"]
+	RunData.joker_colors = [1, 2, 3]
+	RunData.move_joker(0, 2)
+	_check(RunData.joker_slots == ["penny", "paint", "paint"] and RunData.joker_colors == [2, 3, 1], "printed color: reorder carries the color", str(RunData.joker_colors))
+	RunData.sell_joker_at(1)
+	_check(RunData.joker_colors == [2, 1], "printed color: selling drops that slot's color", str(RunData.joker_colors))
+	RunData.remove_joker_at(0)
+	_check(RunData.joker_colors == [1], "printed color: removing drops that slot's color", str(RunData.joker_colors))
+
+	# Slots assigned directly (tests, tools) have no color; the slot operations pad and cut.
+	RunData.joker_slots = ["paint", "penny"]
+	RunData.joker_colors = []
+	_check(RunData.joker_color_at(1) == -1, "printed color: a slot without a color reads -1")
+	RunData.move_joker(0, 1)
+	_check(RunData.joker_colors == [-1, -1], "printed color: move pads to the slot count", str(RunData.joker_colors))
+	RunData.joker_colors = [5, 4, 3, 2]
+	RunData.add_joker("penny", {}, 0)
+	_check(RunData.joker_colors == [5, 4, 0], "printed color: add cuts stale colors first", str(RunData.joker_colors))
+
+	# Jokers not bought in the shop get a color too.
+	RunData.start_new_run()
+	RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+	RunData.raise_win_progress(RunData.WIN_BIG_POP, 64)
+	var reward: Dictionary = RunData.settle_challenge()
+	_check(str(reward.get("joker", "")) != "" and _is_printed(RunData.joker_color_at(0)), "printed color: a challenge reward joker has one", str(reward))
+	var hatch: Dictionary = SeedData.grant({"kind": "joker", "rarity": SeedData.RARE})
+	_check(hatch.kind == "joker" and _is_printed(RunData.joker_color_at(1)), "printed color: a hatched joker has one", str(hatch))
+
+	# Copies: Mirror and Polish keep the original's color (D62).
+	RunData.start_new_run()
+	_copy_colors_case(["mirror", "paint"], [0, 3], "", [3, 3], "Mirror copies the color")
+	_check(RunData.effective_color_at(0) == 3 and RunData.joker_color_at(0) == 0, "printed color: a copying Mirror shows the copied color and keeps its own")
+	_copy_colors_case(["mirror", "mirror", "paint"], [0, 1, 4], "", [4, 4, 4], "chained Mirrors copy the color")
+	_copy_colors_case(["paint", "mirror"], [2, 5], "", [2], "a Mirror copying nothing adds none")
+	_check(RunData.effective_color_at(1) == 5, "printed color: a Mirror copying nothing shows its own")
+	RunData.joker_slots = ["mirror", "reckless"]
+	RunData.joker_colors = [2, 3]
+	_check(RunData.effective_color_at(0) == 2 and RunData.joker_copy_colors("reckless") == [3], "printed color: an incompatible Mirror keeps its own color")
+	_copy_colors_case(["paint", "paint"], [1, 2], "paint", [1, 2, 1], "Polish adds the first copy's color")
+	_copy_colors_case(["mirror", "paint"], [0, 3], "paint", [3, 3, 3], "Polish plus Mirror")
+	_copy_colors_case([], [], "paint", [-1], "Polish with no copy owned gives -1")
+	RunData.polished_joker_id = ""
+
+	# Tools name the color: scenarios, the playtest boot and the feedback context.
+	Scenarios.apply_setup({"jokers": ["paint", "penny"], "joker_colors": [5, 1]})
+	_check(RunData.joker_colors == [5, 1], "printed color: the scenario key joker_colors sets them", str(RunData.joker_colors))
+	Scenarios.apply_setup({"jokers": ["paint"]})
+	_check(_is_printed(RunData.joker_color_at(0)), "printed color: a scenario without the key still rolls one")
+	PlaytestBoot.apply(PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "jokers=paint:5,penny"])))
+	_check(RunData.joker_slots == ["paint", "penny"] and RunData.joker_color_at(0) == 5 and _is_printed(RunData.joker_color_at(1)), "printed color: playtest jokers=paint:5", "%s %s" % [str(RunData.joker_slots), str(RunData.joker_colors)])
+	PlaytestBoot.open_scene = ""
+	PlaytestBoot.no_save = false
+	RunData.start_new_run()
+
+
+func _is_printed(color: int) -> bool:
+	return color >= 0 and color < 6
+
+
+func _copy_colors_case(slots: Array, colors: Array, polished: String, want: Array, label: String) -> void:
+	RunData.joker_slots = slots.duplicate()
+	RunData.joker_colors = colors.duplicate()
+	RunData.polished_joker_id = polished
+	var got: Array = RunData.joker_copy_colors("paint")
+	_check(got == want and got.size() == RunData.count_joker_copies("paint"), "printed color: " + label, "got %s, %d copies" % [str(got), RunData.count_joker_copies("paint")])
+
+
+# Paint (#136): after a match swap, repaints plain candies to its printed color (#135).
 func _test_paint() -> void:
 	var saved_slots: Array = RunData.joker_slots.duplicate()
 	var saved_stats: Dictionary = RunData.round_stats
 	var saved_bo: int = RunData.blackout_color
-	var saved_pc: int = RunData.paint_color
+	var saved_colors: Array = RunData.joker_colors.duplicate()
 	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
 	var j: Dictionary = Jokers.by_id("paint")
 	_check(not j.is_empty() and j.name == "Paint" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "paint: catalog entry (passive, uncommon, 65g)")
@@ -4526,7 +4658,7 @@ func _test_paint() -> void:
 	for ch in String(j.get("description", "")):
 		if ch.unicode_at(0) > 126:
 			ascii_ok = false
-	_check(ascii_ok and String(j.description).contains("Paint color"), "paint: ASCII description naming the Paint color")
+	_check(ascii_ok and String(j.description).contains("printed color"), "paint: ASCII description naming the printed color")
 	_check(RunData.stats_new().has("paint_repainted") and RunData.stats_new().has("paint_cascades"), "paint: stat keys")
 	_check(RunData.paint_candy_count(0) == 0 and RunData.paint_candy_count(1) == 2 and RunData.paint_candy_count(3) == 6, "paint: 2 candies per copy, 0 without copies")
 	# A board of all color 4, with one cell of each excluded kind on row 0.
@@ -4571,29 +4703,34 @@ func _test_paint() -> void:
 				painted += 1
 	_check(painted == 3, "paint: the repainted tiles now hold the Paint color (got %d, expected 1 + 2)" % painted)
 	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 2, "paint: paint_repainted counts them")
+	b.paint_color_override = -1
 	RunData.joker_slots = ["paint", "paint"]
-	_check(b._paint_repaint() == 4, "paint: two copies repaint 4")
+	RunData.joker_colors = [1, 2]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 1) == 2 and _count_color(b, 2) == 2, "paint: two copies repaint 2 each to their own color")
+	RunData.joker_colors = [3, 3]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 3) == 4, "paint: two copies of one color paint 4 different cells")
 	RunData.joker_slots = ["mirror", "paint"]
-	_check(b._paint_repaint() == 4, "paint: a Mirror counts as a second copy")
+	RunData.joker_colors = [0, 2]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 2) == 4, "paint: a Mirror counts as a second copy, in Paint's color")
+	# A copy printed in the Blackout color does nothing; the others still work.
+	RunData.joker_slots = ["paint", "paint"]
+	RunData.joker_colors = [5, 1]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 2 and _count_color(b, 1) == 2 and _count_color(b, 5) == 0, "paint: the Blackout-colored copy repaints nothing")
+	RunData.joker_colors = [-1, -1]
+	_check(b._paint_repaint() == 0, "paint: a copy without a color repaints nothing")
+	b.paint_color_override = 0
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 0) == 4, "paint: the test hook replaces every copy's color")
 	# The exact-cell hook only names eligible cells.
 	RunData.joker_slots = ["paint"]
 	b.paint_cells_override = [Vector2i(0, 0), Vector2i(3, 3), Vector2i(7, 7), Vector2i(3, 3)]
 	var hooked: Array = b._paint_pick(1, 5)
 	_check(hooked.has(Vector2i(3, 3)) and hooked.has(Vector2i(7, 7)) and not hooked.has(Vector2i(0, 0)), "paint: cell hook skips an excluded cell")
 	_check(hooked.size() == 2, "paint: cell hook never repeats a cell (got %d)" % hooked.size())
-	# Paint color: rolled once, stable, saved, reset by a new run.
-	RunData.paint_color = -1
-	var c1: int = RunData.paint_color_for_run()
-	var stable: bool = true
-	for i in range(50):
-		if RunData.paint_color_for_run() != c1:
-			stable = false
-	_check(c1 >= 0 and c1 < 6 and stable, "paint: the color is rolled once and stays (got %d)" % c1)
-	RunData.paint_color = 3
-	_check(RunData.paint_color_for_run() == 3, "paint: a stored color is returned unchanged")
-	_check(RunData.SAVED_FIELDS.has("paint_color") and int(RunData.SAVE_DEFAULTS.get("paint_color", 99)) == -1, "paint: the color is a saved field with a -1 default")
-	RunData.start_new_run()
-	_check(RunData.paint_color == -1, "paint: a new run clears the color")
 	# board_state test hooks.
 	var b2: Board = Board.new()
 	b2.grid = _empty_board_grid()
@@ -4601,10 +4738,25 @@ func _test_paint() -> void:
 	_check(b2.paint_color_override == 4 and b2.paint_cells_override == [Vector2i(1, 2), Vector2i(3, 4)], "paint: board_state test hooks are read by deserialize")
 	b.free()
 	b2.free()
-	RunData.paint_color = saved_pc
 	RunData.blackout_color = saved_bo
 	RunData.joker_slots = saved_slots
+	RunData.joker_colors = saved_colors
 	RunData.round_stats = saved_stats
+
+
+func _fill_color(b: Board, color: int) -> void:
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = color
+
+
+func _count_color(b: Board, color: int) -> int:
+	var n: int = 0
+	for x in range(8):
+		for y in range(8):
+			if (b.grid[x][y] as Tile).type == color:
+				n += 1
+	return n
 
 
 # Paint (#136): while Paint is pending the swap cascade leaves the arrow roll and the deadlock

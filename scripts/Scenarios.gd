@@ -13,6 +13,7 @@ class_name Scenarios
 #   about        one line: what it shows
 #   try          one line for a human: what to do and what to see
 #   jokers       joker ids, left to right
+#   joker_colors optional printed color 0-5 per joker (#135); left out, each is rolled
 #   items        item ids applied as purchases (optional)
 #   polish       joker id to polish for the round (optional)
 #   gold, round  optional (defaults 500 and 1)
@@ -280,8 +281,8 @@ static func all() -> Array:
 		},
 		{
 			"name": "paint_repaint",
-			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies to the Paint color (#136).",
-			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn the Paint color (shown as color 5 here; in a run it is rolled once). The test board names the two cells.",
+			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies per copy to that copy's printed color (#136).",
+			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn color 5 (a test color here; in a run each copy has its printed color). The test board names the two cells.",
 			"jokers": ["paint"],
 			"cells": paint_board,
 			"swap": swap_row4,
@@ -289,9 +290,45 @@ static func all() -> Array:
 			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
 		},
 		{
+			"name": "printed_color_paint",
+			"about": "Printed color: Paint repaints to the color printed on it (#135).",
+			"try": "Make the highlighted swap: the two bottom corners turn squares, the color printed on Paint (see the icon on its slot).",
+			"jokers": ["paint"],
+			"joker_colors": [1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7]]},
+			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1},
+		},
+		{
+			"name": "printed_color_mirror",
+			"about": "Printed color: a Mirror copying Paint paints Paint's color, not its own (#135).",
+			"try": "Make the highlighted swap: 4 candies on the bottom row turn squares. Hover Mirror: it shows Paint's color.",
+			"jokers": ["mirror", "paint"],
+			"joker_colors": [0, 1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7], [2, 7], [3, 7]]},
+			"expect": {"paint_repainted_min": 4, "paint_repainted_max": 4, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1, Vector2i(2, 7): 1, Vector2i(3, 7): 1},
+		},
+		{
+			"name": "printed_color_two_paints",
+			"about": "Printed color: two Paints paint two colors, on 4 different candies (#135).",
+			"try": "Make the highlighted swap: the bottom corners turn squares and two more bottom candies turn hexagons.",
+			"jokers": ["paint", "paint"],
+			"joker_colors": [1, 5],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7], [2, 7], [6, 7]]},
+			"expect": {"paint_repainted_min": 4, "paint_repainted_max": 4, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1, Vector2i(2, 7): 5, Vector2i(6, 7): 5},
+		},
+		{
 			"name": "paint_instant_match",
 			"about": "Paint: a repaint that completes a match scores through one more cascade (#136, decided on the site).",
-			"try": "Make the highlighted swap. The bottom row holds two Paint-colored candies side by side; the repainted candy joins them and the 3-match pops and scores.",
+			"try": "Make the highlighted swap. The bottom row holds two color-5 candies side by side; the repainted candy joins them and the 3-match pops and scores.",
 			"jokers": ["paint"],
 			"cells": paint_instant_board,
 			"swap": swap_row4,
@@ -865,10 +902,12 @@ static func apply_setup(sc: Dictionary) -> void:
 	RunData.gold = int(sc.get("gold", DEFAULT_GOLD))
 	set_round(int(sc.get("round", 1)))
 	RunData.clear_saved_round_state()
-	for id in sc.get("jokers", []):
+	var jokers: Array = sc.get("jokers", [])
+	var colors: Array = sc.get("joker_colors", [])
+	for i in range(jokers.size()):
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1
-		RunData.add_joker(id)
+		RunData.add_joker(jokers[i], {}, int(colors[i]) if i < colors.size() else -1)
 	for id in sc.get("items", []):
 		if not RunData.apply_purchase(Items.by_id(id)):
 			push_warning("[Scenarios] item '%s' did not apply" % id)

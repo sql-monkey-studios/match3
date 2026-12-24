@@ -992,7 +992,11 @@ func _wrap_hint(body: String, desc: String) -> String:
 # Live tooltip suffix for jokers whose effect depends on current game state.
 # Sampled when the player hovers a slot — the tooltip doesn't refresh
 # continuously while shown.
-func _joker_desc_suffix(jid: String, _joker: Dictionary) -> String:
+func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> String:
+	# A Paint (or a Mirror copying one) printed in the Blackout color does nothing (#135).
+	if RunData.blackout_color >= 0 and RunData.effective_joker_at(slot_index) == "paint" \
+			and RunData.effective_color_at(slot_index) == RunData.blackout_color:
+		return "\n\n[color=accent_red]Blacked out this round: this Paint does nothing.[/color]"
 	if jid == "patience_is_key":
 		var supers: int = board.count_super_candies()
 		var bonus: float = float(supers) * Board.PATIENCE_MULT_PER_SUPER

@@ -202,7 +202,7 @@ var stone_gold_chance_override: float = -1.0
 # Test hook (#123): >= 0 replaces the Glassblower chance. Read from board_state
 # "glass_chance" in deserialize, never saved.
 var glass_chance_override: float = -1.0
-# Paint (#136) test hooks. paint_color_override >= 0 replaces RunData.paint_color_for_run();
+# Paint (#136) test hooks. paint_color_override >= 0 replaces every copy's printed color (#135);
 # a non-empty paint_cells_override lists the exact cells to repaint (still only eligible ones).
 # Read from board_state "paint_color" and "paint_cells", never saved. board_state "pending_gravity"
 # presets pending_gravity_direction the same way.
@@ -3884,9 +3884,10 @@ func _paint_eligible_cells(color: int) -> Array:
 	return cells
 
 
-# Paint (#136): up to `count` distinct eligible cells, random (or the test hook's list).
-func _paint_pick(color: int, count: int) -> Array:
-	var eligible: Array = _paint_eligible_cells(color)
+# Paint (#136): up to `count` distinct eligible cells, random (or the test hook's list),
+# none of them in `skip`.
+func _paint_pick(color: int, count: int, skip: Array = []) -> Array:
+	var eligible: Array = _paint_eligible_cells(color).filter(func(c) -> bool: return not skip.has(c))
 	var picked: Array = []
 	if count <= 0 or eligible.is_empty():
 		return picked
@@ -3901,21 +3902,22 @@ func _paint_pick(color: int, count: int) -> Array:
 	return eligible.slice(0, mini(count, eligible.size()))
 
 
-# Paint (#136): repaint the candies, return how many changed. Free when fewer are eligible.
+# Paint (#136): each copy repaints candies to its printed color (#135), in slot order,
+# never a cell another copy painted on this swap. Returns how many changed. Free when
+# fewer are eligible.
 func _paint_repaint() -> int:
-	var copies: int = RunData.count_joker_copies("paint")
-	if copies <= 0:
-		return 0
-	var color: int = paint_color_override if paint_color_override >= 0 else RunData.paint_color_for_run()
-	var cells: Array = _paint_pick(color, RunData.paint_candy_count(copies))
-	for c in cells:
-		var t: Tile = grid[c.x][c.y] as Tile
-		var old_type: int = t.type
-		t.set_type(color)
-		t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Magnet (#320)
-	if not cells.is_empty():
-		RunData.stat_add("paint_repainted", cells.size())
-	return cells.size()
+	var painted: Array = []
+	for printed in RunData.joker_copy_colors("paint"):
+		var color: int = paint_color_override if paint_color_override >= 0 else int(printed)
+		for c in _paint_pick(color, RunData.paint_candy_count(1), painted):
+			var t: Tile = grid[c.x][c.y] as Tile
+			var old_type: int = t.type
+			t.set_type(color)
+			t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Magnet (#320)
+			painted.append(c)
+	if not painted.is_empty():
+		RunData.stat_add("paint_repainted", painted.size())
+	return painted.size()
 
 
 # Paint (#136): after a committed match swap. A repaint can complete a match (decided on #136):

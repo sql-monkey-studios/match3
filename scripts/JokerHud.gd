@@ -16,9 +16,10 @@ class_name JokerHud
 #                    LAYOUT_ROW_CENTERED (Shop: single row centered)
 #   tooltip_prefer — PREFER_ABOVE (Main) or PREFER_BELOW (Shop). Always flips
 #                    if it would clip the viewport.
-#   description_suffix_provider — Optional Callable(jid, joker) returning a
-#                    String of extra description text. Main uses this for live
-#                    Patience-is-Key and Last-Stand math; Shop leaves it unset.
+#   description_suffix_provider — Optional Callable(jid, joker, slot_index)
+#                    returning a String of extra description text. Main uses this
+#                    for live Patience-is-Key and Last-Stand math and the
+#                    Blackout note on Paint; Shop leaves it unset.
 #   on_sold        — Optional Callable(refund_int, joker_dict) called after a
 #                    successful sale. JokerHud has already refreshed slots and
 #                    hidden the tooltip by the time this fires.
@@ -55,6 +56,8 @@ var _on_sold: Callable = Callable()
 
 var _enabled: bool = true
 var _tooltip_index: int = -1
+# Tooltip text widths, narrowest first (see show_for_slot).
+const TOOLTIP_DESC_WIDTHS: Array[float] = [300.0, 420.0, 540.0]
 
 # Drag-to-reorder (#139): press on a filled slot, a ghost copy follows the
 # mouse, release over another slot to drop it there.
@@ -154,6 +157,7 @@ func refresh_slots() -> void:
 			slot.modulate = Jokers.slot_tint(joker.get("category", ""))
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box(str(joker.get("rarity", "common")), negative, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			_show_color_icon(slot, RunData.effective_color_at(i), Jokers.slot_tint(joker.get("category", "")))
 			if i == _drag_from:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
@@ -162,6 +166,7 @@ func refresh_slots() -> void:
 			slot.modulate = Color.WHITE
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))
 			slot.mouse_default_cursor_shape = Control.CURSOR_ARROW
+			_show_color_icon(slot, -1, Color.WHITE)
 	# Panels past the limit (it dropped: a Negative joker was sold or removed)
 	# are hidden and lose their index, so they neither show the joker they last
 	# rendered nor take a hover or a drop (#249). _ensure_slot shows them again
@@ -196,6 +201,8 @@ func _ensure_slot(index: int, start_x: float) -> Panel:
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	if slot.get_node_or_null("HoverFrame") == null:
 		slot.add_child(_make_frame())
+	if slot.get_node_or_null("ColorIcon") == null:   # by name: slots are copies of Slot1
+		slot.add_child(_make_color_icon())
 	if _layout == LAYOUT_GRID:
 		var col: int = index % RunData.JOKER_SLOT_LIMIT
 		var row: int = index / RunData.JOKER_SLOT_LIMIT
@@ -292,6 +299,32 @@ func _drop_index_at(pos: Vector2) -> int:
 	if to >= RunData.joker_slots.size():
 		to = RunData.joker_slots.size() - 1
 	return to
+
+
+# The printed color (#135) between a slot's name and category, hidden until set.
+func _make_color_icon() -> TextureRect:
+	var icon := TextureRect.new()
+	icon.name = "ColorIcon"
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.position = Vector2(21.0, 53.0)
+	icon.size = Vector2(18.0, 18.0)
+	icon.hide()
+	return icon
+
+
+# `tint` is the slot's modulate; the icon undoes it, or a candy color would shift.
+func _show_color_icon(slot: Panel, color: int, tint: Color) -> void:
+	var icon := slot.get_node("ColorIcon") as TextureRect
+	var path: String = GameUI.shape_icon_path(color)
+	icon.visible = path != ""
+	icon.texture = load(path) if path != "" else null
+	icon.self_modulate = Color(1.0 / tint.r, 1.0 / tint.g, 1.0 / tint.b)
+	# The name makes room for the icon under it.
+	var name_label := slot.get_node("NameLabel") as Label
+	name_label.offset_top = 3.0 if icon.visible else 4.0
+	name_label.offset_bottom = 53.0 if icon.visible else 68.0
 
 
 # A rounded outline drawn just outside the slot, hidden until hover or drag.
@@ -437,8 +470,11 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_category.text = ("Negative · " + Jokers.category_tag(joker.get("category", ""))) if negative \
 			else Jokers.category_tag(joker.get("category", ""))
 	var desc: String = Jokers.with_copy_note(jid, str(joker.get("description", "")))
+	var color: int = RunData.effective_color_at(slot_index)
+	if color >= 0:
+		desc += "\nPrinted color: " + GameUI.shape_icon_bbcode(color, 18)
 	if _desc_suffix_provider.is_valid():
-		desc += str(_desc_suffix_provider.call(jid, joker))
+		desc += str(_desc_suffix_provider.call(jid, joker, slot_index))
 	if jid == "mirror":
 		desc += _mirror_status(slot_index)
 	elif jid == "relay":
@@ -448,8 +484,14 @@ func show_for_slot(slot_index: int) -> void:
 	_tip_desc.text = AeroTheme.tint(desc)
 	_sell_button.text = "Sell (%s)" % CoinGlyph.amount(RunData.get_joker_sell_price(jid))
 	_tooltip_index = slot_index
-	_resize_tooltip()
-	_position_tooltip(slot_index)
+	# A long text (a Negative joker with all its lines) can be too tall to fit
+	# above or below the slot: widen the panel rather than cover the slot.
+	var slot: Control = _slots_root.get_node_or_null("Slot%d" % (slot_index + 1)) as Control
+	for width in TOOLTIP_DESC_WIDTHS:
+		_resize_tooltip(width)
+		_position_tooltip(slot_index)
+		if slot == null or not _tooltip.get_global_rect().intersects(slot.get_global_rect()):
+			break
 	_tooltip.show()
 
 
@@ -461,21 +503,23 @@ func _status_color(kind: String) -> String:
 func _mirror_status(slot_index: int) -> String:
 	var target: String = RunData.mirror_target(slot_index)
 	if target != "":
-		return "\n\n[color=%s]Copying: %s[/color]" % [_status_color("good"), str(Jokers.by_id(target).get("name", target))]
+		var color: int = RunData.effective_color_at(slot_index)
+		var swatch: String = " " + GameUI.shape_icon_bbcode(color, 18) if color >= 0 else ""
+		return "\n[color=%s]Copying: %s%s[/color]" % [_status_color("good"), str(Jokers.by_id(target).get("name", target)), swatch]
 	var i: int = slot_index + 1
 	while i < RunData.joker_slots.size() and RunData.joker_slots[i] == "mirror":
 		i += 1
 	if i >= RunData.joker_slots.size():
-		return "\n\n[color=%s]Copying nothing: no joker to its right.[/color]" % _status_color("idle")
+		return "\n[color=%s]Copying nothing: no joker to its right.[/color]" % _status_color("idle")
 	var name: String = str(Jokers.by_id(RunData.joker_slots[i]).get("name", "?"))
-	return "\n\n[color=%s]Incompatible: %s can't be copied.[/color]" % [_status_color("bad"), name]
+	return "\n[color=%s]Incompatible: %s can't be copied.[/color]" % [_status_color("bad"), name]
 
 
 # Tooltip line for a Relay (#141): what it wires together, or why it's idle.
 func _relay_status(slot_index: int) -> String:
 	var pair: Array = RunData.relay_pair(slot_index)
 	if not pair.is_empty():
-		return "\n\n[color=%s]Relaying: %s -> %s[/color]" % [_status_color("good"),
+		return "\n[color=%s]Relaying: %s -> %s[/color]" % [_status_color("good"),
 			str(Jokers.by_id(pair[0]).get("name", pair[0])), str(Jokers.by_id(pair[1]).get("name", pair[1]))]
 	var left: String = RunData.effective_joker_at(slot_index - 1)
 	var right: String = RunData.effective_joker_at(slot_index + 1)
@@ -488,16 +532,15 @@ func _relay_status(slot_index: int) -> String:
 		why = "%s on its right can't be relayed" % str(Jokers.by_id(right).get("name", right))
 	else:
 		why = "%s on its right can't be fired an extra time" % str(Jokers.by_id(right).get("name", right))
-	return "\n\n[color=%s]Inactive: %s.[/color]" % [_status_color("bad"), why]
+	return "\n[color=%s]Inactive: %s.[/color]" % [_status_color("bad"), why]
 
 
 # Re-layout so the panel fits the current description text. Children are
 # stacked top → bottom with consistent padding; description gets the height
 # it needs at a fixed width, sell button + panel follow.
-func _resize_tooltip() -> void:
+func _resize_tooltip(desc_width: float) -> void:
 	const PAD: float = 10.0
 	const GAP: float = 4.0
-	const DESC_WIDTH: float = 300.0
 	const NAME_H: float = 26.0
 	const CAT_H: float = 20.0
 	const DESC_MIN_H: float = 30.0
@@ -506,8 +549,8 @@ func _resize_tooltip() -> void:
 	# the tooltip is no taller and still fits above the slots.
 	const BTN_H: float = 40.0
 	const BTN_GAP: float = 6.0
-	var panel_w: float = DESC_WIDTH + PAD * 2.0
-	_tip_desc.size.x = DESC_WIDTH
+	var panel_w: float = desc_width + PAD * 2.0
+	_tip_desc.size.x = desc_width
 	var desc_h: float = max(_tip_desc.get_content_height(), DESC_MIN_H)
 	var name_y: float = PAD
 	var cat_y: float = name_y + NAME_H + GAP
@@ -516,11 +559,11 @@ func _resize_tooltip() -> void:
 	var panel_h: float = btn_y + BTN_H + BTN_GAP
 	_tooltip.size = Vector2(panel_w, panel_h)
 	_tip_name.position = Vector2(PAD, name_y)
-	_tip_name.size = Vector2(DESC_WIDTH, NAME_H)
+	_tip_name.size = Vector2(desc_width, NAME_H)
 	_tip_category.position = Vector2(PAD, cat_y)
-	_tip_category.size = Vector2(DESC_WIDTH, CAT_H)
+	_tip_category.size = Vector2(desc_width, CAT_H)
 	_tip_desc.position = Vector2(PAD, desc_y)
-	_tip_desc.size = Vector2(DESC_WIDTH, desc_h)
+	_tip_desc.size = Vector2(desc_width, desc_h)
 	_sell_button.size = Vector2(BTN_W, BTN_H)
 	_sell_button.position = Vector2((panel_w - BTN_W) * 0.5, btn_y)
 

@@ -523,6 +523,7 @@ func _on_add_item(item_id: String) -> void:
 
 func _on_clear_jokers() -> void:
 	RunData.joker_slots.clear()
+	RunData.joker_colors.clear()
 	RunData.joker_modifiers.clear()
 	# Negative jokers contributed to bonus_joker_slots; recompute so the slot
 	# count drops back to whatever the player's vouchers grant.

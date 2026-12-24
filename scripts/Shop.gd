@@ -144,14 +144,16 @@ func _ready() -> void:
 			var offer: Dictionary = _offer_from_id(str(offer_ids[i]))
 			# Re-apply persisted negative modifier so cost/sell_price/flags match
 			# what the player saw before the save.
-			if i < offer_mods.size() and offer_mods[i] is Dictionary \
-					and bool((offer_mods[i] as Dictionary).get("is_negative", false)):
+			var mod: Dictionary = offer_mods[i] if i < offer_mods.size() and offer_mods[i] is Dictionary else {}
+			if bool(mod.get("is_negative", false)):
 				_apply_negative_modifier(offer)
+			if _restore_printed_color(offer, mod.get("printed_color")):
+				padded = true   # rolled now: saved below, like a padded slot
 			current_offers.append(offer)
 		# Saved before Wider Selection was bought: the new slot gets a fresh
 		# offer (a sold-out look would be wrong); saved below so a reload
 		# cannot reroll it.
-		padded = _fill_offer_slots()
+		padded = _fill_offer_slots() or padded
 		if saved_shop.get("upgrade_ids") is Array:
 			current_upgrade_ids = []
 			for uid in saved_shop.upgrade_ids:
@@ -165,6 +167,7 @@ func _ready() -> void:
 	else:
 		current_offers = _roll_offers(RunData.effective_shop_offer_count())
 		_roll_negative_offers(current_offers)
+		_roll_printed_colors(current_offers)
 		current_upgrade_ids = Upgrades.roll_row()
 		# Persist the fresh roll so quit + Continue can't reroll it for free.
 		_save_shop_state()
@@ -215,6 +218,8 @@ func _save_shop_state() -> void:
 		var mod: Dictionary = {}
 		if offer.get("is_negative", false):
 			mod["is_negative"] = true
+		if offer.has("printed_color"):
+			mod["printed_color"] = offer["printed_color"]
 		offer_mods.append(mod)
 	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods, current_upgrade_ids)
 	RunData.save_game("shop")
@@ -291,6 +296,7 @@ func _fill_offer_slots() -> bool:
 				shown_ids.append(o.get("id", ""))
 		var extra: Array = _roll_offers(1, shown_ids)
 		_roll_negative_offers(extra)
+		_roll_printed_colors(extra)
 		current_offers.append(extra[0] if not extra.is_empty() else {})
 		added = true
 	return added
@@ -455,6 +461,25 @@ func _roll_negative_offers(offers: Array) -> void:
 			continue
 		if randf() < RunData.effective_negative_chance():
 			_apply_negative_modifier(offer)
+
+
+# Printed colors (#135): every joker offer shows the candy color its copy will have.
+func _roll_printed_colors(offers: Array) -> void:
+	for offer in offers:
+		if offer.get("is_joker", false):
+			offer["printed_color"] = RunData.roll_printed_color()
+
+
+# A restored offer gets its saved color back. True when a joker offer had none (a shop
+# saved before #135) and one was rolled, so the caller saves it and a reload can't reroll.
+func _restore_printed_color(offer: Dictionary, saved) -> bool:
+	if not offer.get("is_joker", false):
+		return false
+	if (saved is int or saved is float) and RunData.is_candy_color(int(saved)):
+		offer["printed_color"] = int(saved)
+		return false
+	_roll_printed_colors([offer])
+	return true
 
 
 # Mutates an offer dict to apply the Negative modifier: marks the flag,
@@ -624,6 +649,8 @@ func _refresh_card(i: int) -> void:
 	if is_negative:
 		# One line, so the name label has room for the rarity (#288).
 		rarity_line = "\n[center][font_size=12][color=accent_violet][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [rarity_ink, rarity_name]
+	if offer.has("printed_color"):   # jokers: the candy color printed on the card (#135)
+		rarity_line = rarity_line.replace("[/center]", "  %s[/center]" % GameUI.shape_icon_bbcode(int(offer.printed_color), 20))
 	if not is_joker and effect == "shape_multiplier":
 		var tile_type: int = offer.get("tile_type", -1)
 		var icon_big: String = GameUI.shape_icon_bbcode(tile_type, 32)
@@ -774,6 +801,7 @@ func _on_reroll_pressed() -> void:
 	_reroll_count += 1
 	current_offers = _roll_offers(RunData.effective_shop_offer_count())
 	_roll_negative_offers(current_offers)
+	_roll_printed_colors(current_offers)
 	current_upgrade_ids = Upgrades.roll_row()
 	_apply_voucher_layout()   # the card row always matches the offers
 	status_label.text = "Rerolled."
