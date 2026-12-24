@@ -10,6 +10,7 @@ const SETTLE_FRAME_LIMIT: int = 2000
 var tree: SceneTree
 var last_reported: String = "none"   # read by the runner's time limit (#384)
 var last_report_ms: int = Time.get_ticks_msec()
+var gave_up: Array[String] = []   # waits that hit their frame limit since the last report (#465); read by the runner
 var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
@@ -68,14 +69,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
 	var board: Board = main.board
-	# Let Main and Board finish starting up: the board must be idle for a few
-	# frames in a row before the scenario lays its own board over it.
-	var idle: int = 0
-	var waited: int = 0
-	while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
-		idle = idle + 1 if not board.busy else 0
+	await _wait_for_start(board)   # before the scenario lays its own board over it
 	# Without a `target`, the round must never end mid-scenario: _end_round files
 	# round_stats.cur into history and resets it, so the checks would read zeros.
 	# With one, the scenario plays to round end and its stats are read back from
@@ -144,9 +138,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
 		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})
+	var known_stats: Array = RunData.stats_new().keys() + ["gold_gain", "swaps_spent"]
 	for key in expect.keys():
 		var limit: int = int(expect[key])
 		var stat: String = key.trim_suffix("_min").trim_suffix("_max")
+		# A misspelt key would read 0 and pass any `_max` (#465).
+		if not (key.ends_with("_min") or key.ends_with("_max")) or not known_stats.has(stat):
+			fails.append("unknown key '%s' in expect: want <stat>_min or <stat>_max, the stat one of RunData.stats_new(), gold_gain or swaps_spent" % key)
+			continue
 		var got: int = int(stats.get(stat, 0))
 		if key.ends_with("_min") and got < limit:
 			fails.append("%s: got %d, want at least %d" % [stat, got, limit])
@@ -242,12 +241,7 @@ func _run_start_board() -> Array[String]:
 		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 		tree.root.add_child(main)
 		var board: Board = main.board
-		var idle: int = 0
-		var waited: int = 0
-		while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-			await tree.process_frame
-			waited += 1
-			idle = idle + 1 if not board.busy else 0
+		await _wait_for_start(board)
 		if RunData.blackout_color < 0 or board.busy:
 			bad.append("run %d: not a settled Blackout round" % i)
 		var matched: Array = BoardMatcher.find_all_matches(board.grid)
@@ -308,6 +302,26 @@ func run() -> int:
 		_report("no script errors outside the checks", "", stray)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
 	return 1 if _failed > 0 else 0
+
+
+# Steps frames until `done` answers true. Reaching the frame limit fails the check
+# that is running, naming `what` it waited for (#465).
+func _wait_for(what: String, done: Callable) -> void:
+	var frames: int = 0
+	while not done.call():
+		if frames >= SETTLE_FRAME_LIMIT:
+			gave_up.append("gave up after %d frames waiting for %s" % [SETTLE_FRAME_LIMIT, what])
+			return
+		await tree.process_frame
+		frames += 1
+
+
+# Main and Board have started up once the board is idle 5 frames in a row.
+func _wait_for_start(board: Board) -> void:
+	var idle: Array[int] = [-1]   # the first look comes before any frame
+	await _wait_for("the board to be idle for 5 frames as the round opens", func() -> bool:
+		idle[0] = 0 if board.busy else idle[0] + 1
+		return idle[0] >= 5)
 
 
 # Cells whose tile no longer matches the laid-out data (type, super, charged or glass flag).
@@ -1239,10 +1253,14 @@ func _hover_tooltip(c: Control) -> Rect2:
 		move.relative = Vector2.ONE
 		tree.root.push_input(move, true)
 		await tree.process_frame
-	await tree.create_timer(1.0).timeout
-	for p in tree.root.find_children("*", "PopupPanel", true, false):
-		if p.theme_type_variation == &"TooltipPanel" and p.visible:
-			return Rect2(p.position, p.size)
+	# It opens after 0.5 s: look every frame, and give it 1 s before calling it missing.
+	var limit: SceneTreeTimer = tree.create_timer(1.0)
+	while limit.time_left > 0.0:
+		await tree.process_frame
+		for p in tree.root.find_children("*", "PopupPanel", true, false):
+			if p.theme_type_variation == &"TooltipPanel" and p.visible and not p.is_queued_for_deletion():
+				await tree.process_frame   # let its wrapped text settle its size
+				return Rect2(p.position, p.size)
 	return Rect2()
 
 
@@ -1706,8 +1724,11 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 
 # Every check ends here: a script error since the last one fails it (#384), because
 # the error cut the check short and its list of problems is empty or incomplete.
+# So does a wait that gave up (#465).
 func _report(name: String, about: String, fails: Array[String]) -> void:
-	var problems: Array[String] = fails.duplicate()
+	var problems: Array[String] = gave_up.duplicate()
+	gave_up.clear()
+	problems.append_array(fails)
 	problems.append_array(errors.take())
 	last_reported = name
 	last_report_ms = Time.get_ticks_msec()
@@ -1968,22 +1989,34 @@ func _run_printed_color_display() -> Array[String]:
 	main.queue_free()
 	await tree.process_frame
 	# Every joker's tooltip, with its color line, still fits clear of its slot in the
-	# round, also at its longest: Negative, and printed in the Blackout color.
+	# round, also at its longest: Negative, and printed in the Blackout color. One
+	# round screen shows them all (#465).
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny", "sniper"], "joker_colors": [0, 1]})
+	main = await _round_screen()
+	main.set_process(false)
+	hud = main._joker_hud
+	# A text laid out in the box the scene starts with wraps one line taller than in
+	# the box the last tooltip left behind, so each joker gets the starting box.
+	var box: Vector2 = main.joker_tooltip_desc.size
 	for j in Jokers.catalog():
 		for negative in [false, true]:
-			Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"], "joker_colors": [0, 1]})
-			if negative:
-				RunData.joker_modifiers = {str(j.id): {"is_negative": true}}
-			main = await _round_screen()
-			main.set_process(false)
+			RunData.joker_slots.assign([str(j.id), "sniper"])
+			RunData.joker_colors.assign([0, 1])
+			RunData.joker_modifiers = {str(j.id): {"is_negative": true}} if negative else {}
 			RunData.blackout_color = 0 if negative else -1
-			main._joker_hud.show_for_slot(0)
+			hud.hide_tooltip()
+			hud.refresh_slots()
+			main.joker_tooltip_desc.text = ""
+			main.joker_tooltip_desc.size = box
+			hud.show_for_slot(0)
 			await tree.process_frame
-			if negative and not str(main._joker_hud._tip_desc.text).contains("Negative"):
+			if not main.joker_tooltip.visible or main.joker_tooltip_name.text != str(j.name):
+				fails.append("the %s tooltip did not open" % j.id)
+			if negative and not str(hud._tip_desc.text).contains("Negative"):
 				fails.append("the %s tooltip is not the Negative one" % j.id)
 			if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
 				fails.append("the %s tooltip covers its slot (negative %s, %d px tall)" % [j.id, str(negative), int(main.joker_tooltip.size.y)])
-			main.free()
+	main.free()
 	RunData.blackout_color = -1
 	RunData.joker_modifiers = {}
 	# The feedback report names each joker's color.
@@ -2179,10 +2212,7 @@ func _run_call_hooks() -> Array[String]:
 	RunData.animation_speed_multiplier = 0.01
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
-	var waited: int = 0
-	while not _kinds(fake).has("round_start") and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("the round_start call event on a boss round", func() -> bool: return _kinds(fake).has("round_start"))
 	kinds = _kinds(fake)
 	var i_boss: int = kinds.find("boss")
 	if i_boss < 0 or kinds.find("round_start") < 0 or i_boss > kinds.find("round_start"):
@@ -2272,10 +2302,8 @@ func _screen_after(from: Node, press: Callable) -> Node:
 	tree.current_scene = from   # so the scene change replaces it
 	await tree.process_frame
 	press.call()
-	var waited: int = 0
-	while (tree.current_scene == null or tree.current_scene.scene_file_path == path) and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("a press on %s to open another screen" % path.get_file(),
+			func() -> bool: return tree.current_scene != null and tree.current_scene.scene_file_path != path)
 	return tree.current_scene
 
 
@@ -2315,11 +2343,9 @@ func _play_on_main(setup: Dictionary = {}, boss: String = "") -> Node:
 
 
 func _play_on_idle(board: Board) -> void:
-	var waited: int = 0
 	await tree.process_frame
-	while board.busy and not board.closed and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	# A board closed at round end stays busy for good, so it counts as settled.
+	await _wait_for("the board to settle", func() -> bool: return not board.busy or board.closed)
 
 
 func _play_on_swap(main: Node, cells: Dictionary = PLAY_ON_MATCH) -> void:
