@@ -212,6 +212,9 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	for field in want_run.keys():
 		if RunData.get(str(field)) != want_run[field]:
 			fails.append("RunData.%s is %s, want %s" % [str(field), str(RunData.get(str(field))), str(want_run[field])])
+	# A settled board never shows a finished match: it would sit there unpopped (#382, #408).
+	if not ends_round and not BoardMatcher.find_all_matches(board.grid).is_empty():
+		fails.append("a finished match is left on the settled board at %s" % str(BoardMatcher.find_all_matches(board.grid)))
 	if sc.get("expect_no_holes", false):
 		var holes: int = 0
 		for gx in range(board.GRID_WIDTH):
