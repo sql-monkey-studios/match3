@@ -290,7 +290,7 @@ func run() -> int:
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
-		_report("candy_redraw", "a candy is redrawn when its state changes and only then; its moving parts match a new tile's (#471)", await _run_candy_redraw())
+		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
