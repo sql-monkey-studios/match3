@@ -53,29 +53,10 @@ var _gravity_arrow_label: Label = null
 # Win-condition HUD labels: type -> RichTextLabel, resolved lazily from
 # RunData.WIN_CONDITIONS[type]["hud_node"] (see _win_label).
 var _win_labels: Dictionary = {}
-@onready var score_burst_button: Button = $UI/ConsumableButtons/ScoreBurstButton
-@onready var free_lookahead_button: Button = $UI/ConsumableButtons/FreeLookaheadButton
-@onready var cherry_pick_button: Button = $UI/ConsumableButtons/CherryPickButton
-@onready var super_cherry_pick_button: Button = $UI/ConsumableButtons/SuperCherryPickButton
-@onready var barrel_roll_button: Button = $UI/ConsumableButtons/BarrelRollButton
-@onready var chromatic_bomb_button: Button = $UI/ConsumableButtons/ChromaticBombButton
-@onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
-@onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
-@onready var mystery_box_button: Button = $UI/ConsumableButtons/MysteryBoxButton
-@onready var detonator_button: Button = $UI/ConsumableButtons/DetonatorButton
-@onready var color_convert_button: Button = $UI/ConsumableButtons/ColorConvertButton
-# Tommy's items pack consumable buttons
-@onready var sugar_rush_button: Button = $UI/ConsumableButtons/SugarRushButton
-@onready var sticky_candy_button: Button = $UI/ConsumableButtons/StickyCandyButton
-@onready var swap_anywhere_button: Button = $UI/ConsumableButtons/SwapAnywhereButton
-@onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
-@onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
-@onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
-@onready var seed_packet_buttons: Dictionary = {
-	"common": $UI/ConsumableButtons/SeedPacketCommonButton,
-	"uncommon": $UI/ConsumableButtons/SeedPacketUncommonButton,
-	"rare": $UI/ConsumableButtons/SeedPacketRareButton,
-}
+@onready var item_buttons_box: VBoxContainer = $UI/ConsumableButtons
+# One row per item button (#462), built by _make_item_rows; `button` holds its Button.
+var _item_rows: Array[Dictionary] = []
+var _shown_bank: Array = []   # banked-swap state the HUD shows, see _process
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
 @onready var end_round_button: Button = $UI/EndRoundButton
@@ -202,9 +183,9 @@ func _ready() -> void:
 	_on_gravity_direction_changed(board.pending_gravity_direction)
 	board.bomb_detonated.connect(_on_bomb_detonated)
 	board.bomb_defused.connect(_on_bomb_defused)
-	board.cherry_pick_used.connect(_on_cherry_pick_used)
-	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
-	board.barrel_roll_used.connect(_on_barrel_roll_used)
+	board.cherry_pick_used.connect(_on_consumable_used)
+	board.super_cherry_pick_used.connect(_on_consumable_used)
+	board.barrel_roll_used.connect(_on_consumable_used)
 	board.chromatic_bomb_used.connect(_on_consumable_used)
 	board.reshuffle_used.connect(_on_consumable_used)
 	board.wildcard_candy_used.connect(_on_consumable_used)
@@ -221,27 +202,7 @@ func _ready() -> void:
 	board.seed_packet_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
-	score_burst_button.pressed.connect(_on_score_burst_pressed)
-	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
-	cherry_pick_button.pressed.connect(_on_cherry_pick_button_pressed)
-	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
-	barrel_roll_button.pressed.connect(_on_barrel_roll_button_pressed)
-	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
-	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
-	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
-	mystery_box_button.pressed.connect(_on_mystery_box_button_pressed)
-	detonator_button.pressed.connect(_on_detonator_button_pressed)
-	color_convert_button.pressed.connect(_on_color_convert_button_pressed)
-	# Tommy's items pack buttons
-	sugar_rush_button.pressed.connect(_on_sugar_rush_pressed)
-	sticky_candy_button.pressed.connect(_on_sticky_candy_pressed)
-	swap_anywhere_button.pressed.connect(_on_swap_anywhere_pressed)
-	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
-	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
-	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
-	for r in seed_packet_buttons:
-		seed_packet_buttons[r].pressed.connect(_on_seed_packet_pressed.bind(r))
-	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
+	_build_item_buttons()
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	end_round_button.pressed.connect(_on_end_round_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -311,7 +272,9 @@ func _process(_delta: float) -> void:
 	var current_gold_text: String = CoinGlyph.amount(RunData.gold)
 	if gold_label.text != current_gold_text:
 		gold_label.text = current_gold_text
-	_refresh_free_lookahead_button()
+	# Free Lookahead banks a swap mid-cascade without a signal.
+	if _shown_bank != [board.get_free_moves_armed(), board.is_free_swap_queued()]:
+		_refresh_item_buttons()
 	# Points formula: always visible. Shows base points/tile plus any flat bonuses
 	# from jokers that are currently active (Streak, etc.).
 	var bonus: int = 0
@@ -533,15 +496,9 @@ func _on_move_refunded(count: int) -> void:
 		hint_label.text = "Reckless — %d extra swap%s spent" % [spent, "s" if spent > 1 else ""]
 
 
-func _on_score_burst_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("score_burst") <= 0:
-		return
+func _use_score_burst() -> void:
 	RunData.consume("score_burst")
 	board.add_score(100, true)
-	_refresh_score_burst_button()
-	_refresh_left_items_label()
 	# Save immediately so the consumed burst and score change survive a quit
 	# even if the player doesn't make another swap before closing. Mid-swap it waits
 	# for the next save, so a half-resolved board is never stored (#415).
@@ -572,20 +529,8 @@ func _end_round(won: bool) -> void:
 	RunData.stat_finish_round(won)  # round stats (#99)
 	FeedbackOverlay.call_event("round_end", {"result": "won" if won else "lost", "score": board.score})  # dev-call game state (#349)
 	board.disable()
-	_refresh_score_burst_button()
-	_refresh_free_lookahead_button()
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
+	_refresh_item_buttons()
 	_refresh_end_round_button()
-	_refresh_tommy_consumable_buttons()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -777,24 +722,10 @@ func _refresh_ui(current_score: int) -> void:
 	_refresh_all_win_labels()
 	_refresh_wave_label()
 	_refresh_items_label()
-	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
 	_fit_joker_panel()
-	_refresh_score_burst_button()
-	_refresh_free_lookahead_button()
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
+	_refresh_item_buttons()
 	_refresh_skip_token_button()
-	# Tommy's items pack
-	_refresh_tommy_consumable_buttons()
 
 
 func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
@@ -946,25 +877,12 @@ func _refresh_left_items_label() -> void:
 	# item's catalog description. Items.by_id(id).description for catalogued
 	# items; inline descriptions for cross-system statuses (Polished / Banked
 	# Swaps / Wax).
-	var consumable_items: Array = [
-		["score_burst",       "gold_text", "Score Burst"],
-		["cherry_pick",       "accent_orange", "Cherry Pick"],
-		["super_cherry_pick", "accent_red", "Super Cherry Pick"],
-		["barrel_roll",       "accent_green", "Barrel Roll"],
-		["chromatic_bomb",    "accent_pink", "Chromatic Bomb"],
-		["reshuffle",         "accent_violet", "Re-shuffle"],
-		["wildcard_candy",    "accent_pink", "Wildcard Candy"],
-		["joker_polish",      "gold_text", "Joker Polish"],
-	]
-	for entry in consumable_items:
-		var id: String = entry[0]
-		var color: String = entry[1]
-		var nm: String = entry[2]
-		var count: int = RunData.count_consumable(id)
-		if count <= 0:
+	for row in _item_rows:
+		var count: int = RunData.count_consumable(row.id)
+		if count <= 0 or not row.has("color"):
 			continue
-		var body: String = "[color=%s]%s ×%d[/color]" % [color, nm, count]
-		lines.append(_wrap_hint(body, Items.by_id(id).get("description", "")))
+		var item: Dictionary = Items.by_id(row.id)
+		lines.append(_wrap_hint("[color=%s]%s ×%d[/color]" % [row.color, item.name, count], item.description))
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
 		var body_p: String = "[color=gold_text]Polished:[/color] %s" % jname
@@ -1047,6 +965,7 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%s." % CoinGlyph.amount(refund)
 	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_fit_joker_panel()   # a sold Negative joker takes its slot with it
+	_refresh_item_buttons()   # it may have been the polished one
 	# The sold joker may have been the only way to move (Spark Touch, #149).
 	if not round_over:
 		board.recheck_deadlock()
@@ -1060,184 +979,153 @@ func _on_board_shuffled() -> void:
 		hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 
 
-func _refresh_score_burst_button() -> void:
-	var count: int = RunData.count_consumable("score_burst")
-	if count > 0 and not round_over:
-		score_burst_button.visible = true
-		score_burst_button.disabled = false
-		score_burst_button.text = "Use Score Burst (×%d)" % count
-	else:
-		score_burst_button.visible = false
+# --- Item buttons (#462) --------------------------------------------------------
+# One row per button, in the order they stack on screen. To add a usable item,
+# add its row here: the button, its refresh and its press check come from it.
+#   id         item id; the button's node is named after it (cherry_pick -> CherryPickButton)
+#   label      text while it can be used; %d is how many you own
+#   press      what a press does; _press_item has already checked it can be used
+#   armed      optional, true while a use is waiting for its click, swap or match
+#   armed_text text while armed
+#   armed_on   optional, true keeps the button enabled while armed
+#   mid_swap   optional, true takes presses while candies are still moving. Leave it
+#              out when the press saves or changes the board.
+#   count      optional, how many can be used now; default is how many you own
+#   color      optional, its colour in the Consumables list; without one it isn't listed
+# label and armed_text can be a function of the count instead of a string.
+func _make_item_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = [
+		{"id": "score_burst", "label": "Use Score Burst (×%d)", "press": _use_score_burst,
+			"mid_swap": true, "color": "gold_text"},
+		{"id": "free_lookahead", "label": "Use Banked Swap (%d)", "press": board.arm_free_swap,
+			"mid_swap": true, "count": board.get_free_moves_armed,
+			"armed": board.is_free_swap_queued, "armed_text": "Swap Armed!"},
+		{"id": "cherry_pick", "label": "Cherry Pick (%d)", "press": board.arm_cherry_pick,
+			"mid_swap": true, "color": "accent_orange",
+			"armed": board.is_cherry_pick_armed, "armed_text": "Cherry Pick Armed!"},
+		{"id": "super_cherry_pick", "label": "Super Cherry Pick (%d)", "press": board.arm_super_cherry_pick,
+			"mid_swap": true, "color": "accent_red",
+			"armed": board.is_super_cherry_pick_armed, "armed_text": "Super Cherry Pick Armed!"},
+		{"id": "barrel_roll", "label": "Barrel Roll (%d)", "press": board.arm_barrel_roll,
+			"mid_swap": true, "color": "accent_green",
+			"armed": board.is_barrel_roll_armed, "armed_text": "Barrel Roll Armed!"},
+		{"id": "chromatic_bomb", "label": "Chromatic Bomb (%d)", "press": _use_chromatic_bomb, "color": "accent_pink"},
+		{"id": "reshuffle", "label": "Re-shuffle (%d)", "press": board.use_reshuffle, "color": "accent_violet"},
+		# A second press before the first placement puts it away again.
+		{"id": "wildcard_candy", "label": "Wildcard Candy (%d)", "press": board.arm_wildcard_candy,
+			"color": "accent_pink", "armed": board.is_wildcard_candy_armed, "armed_on": true,
+			"armed_text": func(_n: int) -> String:
+				var left: int = board.wildcard_charges_remaining()
+				return "Place %d %s" % [left, "candy" if left == 1 else "candies"]},
+		{"id": "joker_polish", "label": "Joker Polish (%d)", "press": _use_joker_polish, "color": "gold_text",
+			"armed": func() -> bool: return RunData.polished_joker_id != "" and RunData.count_consumable("joker_polish") > 0,
+			"armed_text": "Polish: active (×%d left)"},
+		{"id": "mystery_box", "label": "Mystery Box (%d)", "press": _use_mystery_box},
+		{"id": "detonator", "label": "Detonator (%d)", "press": board.arm_detonator, "mid_swap": true,
+			"armed": board.is_detonator_armed, "armed_on": true, "armed_text": "Detonator: click target"},
+		{"id": "color_convert", "label": "Color Convert (%d)", "press": _use_color_convert,
+			"armed": board.is_color_convert_armed, "armed_on": true, "armed_text": "Color Convert: click a tile"},
+		# Hidden while its charges last; the Consumables list shows those.
+		{"id": "sugar_rush", "press": _use_sugar_rush,
+			"label": func(n: int) -> String: return "Use Sugar Rush" if n == 1 else "Use Sugar Rush (×%d)" % n,
+			"count": func() -> int: return 0 if RunData.sugar_rush_charges > 0 else RunData.count_consumable("sugar_rush")},
+		{"id": "sticky_candy", "label": "Sticky Candy (%d)", "press": _use_sticky_candy,
+			"armed": board.is_sticky_candy_armed, "armed_text": "Sticky: ARMED"},
+		{"id": "swap_anywhere", "label": "Swap Anywhere (%d)", "press": board.arm_swap_anywhere, "mid_swap": true,
+			"armed": board.is_swap_anywhere_armed, "armed_text": "Swap Anywhere Armed!"},
+		{"id": "sugar_crusher", "label": "Sugar Crusher (%d)", "press": board.arm_sugar_crusher, "mid_swap": true,
+			"armed": board.is_sugar_crusher_armed, "armed_text": "Sugar Crusher Armed!"},
+		{"id": "joker_wax", "label": "Joker Wax (%d)", "press": _use_joker_wax,
+			"armed": board.is_joker_wax_armed, "armed_text": "Wax: armed"},
+		{"id": "gravity_wedge", "label": "Gravity Wedge (%d)", "press": _use_gravity_wedge,
+			"armed": func() -> bool: return RunData.gravity_wedge_armed, "armed_text": "Gravity Wedge: ARMED"},
+	]
+	for r in ["common", "uncommon", "rare"]:
+		rows.append({"id": "seed_packet_" + r, "label": "Seed Packet (%s) (%%d)" % r, "press": _use_seed_packet.bind(r),
+			"mid_swap": true, "armed": board.is_seed_packet_armed.bind(r), "armed_text": "Seed Packet (%s) Armed!" % r})
+	return rows
 
 
-func _refresh_free_lookahead_button() -> void:
-	if round_over:
-		free_lookahead_button.visible = false
-		return
-	var banked: int = board.get_free_moves_armed()
-	var queued: bool = board.is_free_swap_queued()
-	if banked <= 0 and not queued:
-		free_lookahead_button.visible = false
-		return
-	free_lookahead_button.visible = true
-	if queued:
-		free_lookahead_button.text = "Swap Armed!"
-		free_lookahead_button.disabled = true
-	else:
-		free_lookahead_button.text = "Use Banked Swap (%d)" % banked
-		free_lookahead_button.disabled = false
-
-
-func _on_free_lookahead_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_free_swap()
-	_refresh_left_items_label()
-
-
-# Generic refresh for any "arm then click" consumable button.
-# is_armed_check: a Callable returning bool (e.g. board.is_cherry_pick_armed).
-func _refresh_armed_consumable_button(
-	button: Button,
-	item_id: String,
-	display_name: String,
-	is_armed_check: Callable,
-) -> void:
-	var count: int = RunData.count_consumable(item_id)
-	if count > 0 and not round_over:
-		button.visible = true
-		if is_armed_check.call():
-			button.text = display_name + " Armed!"
-			button.disabled = true
-		else:
-			button.text = "%s (%d)" % [display_name, count]
-			button.disabled = false
-	else:
+func _build_item_buttons() -> void:
+	_item_rows = _make_item_rows()
+	for row in _item_rows:
+		# Joker Polish has its own place under the board; the rest stack in the box.
+		var button: Button = joker_polish_button if row.id == "joker_polish" else Button.new()
+		row["button"] = button
+		button.pressed.connect(_press_item.bind(row))
+		if button == joker_polish_button:
+			continue
+		button.name = str(row.id).to_pascal_case() + "Button"
+		button.theme_type_variation = "HudButton"
 		button.visible = false
+		button.custom_minimum_size = Vector2(0, 40)
+		button.add_theme_font_size_override("font_size", 16)
+		item_buttons_box.add_child(button)
 
 
-func _refresh_cherry_pick_button() -> void:
-	_refresh_armed_consumable_button(
-		cherry_pick_button, "cherry_pick", "Cherry Pick", board.is_cherry_pick_armed)
+# The button that uses item `id`; null when there is none.
+func item_button(id: String) -> Button:
+	for row in _item_rows:
+		if row.id == id:
+			return row.button
+	return null
 
 
-func _refresh_super_cherry_pick_button() -> void:
-	_refresh_armed_consumable_button(
-		super_cherry_pick_button, "super_cherry_pick", "Super Cherry Pick", board.is_super_cherry_pick_armed)
+func _item_count(row: Dictionary) -> int:
+	return row.count.call() if row.has("count") else RunData.count_consumable(row.id)
 
 
-func _refresh_barrel_roll_button() -> void:
-	_refresh_armed_consumable_button(
-		barrel_roll_button, "barrel_roll", "Barrel Roll", board.is_barrel_roll_armed)
+# The one "can this be used now" check, for every item button.
+func _can_use_item(row: Dictionary) -> bool:
+	return not round_over and _item_count(row) > 0 and (row.get("mid_swap", false) or not board.busy)
 
 
-# Wildcard Candy displays a placement countdown while armed (e.g. "Place 2
-# more") instead of the generic "Armed!" since the player needs to track
-# how many clicks remain in the multi-placement sequence.
-func _refresh_wildcard_candy_button() -> void:
-	var count: int = RunData.count_consumable("wildcard_candy")
-	if board.is_wildcard_candy_armed():
-		wildcard_candy_button.visible = true
-		var left: int = board.wildcard_charges_remaining()
-		var noun: String = "candy" if left == 1 else "candies"
-		wildcard_candy_button.text = "Place %d %s" % [left, noun]
-		wildcard_candy_button.disabled = false
+func _press_item(row: Dictionary) -> void:
+	if not _can_use_item(row):
 		return
-	if count > 0 and not round_over:
-		wildcard_candy_button.visible = true
-		wildcard_candy_button.text = "Wildcard Candy (%d)" % count
-		wildcard_candy_button.disabled = false
-	else:
-		wildcard_candy_button.visible = false
+	row.press.call()
+	_refresh_item_buttons()
 
 
-func _on_cherry_pick_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_cherry_pick()
-	_refresh_cherry_pick_button()
-
-
-func _on_super_cherry_pick_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_super_cherry_pick()
-	_refresh_super_cherry_pick_button()
-	_refresh_cherry_pick_button()
-
-
-func _on_barrel_roll_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_barrel_roll()
-	_refresh_barrel_roll_button()
+# Every item button and the Consumables list, from the current state. Cheap enough
+# to call after any change; never refresh a single button by hand.
+func _refresh_item_buttons() -> void:
+	for row in _item_rows:
+		var count: int = _item_count(row)
+		var armed: bool = row.has("armed") and row.armed.call()
+		var button: Button = row.button
+		button.visible = not round_over and (count > 0 or armed)
+		button.disabled = armed and not row.get("armed_on", false)
+		var text: Variant = row.armed_text if armed else row.label
+		if text is Callable:
+			button.text = text.call(count)
+		else:
+			button.text = text % count if "%d" in text else text
+	_shown_bank = [board.get_free_moves_armed(), board.is_free_swap_queued()]
+	_refresh_left_items_label()
 
 
 # Chromatic Bomb: opens a color-picker overlay. The board is set busy via
 # board.use_chromatic_bomb() once the player picks; cancelling closes the
 # picker without consuming the item.
-func _on_chromatic_bomb_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("chromatic_bomb") <= 0:
-		return
-	if board.busy:
-		return
+func _use_chromatic_bomb() -> void:
 	ShapeColorPicker.show_modal(self,
 		func(color: int) -> void:
 			board.use_chromatic_bomb(color))
 
 
-# Wildcard Candy: arms the next 3 board clicks to convert tiles to wildcards.
-# Toggle off (refund) only while no placements have been made; once the player
-# clicks the first tile, the item is consumed by Board (see Board.arm_wildcard
-# _candy / _handle_wildcard_candy_click for the consume-on-first-placement
-# rule). Per-placement HUD refresh comes through `wildcard_candy_placement`.
-func _on_wildcard_candy_button_pressed() -> void:
-	if round_over:
-		return
-	if board.busy:
-		return
-	if not board.is_wildcard_candy_armed():
-		if RunData.count_consumable("wildcard_candy") <= 0:
-			return
-		board.arm_wildcard_candy()
-	else:
-		# Toggle attempt — Board honors only if no placements have been made.
-		board.arm_wildcard_candy()
-	_refresh_wildcard_candy_button()
-
-
 # Each successful wildcard placement fires this with the charges left. The
 # button label shows the countdown so the player knows how many tiles remain.
 func _on_wildcard_candy_placement(_charges_left: int) -> void:
-	_refresh_wildcard_candy_button()
+	_refresh_item_buttons()
 	_save_mid_round()
-
-
-# Re-shuffle: randomizes every non-special tile's color. Consumed immediately
-# on press (no targeting step).
-func _on_reshuffle_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("reshuffle") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_reshuffle()
 
 
 # Joker Polish: opens a modal listing every owned non-excluded joker. Picking
 # one sets RunData.polished_joker_id for the rest of the round. Cancelling
 # (click-outside) does NOT consume the item. If no jokers are polishable
 # (all excluded or none owned), shows a hint and skips.
-func _on_joker_polish_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("joker_polish") <= 0:
-		return
-	if board.busy:
-		return
+func _use_joker_polish() -> void:
 	if RunData.polished_joker_id != "":
 		hint_label.text = "A joker is already polished this round"
 		return
@@ -1247,68 +1135,13 @@ func _on_joker_polish_pressed() -> void:
 				RunData.polished_joker_id = joker_id
 				var jname: String = Jokers.by_id(joker_id).get("name", joker_id)
 				hint_label.text = "%s polished — effect doubled this round" % jname
-				_refresh_joker_polish_button()
-				_refresh_left_items_label()
+				_refresh_item_buttons()
 				_save_mid_round(),
 		func() -> void:
 			hint_label.text = "No polishable jokers owned" if RunData.joker_slots.is_empty() else "")
 
 
-func _refresh_chromatic_bomb_button() -> void:
-	var count: int = RunData.count_consumable("chromatic_bomb")
-	if count > 0 and not round_over:
-		chromatic_bomb_button.visible = true
-		chromatic_bomb_button.disabled = false
-		chromatic_bomb_button.text = "Chromatic Bomb (%d)" % count
-	else:
-		chromatic_bomb_button.visible = false
-
-
-func _refresh_reshuffle_button() -> void:
-	var count: int = RunData.count_consumable("reshuffle")
-	if count > 0 and not round_over:
-		reshuffle_button.visible = true
-		reshuffle_button.disabled = false
-		reshuffle_button.text = "Re-shuffle (%d)" % count
-	else:
-		reshuffle_button.visible = false
-
-
-func _refresh_joker_polish_button() -> void:
-	var count: int = RunData.count_consumable("joker_polish")
-	if count > 0 and not round_over:
-		joker_polish_button.visible = true
-		# Disable the button once a joker is polished this round, since only
-		# one polish is active at a time.
-		joker_polish_button.disabled = RunData.polished_joker_id != ""
-		if RunData.polished_joker_id != "":
-			joker_polish_button.text = "Polish: active (×%d left)" % count
-		else:
-			joker_polish_button.text = "Joker Polish (%d)" % count
-	else:
-		joker_polish_button.visible = false
-
-
-# --- Austin content-pack consumable buttons -----------------------------------
-# All follow the same shape: refresh tracks (count > 0 OR armed flag); handler
-# consumes inventory + arms/applies effect; Board hook (where needed) revokes
-# the armed state on a click or matchless-swap event.
-
-func _refresh_mystery_box_button() -> void:
-	var n: int = RunData.count_consumable("mystery_box")
-	if n > 0 and not round_over:
-		mystery_box_button.visible = true
-		mystery_box_button.text = "Mystery Box (%d)" % n
-		mystery_box_button.disabled = false
-	else:
-		mystery_box_button.visible = false
-
-
-func _on_mystery_box_button_pressed() -> void:
-	if round_over or board.busy:   # it saves: never a half-resolved board
-		return
-	if RunData.count_consumable("mystery_box") <= 0:
-		return
+func _use_mystery_box() -> void:
 	# Roll a random reward from the uncommon pool by default; 5% chance to roll
 	# from the rare pool instead. Vouchers and shape-tilt items are excluded
 	# (vouchers aren't items; tilt/shape multipliers feel underwhelming as a
@@ -1331,59 +1164,17 @@ func _on_mystery_box_button_pressed() -> void:
 	var reward: Dictionary = pool[randi() % pool.size()]
 	RunData.consume("mystery_box")
 	RunData.apply_purchase(reward)
+	_refresh_ui(board.score)   # the reward may be an item, swaps or gold
 	hint_label.text = "Mystery Box → %s!" % reward.get("name", "?")
 	_on_consumable_used()
 
 
-func _refresh_detonator_button() -> void:
-	if board.is_detonator_armed():
-		detonator_button.visible = true
-		detonator_button.text = "Detonator: click target"
-		detonator_button.disabled = false
-		return
-	var n: int = RunData.count_consumable("detonator")
-	if n > 0 and not round_over:
-		detonator_button.visible = true
-		detonator_button.text = "Detonator (%d)" % n
-		detonator_button.disabled = false
-	else:
-		detonator_button.visible = false
-
-
-func _on_detonator_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_detonator()
-	_refresh_detonator_button()
-
-
-func _refresh_color_convert_button() -> void:
-	if board.is_color_convert_armed():
-		color_convert_button.visible = true
-		color_convert_button.text = "Color Convert: click a tile"
-		color_convert_button.disabled = false
-		return
-	var n: int = RunData.count_consumable("color_convert")
-	if n > 0 and not round_over:
-		color_convert_button.visible = true
-		color_convert_button.text = "Color Convert (%d)" % n
-		color_convert_button.disabled = false
-	else:
-		color_convert_button.visible = false
-
-
-func _on_color_convert_button_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("color_convert") <= 0:
-		return
-	if board.busy:
-		return
+func _use_color_convert() -> void:
 	# Pick the TO color first, then click the tile to convert.
 	ShapeColorPicker.show_modal(self,
 		func(to_color: int) -> void:
 			board.arm_color_convert(to_color)
-			_refresh_color_convert_button(),
+			_refresh_item_buttons(),
 		Callable(), "Convert TO color")
 
 
@@ -1418,22 +1209,10 @@ func _on_skip_token_pressed() -> void:
 	_end_round(true)
 
 
-# All consumable-used signals share identical post-use logic: refresh every
-# consumable button, refresh the items label, then save or end the round.
+# After any item is used: refresh the buttons and the list, then save or end the round.
 func _on_consumable_used() -> void:
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
+	_refresh_item_buttons()
 	_refresh_skip_token_button()
-	_refresh_tommy_consumable_buttons()
-	_refresh_left_items_label()
 	if round_over:
 		return
 	if pending_win and (RunData.moves_remaining <= 0 or not _holding()):
@@ -1443,156 +1222,30 @@ func _on_consumable_used() -> void:
 		_save_mid_round()
 
 
-func _on_cherry_pick_used() -> void:
-	_on_consumable_used()
-
-
-func _on_super_cherry_pick_used() -> void:
-	_on_consumable_used()
-
-
-func _on_barrel_roll_used() -> void:
-	_on_consumable_used()
-
-
-# --- Tommy's items pack — May 14 2026 -----------------------------------------
-
-# Single call refreshes all Tommy consumable buttons. Called from _refresh_ui,
-# _end_round, and _on_consumable_used.
-func _refresh_tommy_consumable_buttons() -> void:
-	_refresh_sugar_rush_button()
-	_refresh_sticky_candy_button()
-	_refresh_swap_anywhere_button()
-	_refresh_sugar_crusher_button()
-	_refresh_joker_wax_button()
-	_refresh_gravity_wedge_button()
-	_refresh_seed_packet_buttons()
-
-
-func _refresh_seed_packet_buttons() -> void:
-	for r in seed_packet_buttons:
-		_refresh_armed_consumable_button(
-			seed_packet_buttons[r], "seed_packet_" + r, "Seed Packet (%s)" % r, board.is_seed_packet_armed.bind(r))
-
-
-func _on_seed_packet_pressed(rarity: String) -> void:
-	if round_over:
-		return
+func _use_seed_packet(rarity: String) -> void:
 	board.arm_seed_packet(rarity)
 	hint_label.text = "Seed Packet armed: click an empty cell (no seed, no jelly) to plant a %s seed" % rarity
-	_refresh_seed_packet_buttons()
 
 
-func _refresh_sugar_rush_button() -> void:
-	# Visible + enabled when there's an unused Sugar Rush in inventory and no
-	# charges are currently active. Hidden when charges > 0 (LeftItemsLabel
-	# already shows "Sugar Rush ×N" status) or when there's nothing to activate.
-	# Pre-fix: this button was a disabled info-badge (charges count); post-#65
-	# the button was hidden entirely, which removed the activation path. Now
-	# it's a real USE button consistent with Cherry Pick / Barrel Roll / etc.
-	var inv_count: int = RunData.count_consumable("sugar_rush")
-	if inv_count > 0 and RunData.sugar_rush_charges == 0 and not round_over:
-		sugar_rush_button.visible = true
-		sugar_rush_button.disabled = false
-		var label: String = "Use Sugar Rush"
-		if inv_count > 1:
-			label = "Use Sugar Rush (×%d)" % inv_count
-		sugar_rush_button.text = label
-	else:
-		sugar_rush_button.visible = false
-
-
-func _on_sugar_rush_pressed() -> void:
-	if round_over or board.busy:   # it saves: never a half-resolved board
-		return
-	if RunData.count_consumable("sugar_rush") <= 0:
-		return
-	if RunData.sugar_rush_charges > 0:
-		return  # already active; let the existing charges finish first
+func _use_sugar_rush() -> void:
 	RunData.consumables.erase("sugar_rush")
 	RunData.sugar_rush_charges += 3
 	_on_consumable_used()
 
 
-func _refresh_sticky_candy_button() -> void:
-	if RunData.sticky_candy_armed:
-		sticky_candy_button.visible = true
-		sticky_candy_button.text = "Sticky: ARMED"
-		sticky_candy_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("sticky_candy")
-	if n > 0 and not round_over:
-		sticky_candy_button.visible = true
-		sticky_candy_button.text = "Sticky Candy (%d)" % n
-		sticky_candy_button.disabled = false
-	else:
-		sticky_candy_button.visible = false
-
-
-func _on_sticky_candy_pressed() -> void:
-	if round_over or board.busy or RunData.sticky_candy_armed:   # it saves: never a half-resolved board
-		return
-	if RunData.count_consumable("sticky_candy") <= 0:
-		return
+func _use_sticky_candy() -> void:
 	if board.arm_sticky_candy():
 		hint_label.text = "Sticky Candy armed — next swap forgiven regardless of match"
-		_refresh_tommy_consumable_buttons()
 		_save_mid_round()
 
 
 func _on_sticky_candy_used() -> void:
-	_refresh_tommy_consumable_buttons()
-	_refresh_left_items_label()
+	_refresh_item_buttons()
 	if not round_over:
 		_save_mid_round()
 
 
-func _refresh_swap_anywhere_button() -> void:
-	_refresh_armed_consumable_button(
-		swap_anywhere_button, "swap_anywhere", "Swap Anywhere", board.is_swap_anywhere_armed)
-
-
-func _on_swap_anywhere_pressed() -> void:
-	if round_over:
-		return
-	board.arm_swap_anywhere()
-	_refresh_swap_anywhere_button()
-
-
-func _refresh_sugar_crusher_button() -> void:
-	_refresh_armed_consumable_button(
-		sugar_crusher_button, "sugar_crusher", "Sugar Crusher", board.is_sugar_crusher_armed)
-
-
-func _on_sugar_crusher_pressed() -> void:
-	if round_over:
-		return
-	board.arm_sugar_crusher()
-	_refresh_sugar_crusher_button()
-
-
-func _refresh_joker_wax_button() -> void:
-	if board.is_joker_wax_armed():
-		joker_wax_button.visible = true
-		joker_wax_button.text = "Wax: armed"
-		joker_wax_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("joker_wax")
-	if n > 0 and not round_over:
-		joker_wax_button.visible = true
-		joker_wax_button.text = "Joker Wax (%d)" % n
-		joker_wax_button.disabled = false
-	else:
-		joker_wax_button.visible = false
-
-
-func _on_joker_wax_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("joker_wax") <= 0:
-		return
-	if board.busy:
-		return
+func _use_joker_wax() -> void:
 	if RunData.wax_joker_id != "":
 		hint_label.text = "Joker Wax already armed for this match"
 		return
@@ -1649,8 +1302,7 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 			if board.arm_joker_wax(picked_id):
 				var jname: String = Jokers.by_id(picked_id).get("name", picked_id)
 				hint_label.text = "%s waxed — effect doubles for the next match" % jname
-				_refresh_tommy_consumable_buttons()
-				_refresh_left_items_label()
+				_refresh_item_buttons()
 				_save_mid_round())
 		panel.add_child(btn)
 	catcher.gui_input.connect(func(event: InputEvent) -> void:
@@ -1658,26 +1310,7 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 			layer.queue_free())
 
 
-func _refresh_gravity_wedge_button() -> void:
-	if RunData.gravity_wedge_armed:
-		gravity_wedge_button.visible = true
-		gravity_wedge_button.text = "Gravity Wedge: ARMED"
-		gravity_wedge_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("gravity_wedge")
-	if n > 0 and not round_over:
-		gravity_wedge_button.visible = true
-		gravity_wedge_button.text = "Gravity Wedge (%d)" % n
-		gravity_wedge_button.disabled = false
-	else:
-		gravity_wedge_button.visible = false
-
-
-func _on_gravity_wedge_pressed() -> void:
-	if round_over or board.busy:   # it saves: never a half-resolved board
-		return
-	if RunData.count_consumable("gravity_wedge") <= 0:
-		return
+func _use_gravity_wedge() -> void:
 	if board.arm_gravity_wedge():
 		hint_label.text = "Gravity Wedge armed — next cascade gravity flipped"
 		_on_consumable_used()

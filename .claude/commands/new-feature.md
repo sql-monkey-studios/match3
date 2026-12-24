@@ -32,6 +32,7 @@ Before writing any code, output a spec:
 1. Add entry to `Items.catalog()` in `scripts/Items.gd`
 2. Add handler in `RunData.apply_purchase()` in `scripts/RunData.gd`
 3. Add any RunData state needed (follow `pending_bonus_moves` pattern for round-start effects)
+   - If the player uses it from a button in the round, add its row to `Main._make_item_rows` and a line to the `item_buttons` check (see "Item buttons" in `CLAUDE.md`)
 4. If it needs a Board hook, add to `Board._resolve_cascade()` or scoring pipeline
 
 ### For a Mechanic:
