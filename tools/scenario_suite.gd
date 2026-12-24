@@ -1982,15 +1982,7 @@ func _run_round_flow() -> Array[String]:
 			RunData.pending_challenge_type = "jelly"
 		var shop: Node = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
 		tree.root.add_child(shop)
-		tree.current_scene = shop   # so the button's scene change replaces it
-		await tree.process_frame
-		shop.next_round_button.pressed.emit()
-		var waited: int = 0
-		while (tree.current_scene == null or tree.current_scene.scene_file_path.ends_with("Shop.tscn")) \
-				and waited < SETTLE_FRAME_LIMIT:
-			await tree.process_frame
-			waited += 1
-		var screen: Node = tree.current_scene
+		var screen: Node = await _screen_after(shop, func() -> void: shop.next_round_button.pressed.emit())
 		if screen == null:
 			fails.append("after round %d: no screen opened" % played)
 			continue
@@ -2008,6 +2000,19 @@ func _run_round_flow() -> Array[String]:
 		screen.queue_free()
 		await tree.process_frame
 	return fails
+
+
+# The screen a press on `from` opens; still `from` when it opens none.
+func _screen_after(from: Node, press: Callable) -> Node:
+	var path: String = from.scene_file_path
+	tree.current_scene = from   # so the scene change replaces it
+	await tree.process_frame
+	press.call()
+	var waited: int = 0
+	while (tree.current_scene == null or tree.current_scene.scene_file_path == path) and waited < SETTLE_FRAME_LIMIT:
+		await tree.process_frame
+		waited += 1
+	return tree.current_scene
 
 
 # --- play_on (#387) ------------------------------------------------------------
@@ -2141,6 +2146,19 @@ func _run_busy_presses() -> Array[String]:
 	if not main.round_over or not main.board.busy:
 		fails.append("winning swap: round over %s, board shut %s" % [main.round_over, main.board.busy])
 	await _play_on_free(main)
+
+	# The menu buttons still work on the result screen, though the board stays busy.
+	for want in ["StartMenu", "DebugMenu"]:
+		main = await _play_on_main({"challenge": {}})
+		await _play_on_swap(main)
+		var screen: Node = await _screen_after(main,
+				main._on_quit_pressed if want == "StartMenu" else main._on_debug_menu_pressed)
+		var opened: String = screen.scene_file_path.get_file().get_basename() if screen != null else "nothing"
+		if opened != want:
+			fails.append("result screen: the button opened %s, want %s" % [opened, want])
+		tree.current_scene = null
+		if screen != null:
+			await _play_on_free(screen)
 	return fails
 
 

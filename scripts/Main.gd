@@ -733,8 +733,9 @@ func _on_keep_going_pressed() -> void:
 
 func _on_debug_menu_pressed() -> void:
 	# Mid-swap/cascade the grid has null cells and the move isn't deducted yet;
-	# serializing then would save a corrupt snapshot. Ignore the click.
-	if board.busy:
+	# serializing then would save a corrupt snapshot. Ignore the click. After the
+	# round nothing is saved, and the board stays busy for good (#415).
+	if board.busy and not round_over:
 		return
 	DebugMenu.caller = "main"
 	if not round_over:
@@ -748,7 +749,7 @@ func _on_quit_pressed() -> void:
 	# Save mid-round state (if the round is still live) then return to the
 	# start menu. The start menu is a safer landing spot than quitting outright
 	# since the player might want to start a new run immediately.
-	if board.busy:
+	if board.busy and not round_over:
 		return   # don't snapshot a half-resolved board; player can click again
 	if not round_over:
 		_save_mid_round()
