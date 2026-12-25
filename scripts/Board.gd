@@ -346,6 +346,7 @@ var _spark_match_count: int = 0
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
+var last_trace: ScoreTrace = null   # how the last wave or item scored (#167), for Main's Last wave view
 # Worn Path (#355): Vector2i -> level 1..RunData.WORN_PATH_CELL_CAP. Round-scoped, saved as "worn".
 var cell_levels: Dictionary = {}
 var _worn_layer: WornPathLayer = null
@@ -2228,7 +2229,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			else:
 				_collect_column_destroys(cell.x, wave)
 		"score_spike":
-			wave.bonus_chips += SCORE_SPIKE_BONUS
+			_add_chips(wave, SCORE_SPIKE_BONUS, "score_spike")
 		"move_refund_j":
 			wave.moves_refunded += 1
 		"gold_vein":
@@ -2293,7 +2294,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# Polished: a superset (radius +1), so the base pass stays idempotent.
 			_collect_color_sweep_destroys(cell, tile.type, COLOR_SWEEP_RADIUS + (1 if polish_pass else 0), wave)
 		"gilded":
-			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
+			_add_chips(wave, int(float(RunData.gold) * GILDED_GOLD_FRACTION), "gilded")
 		"free_lookahead":
 			pass  # counting is handled in _activate_super_candy() so all candy
 				  # types contribute, not just the one carrying this effect.
@@ -2314,7 +2315,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				_collect_row_destroys(cell.y, wave)
 				_collect_column_destroys(cell.x, wave)
 		"score_nuke":
-			_add_mult_bonus(wave, SCORE_NUKE_MULT)
+			_add_mult_bonus(wave, SCORE_NUKE_MULT, "score_nuke")
 		"demolisher":
 			if polish_pass:
 				_destroy_cells(EffectShapes.clipped_manhattan(cell, DEMOLISHER_RADIUS + 1, 2 * DEMOLISHER_RADIUS), wave)
@@ -2610,8 +2611,20 @@ func _groups_have_lane_run(groups: Array, direction: String) -> bool:
 
 # Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf,
 # Color Hoarder and (run-long, added in _score_wave) Glassblower. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
-func _add_mult_bonus(wave: Dictionary, amount: float) -> void:
+func _add_mult_bonus(wave: Dictionary, amount: float, joker_id: String) -> void:
 	wave["mult_bonus"] = float(wave.get("mult_bonus", 0.0)) + amount
+	var parts: Dictionary = wave.get_or_add("mult_parts", {})
+	var label: String = ScoreTrace.joker_name(joker_id)
+	parts[label] = float(parts.get(label, 0.0)) + amount
+
+
+# Flat points for the wave, noted under the joker that gave them (#167).
+func _add_chips(wave: Dictionary, amount: int, joker_id: String) -> void:
+	if amount == 0:
+		return
+	wave.bonus_chips += amount
+	var parts: Dictionary = wave.get_or_add("chip_parts", {})
+	parts[joker_id] = int(parts.get(joker_id, 0)) + amount
 
 
 # Effects that fire once per cascade wave regardless of group count.
@@ -2619,7 +2632,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 	# Streak: flat chips from the running bonus. Growth (already copy-aware)
 	# happens in _try_swap, so a replay adds one more _streak_bonus, not copies x.
 	if owned.has("streak"):
-		wave.bonus_chips += _streak_bonus
+		_add_chips(wave, _streak_bonus, "streak")
 	# Grizzled: multiplies cascade mult by (1 + sqrt(round)/8), capped at x2 on
 	# the TOTAL. A replay (Wax / Apprentice) compounds again below the cap.
 	if owned.has("grizzled"):
@@ -2635,12 +2648,12 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 	if owned.has("lone_wolf"):
 		var lw: float = BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1)
 		if lw > 0.0:
-			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")))
+			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")), "lone_wolf")
 	# Dual Match: only the wave directly caused by the player's swap
 	# (cascade_depth == 0) with 2+ separate match groups.
 	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
 		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies))
+		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies), "dual_match")
 		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 	# Corner Pocket (#130): the swap's own wave only, once per wave, per copy.
 	if owned.has("corner_pocket") and int(wave.cascade_depth) == 0 and _groups_touch_corner(groups):
@@ -2673,7 +2686,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var hot_pts: int = BoardScorer.hot_points(hits.size(), RunData.count_joker_copies("hot_cells"),
 				Upgrades.hot_payout(RunData.upgrade_count(Upgrades.UPGRADE_SEARING)))
 		if hot_pts > 0:
-			wave.bonus_chips += hot_pts
+			_add_chips(wave, hot_pts, "hot_cells")
 			RunData.stat_add("hot_points", hot_pts)
 			var hh: Dictionary = wave.get("hot_hits", {})
 			for c in hits:
@@ -2691,18 +2704,18 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	if owned.has("oversize"):
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 		if extra_tiles > 0:
-			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize")
+			_add_chips(wave, extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize"), "oversize")
 	# Edge Case (#130) — +10 base points per matched edge candy, +30 per corner.
 	if owned.has("edge_case"):
 		var edge_pts: int = BoardScorer.edge_points(group.cells, RunData.count_joker_copies("edge_case"))
 		if edge_pts > 0:
-			wave.bonus_chips += edge_pts
+			_add_chips(wave, edge_pts, "edge_case")
 			RunData.stat_add("edge_points", edge_pts)
 	# Ground Floor (#131) — +15 base points per matched candy on the bottom line.
 	if owned.has("ground_floor"):
 		var floor_pts: int = BoardScorer.floor_points(group.cells, RunData.count_joker_copies("ground_floor"), _wave_direction(wave))
 		if floor_pts > 0:
-			wave.bonus_chips += floor_pts
+			_add_chips(wave, floor_pts, "ground_floor")
 			RunData.stat_add("floor_points", floor_pts)
 	# Jelly Farmer (#127): one roll per copy; a hit lays 1 layer under every cell of
 	# the group. Queued on the wave and applied after its peel (_jelly_farmer_lay).
@@ -2738,14 +2751,14 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		for jid in RunData.joker_slots:
 			if jid != "portfolio":
 				sell_total += RunData.get_joker_sell_price(jid)
-		wave.bonus_chips += (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio")
+		_add_chips(wave, (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio"), "portfolio")
 	# --- Austin content-pack on-match jokers ---
 	# Color Hoarder: after 5+ matches of a color this round, every additional
 	# match of that color adds +20 base chips. The 5th match itself counts.
 	# Reads the count stamped by _track_match_colors (read-only here, so
 	# replays from Wax / Apprentice never bump the counters).
 	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
-		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")))
+		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")), "color_hoarder")
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -3592,7 +3605,7 @@ func _apply_jelly_farmer_pay(layer_cells: Array, wave: Dictionary) -> void:
 	var pv: Dictionary = _peel_preview(layer_cells)
 	var pay: int = BoardScorer.jelly_farmer_pay(int(pv.normal), int(pv.boss), RunData.count_joker_copies("jelly_farmer"))
 	if pay > 0:
-		wave.bonus_chips += pay
+		_add_chips(wave, pay, "jelly_farmer")
 		RunData.stat_add("jelly_farmer_pay", pay)
 
 
@@ -3815,6 +3828,7 @@ func _scoring_color_for(cell: Vector2i, tile, cell_colors: Dictionary) -> int:
 
 
 func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary = {}) -> int:
+	var trace := ScoreTrace.new()   # every number below goes through it (#167)
 	var base_total: float = 0.0
 	# Devotion (#137): cascade waves only; item pops and the Blackout sweep are not matches.
 	var devotion_colors: Array = RunData.joker_copy_colors("devotion") if wave.get("from_cascade", false) else []
@@ -3823,44 +3837,54 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		if tile == null:
 			continue
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
-		var tile_score: float = (BoardScorer.tile_base_points() + _score_worn_cell(c)) * BoardScorer.shape_multiplier(scoring_color)
-		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
-		tile_score *= BoardScorer.sweet_spot_mult(c)
-		tile_score *= BoardScorer.glass_mult(tile)
-		tile_score *= BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color)
-		base_total += tile_score
-	base_total += float(wave.bonus_chips)
+		base_total += trace.candy(BoardScorer.tile_base_points(), _score_worn_cell(c), {
+			"Candy boosts": BoardScorer.shape_multiplier(scoring_color),
+			"Sweet Spot": BoardScorer.sweet_spot_mult(c),   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
+			"Glass": BoardScorer.glass_mult(tile),
+			"Devotion": BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color),
+		})
+	base_total += trace.plus(float(wave.bonus_chips), wave.get("chip_parts", {}))
 	# First Strike: first match of the round scores ×(1 + 0.75 × copies),
 	# one-shot per round. Additive over copies (not multiplicative) so multi-
 	# copy First Strike can't drive one-wave wins.
 	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used and not wave.get("touch", false):
 		RunData.first_strike_used = true
-		base_total *= 1.0 + 0.75 * float(RunData.count_permanent("first_strike"))
+		base_total *= trace.times("First Strike", 1.0 + 0.75 * float(RunData.count_permanent("first_strike")))
 	# Score Mirror: wave-bound ×1.25 per activation in this wave.
-	base_total *= float(wave.score_mirror_mult)
+	base_total *= trace.times("Score Mirror", float(wave.score_mirror_mult))
 	# Spice Up: +25% per copy on all match base score. Multiplicative per copy.
 	if RunData.count_permanent("spice_up") > 0:
-		base_total *= RunData.spice_up_mult()
+		base_total *= trace.times("Spice Up", RunData.spice_up_mult())
 	# Sugar Rush: +40% on each charged swap's cascade waves (was 1.5× pre-EA).
 	if RunData.sugar_rush_charges > 0:
-		base_total *= 1.4
+		base_total *= trace.times("Sugar Rush", 1.4)
 	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
 	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
-	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
+	base_total *= trace.times("Risk Taker", 1.0 + float(wave.get("risk_taker_bonus", 0.0)))
 	# Joker mult bucket (Score Nuke, Dual Match, Lone Wolf, Color Hoarder): additive
 	# inside the bucket, capped, separate from every other multiplier.
 	# The Glassblower's run-long mult (#124) sits inside the same bucket and cap.
 	var gb_bonus: float = RunData.glassblower_mult_bonus(RunData.glassblower_shatters, RunData.count_joker_copies("glassblower"))
-	base_total *= 1.0 + BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)), gb_bonus)
+	var mult_parts: Dictionary = wave.get("mult_parts", {}).duplicate()
+	if gb_bonus > 0.0:
+		mult_parts["Glassblower"] = gb_bonus
+	var bucket: float = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)), gb_bonus)
+	base_total *= trace.times("Jokers", 1.0 + bucket, mult_parts, bucket >= BoardScorer.JOKER_MULT_BONUS_CAP)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
 	if _player_has_joker("shiny_candy"):
 		_grant_shiny_gold(score_cells)
 	var mult: float = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock, _compound_sweetness_wave_index)
+	var cascade_parts: Dictionary = {}
+	if mult > 1.0:
+		cascade_parts["Cascade" if mult != _round_mult_lock else ScoreTrace.joker_name("mult_lock")] = mult - 1.0
 	if _player_has_joker("patience_is_key"):
-		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER \
+		var patience: float = float(count_super_candies()) * PATIENCE_MULT_PER_SUPER \
 				* RunData.count_joker_copies("patience_is_key")
+		mult += patience
+		if patience > 0.0:
+			cascade_parts["Patience is Key"] = patience
 	if _player_has_joker("last_stand"):
 		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
 		# rest of the round; Last Stand respects the freeze and adds nothing.
@@ -3872,8 +3896,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			var effective: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
 			if deficit > 0:
-				mult += float(deficit) * LAST_STAND_PER_MOVE \
+				cascade_parts["Last Stand"] = float(deficit) * LAST_STAND_PER_MOVE \
 						* RunData.count_joker_copies("last_stand")
+				mult += cascade_parts["Last Stand"]
 	# Connoisseur: +0.05× per unique color matched this round, per joker copy,
 	# capped at +0.30× per copy (full set of 6 colors). Mult Lock freezes the
 	# cascade multiplier — Connoisseur respects the freeze (same as Last Stand).
@@ -3882,8 +3907,14 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			var unique: int = _connoisseur_colors_seen.size()
 			var per_copy: float = min(0.3, float(unique) * 0.05)
 			mult += per_copy * float(RunData.count_joker_copies("connoisseur"))
-	mult *= wave.get("grizzled_mult", 1.0)
-	return int(base_total * mult)
+			if unique > 0:
+				cascade_parts["Connoisseur"] = per_copy * float(RunData.count_joker_copies("connoisseur"))
+	trace.times("Cascade", mult, cascade_parts)
+	mult *= trace.times("Grizzled", wave.get("grizzled_mult", 1.0))
+	trace.gained = int(base_total * mult)
+	if trace.candies > 0:
+		last_trace = trace
+	return trace.gained
 
 
 # Worn Path (#355): the points `cell` adds to the base of the candy scoring on it now;

@@ -209,6 +209,7 @@ func _ready() -> void:
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	end_round_button.pressed.connect(_on_end_round_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	_build_wave_view()
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	result_overlay.hide()
@@ -297,6 +298,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
+	_refresh_wave_view()
 	Music.on_score(new_score, target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)
 	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [new_score, target_score]
@@ -801,6 +803,48 @@ func _refresh_challenge_label() -> void:
 	challenge_label.text = text
 	_set_hover(challenge_label, RunData.challenge_tooltip())
 	challenge_label.show()
+
+
+# The Last wave view (#167): how the last score was built, in the Match Stats box in
+# place of the owned items. Static, so it stays open from round to round.
+static var _wave_view_open: bool = false
+var _wave_button: Button = null
+var _wave_label: RichTextLabel = null
+
+
+func _build_wave_view() -> void:
+	_wave_label = RichTextLabel.new()
+	_wave_label.name = "LastWaveLabel"
+	_wave_label.theme_type_variation = "GlassText"
+	_wave_label.bbcode_enabled = true
+	_wave_label.add_theme_font_size_override("normal_font_size", 15)
+	_wave_label.add_theme_font_size_override("bold_font_size", 15)
+	items_label.add_sibling(_wave_label)
+	_wave_label.position = items_label.position
+	_wave_label.size = Vector2(items_label.size.x, 240)
+	_wave_button = Button.new()
+	_wave_button.name = "LastWaveButton"
+	_wave_button.theme_type_variation = "SmallButton"
+	_wave_button.add_theme_font_size_override("font_size", 13)
+	items_label.add_sibling(_wave_button)
+	_wave_button.position = Vector2(1158, 68)   # right of the "Match Stats" title
+	_wave_button.size = Vector2(100, 26)
+	_wave_button.pressed.connect(func() -> void:
+		_wave_view_open = not _wave_view_open
+		_refresh_wave_view())
+	_refresh_wave_view()
+
+
+func _refresh_wave_view() -> void:
+	if _wave_label == null:
+		return
+	_wave_label.visible = _wave_view_open
+	items_label.visible = not _wave_view_open
+	_wave_button.text = "Show items" if _wave_view_open else "Last wave"
+	_wave_button.tooltip_text = "" if _wave_view_open else "See how your last wave's score was built."
+	if _wave_view_open:
+		_wave_label.text = AeroTheme.tint(board.last_trace.bbcode() if board.last_trace != null
+				else "[color=ink_soft]Make a match to see how its score is built.[/color]")
 
 
 func _refresh_items_label() -> void:
