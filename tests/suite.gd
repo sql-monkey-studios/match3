@@ -21,6 +21,7 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 var _passed: int = 0
 var _failed: int = 0
 var _tiles: Array = []
+var _held_saves: Dictionary = {}   # path -> the bytes backed up, null when there was no save
 
 
 func run() -> int:
@@ -108,6 +109,7 @@ func run() -> int:
 		_test_spark_touch,
 		_test_tooltip_wrap,
 		_test_shuffle_no_ready_match,
+		_test_shuffle_weights_passed_down,
 		_test_shuffle_same_rolls,
 		_test_blackout_candy,
 		_test_magnet_convert_animation,
@@ -180,6 +182,11 @@ func _test_run_isolation() -> void:
 	var leaked: Array = before.keys().filter(func(f: String) -> bool: return not _same(seen.get(f), before[f]))
 	_check(before.size() > 40 and seen.size() == before.size() and leaked.is_empty(),
 		"isolation: what one test does to RunData is gone before the next", "leaked: %s" % str(leaked))
+	# Against literals too: a shallow snapshot shares its containers with RunData,
+	# so `before` above would change along with them.
+	_check(RunData.permanent_items == ["kept"] and RunData.win_state["rainbow"]["counts"][0] == 1,
+		"isolation: what a test changes inside a list or a dictionary is put back",
+		"%s %s" % [str(RunData.permanent_items), str(RunData.win_state)])
 	_restore_run_data(before)
 
 
@@ -191,6 +198,8 @@ func _back_up_save(path: String) -> bool:
 	_recover_save(path)   # first, so a leftover backup is never overwritten
 	if _has_save_backup(path):
 		return false
+	# Held in memory too: a second run on this machine may take the disk backup away.
+	_held_saves[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
 	if not FileAccess.file_exists(path):
 		var none := FileAccess.open(path + ".testnone", FileAccess.WRITE)
 		if none == null:
@@ -208,21 +217,39 @@ func _has_save_backup(path: String) -> bool:
 
 func _restore_save(path: String) -> void:
 	if FileAccess.file_exists(path + ".testbak"):
-		if DirAccess.copy_absolute(path + ".testbak", path) == OK:
-			DirAccess.remove_absolute(path + ".testbak")
+		if DirAccess.copy_absolute(path + ".testbak", path) != OK:
+			print("SAVE  could not put your save back; it is at %s" % ProjectSettings.globalize_path(path + ".testbak"))
+			return
+		DirAccess.remove_absolute(path + ".testbak")
 	elif FileAccess.file_exists(path + ".testnone"):
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 		DirAccess.remove_absolute(path + ".testnone")
+	elif _held_saves.has(path):
+		if _held_saves[path] == null:
+			DirAccess.remove_absolute(path)
+		else:
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			f.store_buffer(_held_saves[path])
+			f.close()
+	_held_saves.erase(path)
 
 
 # A crashed run left its backup behind. Whatever is in the slot now (it may be a
-# game played since) is kept at "<path>.testaside" before the backup goes back.
+# game played since) is kept at "<path>.testaside" (then ".testaside2", ...: an
+# earlier one is never written over) before the backup goes back.
 func _recover_save(path: String) -> void:
 	if not _has_save_backup(path):
 		return
 	if FileAccess.file_exists(path):
-		DirAccess.copy_absolute(path, path + ".testaside")
+		var aside: String = path + ".testaside"
+		var n: int = 1
+		while FileAccess.file_exists(aside):
+			n += 1
+			aside = "%s.testaside%d" % [path, n]
+		if DirAccess.copy_absolute(path, aside) != OK:
+			return   # leave both as they are; no test writes while a backup is there
+		print("SAVE  a test run stopped early; its backup goes back, the file that was there is at %s" % ProjectSettings.globalize_path(aside))
 	_restore_save(path)
 
 
@@ -239,7 +266,7 @@ func _read_text(path: String) -> String:
 
 func _test_save_backup() -> void:
 	var path: String = "user://save_backup_probe.json"   # never the real save
-	var extras: Array = ["", ".testbak", ".testnone", ".testaside", ".testbak.tmp"]
+	var extras: Array = ["", ".testbak", ".testnone", ".testaside", ".testaside2", ".testbak.tmp"]
 	var wipe: Callable = func() -> void:
 		for extra in extras:
 			DirAccess.remove_absolute(path + extra)
@@ -259,6 +286,20 @@ func _test_save_backup() -> void:
 	_recover_save(path)
 	_check(_read_text(path) == "mine" and _read_text(path + ".testaside") == "test" and not FileAccess.file_exists(path + ".testbak"),
 		"save backup: a leftover backup is restored, what was in the slot is set aside", _read_text(path))
+	_back_up_save(path)
+	_write_text(path, "test again")
+	_recover_save(path)
+	_check(_read_text(path + ".testaside") == "test" and _read_text(path + ".testaside2") == "test again",
+		"save backup: an earlier set-aside file is not written over")
+	wipe.call()
+
+	# A second run on this machine took the disk backup away, then this one wrote.
+	_write_text(path, "mine")
+	_back_up_save(path)
+	DirAccess.remove_absolute(path + ".testbak")
+	_write_text(path, "test")
+	_restore_save(path)
+	_check(_read_text(path) == "mine", "save backup: the copy in memory comes back without the file", _read_text(path))
 	wipe.call()
 
 	# ... and backing up again never takes the crashed test's save over a good backup.
@@ -7837,6 +7878,19 @@ func _test_shuffle_no_ready_match() -> void:
 		_check(stuck == 0, "shuffle (%s): there is a valid move" % case, "%d of 40 boards" % stuck)
 		if case == "blockers":
 			_check(moved == 0, "shuffle (%s): special candies stay as they were" % case)
+
+
+# Weights handed down are rolled against as they are, not counted again (#466).
+func _test_shuffle_weights_passed_down() -> void:
+	RunData.permanent_items = []
+	RunData.blackout_color = -1
+	var b: CountingBoard = CountingBoard.new()
+	var other: int = 0
+	for i in range(40):
+		other += 0 if b._shuffle_type([0.0, 0.0, 1.5, 0.0, 0.0, 0.0]) == 2 else 1
+	_check(other == 0 and b.weighings == 0, "shuffle: the weights handed down are the ones rolled (#466)",
+		"%d other colors, counted %d times" % [other, b.weighings])
+	b.free()
 
 
 # The boards a fixed seed shuffles to, and the next random number after, recorded
