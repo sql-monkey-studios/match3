@@ -189,6 +189,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					got_bombs[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).bomb_timer
 		if got_bombs != sc.expect_bombs:
 			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
+	if sc.has("expect_frozen"):
+		var got_frozen: Dictionary = {}
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_frozen():
+					got_frozen[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).freeze_left
+		if got_frozen != sc.expect_frozen:
+			fails.append("frozen candies at %s, want %s" % [str(got_frozen), str(sc.expect_frozen)])
 	if sc.has("expect_seeds"):
 		var got_seeds: Array = board.seeds.keys()
 		var want_seeds: Array = Array(sc.expect_seeds).duplicate()

@@ -33,6 +33,7 @@ class_name Scenarios
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
+#   frozen       optional {Vector2i: swaps left}: cells frozen by Tile Freeze (#156)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   end_round    optional bool: press End round after the swap (an open challenge
 #                holds the round past its target, #387)
@@ -55,6 +56,7 @@ class_name Scenarios
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
 #   blackout_color optional 0-5: the round's Blackout color, set after Main is up
@@ -149,6 +151,20 @@ static func all() -> Array:
 			"swap": [Vector2i(4, 5), Vector2i(4, 6)],
 			"expect": {"long_min": 1, "big_pop_min": 4, "supers_max": 0},
 			"expect_super_count": 0,
+		},
+		{
+			"name": "tile_freeze_falls_around",
+			"about": "Tile Freeze (#156): the frozen candy stays put while its column falls past it.",
+			"try": "Swap the two highlighted candies: the frozen candy stays, the one above it drops past, and 3 becomes 2. Tile Freeze (1) is in the item buttons.",
+			"jokers": [],
+			"items": ["tile_freeze"],
+			"cells": plain_match_board,
+			"frozen": {Vector2i(4, 3): 3},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_frozen": {Vector2i(4, 3): 2},
+			"expect_cells": {Vector2i(4, 3): 4},
+			"expect_no_holes": true,
 		},
 		{
 			"name": "row_clearer_baseline",
@@ -1121,6 +1137,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
 	var bombs: Dictionary = sc.get("bombs", {})
+	var frozen: Dictionary = sc.get("frozen", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -1140,6 +1157,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			if bombs.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["bm"] = true
 				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
+			if frozen.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["fz"] = int(frozen[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)
