@@ -287,6 +287,11 @@ func run() -> int:
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
 		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
+		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
+		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
+		_report("item_free_swaps", "swaps banked by an item are in the bank, and in the save, when the item is done (#468)", await _run_item_free_swaps())
+		_report("cash_cascade_result", "the round result names the Cash Cascade gold, and the ante 8 box holds its text (#468)", await _run_cash_cascade_result())
+		_report("joker_pickers", "a long joker list stays on screen and every row can be reached; No polishable jokers shows (#468)", await _run_joker_pickers())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -848,6 +853,194 @@ func _run_defuse_settles() -> Array[String]:
 			fails.append("%s after %d of %d defuses" % [what, bad[what], played])
 	if played < 80 or defused.size() != played:
 		fails.append("%d defuses in %d swaps, want one each and at least 80" % [defused.size(), played])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- item_zones (#468) ---------------------------------------------------------
+# A bomb (Minefield) or a Blackout candy sits one row above the zone, and each item
+# brings it in without a match. The zone takes it as part of the same use.
+
+func _run_item_zones() -> Array[String]:
+	var fails: Array[String] = []
+	for boss in [Bosses.BOSS_BOMB_TILES, Bosses.BOSS_BLACKOUT]:
+		var bombs: bool = boss == Bosses.BOSS_BOMB_TILES
+		var cases: Array = ["cherry_pick", "super_cherry_pick", "barrel_roll", "chromatic_bomb", "detonator", "sugar_crusher"]
+		if not bombs:
+			cases.append("color_convert")
+		for item in cases:
+			for attempt in range(3):
+				var main: Node = await _play_on_main({"round": 3, "challenge": {}}, boss)
+				var board: Board = main.board
+				main.target_score = 1 << 30
+				if bombs:
+					RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+				else:
+					RunData.blackout_color = 1   # not the color Chromatic Bomb takes here
+				var top: int = board.minefield_defuse_top_row() if bombs else board.blackout_defuse_top_row()
+				var at := Vector2i(2 if item == "barrel_roll" else 0, top - 1)
+				var cells: Dictionary = {Vector2i(0, top): "*"} if item == "super_cherry_pick" else {}
+				board.deserialize(Scenarios.board_data({"cells": cells, "bombs": {at: 9} if bombs else {}}))
+				await tree.process_frame
+				if item == "color_convert":
+					at = Vector2i(2, top)   # inside the zone already: the item gives it the color
+				var special: Tile = board.grid[at.x][at.y]
+				if not bombs and item != "color_convert":
+					special.set_type(1)
+				RunData.consumables.assign([item])
+				seed(SEED + attempt)
+				match item:
+					"cherry_pick":
+						board._handle_cherry_pick_click(Vector2i(0, top))
+					"super_cherry_pick":
+						board._handle_super_cherry_pick_click(Vector2i(0, top))
+					"barrel_roll":
+						board._handle_barrel_roll_click(Vector2i(1, top - 1))
+					"chromatic_bomb":
+						board.use_chromatic_bomb((board.grid[0][top] as Tile).type)
+					"detonator":
+						board._handle_detonator_click(Vector2i(0, top + 1))
+					"sugar_crusher":
+						board._handle_sugar_crusher_click(Vector2i(0, top))
+					"color_convert":
+						board._color_convert_target = 1
+						board._handle_color_convert_click(at)
+				await _play_on_idle(board)
+				var left: bool = is_instance_valid(special) and board.grid.any(func(col): return col.has(special))
+				if left:
+					fails.append("%s: the %s is still on the board in the zone" % [item, "bomb" if bombs else "Blackout candy"])
+				await _play_on_free(main)
+				if left:
+					break
+	RunData.start_new_run()
+	return fails
+
+
+# --- blackout_refill (#468) ----------------------------------------------------
+
+func _run_blackout_refill() -> Array[String]:
+	var fails: Array[String] = []
+	for round_number in [3, 15]:   # ante 1: two rows; ante 5: the bottom row only
+		var main: Node = await _play_on_main({"round": round_number, "challenge": {}}, Bosses.BOSS_BLACKOUT)
+		var board: Board = main.board
+		RunData.blackout_color = 0
+		var top: int = board.blackout_defuse_top_row()
+		var in_zone: int = 0
+		var above: int = 0
+		var first_fill: int = 0
+		seed(SEED)
+		for i in range(12):
+			for x in range(Board.GRID_WIDTH):
+				for y in [6, 7]:
+					board.grid[x][y].free()
+					board.grid[x][y] = null
+			await board._refill("down")
+			for x in range(Board.GRID_WIDTH):
+				for y in [6, 7]:
+					var blacked: bool = (board.grid[x][y] as Tile).type == 0
+					in_zone += int(blacked and y >= top)
+					above += int(blacked and y < top)
+				for y in range(top, Board.GRID_HEIGHT):
+					first_fill += int(board._random_type_avoid_match(x, y) == 0)
+		if in_zone > 0 or first_fill > 0:
+			fails.append("round %d: %d refilled and %d starting candies of the Blackout color in the zone" % [round_number, in_zone, first_fill])
+		if top == Board.GRID_HEIGHT - 1 and above == 0:
+			fails.append("round %d: row 6 is above the zone and should still get the Blackout color" % round_number)
+		await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- item_free_swaps (#468) ----------------------------------------------------
+
+func _run_item_free_swaps() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["free_lookahead"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	var data: Dictionary = Scenarios.board_data({"cells": {Vector2i(3, 3): "*"}})
+	data.grid[3][3]["ef"] = ["free_lookahead"]
+	board.deserialize(data)
+	await tree.process_frame
+	RunData.consumables.assign(["super_cherry_pick"])
+	var saved: Array = []   # the bank as the save after the item holds it
+	board.super_cherry_pick_used.connect(func(): saved.append(int(board.serialize()["free_move"])))
+	seed(SEED)
+	board._handle_super_cherry_pick_click(Vector2i(3, 3))
+	await _play_on_idle(board)
+	if board.get_free_moves_armed() < 2 or saved.size() != 1 or saved[0] != board.get_free_moves_armed():
+		fails.append("after the item the bank is %d and the save held %s, want 2 in both" % [board.get_free_moves_armed(), saved])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- cash_cascade_result (#468) ------------------------------------------------
+
+func _run_cash_cascade_result() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"items": ["cash_cascade"], "challenge": {}})
+	RunData.max_cascade_depth_this_round = 3
+	main._end_round(true)
+	var want: String = "+%s (Cash Cascade" % CoinGlyph.amount(2)
+	if not main.result_label.text.contains(want):
+		fails.append("no '%s' line in the result: %s" % [want, main.result_label.text])
+	await _play_on_free(main)
+
+	# The fullest result there is, on the ante 8 win.
+	main = await _play_on_main({"round": 24, "gold": 100, "jokers": ["orchard_keeper"], "items": ["cash_cascade"]})
+	RunData.challenge_type = RunData.WIN_SUPER_ACTIVATION
+	RunData.challenge_tier = 3
+	RunData.win_state[RunData.WIN_SUPER_ACTIVATION] = {"progress": 1, "target": 1}
+	RunData.win_condition_type = RunData.WIN_CASCADE_CHAIN
+	RunData.win_state[RunData.WIN_CASCADE_CHAIN] = {"progress": 3, "target": 3}
+	RunData.orchard_hatches = 2
+	RunData.max_cascade_depth_this_round = 3
+	main._end_round(true)
+	await tree.process_frame
+	var text_end: float = main.result_label.position.y + main.result_label.get_minimum_size().y
+	if not main._is_run_win or text_end > main.primary_button.position.y \
+			or not Rect2(Vector2.ZERO, Vector2(1280, 800)).encloses(main.result_overlay.get_global_rect()):
+		fails.append("ante 8 result: text ends at %d, the buttons start at %d, box %s" % [text_end,
+				main.primary_button.position.y, main.result_overlay.get_global_rect()])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- joker_pickers (#468) ------------------------------------------------------
+
+func _run_joker_pickers() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["stonks"], "items": ["joker_polish", "joker_wax"], "challenge": {}})
+	main.item_button("joker_polish").pressed.emit()
+	if main.hint_label.text != "No polishable jokers owned":
+		fails.append("only Stonks owned: the hint reads '%s'" % main.hint_label.text)
+
+	RunData.bonus_joker_slots = 200
+	for joker in Jokers.catalog():
+		if joker.id != "stonks":
+			RunData.add_joker(joker.id)
+	var on_match: Array = RunData.joker_slots.filter(func(id): return Jokers.by_id(id).get("category", "") == "on_match")
+	var screen := Rect2(Vector2.ZERO, Vector2(1280, 800))
+	for case in [["joker_polish", RunData.joker_slots.filter(RunData.can_polish).size()], ["joker_wax", on_match.size()]]:
+		main.item_button(case[0]).pressed.emit()
+		await tree.process_frame
+		var layer: Node = main.get_child(-1)
+		var panel: Control = layer.get_child(1) as Control
+		var buttons: Array = panel.find_children("*", "Button", true, false)
+		if case[1] < 15 or buttons.size() != case[1]:
+			fails.append("%s: %d rows for %d jokers, want at least 15" % [case[0], buttons.size(), case[1]])
+		if not screen.encloses(panel.get_global_rect()):
+			fails.append("%s: the list runs off the screen: %s" % [case[0], panel.get_global_rect()])
+		var scroll: Array = panel.find_children("*", "ScrollContainer", true, false)
+		if not scroll.is_empty():
+			(scroll[0] as ScrollContainer).ensure_control_visible(buttons.back())
+			await tree.process_frame
+		if not panel.get_global_rect().encloses((buttons.back() as Control).get_global_rect()):
+			fails.append("%s: the last row cannot be reached: %s in %s" % [case[0], (buttons.back() as Control).get_global_rect(), panel.get_global_rect()])
+		layer.free()
 	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
