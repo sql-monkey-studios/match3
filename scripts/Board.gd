@@ -1738,7 +1738,8 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				# Joker Polish on a super-creating joker already doubles inside
 				# _activate_super_candy. Echo doubles on the OUTSIDE.
 				# Combined (Joker Polish + Echo): 4 dispatches total — intended.
-				if RunData.count_permanent("echo") > 0 and not RunData.echo_used:
+				# A super without effects (#157) has nothing to echo and leaves it unused.
+				if RunData.count_permanent("echo") > 0 and not RunData.echo_used and not tile.effects.is_empty():
 					RunData.echo_used = true
 					_activate_super_candy(tile, c, wave)
 		# Relay (#141): after the wave's on-match jokers and super activations,
@@ -3631,6 +3632,58 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
+# A plain candy, free to be turned into a super (a hatch, an Early joker).
+func _can_become_super(t: Tile) -> bool:
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t))
+
+
+# Early jokers (#157): the super candy each one puts on the board at round start.
+const STARTING_SUPERS: Dictionary = {
+	"early_four": BoardMatcher.SHAPE_4,
+	"early_square": BoardMatcher.SHAPE_SQUARE,
+	"early_cross": BoardMatcher.SHAPE_INTERSECTION,
+	"early_five": BoardMatcher.SHAPE_5,
+}
+
+
+# One super for each Early joker in `joker_ids` (repeats are copies); other ids are
+# skipped. Main calls it once per fresh round with the active jokers, after everything
+# else is on the board, and with one id when Joker Polish is used on an Early joker.
+func place_starting_supers(joker_ids: Array) -> void:
+	for id in joker_ids:
+		if STARTING_SUPERS.has(id) and _place_starting_super(STARTING_SUPERS[id]):
+			RunData.stat_add("starting_supers")
+
+
+# Turn a random plain candy into a super carrying the jokers owned for `shape`. A super
+# matches any color, so it goes where it finishes no match: nothing would pop it there.
+func _place_starting_super(shape: String) -> bool:
+	var cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
+				cells.append(Vector2i(x, y))
+	if cells.is_empty():
+		return false
+	cells.shuffle()
+	var spot: Vector2i = cells[0]
+	for c in cells:
+		var t: Tile = grid[c.x][c.y]
+		t.is_wildcard = true   # only to ask the matcher
+		var quiet: bool = BoardMatcher.find_all_matches(grid).is_empty()
+		t.is_wildcard = false
+		if quiet:
+			spot = c
+			break
+	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
+			func(j: Dictionary) -> String: return j.id)
+	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+	_break_ready_matches()   # only when no cell was quiet: re-rolls the candies it lined up
+	if _fx != null:   # a board outside the tree (tests) has no effects layer
+		_fx.sparkle(_grid_to_pos(spot.x, spot.y))
+	return true
+
+
 # Hatched super (#111): promote a random plain candy to a super carrying the
 # effects of an owned shape joker, or to a plain wildcard when there is none. Cells in
 # `taken` are skipped.
@@ -3639,7 +3692,7 @@ func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not taken.has(Vector2i(x, y)) and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
+			if t != null and not taken.has(Vector2i(x, y)) and _can_become_super(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
