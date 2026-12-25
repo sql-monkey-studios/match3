@@ -52,6 +52,7 @@ class_name Scenarios
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_super_count  optional: how many super candies the settled board holds
+#   expect_wildcard_count  optional: how many wildcards that are not supers it holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
@@ -139,6 +140,9 @@ static func all() -> Array:
 	var all_cells: Array = lightning_cap_charged
 	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth at (4,6), swapped up into (4,5).
 	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
+	# Four 0s in row 4, x 2..5, once the 0 at (3,5) swaps up; the seed above them
+	# explodes over (3..5, 2..4), so over both middle cells of the match (#476).
+	var seed_blast_board: Dictionary = {Vector2i(2, 4): 0, Vector2i(5, 4): 0, Vector2i(3, 5): 0}
 	return [
 		{
 			"name": "square_no_joker",
@@ -991,6 +995,33 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
 			"expect_seeds": [],
+		},
+		{
+			"name": "seed_blast_keeps_new_super",
+			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
+			"jokers": ["row_clearer"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the super away
+			"cells": seed_blast_board,
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]]},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"long_min": 1, "supers_max": 0, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_super_count": 1,
+		},
+		{
+			"name": "seed_blast_keeps_spark",
+			"about": "Seeds: a seed explosion spares the wildcard Spark leaves in the same match (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new rainbow wildcard is still there.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the wildcard away
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
+			"cells": plain_match_board.merged({Vector2i(5, 1): 4}),   # its own 1 would fall into a match
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]], "spark_count": 3},
+			"swap": swap_row4,
+			"expect": {"sparks_min": 1, "sparks_max": 1, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_wildcard_count": 1,
 		},
 		{
 			"name": "seed_growth_stages",

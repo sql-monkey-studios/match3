@@ -168,6 +168,15 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					supers += 1
 		if supers != int(sc.expect_super_count):
 			fails.append("super candies on the board: %d, want %d" % [supers, int(sc.expect_super_count)])
+	if sc.has("expect_wildcard_count"):
+		var wilds: int = 0
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				var wt: Tile = board.grid[gx][gy]
+				if wt != null and wt.is_wildcard and not wt.is_super:
+					wilds += 1
+		if wilds != int(sc.expect_wildcard_count):
+			fails.append("wildcards on the board: %d, want %d" % [wilds, int(sc.expect_wildcard_count)])
 	# Geode drops (#120): exactly these cells hold glass candies / seeds.
 	if sc.has("expect_glass"):
 		var got_glass: Array = []
