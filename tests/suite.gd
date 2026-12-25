@@ -394,15 +394,30 @@ func _test_score_trace() -> void:
 	b._score_wave([], _lightning_wave())
 	_check(b.last_trace == t, "score trace: a wave without candies keeps the last one")
 	var tally: Dictionary = b._consumables._tally([Vector2i(3, 3)])
-	_check(b.last_trace.title == "Last item" and b.last_trace.gained == int(tally.gained) and int(b.last_trace.rows().back()[2]) == int(tally.gained), "score trace: an item that scores shows too")
+	_check(b.last_trace.title == "Last item" and b.last_trace.gained == int(tally.gained) and _approx(b.last_trace.rows().back()[2], int(tally.gained)), "score trace: an item that scores shows too")
 
+	# Items round each candy down by itself, so with many candies the lines must say so.
 	RunData.joker_slots = []
+	var many: Array = []
+	for i in range(16):
+		many.append(Vector2i(i % 4 + 2, i / 4 + 2))
+	for item in ["global_boost", "sweet_spot"]:
+		RunData.permanent_items = [item]
+		var scored: int = int(b._consumables._tally(many, true).gained)
+		var lines: Array = b.last_trace.rows()
+		_check(_approx(lines.back()[2], scored) and lines.back()[0] == "Rounded down", "score trace: an item's lines end at its score (%s)" % item, "%d, %s" % [scored, lines])
 	RunData.permanent_items = []
+	b._consumables._tally(many, true)
+	_check(b.last_trace.rows().size() == 2, "score trace: no rounding line when nothing was rounded", str(b.last_trace.rows()))
+	var one: Dictionary = _lightning_wave()
+	b._add_mult_bonus(one, 3.5, "score_nuke")
+	b._score_wave([Vector2i(0, 0)], one)
+	_check(b.last_trace.rows().back() == ["Score Nuke (at the limit)", "×4", 40.0], "score trace: one joker at the limit keeps its name and the note", str(b.last_trace.rows()))
 	var full: Dictionary = _lightning_wave()
 	b._add_mult_bonus(full, 2.0, "score_nuke")
 	b._add_mult_bonus(full, 1.5, "dual_match")
 	b._score_wave([Vector2i(0, 0)], full)
-	_check(b.last_trace.rows().back()[0].begins_with("Jokers (at their limit)") and b.last_trace.rows().back()[1] == "×4", "score trace: the joker limit is named", str(b.last_trace.rows()))
+	_check(b.last_trace.rows().back()[0].begins_with("Jokers (at the limit)") and b.last_trace.rows().back()[1] == "×4", "score trace: the joker limit is named", str(b.last_trace.rows()))
 	b._round_mult_lock = 1.75
 	b._score_wave([Vector2i(0, 0)], _lightning_wave())
 	_check(b.last_trace.rows().back() == ["Multiplier Lock", "×1.75", 17.5], "score trace: a locked multiplier is named", str(b.last_trace.rows()))

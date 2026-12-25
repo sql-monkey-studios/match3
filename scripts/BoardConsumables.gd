@@ -72,6 +72,7 @@ func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
 		if board._player_has_joker("shiny_candy") and tile.is_shiny:
 			RunData.add_gold(Board.SHINY_GOLD_PER_TILE)
 	trace.gained = gained
+	trace.round_candies(gained)
 	if trace.candies > 0:
 		board.last_trace = trace
 	return {"gained": gained, "colors": colors}

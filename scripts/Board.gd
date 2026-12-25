@@ -3828,7 +3828,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	if gb_bonus > 0.0:
 		mult_parts["Glassblower"] = gb_bonus
 	var bucket: float = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)), gb_bonus)
-	base_total *= trace.times("Jokers (at their limit)" if bucket >= BoardScorer.JOKER_MULT_BONUS_CAP else "Jokers", 1.0 + bucket, mult_parts)
+	base_total *= trace.times("Jokers", 1.0 + bucket, mult_parts, bucket >= BoardScorer.JOKER_MULT_BONUS_CAP)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).

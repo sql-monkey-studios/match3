@@ -32,6 +32,16 @@ func _note(label: String, points: float) -> void:
 		candy_parts[label] = float(candy_parts.get(label, 0.0)) + points
 
 
+# Items round every candy down by itself: a line for what that took off, so the lines
+# still end at the `points` scored.
+func round_candies(points: int) -> void:
+	var exact: float = candy_points
+	for label in candy_parts:
+		exact += candy_parts[label]
+	if exact - points > 0.001:
+		_note("Rounded down", points - exact)
+
+
 # Flat points. `parts` = joker id -> points; what it does not explain is "Other".
 func plus(points: float, parts: Dictionary) -> float:
 	var left: float = points
@@ -44,9 +54,10 @@ func plus(points: float, parts: Dictionary) -> float:
 
 
 # A factor on the whole wave. With one part, the line is named after that part.
-func times(label: String, factor: float, parts: Dictionary = {}) -> float:
+func times(label: String, factor: float, parts: Dictionary = {}, at_limit: bool = false) -> float:
 	if factor != 1.0:
-		steps.append({"label": label if parts.size() != 1 else String(parts.keys()[0]), "factor": factor, "parts": parts})
+		var named: String = label if parts.size() != 1 else String(parts.keys()[0])
+		steps.append({"label": named + (" (at the limit)" if at_limit else ""), "factor": factor, "parts": parts})
 	return factor
 
 
