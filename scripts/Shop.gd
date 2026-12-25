@@ -398,7 +398,8 @@ func _apply_bargain_hunter_discount(offer: Dictionary) -> void:
 func _combined_pool() -> Array:
 	var pool: Array = []
 	for item in Items.catalog():
-		pool.append(item.duplicate(true))
+		if RunData.can_use_item(item):
+			pool.append(item.duplicate(true))
 	for j in Jokers.catalog():
 		if RunData.can_offer_joker(j.id):
 			pool.append(j.duplicate(true))
@@ -780,6 +781,9 @@ func _on_buy_pressed(i: int) -> void:
 	if offer.get("is_joker", false) and not offer.get("is_negative", false) \
 			and not RunData.has_joker_slot_available():
 		status_label.text = "Joker slots full."
+		return
+	if not RunData.can_use_item(offer):   # its joker was sold with the offer on display
+		status_label.text = "%s needs a joker that makes super candies." % offer.name
 		return
 	var price: int = offer_price(offer)   # before the purchase, which raises it
 	if not RunData.spend_gold(price):

@@ -110,6 +110,7 @@ func run() -> int:
 		_test_early_jokers,
 		_test_worn_path,
 		_test_score_trace,
+		_test_super_converter,
 		_test_spark_touch,
 		_test_blackout_wildcard_survives,
 		_test_tooltip_wrap,
@@ -359,6 +360,54 @@ func _test_script_errors() -> void:
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
+
+# Super Converter (#152): whose power it hands out, where it is offered, what it refuses.
+func _test_super_converter() -> void:
+	var item: Dictionary = Items.by_id("super_converter")
+	for row in [[[], ""], [["penny", "quarry"], ""], [["row_clearer", "area_bomb", "penny"], "area_bomb"],
+			[["row_clearer", "area_bomb", "mirror", "penny"], "area_bomb"], [["area_bomb", "mirror", "row_clearer"], "row_clearer"]]:
+		RunData.joker_slots.assign(row[0])
+		_check(RunData.super_maker() == row[1], "super converter: %s gives '%s'" % row, RunData.super_maker())
+		_check(RunData.can_use_item(item) == (row[1] != ""), "super converter: usable with %s only if one makes supers" % [row[0]])
+	for j in Jokers.catalog():
+		if Jokers.is_shape_category(j.category):
+			_check(BoardMatcher.joker_category_to_shape(j.category) != "", "super converter: %s has a shape" % j.id)
+
+	# Random gifts leave it out unless it can be used.
+	var rng := RandomNumberGenerator.new()
+	for owned in [[], ["row_clearer"]]:
+		RunData.joker_slots.assign(owned)
+		var seen: Dictionary = {}
+		for i in range(1500):
+			rng.seed = i
+			seen[SeedData._pick_item(rng, "", "rare").id] = true
+		_check(seen.has("super_converter") == not owned.is_empty(), "super converter: a seed gives it only with a super joker (%s)" % [owned])
+
+	# Everything but a plain candy is refused, and the item stays armed and unspent.
+	RunData.joker_slots.assign(["row_clearer"])
+	RunData.blackout_color = 5
+	RunData.consumables.assign(["super_converter"])
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	_check(b.arm_super_converter() and b.is_super_converter_armed(), "super converter: arms")
+	for change in [["mark_super", BoardMatcher.SHAPE_4, []], ["set_wildcard", true], ["set_bomb", true, 3],
+			["set_cotton_candy", true], ["set_stone", true, 1], ["set_glass", true], ["set_type", 5]]:
+		var t: Tile = Tile.new()
+		t.set_type(1)
+		b.grid[2][2].free()
+		b.grid[2][2] = t
+		t.callv(change[0], change.slice(1))
+		b._handle_super_converter_click(Vector2i(2, 2))
+		_check(b.is_super_converter_armed() and RunData.count_consumable("super_converter") == 1 and not t.effects.has("row_clearer"), "super converter: refuses a candy after %s" % change[0])
+	_check(not b.arm_super_converter() and not b.is_super_converter_armed() and RunData.count_consumable("super_converter") == 1, "super converter: a second press puts it away unspent")
+	RunData.joker_slots.assign(["penny"])
+	_check(not b.arm_super_converter() and not b.is_super_converter_armed(), "super converter: can't be armed without a super joker")
+	_free_board_tiles(b)
+	b.free()
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.consumables = []
+
 
 # The Last wave view (#167): its lines are the score's own steps and end at the score.
 func _test_score_trace() -> void:

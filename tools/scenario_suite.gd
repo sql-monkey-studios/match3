@@ -254,6 +254,93 @@ func _run_one(sc: Dictionary) -> Array[String]:
 
 # Blackout clears its zone as the round starts (#161): the refilled candies must
 # not form a 2x2 or any other ready match.
+func _run_super_converter() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["row_clearer", "area_bomb", "penny"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	# [cell, whether the new super finishes a match there]: (3, 4) and (4, 4) are a pair.
+	for row in [[Vector2i(0, 7), false], [Vector2i(5, 4), true]]:
+		board.deserialize(Scenarios.board_data({"cells": {Vector2i(3, 4): 0}}))
+		RunData.consumables.assign(["super_converter"])
+		main._refresh_ui(board.score)
+		RunData.round_stats["cur"] = RunData.stats_new()
+		var swaps: int = RunData.moves_remaining
+		var score: int = board.score
+		main.item_button("super_converter").pressed.emit()
+		if not board.is_super_converter_armed() or not main.hint_label.text.contains("Area Bomb"):
+			fails.append("armed %s, hint '%s'" % [board.is_super_converter_armed(), main.hint_label.text])
+		seed(SEED)
+		board._dispatch_armed_click(row[0])
+		await _play_on_idle(board)
+		var tile: Tile = board.grid[row[0].x][row[0].y]
+		var fired: int = int(RunData.round_stats["cur"].supers)
+		if not row[1] and (not tile.is_super or tile.effects != ["area_bomb"] or tile.shape_type != BoardMatcher.joker_category_to_shape(Jokers.by_id("area_bomb").category) or board.score != score):
+			fails.append("a lone candy became: super %s, %s, shape %s, score +%d" % [tile.is_super, tile.effects, tile.shape_type, board.score - score])
+		if not row[1] and not board.serialize().grid[0][7].get("su", false):
+			fails.append("the save does not hold the new super")
+		if row[1] and (fired < 1 or int(RunData.round_stats["cur"].big_pop) < 8):
+			fails.append("next to a pair it fired %d supers and popped %d" % [fired, int(RunData.round_stats["cur"].big_pop)])
+		if RunData.count_consumable("super_converter") != 0 or board._armed_consumable != "" or RunData.moves_remaining < swaps:
+			fails.append("after use: %d left, armed '%s', swaps %d of %d" % [RunData.count_consumable("super_converter"), board._armed_consumable, RunData.moves_remaining, swaps])
+		if not BoardMatcher.find_all_matches(board.grid).is_empty():
+			fails.append("a finished match on the board")
+	# Tile Freeze (#156) only locks the place: a frozen candy converts and stays frozen.
+	board.deserialize(Scenarios.board_data({}))
+	(board.grid[0][7] as Tile).set_freeze(2)
+	RunData.consumables.assign(["super_converter"])
+	board.arm_super_converter()
+	board._dispatch_armed_click(Vector2i(0, 7))
+	await _play_on_idle(board)
+	if not board.grid[0][7].is_super or board.grid[0][7].freeze_left != 2:
+		fails.append("a frozen candy: super %s, frozen for %d" % [board.grid[0][7].is_super, board.grid[0][7].freeze_left])
+	# The hint stays inside its space under the board, whatever the joker's name; the list shows the item.
+	RunData.consumables.assign(["super_converter"])
+	main._refresh_ui(board.score)
+	if not main.left_items_label.get_parsed_text().contains("Super Converter ×1"):
+		fails.append("the Consumables list reads: %s" % main.left_items_label.get_parsed_text())
+	for j in Jokers.catalog():
+		if Jokers.is_shape_category(j.category):
+			RunData.joker_slots.assign([j.id])
+			board._armed_consumable = ""
+			main._use_super_converter()
+			await tree.process_frame
+			if not main.hint_label.text.contains(j.name) or main.hint_label.get_minimum_size().x > 576.0:
+				fails.append("hint %d wide: %s" % [int(main.hint_label.get_minimum_size().x), main.hint_label.text])
+	board._armed_consumable = ""
+	RunData.joker_slots.assign(["row_clearer", "penny"])
+	# Selling the jokers behind it puts an armed one away.
+	main.item_button("super_converter").pressed.emit()
+	RunData.joker_slots.assign(["penny"])
+	main._on_joker_sold(0, {})
+	if board.is_super_converter_armed() or RunData.count_consumable("super_converter") != 1:
+		fails.append("still armed after its jokers were sold")
+	main.item_button("super_converter").pressed.emit()
+	if board.is_super_converter_armed() or not main.hint_label.text.contains("needs a joker"):
+		fails.append("without a super joker: armed %s, hint '%s'" % [board.is_super_converter_armed(), main.hint_label.text])
+	await _play_on_free(main)
+
+	Scenarios.apply_setup({"round": 1, "gold": 500, "jokers": ["row_clearer"]})
+	var shop: Node = await _open_shop()
+	var in_pool := func() -> bool: return shop._combined_pool().any(func(o: Dictionary) -> bool: return o.id == "super_converter")
+	if not in_pool.call():
+		fails.append("the shop never offers it with a super joker")
+	shop.current_offers[0] = shop._offer_from_id("super_converter")
+	RunData.joker_slots.assign(["penny"])
+	if in_pool.call():
+		fails.append("the shop offers it without a super joker")
+	shop._on_buy_pressed(0)
+	if RunData.gold != 500 or RunData.count_consumable("super_converter") != 0:
+		fails.append("sold without a super joker: %d gold, %d owned" % [RunData.gold, RunData.count_consumable("super_converter")])
+	RunData.joker_slots.assign(["row_clearer"])
+	shop._on_buy_pressed(0)
+	if RunData.gold != 425 or RunData.count_consumable("super_converter") != 1:
+		fails.append("buying it: %d gold, %d owned" % [RunData.gold, RunData.count_consumable("super_converter")])
+	await _close_shop(shop)
+	RunData.start_new_run()
+	return fails
+
+
 func _run_wave_view() -> Array[String]:
 	var fails: Array[String] = []
 	# Every item and a full row of scoring jokers: the longest list of lines.
@@ -388,6 +475,7 @@ func run() -> int:
 	PlaytestBoot.no_save = true
 	if _call_hooks:
 		_report("early_jokers", "a real round starts with the Early jokers' supers, saves them, and Joker Polish adds one (#157)", await _run_early_jokers())
+		_report("super_converter", "the Super Converter turns a clicked candy into a working super, and is only sold with a super joker (#152)", await _run_super_converter())
 		_report("wave_view", "the Last wave view opens in the Match Stats box, follows each score, fits and stays open next round (#167)", await _run_wave_view())
 		_report("start_board", "a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161)", await _run_start_board())
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
@@ -3171,6 +3259,7 @@ func _run_item_buttons() -> Array[String]:
 		["sticky_candy", "Sticky Candy (2)", func(): RunData.sticky_candy_armed = true, "Sticky: ARMED", true],
 		["swap_anywhere", "Swap Anywhere (2)", arm.bind("swap_anywhere"), "Swap Anywhere Armed!", true],
 		["sugar_crusher", "Sugar Crusher (2)", arm.bind("sugar_crusher"), "Sugar Crusher Armed!", true],
+		["super_converter", "Super Converter (2)", arm.bind("super_converter"), "Super Converter: click a candy", false],
 		["joker_wax", "Joker Wax (2)", func(): RunData.wax_joker_id = "lone_wolf", "Wax: armed", true],
 		["gravity_wedge", "Gravity Wedge (2)", func(): RunData.gravity_wedge_armed = true, "Gravity Wedge: ARMED", true],
 		["seed_packet_common", "Seed Packet (common) (2)", arm.bind("seed_packet_common"), "Seed Packet (common) Armed!", true],
