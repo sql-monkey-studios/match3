@@ -365,7 +365,7 @@ func _on_send_pressed() -> void:
 
 # The JSON report sent to the hive hub (#204). One flat object so the hub can
 # validate it simply; `type` is one of TYPES, `context` is the block from
-# _build_context(), `version` maps the report to a merged PR.
+# _build_context(), `version` names the build (#435).
 static func hive_payload(type_str: String, text: String, name_str: String, context: String) -> Dictionary:
 	return {
 		"game": "match3",

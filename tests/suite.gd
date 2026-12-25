@@ -77,6 +77,7 @@ func run() -> int:
 		_test_call_link,
 		_test_call_link_node,
 		_test_call_state,
+		_test_version,
 		_test_call_ui_layout,
 		_test_leftover_taper,
 		_test_upgrades,
@@ -4165,6 +4166,37 @@ func _test_scenario_stats_survive_round_end() -> void:
 			"scenario stats: the finished round's counts move to history")
 
 
+# --- Build version (#435) ----------------------------------------------------------
+
+# The repo keeps the build at "dev"; the Deploy workflow writes its run number
+# with tools/stamp_version.sh just before an export.
+func _test_version() -> void:
+	_check(RunData.VERSION == RunData.VERSION_SERIES + "." + RunData.VERSION_BUILD, "version: series, a dot, then the build", RunData.VERSION)
+	var committed: String = 'const VERSION_BUILD: String = "dev"'
+	var source: String = FileAccess.get_file_as_string("res://scripts/RunData.gd")
+	_check(source.replace("\r", "").split("\n").has(committed), "version: the committed build is \"dev\" (a number would conflict between PRs)")
+	if OS.get_name() == "Windows":
+		print("SKIP  version: stamp_version.sh needs bash")
+		return
+	var copy: String = "user://stamp_version_probe.gd"
+	var script: String = ProjectSettings.globalize_path("res://tools/stamp_version.sh")
+	var file: String = ProjectSettings.globalize_path(copy)
+	var before: String = "# a script\n" + committed + "\nconst OTHER: int = 1\n"
+	var output: Array = []   # keeps the script's messages out of the test log
+
+	_write_text(copy, before)
+	var code: int = OS.execute("bash", [script, "512", file], output, true)
+	_check(code == 0 and _read_text(copy) == before.replace('"dev"', '"512"'), "version: stamp_version.sh writes the build number", "exit %d, %s" % [code, output])
+	for bad in ["", "12a", "1.5", "-3"]:
+		_write_text(copy, before)
+		code = OS.execute("bash", [script, bad, file], output, true)
+		_check(code != 0 and _read_text(copy) == before, "version: stamp_version.sh refuses '%s' and changes nothing" % bad, "exit %d" % code)
+	_write_text(copy, "const OTHER: int = 1\n")
+	code = OS.execute("bash", [script, "512", file], output, true)
+	_check(code != 0 and _read_text(copy) == "const OTHER: int = 1\n", "version: stamp_version.sh fails on a file with no build line", "exit %d" % code)
+	DirAccess.remove_absolute(copy)
+
+
 # --- Tester feedback to the hive (#204) --------------------------------------------
 
 func _test_feedback_payload() -> void:
@@ -4180,8 +4212,8 @@ func _test_feedback_payload() -> void:
 	_check(keys == ["context", "game", "name", "text", "type", "version"], "feedback: payload has exactly the hub's keys")
 	_check(overlay_script.TYPES == ["Bug", "Balance", "Confusing UI", "Idea", "Other"], "feedback: types match the hub's list")
 	var ver := RegEx.new()
-	ver.compile("^0[.][0-9]+$")
-	_check(ver.search(str(p.version)) != null, "feedback: version is 0.<PR number>")
+	ver.compile("^[0-9]+[.][0-9]+[.](dev|[0-9]+)$")
+	_check(ver.search(str(p.version)) != null, "feedback: version is <series>.<build>")
 	# The button never sits on Main's Debug Menu (940..1256 x 740..782) or Save & Quit (top 694).
 	var mp: Vector2 = overlay_script.button_pos_for("Main")
 	_check(mp.y + overlay_script.BUTTON_H <= 694.0 and mp.x >= 940.0, "feedback: button clears Main's bottom-right buttons")
