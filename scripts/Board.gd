@@ -252,8 +252,8 @@ var _round_mult_lock: float = 0.0
 # which effects are attached to the candy. The player manually arms a swap
 # via a HUD button; the next successful swap is then free.
 #   _free_move_armed_this_swap — counts activations this swap; promoted into
-#                                _free_move_armed at end of _try_swap so
-#                                activations on the current swap don't self-consume.
+#                                _free_move_armed at end of _try_swap (or of an
+#                                item's cascade) so they don't pay for themselves.
 #   _free_move_armed           — total banked swaps ready to use.
 #   _free_swap_queued          — player has armed one; next successful swap is free.
 var _free_move_armed: int = 0
@@ -475,11 +475,11 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
 			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
 		forbidden[grid[x - 1][y - 1].type] = true
-	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+	if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 		forbidden[RunData.blackout_color] = true
 	var t: int = _weighted_random_type()
 	# At most 4 of the 6 types are forbidden (3-in-a-row horiz, 3-in-a-row vert,
-	# 2×2 square, Blackout on the bottom row), so there is always room. The while
+	# 2×2 square, Blackout in its zone), so there is always room. The while
 	# is safe.
 	while forbidden.has(t):
 		t = _weighted_random_type()
@@ -811,9 +811,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 					_swapped_bottom_bomb = true
 					break
 		if _swapped_bottom_bomb:
-			await _check_bomb_defuses()
-			await _apply_gravity("down")
-			await _refill("down")
+			await _settle_board("down", false)
 			await _settle_unscored()   # before the move is spent: Main saves the board then
 			# Matchless commit — break the streak (consistent with Reckless and
 			# the revert path). A banked swap, if armed, absorbs the cost so the
@@ -898,9 +896,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		# Promote: activations from this cascade bank free swaps for FUTURE swaps.
 		# Done after the consume-check so fresh banks don't self-consume.
-		if _free_move_armed_this_swap > 0:
-			_free_move_armed += _free_move_armed_this_swap
-			_free_move_armed_this_swap = 0
+		_promote_free_moves()
 		# Quick Hands: only fires on the actual-cost branch (this one). Matchless
 		# commits already pay 0 via their own refund(+1)/move_made(-1) pair, so
 		# QH would be wasted there. Refund pre-emits so moves_remaining doesn't
@@ -917,6 +913,13 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		await _commit_move()
 	busy = false
+
+
+# Swaps banked by supers become spendable. A swap does this after its own
+# banked-swap check, so it never pays itself; an item, once its cascade is done.
+func _promote_free_moves() -> void:
+	_free_move_armed += _free_move_armed_this_swap
+	_free_move_armed_this_swap = 0
 
 
 # Tell Main the swap is spent, then wait for any Minefield blasts it set off
@@ -4024,7 +4027,7 @@ func _refill(direction: String = "down") -> void:
 			if grid[x][y] != null:
 				continue
 			var t: int = _weighted_random_type()
-			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+			if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 				while t == RunData.blackout_color:
 					t = _weighted_random_type()
 			var tile: Node2D = TileScene.instantiate()
@@ -4354,7 +4357,7 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 
 # Called from Main._ready immediately after _apply_boss_modifiers sets the
 # blackout color. Board._init_grid runs in Board._ready (before Main sets
-# blackout_color) so it can't honor the bottom-row forbid for a fresh round —
+# blackout_color) so it can't keep the color out of the zone for a fresh round —
 # this catches anything seeded there and clears it without scoring. The refill
 # is random, so any match it leaves is re-rolled: a round never starts with one.
 # The board is busy until then, so no click lands on a half-swept board.
@@ -4435,6 +4438,9 @@ func tick_bomb_timers() -> void:
 		else:
 			# An earlier blast took this bomb with it: no second blast, same cost.
 			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	# What the blasts dropped into a zone is taken now (#468), once every expired
+	# bomb has gone off: a defuse mid-loop would read as a bomb the blast took.
+	await _settle_board("down", false)
 	await _settle_unscored()
 	_bombs_detonating = false
 	bombs_settled.emit()
