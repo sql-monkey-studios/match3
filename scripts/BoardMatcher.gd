@@ -372,6 +372,14 @@ static func shape_to_joker_category(shape: String) -> String:
 	return ""
 
 
+# The other way round: the shape whose super candies a joker of `category` powers, or "".
+static func joker_category_to_shape(category: String) -> String:
+	for shape in [SHAPE_4, SHAPE_5, SHAPE_INTERSECTION, SHAPE_SQUARE]:
+		if shape_to_joker_category(shape) == category:
+			return shape
+	return ""
+
+
 # --- Internal helpers -------------------------------------------------------
 
 # Matchable and free to move. A frozen candy (#156) is matchable only.

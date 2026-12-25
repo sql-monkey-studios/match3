@@ -80,6 +80,7 @@ signal sugar_crusher_used
 signal joker_wax_used
 signal gravity_wedge_used
 signal seed_packet_used
+signal super_converter_used
 signal tile_freeze_used
 
 const GRID_WIDTH: int = 8
@@ -680,6 +681,7 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"detonator":         _handle_detonator_click(cell)
 		"color_convert":     _handle_color_convert_click(cell)
 		"sugar_crusher":     _handle_sugar_crusher_click(cell)
+		"super_converter":   _handle_super_converter_click(cell)
 		"joker_wax":         _handle_joker_wax_click(cell)
 		"swap_anywhere":     _handle_swap_anywhere_click(cell)
 		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
@@ -1378,6 +1380,19 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 
 
 # --- Tommy's items pack — May 14 2026 ----------------------------------------
+
+func is_super_converter_armed() -> bool:
+	return _armed_consumable == "super_converter"
+
+
+# Delegates to BoardConsumables (#152).
+func arm_super_converter() -> bool:
+	return _consumables.arm_super_converter()
+
+
+func _handle_super_converter_click(cell: Vector2i) -> void:
+	await _consumables._handle_super_converter_click(cell)
+
 
 # --- Sugar Crusher ------------------------------------------------------------
 # Click a tile: if click is in the left half of the board (x <= 3) destroy the
