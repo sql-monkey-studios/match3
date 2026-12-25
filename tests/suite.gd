@@ -117,6 +117,8 @@ func run() -> int:
 		_test_magnet_description,
 		_test_magnet_fires_once_per_swap,
 		_test_shop_offer_tooltip,
+		_test_second_copy_offers,
+		_test_max_useful_copies,
 		_test_dynamic_music,
 		_test_wav_music_loops,
 		_test_negative_buffer_slot,
@@ -5953,6 +5955,132 @@ func _test_shop_offer_tooltip() -> void:
 			passes = passes and label.mouse_filter == Control.MOUSE_FILTER_PASS
 	_check(passes, "407: card labels let the hover reach the card's tooltip")
 	shop.free()
+
+
+# Second copies of an owned joker (#285): which ones the shop offers, and the price.
+func _test_second_copy_offers() -> void:
+	var shop: Control = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	var offered := func() -> Array: return shop._combined_pool().filter(
+			func(o: Dictionary) -> bool: return o.get("is_joker", false)).map(func(o: Dictionary) -> String: return o.id)
+	RunData.purchased_vouchers = []
+	RunData.joker_modifiers = {}
+	RunData.joker_slots = []
+	_check(offered.call().size() == Jokers.catalog().size(), "second copy: with none owned every joker is in the pool")
+	# Owned alone: only the jokers a second copy does nothing for, or breaks, drop out.
+	RunData.round_number = 1
+	var gone: Array = []
+	for j in Jokers.catalog():
+		RunData.joker_slots = [j.id]
+		if not offered.call().has(j.id):
+			gone.append(j.id)
+	gone.sort()
+	_check(gone == ["diagonal_hop", "free_lookahead", "freeze_frame", "gardener", "long_reach", "magpie", "mirror", "mult_lock",
+			"reckless", "relay", "shiny_candy", "sniper", "spark_touch", "stonks"], "second copy: the jokers never offered again", str(gone))
+
+	# Offered only while one more copy adds something: [slots, round, joker, offered].
+	for row in [
+		[["row_clearer"], 1, "row_clearer", true], [["row_clearer", "row_clearer"], 1, "row_clearer", false],
+		[["mirror", "row_clearer"], 1, "row_clearer", false], [["row_clearer", "mirror"], 1, "row_clearer", true],
+		[["score_nuke", "score_nuke"], 1, "score_nuke", true], [["score_nuke", "score_nuke", "score_nuke"], 1, "score_nuke", false],
+		[["penny", "penny", "penny", "penny"], 1, "penny", true],
+		[["grizzled"], 15, "grizzled", true], [["grizzled", "grizzled"], 3, "grizzled", true],
+		[["grizzled", "grizzled"], 24, "grizzled", false], [["grizzled"], 63, "grizzled", false],
+		[["lone_wolf"], 1, "lone_wolf", true], [["lone_wolf", "penny", "oversize"], 1, "lone_wolf", true],
+		[["lone_wolf", "penny", "oversize", "scatter"], 1, "lone_wolf", false],
+	]:
+		RunData.joker_slots = row[0]
+		RunData.round_number = row[1]
+		_check(offered.call().has(row[2]) == row[3], "second copy: %s in round %d %s %s" % [row[0], row[1], "offers" if row[3] else "does not offer", row[2]])
+	RunData.round_number = 1
+	RunData.joker_slots = ["row_clearer"]
+	RunData.polished_joker_id = "row_clearer"
+	_check(offered.call().has("row_clearer"), "second copy: last round's Joker Polish does not count as a copy")
+	RunData.polished_joker_id = ""
+	var row_offer: Dictionary = Jokers.by_id("row_clearer")
+	_check(shop.offer_tooltip(row_offer).ends_with("costs more."), "second copy: the hover text says a copy helps", shop.offer_tooltip(row_offer))
+	RunData.joker_slots = ["mirror", "row_clearer"]
+	_check(shop.offer_tooltip(row_offer).ends_with("adds nothing."), "second copy: ... and says so when it would not", shop.offer_tooltip(row_offer))
+
+	# Price: 1.5x per slot already holding it, after Bargain Hunter. A Mirror's copy and items don't count.
+	var prices: Array = []
+	for slots in [[], ["oversize"], ["mirror", "oversize"], ["oversize", "penny", "oversize"]]:
+		RunData.joker_slots = slots
+		prices.append(shop.offer_price(shop._offer_from_id("oversize")))
+	_check(prices == [38, 57, 57, 86], "second copy: 38 base costs 57, a third 86", str(prices))
+	RunData.joker_slots = ["oversize"]
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER]
+	_check(shop.offer_price(shop._offer_from_id("oversize")) == 42, "second copy: Bargain Hunter first (28), then 1.5x", str(shop.offer_price(shop._offer_from_id("oversize"))))
+	RunData.purchased_vouchers = []
+	var item: Dictionary = Items.catalog()[0]
+	RunData.permanent_items = [item.id]
+	_check(shop.offer_price(item) == int(item.cost), "second copy: items keep their price")
+
+	# Negative is stored per joker id, so copies never mix with it.
+	var rolled_negative: bool = false
+	for i in range(400):
+		var offer: Dictionary = Jokers.by_id("oversize").duplicate(true)
+		shop._roll_negative_offers([offer])
+		rolled_negative = rolled_negative or offer.get("is_negative", false)
+	_check(not rolled_negative, "second copy: another copy never rolls Negative")
+	RunData.joker_modifiers = {"oversize": {"is_negative": true}}
+	_check(not offered.call().has("oversize"), "second copy: a Negative joker is not offered again")
+	RunData.joker_modifiers = {}
+
+	# Buying never opens a money loop: a copy sells for less than it cost, Pawn Shop and Bargain Hunter included.
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER, Vouchers.VOUCHER_PAWN_SHOP]
+	var loops: Array = []
+	for j in Jokers.catalog():
+		RunData.joker_slots = [j.id]
+		if RunData.can_offer_joker(j.id) and shop.offer_price(shop._offer_from_id(j.id)) <= RunData.get_joker_sell_price(j.id):
+			loops.append(j.id)
+	_check(loops.is_empty(), "second copy: never sells for what it cost", str(loops))
+	shop.free()
+
+
+# RunData.MAX_USEFUL_COPIES against the real effects (#285): fire each super joker as
+# 1 to 5 copies do, and find the last copy that ever changes the outcome.
+func _test_max_useful_copies() -> void:
+	RunData.joker_slots = []
+	RunData.purchased_vouchers = []
+	RunData.blackout_color = -1
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type((x + 2 * y) % 6)
+			b.grid[x][y] = t
+	var cell := Vector2i(3, 4)
+	for j in Jokers.catalog():
+		if not Jokers.is_shape_category(j.category) or not RunData.can_polish(j.id):
+			continue
+		var useful: int = 1
+		for s in range(12):   # some effects pick at random
+			seed(1000 + s)
+			RunData.gold = 1000
+			RunData.consumables = []
+			RunData.permanent_items = []
+			RunData.pending_bonus_moves = 0
+			RunData.moves_remaining = 10
+			b._gravity_flip_carry = 0
+			var wave: Dictionary = {"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0, "extra_destroys": {}, "void_destroys": {},
+					"moves_refunded": 0, "combo_seed_added": 0, "mult_surge_added": 0, "gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0}
+			var last: String = ""
+			for copy in range(1, 6):
+				b._dispatch_super_effect(j.id, b.grid[cell.x][cell.y], cell, wave, copy > 1)
+				var seen: Dictionary = wave.duplicate(true)
+				seen["mult_bonus"] = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)))
+				var now: String = str([seen, RunData.gold, RunData.consumables, RunData.permanent_items, RunData.pending_bonus_moves,
+						RunData.pending_banked_swaps, RunData.moves_remaining, b._gravity_flip_carry])
+				if now != last:
+					useful = maxi(useful, copy)
+				last = now
+		var listed: int = int(RunData.MAX_USEFUL_COPIES.get(j.id, 5))
+		_check(useful == listed, "useful copies: %s stops at %d" % [j.id, listed], "its effect still changes at copy %d" % useful)
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).free()
+	b.free()
 
 
 # Magnet recolor animation (#320): Board._apply_magnet recolors one tile and starts

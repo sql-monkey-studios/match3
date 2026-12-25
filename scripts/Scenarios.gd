@@ -215,6 +215,15 @@ static func all() -> Array:
 			"expect": {"edge_points_min": 30},
 		},
 		{
+			"name": "second_copy",
+			"about": "Two owned copies of Edge Case pay twice: +20 base points per top-edge candy (#285).",
+			"try": "Swap the highlighted candies: the 3-match lies on the top edge, so the two Edge Cases add 60 base points.",
+			"jokers": ["edge_case", "edge_case"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"edge_points_min": 60},
+		},
+		{
 			"name": "corner_pocket_swap",
 			"about": "Corner Pocket: a match that ends in the top-left corner restores 1 swap (#130).",
 			"try": "Swap the highlighted candies: the match reaches the corner, so the swap counter does not drop.",
