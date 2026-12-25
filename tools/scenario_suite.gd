@@ -1463,6 +1463,15 @@ func _run_joker_pickers() -> Array[String]:
 		var buttons: Array = panel.find_children("*", "Button", true, false)
 		if case[1] < 15 or buttons.size() != case[1]:
 			fails.append("%s: %d rows for %d jokers, want at least 15" % [case[0], buttons.size(), case[1]])
+		# Hovering a row explains the joker (#473): Polish says what the second copy does.
+		for joker in Jokers.catalog():
+			var tip: String = str(joker.get("polish_text", joker.description)) if case[0] == "joker_polish" else joker.description
+			for button in buttons:
+				if button.text == joker.name and button.tooltip_text != tip:
+					fails.append("%s: the hover text of %s is '%s'" % [case[0], joker.name, button.tooltip_text])
+		var tip_rect: Rect2 = await _hover_tooltip(buttons[0])
+		if tip_rect.size == Vector2.ZERO or not screen.encloses(tip_rect):
+			fails.append("%s: hovering a row shows no text, or off the screen: %s" % [case[0], tip_rect])
 		if not screen.encloses(panel.get_global_rect()):
 			fails.append("%s: the list runs off the screen: %s" % [case[0], panel.get_global_rect()])
 		var scroll: Array = panel.find_children("*", "ScrollContainer", true, false)

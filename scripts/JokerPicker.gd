@@ -35,6 +35,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 
 
 # The list itself, one button per joker id; Joker Wax shows its own jokers in it.
+# Hovering a row shows the joker's description, or what `tip_of` returns for its id.
 static func show_list(parent: Node, heading: String, jokers: Array, on_pick: Callable,
 		on_cancel: Callable = Callable(), tip_of: Callable = Callable()) -> void:
 	var layer := CanvasLayer.new()
@@ -82,8 +83,7 @@ static func show_list(parent: Node, heading: String, jokers: Array, on_pick: Cal
 		if copies > 1:
 			label = "%s ×%d" % [label, copies]
 		btn.text = label
-		if tip_of.is_valid():
-			btn.tooltip_text = tip_of.call(jid)
+		btn.tooltip_text = tip_of.call(jid) if tip_of.is_valid() else str(Jokers.by_id(jid).get("description", ""))
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var picked_id: String = jid
