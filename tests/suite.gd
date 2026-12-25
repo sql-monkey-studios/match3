@@ -35,6 +35,7 @@ func run() -> int:
 	_test_win_table()
 	_test_objective_tooltips()
 	_test_rebalance()
+	_test_foresight_permit()
 	_test_challenges()
 	_test_catalogs()
 	_test_content_fixes()
@@ -846,6 +847,64 @@ func _test_challenges() -> void:
 		RunData.set(f, keep[f])
 
 
+# --- Foresight Permit (#142) --------------------------------------------------
+
+func _offer_types() -> Array:
+	return RunData.challenge_offers.map(func(o: Dictionary) -> String: return o["type"])
+
+
+func _test_foresight_permit() -> void:
+	var keep: Dictionary = {}
+	for f in ["round_number", "purchased_vouchers", "ante_boss_id", "ante_voucher_id", "joker_slots", "joker_colors",
+			"ante_alt_offers_used", "challenge_offers", "challenge_rerolled", "_shop_state", "blackout_color"]:
+		keep[f] = _copy(RunData.get(f))
+	RunData.joker_slots = []
+	RunData.joker_colors = []
+	RunData.ante_alt_offers_used = []
+
+	# Every ante and boss, one card and two: a reroll shows only new conditions.
+	var bad: Array = []
+	for ante in [1, 4, 9]:
+		RunData.round_number = (ante - 1) * RunData.ROUNDS_PER_ANTE + 2
+		for boss in Bosses.catalog():
+			RunData.ante_boss_id = boss.id
+			for vouchers in [["foresight_permit"], ["foresight_permit", "branching_path"]]:
+				RunData.purchased_vouchers = vouchers
+				RunData.challenge_offers = []
+				RunData.challenge_rerolled = false
+				RunData.ensure_challenge_offers()
+				var before: Array = _offer_types()
+				var done: bool = RunData.reroll_challenge_offers()
+				var after: Array = _offer_types()
+				var pool: Array = RunData.eligible_alt_pool()
+				var ok: bool = done and before.size() == vouchers.size() and after.size() == vouchers.size()
+				for i in range(after.size()):
+					ok = ok and pool.has(after[i]) and not before.has(after[i]) and after.count(after[i]) == 1
+					ok = ok and (int(RunData.challenge_offers[i]["color"]) >= 0) == (after[i] == RunData.WIN_COLLECT_COLOR)
+				if not ok:
+					bad.append([ante, boss.id, before, after])
+	_check(bad.is_empty(), "foresight: a reroll replaces every card with a new, eligible condition", str(bad))
+
+	# Once per round, and only with the voucher, in the challenge round.
+	var shown: Array = _copy(RunData.challenge_offers)
+	_check(not RunData.can_reroll_challenge() and not RunData.reroll_challenge_offers() and RunData.challenge_offers == shown,
+			"foresight: a second reroll in the round does nothing")
+	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == shown, "foresight: cards already drawn are kept")
+	RunData.challenge_rerolled = false
+	RunData.purchased_vouchers = ["branching_path"]
+	_check(not RunData.can_reroll_challenge(), "foresight: needs the voucher")
+	RunData.purchased_vouchers = ["foresight_permit", "branching_path"]
+	_check(RunData.can_reroll_challenge(), "foresight: available with it")
+	RunData.round_number = 4
+	_check(not RunData.can_reroll_challenge(), "foresight: only in the challenge round")
+	RunData.challenge_rerolled = true
+	RunData.advance_round()
+	_check(RunData.can_reroll_challenge() and RunData.challenge_offers.is_empty(), "foresight: the next challenge round has a new reroll and new cards")
+
+	for f in keep.keys():
+		RunData.set(f, keep[f])
+
+
 # --- Fewer swaps, steeper curve (#388) ---------------------------------------
 
 func _test_rebalance() -> void:
@@ -1212,8 +1271,8 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 
 # Catalog ids with no handler reference outside their catalog file, each with its
 # reason; a listed id that DOES have a handler fails (stale entry). The scaffolded
-# VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT consts are not catalog entries, so
-# they never reach this check.
+# VOUCHER_SKIP_INSURANCE const is not a catalog entry, so it never reaches this
+# check.
 const NO_HANDLER_ALLOWLIST: Dictionary = {
 	"steady_hand": "no effect since #342 removed the repeat-pick rise; retired by #343",
 }
@@ -1533,6 +1592,8 @@ func _sentinel(field: String, current):
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
 		"upgrade_counts":
 			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
+		"challenge_offers":
+			return [{"type": "collect_color", "color": 4}, {"type": "jelly", "color": -1}]
 	match typeof(current):
 		TYPE_INT:
 			return 7 if current != 7 else 8
@@ -1628,6 +1689,7 @@ func _test_save_roundtrip() -> void:
 	_test_save_migration()
 	_test_printed_color_saves()
 	_test_ante_round_saves()
+	_test_challenge_offer_saves()
 	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
 
@@ -1861,6 +1923,25 @@ func _test_ante_round_saves() -> void:
 	_check(RunData.voucher_rolled_on_load, "ante saves: the Shop is told to save the new voucher")
 	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
 	_check(RunData.purchased_vouchers == ["steady_hand"], "ante saves: a bought Steady Hand stays owned", str(RunData.purchased_vouchers))
+
+
+# The challenge cards survive quitting on the intro (#142). Runs inside
+# _test_save_roundtrip, like the test above.
+func _test_challenge_offer_saves() -> void:
+	var save: Dictionary = {
+		"save_version": 7, "scene": "round_intro", "round_number": 2, "ante_boss_id": Bosses.catalog()[0].id, "ante_voucher_id": "",
+		"purchased_vouchers": ["foresight_permit"], "challenge_offers": [{"type": "collect_color", "color": 3.0}], "challenge_rerolled": true,
+	}
+	_load_save_dict(save)
+	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == [{"type": "collect_color", "color": 3}],
+			"challenge saves: continuing shows the same card", str(RunData.challenge_offers))
+	_check(not RunData.can_reroll_challenge(), "challenge saves: a used reroll stays used")
+	# A save from before #142, and ones with nonsense in them, draw new cards.
+	for raw in [null, "jelly", [7], [{"type": "score"}], [{"type": "gone"}], [{"type": "collect_color", "color": 9}], [{"type": "collect_color", "color": "red"}]]:
+		save["challenge_offers"] = raw
+		_load_save_dict(save)
+		_check(RunData.challenge_offers.is_empty() and RunData.ensure_challenge_offers() and RunData.challenge_offers.size() == 1,
+				"challenge saves: %s draws a new card" % str(raw), str(RunData.challenge_offers))
 
 
 func _same(a, b) -> bool:

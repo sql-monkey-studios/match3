@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.499"
+const VERSION: String = "0.500"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -429,6 +429,12 @@ func debug_win_override() -> String:
 # ante. Reset when crossing into a new ante.
 var ante_alt_offers_used: Array = []
 
+# The challenge cards RoundIntro shows this round, one {"type", "color"} each
+# ([] = not drawn yet; color -1 unless collect_color). Saved, so quitting on the
+# intro keeps them. challenge_rerolled: Foresight Permit was used this round (#142).
+var challenge_offers: Array = []
+var challenge_rerolled: bool = false
+
 # --- Optional challenges (#317) ----------------------------------------------
 # Score is always the round objective (#316). In the challenge round (round 2 of
 # an ante, is_challenge_round(), #342) the player may also take ONE optional
@@ -768,6 +774,8 @@ func start_new_run() -> void:
 	pending_win_condition_color = -1
 	debug_win_condition = ""
 	clear_challenge()
+	challenge_offers = []
+	challenge_rerolled = false
 	ante_alt_offers_used = []
 	quick_hands_available = false
 	saving_grace_used = false
@@ -796,6 +804,8 @@ func advance_round() -> void:
 	pending_win_condition = ""
 	pending_win_condition_color = -1
 	clear_challenge()
+	challenge_offers = []
+	challenge_rerolled = false
 	debug_win_condition = ""
 	# New ante? Roll fresh voucher + new boss and reset the per-ante alt-offer
 	# history. round_number == 1 is handled by start_new_run.
@@ -1131,8 +1141,8 @@ func boss_objective_tooltip(boss_id: String) -> String:
 
 
 # Pool of alt win conditions valid for THIS ante's boss/ante context. Shared
-# by `roll_alt_offer` (random single-pick) and RoundIntro's Branching Path
-# (random two-pick) so both stay in sync — F-006 existed because RoundIntro
+# by the challenge cards (`_roll_challenge_offers`) and Main's boss rounds so
+# both stay in sync — F-006 existed because RoundIntro
 # inlined a near-copy of this filter and drifted (missing WIN_CASCADE_SCORE,
 # no ante-4 gate for WIN_WAVE_SCORE). Single source of truth: the "alt" /
 # "min_ante" / "no_boss" / "needs_super_source" fields of WIN_CONDITIONS.
@@ -1155,15 +1165,47 @@ func eligible_alt_pool() -> Array:
 	return pool
 
 
-# Returns a randomly chosen alt win condition that has NOT been offered yet
-# this ante. Returns WIN_COLLECT_COLOR as a fallback if all options exhausted.
-func roll_alt_offer() -> String:
-	var available: Array = eligible_alt_pool().filter(func(t: String) -> bool:
-		return not ante_alt_offers_used.has(t)
-	)
-	if available.is_empty():
-		return WIN_COLLECT_COLOR  # fallback
-	return available[randi() % available.size()]
+# How many challenge cards RoundIntro shows: Branching Path adds a second.
+func challenge_offer_count() -> int:
+	return 2 if purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH) else 1
+
+
+# Draws the round's challenge cards, each a different condition. Conditions in
+# `avoid` come up only when nothing else is left.
+func _roll_challenge_offers(avoid: Array) -> Array:
+	var pool: Array = eligible_alt_pool()
+	pool.shuffle()
+	var fresh: Array = pool.filter(func(t: String) -> bool: return not avoid.has(t))
+	var rest: Array = pool.filter(func(t: String) -> bool: return avoid.has(t))
+	var out: Array = []
+	for type in (fresh + rest).slice(0, challenge_offer_count()):
+		out.append({"type": type, "color": randi() % 6 if type == WIN_COLLECT_COLOR else -1})
+	return out
+
+
+# Makes sure this round has its challenge cards. True when they were just drawn:
+# the caller saves then, so leaving and continuing never draws new ones (#142).
+func ensure_challenge_offers() -> bool:
+	if challenge_offers.size() == challenge_offer_count():
+		return false
+	challenge_offers = _roll_challenge_offers(ante_alt_offers_used)
+	return true
+
+
+# Foresight Permit (#142): one redraw of every challenge card per round.
+func can_reroll_challenge() -> bool:
+	return purchased_vouchers.has(Vouchers.VOUCHER_FORESIGHT_PERMIT) \
+			and is_challenge_round() and not challenge_rerolled
+
+
+# Replaces the challenge cards with conditions not on show now. False (and no
+# change) when the round has no reroll left.
+func reroll_challenge_offers() -> bool:
+	if not can_reroll_challenge():
+		return false
+	challenge_rerolled = true
+	challenge_offers = _roll_challenge_offers(challenge_offers.map(func(o: Dictionary) -> String: return o["type"]))
+	return true
 
 
 # --- Optional challenges (#317) ----------------------------------------------
@@ -2163,7 +2205,7 @@ const SAVED_FIELDS: Array = [
 	"glassblower_shatters", "quarry_stones",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
-	"pending_challenge_color",
+	"pending_challenge_color", "challenge_offers", "challenge_rerolled",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).
@@ -2186,7 +2228,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
 	"joker_slots", "joker_colors", "joker_modifiers", "win_state",
-	"_shop_state", "upgrade_counts",
+	"_shop_state", "upgrade_counts", "challenge_offers",
 ]
 
 
@@ -2400,6 +2442,23 @@ func _load_printed_color(raw) -> int:
 	return roll_printed_color()
 
 
+# The saved challenge cards, with JSON's floats made whole again. Anything that
+# is not a known challenge drops them all, and RoundIntro draws new ones.
+func _load_challenge_offers(raw) -> Array:
+	var out: Array = []
+	if not raw is Array:
+		return out
+	for o in raw:
+		if not o is Dictionary or not WIN_CONDITIONS.get(o.get("type", ""), {}).get("alt", false):
+			return []
+		var color = o.get("color", -1)
+		var is_color: bool = (color is float or color is int) and int(color) >= 0 and int(color) < 6
+		if o["type"] == WIN_COLLECT_COLOR and not is_color:
+			return []
+		out.append({"type": o["type"], "color": int(color) if o["type"] == WIN_COLLECT_COLOR else -1})
+	return out
+
+
 # Deserialize a save file into RunData. Returns the scene_hint ("main" or
 # "shop") so the caller can change to the right scene, or "" on failure.
 # Also populates _saved_round_state if a mid-round snapshot was present.
@@ -2464,6 +2523,7 @@ func load_game() -> String:
 			joker_modifiers.erase(key)
 
 	win_state = _load_win_state(data.get("win_state", null))
+	challenge_offers = _load_challenge_offers(data.get("challenge_offers", null))
 
 	var ss = data.get("shop_state", {})
 	_shop_state = ss if ss is Dictionary else {}
