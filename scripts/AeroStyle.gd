@@ -128,44 +128,35 @@ static func color(token: String, mood: String) -> Color:
 
 # --- Styleboxes -------------------------------------------------------------
 
+# A gradient panel, filled from the tokens `fill`_top and `fill`_bottom. Its picture
+# is drawn once per `kind` and mood, so two looks must never share a `kind`.
+static func _panel_box(kind: String, fill: String, rim: Color, content: Vector2, mood: String, rim_width: float = 1.0) -> StyleBoxTexture:
+	var key: String = "%s_%s" % [kind, mood]
+	if not _textures.has(key):
+		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
+			[color(fill + "_top", mood), color(fill + "_bottom", mood)], [0.0, 1.0],
+			rim, PANEL_RADIUS, rim_width))
+	return _nine_slice(_textures[key], PANEL_RADIUS + 2, content)
+
+
 # Frosted glass for plain panels. Tooltips and overlays that sit on other text
 # must stay opaque and do not use this.
 static func glass_box(mood: String) -> StyleBoxTexture:
-	var key: String = "glass_" + mood
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			[color("glass_top", mood), color("glass_bottom", mood)], [0.0, 1.0],
-			color("glass_rim", mood), PANEL_RADIUS))
-	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+	return _panel_box("glass", "glass", color("glass_rim", mood), Vector2(18, 14), mood)
 
 
 # A modal's solid panel.
 static func sheet_box(mood: String) -> StyleBoxTexture:
-	var key: String = "sheet_" + mood
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			[color("sheet_top", mood), color("sheet_bottom", mood)], [0.0, 1.0],
-			color("sheet_rim", mood), PANEL_RADIUS))
-	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 14))
+	return _panel_box("sheet", "sheet", color("sheet_rim", mood), Vector2(18, 14), mood)
 
 
 static func hud_box(mood: String) -> StyleBoxTexture:
-	var key: String = "hud_" + mood
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			[color("hud_top", mood), color("hud_bottom", mood)], [0.0, 1.0],
-			color("glass_rim", mood), PANEL_RADIUS))
-	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(18, 12))
+	return _panel_box("hud", "hud", color("glass_rim", mood), Vector2(18, 12), mood)
 
 
 # The dark well the board sits in.
 static func well_box(mood: String) -> StyleBoxTexture:
-	var key: String = "well_" + mood
-	if not _textures.has(key):
-		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			[color("well_top", mood), color("well_bottom", mood)], [0.0, 1.0],
-			color("glass_rim", mood), PANEL_RADIUS))
-	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(12, 12))
+	return _panel_box("well", "well", color("glass_rim", mood), Vector2(12, 12), mood)
 
 
 # A joker slot. rarity "" = empty. Negative keeps its magenta rim in both moods.
@@ -190,20 +181,15 @@ static func slot_box(rarity: String, negative: bool, mood: String) -> StyleBoxFl
 # out, "upgrade" = the Upgrades row (green, not a rarity colour).
 static func card_box(rarity: String, negative: bool, mood: String) -> StyleBoxTexture:
 	var kind: String = "negative" if negative else rarity
-	var key: String = "card_%s_%s" % [kind, mood]
-	if not _textures.has(key):
-		var rim: Color = color("slot_line", mood)
-		if negative:
-			rim = Color(GameUI.NEGATIVE_HEX)
-		elif rarity == "upgrade":
-			rim = color("upgrade_rim", mood)
-		elif rarity != "":
-			var token: String = "rarity_" + rarity
-			rim = color(token if TOKENS.has(token) else "rarity_common", mood)
-		_textures[key] = ImageTexture.create_from_image(rounded_gradient(
-			[color("hud_top", mood), color("hud_bottom", mood)], [0.0, 1.0],
-			rim, PANEL_RADIUS, 1.0 if rarity == "" and not negative else 3.0))
-	return _nine_slice(_textures[key], PANEL_RADIUS + 2, Vector2(12, 8))
+	var rim: Color = color("slot_line", mood)
+	if negative:
+		rim = Color(GameUI.NEGATIVE_HEX)
+	elif rarity == "upgrade":
+		rim = color("upgrade_rim", mood)
+	elif rarity != "":
+		var token: String = "rarity_" + rarity
+		rim = color(token if TOKENS.has(token) else "rarity_common", mood)
+	return _panel_box("card_" + kind, "hud", rim, Vector2(12, 8), mood, 1.0 if kind == "" else 3.0)
 
 
 # The text colour (a token) for a rarity's name: the rims are too pale to read.
@@ -375,8 +361,7 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 			theme.set_stylebox(state, kind, gel_box(kind, state))
 		theme.set_stylebox("hover_pressed", kind, gel_box(kind, "pressed"))
 		theme.set_stylebox("focus", kind, focus_box(mood))
-		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			theme.set_color(item, kind, GEL[kind].text)
+		_set_text_color(theme, kind, GEL[kind].text)
 		theme.set_color("font_disabled_color", kind, GEL_DISABLED.text)
 		theme.set_font("font", kind, bold)
 
@@ -426,8 +411,7 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	for kind in ["HudButton", "BuyButton", "BareButton"]:
 		theme.set_stylebox("focus", kind, focus_box(mood))
 		theme.set_font("font", kind, bold)
-		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			theme.set_color(item, kind, {"HudButton": GEL["SecondaryButton"].text, "BuyButton": GEL["PrimaryButton"].text}.get(kind, color("ink", mood)))
+		_set_text_color(theme, kind, {"HudButton": GEL["SecondaryButton"].text, "BuyButton": GEL["PrimaryButton"].text}.get(kind, color("ink", mood)))
 	theme.set_color("font_disabled_color", "HudButton", GEL_DISABLED.text)
 	theme.set_color("font_disabled_color", "BuyButton", GEL_DISABLED.text)
 
@@ -439,8 +423,7 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		theme.set_stylebox(state, "GlassToggle", StyleBoxEmpty.new())
 	theme.set_stylebox("focus", "GlassToggle", focus_box(mood))
-	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		theme.set_color(item, "GlassToggle", color("ink", mood))
+	_set_text_color(theme, "GlassToggle", color("ink", mood))
 
 	for label in [["ScreenTitle", "ink", 48], ["HudTitle", "ink_soft", 14], ["HudValue", "ink", 32], ["GlassLabel", "ink", 16], ["SoftLabel", "ink_soft", 12]]:
 		theme.set_type_variation(label[0], "Label")
@@ -451,6 +434,13 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 
 	theme.set_type_variation("GlassText", "RichTextLabel")
 	theme.set_color("default_color", "GlassText", color("ink", mood))
+
+
+# The same text colour in every state a button can be used in. "Disabled" is not
+# one of them: it has its own colour.
+static func _set_text_color(theme: Theme, kind: String, c: Color) -> void:
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		theme.set_color(item, kind, c)
 
 
 # Small buttons, strips and form fields (#378).
@@ -466,8 +456,7 @@ static func _fill_small_parts(theme: Theme, mood: String, bold: Font) -> void:
 		theme.set_stylebox(state, "SmallButton", box)
 	theme.set_stylebox("focus", "SmallButton", focus_box(mood, SMALL_RADIUS))
 	theme.set_font("font", "SmallButton", bold)
-	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		theme.set_color(item, "SmallButton", GEL["QuietButton"].text)
+	_set_text_color(theme, "SmallButton", GEL["QuietButton"].text)
 	theme.set_color("font_disabled_color", "SmallButton", GEL_DISABLED.text)
 
 	theme.set_type_variation("StripPanel", "Panel")
@@ -522,5 +511,4 @@ static func _fill_small_parts(theme: Theme, mood: String, bold: Font) -> void:
 		theme.set_stylebox(state, "AeroCheck", StyleBoxEmpty.new())
 	theme.set_stylebox("focus", "AeroCheck", focus_box(mood, SMALL_RADIUS))
 	for kind in ["AeroOption", "AeroMenu", "AeroCheck"]:
-		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-			theme.set_color(item, kind, ink)
+		_set_text_color(theme, kind, ink)
