@@ -218,8 +218,15 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_CRYSTAL_BALL,
 		"is_voucher": true,
 	})
-	# Foresight Permit deferred — needs RoundIntro reroll-alt button (Branching
-	# Path's 3-card layout makes the integration tricky). Tracked in #142.
+	list.append({
+		"id": VOUCHER_FORESIGHT_PERMIT,
+		"name": "Foresight Permit",
+		"description": "Once per round, swap the optional challenge you are offered for a different one.",
+		"cost": 100,  # @balance
+		"category": "voucher",
+		"effect": VOUCHER_FORESIGHT_PERMIT,
+		"is_voucher": true,
+	})
 	list.append({
 		"id": VOUCHER_BARGAIN_HUNTER,
 		"name": "Bargain Hunter",

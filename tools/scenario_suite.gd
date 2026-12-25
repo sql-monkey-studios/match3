@@ -10,6 +10,7 @@ const SETTLE_FRAME_LIMIT: int = 2000
 var tree: SceneTree
 var last_reported: String = "none"   # read by the runner's time limit (#384)
 var last_report_ms: int = Time.get_ticks_msec()
+var gave_up: Array[String] = []   # waits that hit their frame limit since the last report (#465); read by the runner
 var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
@@ -68,14 +69,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
 	var board: Board = main.board
-	# Let Main and Board finish starting up: the board must be idle for a few
-	# frames in a row before the scenario lays its own board over it.
-	var idle: int = 0
-	var waited: int = 0
-	while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
-		idle = idle + 1 if not board.busy else 0
+	await _wait_for_start(board)   # before the scenario lays its own board over it
 	# Without a `target`, the round must never end mid-scenario: _end_round files
 	# round_stats.cur into history and resets it, so the checks would read zeros.
 	# With one, the scenario plays to round end and its stats are read back from
@@ -144,9 +138,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
 		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})
+	var known_stats: Array = RunData.stats_new().keys() + ["gold_gain", "swaps_spent"]
 	for key in expect.keys():
 		var limit: int = int(expect[key])
-		var stat: String = key.trim_suffix("_min").trim_suffix("_max")
+		var stat: String = key.left(-4)   # one suffix only: `x_max_min` is unknown too
+		# A misspelt key would read 0 and pass any `_max` (#465).
+		if not (key.ends_with("_min") or key.ends_with("_max")) or not known_stats.has(stat):
+			fails.append("unknown key '%s' in expect: want <stat>_min or <stat>_max, the stat one of RunData.stats_new(), gold_gain or swaps_spent" % key)
+			continue
 		var got: int = int(stats.get(stat, 0))
 		if key.ends_with("_min") and got < limit:
 			fails.append("%s: got %d, want at least %d" % [stat, got, limit])
@@ -242,12 +241,7 @@ func _run_start_board() -> Array[String]:
 		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 		tree.root.add_child(main)
 		var board: Board = main.board
-		var idle: int = 0
-		var waited: int = 0
-		while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-			await tree.process_frame
-			waited += 1
-			idle = idle + 1 if not board.busy else 0
+		await _wait_for_start(board)
 		if RunData.blackout_color < 0 or board.busy:
 			bad.append("run %d: not a settled Blackout round" % i)
 		var matched: Array = BoardMatcher.find_all_matches(board.grid)
@@ -286,6 +280,7 @@ func run() -> int:
 		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
 		_report("item_buttons", "Item buttons keep their texts, and the round screen never shows old values (#462)", await _run_item_buttons())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
+		_report("challenge_reroll", "Foresight Permit redraws the challenge cards once; reopening the intro keeps them (#142)", await _run_challenge_reroll())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
@@ -309,6 +304,26 @@ func run() -> int:
 		_report("no script errors outside the checks", "", stray)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
 	return 1 if _failed > 0 else 0
+
+
+# Steps frames until `done` answers true. Reaching the frame limit fails the check
+# that is running, naming `what` it waited for (#465).
+func _wait_for(what: String, done: Callable) -> void:
+	var frames: int = 0
+	while not done.call():
+		if frames >= SETTLE_FRAME_LIMIT:
+			gave_up.append("gave up after %d frames waiting for %s" % [SETTLE_FRAME_LIMIT, what])
+			return
+		await tree.process_frame
+		frames += 1
+
+
+# Main and Board have started up once the board is idle 5 frames in a row.
+func _wait_for_start(board: Board) -> void:
+	var idle: Array[int] = [-1]   # the first look comes before any frame
+	await _wait_for("the board to be idle for 5 frames as the round opens", func() -> bool:
+		idle[0] = 0 if board.busy else idle[0] + 1
+		return idle[0] >= 5)
 
 
 # Cells whose tile no longer matches the laid-out data (type, super, charged or glass flag).
@@ -344,9 +359,14 @@ func _run_theme_live() -> Array[String]:
 	tree.root.add_child(layer)
 	await tree.process_frame
 	var plain_color: Color = plain.get_theme_color("font_color")
+	var restyles: Array[int] = [0]
+	button.theme_changed.connect(func() -> void: restyles[0] += 1)
 	for mood in [AeroStyle.NIGHT, AeroStyle.DAY]:
+		restyles[0] = 0
 		AeroTheme.set_mood(mood)
 		await tree.process_frame
+		if restyles[0] != 1:   # one batch, or every control restyles per item (#463)
+			fails.append("theme_changed came %d times for the switch to %s, not once" % [restyles[0], mood])
 		if hud.get_theme_color("font_color") != AeroStyle.color("ink", mood):
 			fails.append("HUD label did not turn %s" % mood)
 		if not button.get_theme_stylebox("normal") is StyleBoxTexture:
@@ -1235,10 +1255,14 @@ func _hover_tooltip(c: Control) -> Rect2:
 		move.relative = Vector2.ONE
 		tree.root.push_input(move, true)
 		await tree.process_frame
-	await tree.create_timer(1.0).timeout
-	for p in tree.root.find_children("*", "PopupPanel", true, false):
-		if p.theme_type_variation == &"TooltipPanel" and p.visible:
-			return Rect2(p.position, p.size)
+	# It opens after 0.5 s: look every frame, and give it 1 s before calling it missing.
+	var limit: SceneTreeTimer = tree.create_timer(1.0)
+	while limit.time_left > 0.0:
+		await tree.process_frame
+		for p in tree.root.find_children("*", "PopupPanel", true, false):
+			if p.theme_type_variation == &"TooltipPanel" and p.visible and not p.is_queued_for_deletion():
+				await tree.process_frame   # let its wrapped text settle its size
+				return Rect2(p.position, p.size)
 	return Rect2()
 
 
@@ -1790,8 +1814,11 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 
 # Every check ends here: a script error since the last one fails it (#384), because
 # the error cut the check short and its list of problems is empty or incomplete.
+# So does a wait that gave up (#465).
 func _report(name: String, about: String, fails: Array[String]) -> void:
-	var problems: Array[String] = fails.duplicate()
+	var problems: Array[String] = gave_up.duplicate()
+	gave_up.clear()
+	problems.append_array(fails)
 	problems.append_array(errors.take())
 	last_reported = name
 	last_report_ms = Time.get_ticks_msec()
@@ -2052,22 +2079,34 @@ func _run_printed_color_display() -> Array[String]:
 	main.queue_free()
 	await tree.process_frame
 	# Every joker's tooltip, with its color line, still fits clear of its slot in the
-	# round, also at its longest: Negative, and printed in the Blackout color.
+	# round, also at its longest: Negative, and printed in the Blackout color. One
+	# round screen shows them all (#465).
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny", "sniper"], "joker_colors": [0, 1]})
+	main = await _round_screen()
+	main.set_process(false)
+	hud = main._joker_hud
+	# A text laid out in the box the scene starts with wraps one line taller than in
+	# the box the last tooltip left behind, so each joker gets the starting box.
+	var box: Vector2 = main.joker_tooltip_desc.size
 	for j in Jokers.catalog():
 		for negative in [false, true]:
-			Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"], "joker_colors": [0, 1]})
-			if negative:
-				RunData.joker_modifiers = {str(j.id): {"is_negative": true}}
-			main = await _round_screen()
-			main.set_process(false)
+			RunData.joker_slots.assign([str(j.id), "sniper"])
+			RunData.joker_colors.assign([0, 1])
+			RunData.joker_modifiers = {str(j.id): {"is_negative": true}} if negative else {}
 			RunData.blackout_color = 0 if negative else -1
-			main._joker_hud.show_for_slot(0)
+			hud.hide_tooltip()
+			hud.refresh_slots()
+			main.joker_tooltip_desc.text = ""
+			main.joker_tooltip_desc.size = box
+			hud.show_for_slot(0)
 			await tree.process_frame
-			if negative and not str(main._joker_hud._tip_desc.text).contains("Negative"):
+			if not main.joker_tooltip.visible or main.joker_tooltip_name.text != str(j.name):
+				fails.append("the %s tooltip did not open" % j.id)
+			if negative and not str(hud._tip_desc.text).contains("Negative"):
 				fails.append("the %s tooltip is not the Negative one" % j.id)
 			if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
 				fails.append("the %s tooltip covers its slot (negative %s, %d px tall)" % [j.id, str(negative), int(main.joker_tooltip.size.y)])
-			main.free()
+	main.free()
 	RunData.blackout_color = -1
 	RunData.joker_modifiers = {}
 	# The feedback report names each joker's color.
@@ -2263,10 +2302,7 @@ func _run_call_hooks() -> Array[String]:
 	RunData.animation_speed_multiplier = 0.01
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
-	var waited: int = 0
-	while not _kinds(fake).has("round_start") and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("the round_start call event on a boss round", func() -> bool: return _kinds(fake).has("round_start"))
 	kinds = _kinds(fake)
 	var i_boss: int = kinds.find("boss")
 	if i_boss < 0 or kinds.find("round_start") < 0 or i_boss > kinds.find("round_start"):
@@ -2311,6 +2347,90 @@ func _run_call_hooks() -> Array[String]:
 	return fails
 
 
+# --- challenge_reroll (#142) ---------------------------------------------------
+# Foresight Permit on the real intro, with one challenge card and with two.
+
+func _run_challenge_reroll() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 2})
+	var plain: Node = await _open_intro()
+	if plain._reroll_btn != null:
+		fails.append("a reroll button without the voucher")
+	plain.free()
+	for vouchers in [["foresight_permit"], ["foresight_permit", "branching_path"]]:
+		Scenarios.apply_setup({"round": 2})
+		RunData.purchased_vouchers = vouchers.duplicate()
+		RunData.animation_speed_multiplier = 0.01
+		var intro: Node = await _open_intro()
+		var button: Button = intro._reroll_btn
+		var rect: Rect2 = button.get_global_rect()
+		if button.disabled or button.get_minimum_size().x > button.size.x or not Rect2(0, 0, 1280, 800).encloses(rect):
+			fails.append("%s: the reroll button is off, too narrow or off the screen: %s" % [vouchers, rect])
+		for other in [intro.score_card, intro.alt_card, intro._alt_card2, FeedbackOverlay._button]:
+			if other != null and rect.intersects(other.get_global_rect()):
+				fails.append("%s: the reroll button covers %s" % [vouchers, other.name])
+		var before: Array = RunData.challenge_offers.duplicate(true)
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		await tree.process_frame
+		var after: Array = RunData.challenge_offers.duplicate(true)
+		for o in after:
+			if before.any(func(b: Dictionary) -> bool: return b["type"] == o["type"]):
+				fails.append("%s: %s is still on offer after the reroll" % [vouchers, o["type"]])
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		if not button.disabled or RunData.challenge_offers != after:
+			fails.append("%s: a second reroll in the round" % [vouchers])
+		intro.free()
+		intro = await _open_intro()
+		if RunData.challenge_offers != after or not intro._reroll_btn.disabled:
+			fails.append("%s: reopening the intro changed the cards or gave the reroll back" % [vouchers])
+		fails.append_array(_intro_card_faults(intro))
+		# Taking the last card starts that challenge.
+		var card: Panel = intro.alt_card if intro._alt_card2 == null else intro._alt_card2
+		var screen: Node = await _screen_after(intro, func() -> void: _tier_buttons(card)[0].pressed.emit())
+		if screen == null:
+			fails.append("%s: taking the challenge opened no screen" % [vouchers])
+			continue
+		while screen._joker_hud == null:
+			await tree.process_frame
+		await _play_on_idle(screen.board)
+		if RunData.challenge_type != after[-1]["type"]:
+			fails.append("%s: took %s, playing '%s'" % [vouchers, after[-1]["type"], RunData.challenge_type])
+		tree.current_scene = null
+		screen.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+func _open_intro() -> Node:
+	var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+	tree.root.add_child(intro)
+	await tree.process_frame
+	return intro
+
+
+func _tier_buttons(card: Panel) -> Array:
+	return card.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.visible)
+
+
+# Each challenge card must show its own offer: the title and three tier buttons.
+func _intro_card_faults(intro: Node) -> Array[String]:
+	var fails: Array[String] = []
+	var cards: Array = [intro.alt_card] if intro._alt_card2 == null else [intro.alt_card, intro._alt_card2]
+	for i in range(cards.size()):
+		var offer: Dictionary = RunData.challenge_offers[i]
+		var title: String = str(RunData.win_card_texts(offer["type"], offer["color"])["name"]).trim_prefix("[center]").trim_suffix("[/center]")
+		if not (cards[i].get_node("NameLabel") as RichTextLabel).text.contains(title):
+			fails.append("card %d does not name its offer %s" % [i + 1, offer["type"]])
+		var goals: Array = _tier_buttons(cards[i]).map(func(b: Button) -> String: return b.text.get_slice("\n", 1))
+		var want: Array = [1, 2, 3].map(func(t: int) -> String: return RunData.challenge_goal_text(offer["type"], t, offer["color"]))
+		if goals != want:
+			fails.append("card %d tier buttons say %s, want %s" % [i + 1, goals, want])
+	return fails
+
+
 # --- round_flow (#342) ---------------------------------------------------------
 # The real Shop's next-round button, pressed after rounds 1 to 4: only round 2 of
 # an ante goes through RoundIntro. Round 1 of the next ante starts on Score with
@@ -2350,16 +2470,14 @@ func _run_round_flow() -> Array[String]:
 	return fails
 
 
-# The screen a press on `from` opens; still `from` when it opens none.
+# The screen a press on `from` opens. One that opens none fails the check (#465).
 func _screen_after(from: Node, press: Callable) -> Node:
 	var path: String = from.scene_file_path
 	tree.current_scene = from   # so the scene change replaces it
 	await tree.process_frame
 	press.call()
-	var waited: int = 0
-	while (tree.current_scene == null or tree.current_scene.scene_file_path == path) and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("a press on %s to open another screen" % path.get_file(),
+			func() -> bool: return tree.current_scene != null and tree.current_scene.scene_file_path != path)
 	return tree.current_scene
 
 
@@ -2399,11 +2517,9 @@ func _play_on_main(setup: Dictionary = {}, boss: String = "") -> Node:
 
 
 func _play_on_idle(board: Board) -> void:
-	var waited: int = 0
 	await tree.process_frame
-	while board.busy and not board.closed and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	# A board closed at round end stays busy for good, so it counts as settled.
+	await _wait_for("the board to settle", func() -> bool: return not board.busy or board.closed)
 
 
 func _play_on_swap(main: Node, cells: Dictionary = PLAY_ON_MATCH) -> void:

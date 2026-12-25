@@ -6,6 +6,8 @@ extends Control
 # random alt condition that hasn't been offered this ante, with three tiers
 # (Bronze / Silver / Gold) that each pay gold, Gold also a Joker. Taking one
 # never changes the Score goal. With Branching Path: two challenge cards.
+# The cards live in RunData.challenge_offers; Foresight Permit adds a button that
+# redraws them all once per round (#142).
 
 var _alt_type: String = ""
 var _alt_color: int = -1  # pre-rolled color shown on collect_color card
@@ -13,6 +15,7 @@ var _alt_type2: String = ""
 var _alt_color2: int = -1
 var _has_branching_path: bool = false
 var _alt_card2: Panel = null  # dynamically created when Branching Path is owned
+var _reroll_btn: Button = null  # only with Foresight Permit
 
 @onready var round_label: Label = $RoundLabel
 @onready var boss_preview: RichTextLabel = $BossPreview
@@ -37,20 +40,10 @@ func _ready() -> void:
 	score_card.add_to_group(AeroMotion.LIFT_GROUP)
 	alt_card.add_to_group(AeroMotion.LIFT_GROUP)   # before Branching Path copies it
 	if _has_branching_path:
-		# Branching Path draws 2 distinct alts every challenge round — ignores ante history
-		# so the player always sees 2 different options. Pool comes from
-		# RunData.eligible_alt_pool() so this stays in sync with roll_alt_offer.
-		var fresh_pool: Array = RunData.eligible_alt_pool()
-		fresh_pool.shuffle()
-		_alt_type = fresh_pool[0]
-		_alt_type2 = fresh_pool[1]
-		_alt_color = randi() % 6 if _alt_type == RunData.WIN_COLLECT_COLOR else -1
-		_alt_color2 = randi() % 6 if _alt_type2 == RunData.WIN_COLLECT_COLOR else -1
 		_build_alt_card2()
 		_apply_three_card_layout()
-	else:
-		_alt_type = RunData.roll_alt_offer()
-		_alt_color = randi() % 6 if _alt_type == RunData.WIN_COLLECT_COLOR else -1
+	if RunData.ensure_challenge_offers():
+		RunData.save_game("round_intro")   # leaving and continuing shows the same cards
 
 	var ante: int = RunData.get_ante()
 	var ria: int = RunData.get_round_in_ante()
@@ -58,15 +51,56 @@ func _ready() -> void:
 
 	_populate_boss_preview()
 	_populate_score_card()
-	_populate_alt_card()
-	if _has_branching_path:
-		_populate_alt_card2()
+	_show_offers()
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_FORESIGHT_PERMIT):
+		_build_reroll_button()
 
 	score_btn.pressed.connect(_on_score_chosen)
-	_build_tier_buttons(alt_card, alt_btn, _alt_type, _alt_color)
-	if _has_branching_path:
-		_build_tier_buttons(_alt_card2, _alt_card2.get_node("ChooseButton") as Button, _alt_type2, _alt_color2)
 	PlaytestBoot.screen_ready(self, "intro")
+
+
+# Fills the challenge cards from RunData.challenge_offers.
+func _show_offers() -> void:
+	var offers: Array = RunData.challenge_offers
+	_alt_type = offers[0]["type"]
+	_alt_color = offers[0]["color"]
+	_populate_alt_card()
+	_build_tier_buttons(alt_card, _alt_type, _alt_color)
+	if _has_branching_path:
+		_alt_type2 = offers[1]["type"]
+		_alt_color2 = offers[1]["color"]
+		_populate_alt_card2()
+		_build_tier_buttons(_alt_card2, _alt_type2, _alt_color2)
+
+
+# Foresight Permit: one button centred under the challenge card(s).
+func _build_reroll_button() -> void:
+	_reroll_btn = Button.new()
+	_reroll_btn.theme_type_variation = "SecondaryButton"
+	_reroll_btn.add_theme_font_size_override("font_size", 18)
+	var last: Panel = _alt_card2 if _has_branching_path else alt_card
+	var middle: float = (alt_card.offset_left + last.offset_right) * 0.5
+	_reroll_btn.position = Vector2(middle - 150.0, alt_card.offset_bottom + 20.0)
+	_reroll_btn.size = Vector2(300.0, 48.0)
+	_reroll_btn.pressed.connect(_on_reroll_pressed)
+	add_child(_reroll_btn)
+	_refresh_reroll_button()
+
+
+func _refresh_reroll_button() -> void:
+	var what: String = "challenges" if _has_branching_path else "challenge"
+	_reroll_btn.disabled = not RunData.can_reroll_challenge()
+	_reroll_btn.text = "Already rerolled" if RunData.challenge_rerolled else "Reroll %s (1 left)" % what
+	_reroll_btn.tooltip_text = "Foresight Permit: once per round, swap the %s on offer for %s." % [
+			what, "different ones" if _has_branching_path else "a different one"]
+
+
+func _on_reroll_pressed() -> void:
+	if not RunData.reroll_challenge_offers():
+		return
+	RunData.save_game("round_intro")
+	_show_offers()
+	_refresh_reroll_button()
 
 
 # Duplicate the existing AltCard node to create a third card.
@@ -163,12 +197,18 @@ func _on_score_chosen() -> void:
 	_commit_choice("", 0, -1)
 
 
-# One button per tier under the card, in place of the single Choose button.
-func _build_tier_buttons(card: Panel, template: Button, type: String, color: int) -> void:
+# One button per tier under the card, in place of the single Choose button and of
+# the tier buttons of an offer that was rerolled away.
+func _build_tier_buttons(card: Panel, type: String, color: int) -> void:
+	for old in card.get_children():
+		if old.has_meta("tier"):
+			card.remove_child(old)
+			old.queue_free()
 	var top: float = 215.0
 	for tier_info in RunData.CHALLENGE_TIERS:
 		var tier: int = int(tier_info["id"])
 		var b: Button = Button.new()
+		b.set_meta("tier", tier)
 		b.theme_type_variation = "HudButton"
 		b.offset_left = 20.0
 		b.offset_right = 280.0
@@ -188,8 +228,7 @@ func _build_tier_buttons(card: Panel, template: Button, type: String, color: int
 # Records the player's choice and transitions to Main. Score is always the round
 # goal; `type` is the optional challenge ("" = none) at `tier`. The offered alt
 # is recorded as used whether or not it was taken, so a run saved later in the
-# ante never rolls it again; with Branching Path the draw is independent of ante
-# history so nothing is recorded.
+# ante never rolls it again; with Branching Path nothing is recorded.
 func _commit_choice(type: String, tier: int, color: int) -> void:
 	RunData.pending_win_condition = RunData.WIN_SCORE
 	RunData.pending_win_condition_color = -1
