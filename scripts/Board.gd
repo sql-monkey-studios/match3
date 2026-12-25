@@ -782,6 +782,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 	_compound_sweetness_wave_index = 0
 	# Spark Touch (#149): read the supers from their own cells, before the swap.
 	var touched: Array = _spark_touch_cells(a, b)
+	Sfx.plip()   # once per swap, not again on a revert (#426)
 	await _swap_tiles(a, b)
 	var matchless: bool = BoardMatcher.find_all_matches(grid).is_empty()
 	if not matchless:
@@ -1874,6 +1875,8 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		if wave.has("blast_centers") and is_inside_tree() and _blast_overlay != null:
 			_blast_overlay.play(wave.blast_centers, func(bc: Vector2i) -> Vector2: return _grid_to_pos(bc.x, bc.y), float(TILE_SIZE), _anim(BLAST_TIME))
 		_play_shards(wave.get("shard_paths", []))
+		if cascade_depth > 0:
+			Sfx.chime(cascade_depth)   # climbs with each follow-on wave (#426)
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
@@ -1912,6 +1915,8 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				_spread_one_cotton_candy(pop_cells)
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct)
+		if not spawn_plan.is_empty():
+			Sfx.clink()   # a super candy forms (#426)
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -2984,6 +2989,8 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 	for c in res.shattered:
 		shattered[c] = true
 	_glass_budget -= res.shattered.size()
+	if not res.shattered.is_empty():
+		Sfx.clink()   # Sfx plays one per frame, so a chain of shells clinks once (#426)
 	for h in res.hits:
 		wave.extra_destroys[h] = true
 	wave.shard_paths.append_array(res.paths)
@@ -3267,6 +3274,7 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> void:
 		_credit_cotton(tile as Tile)
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
+	Sfx.pop()
 	await tween.finished
 
 
@@ -3358,6 +3366,8 @@ func _break_stones(cells: Array) -> void:
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		removed.append(c)
+	if not removed.is_empty():
+		Sfx.pop()
 	for c in removed:
 		_geode_drop(c)
 	_stone_gold(removed.size())
@@ -3632,6 +3642,7 @@ func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 		for j in js:
 			ids.append(j.id)
 		tile.mark_super(sh[1], ids)
+		Sfx.clink()
 		res["cell"] = cell
 		return res
 	tile.set_wildcard(true)
@@ -3802,6 +3813,7 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
 	if any:
+		Sfx.pop()   # one per pop event, never one per tile (#426)
 		await tween.finished
 	else:
 		tween.kill()

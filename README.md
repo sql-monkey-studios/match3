@@ -109,8 +109,9 @@ match3/
 │   ├── JellyBadgeLayer.gd# Draws numeric layer-count badge on top of cells (z=+2, Layered Jelly boss)
 │   ├── BombDefuseZone.gd# Pulsing strip + arrows on the bottom row during Minefield boss
 │   ├── ColorSenseOverlay.gd # Pulsing yellow highlight for the idle valid-move hint
-│   ├── SettingsScreen.gd    # Settings screen (idle-hint + drag-swap toggles, Back)
-│   ├── Settings.gd          # Persisted player settings (idle-hint, drag-swap toggles, user://settings.cfg)
+│   ├── Sfx.gd               # Autoload: sound effects, synthesised in code
+│   ├── SettingsScreen.gd    # Settings screen (toggles, sound-effects level, Back)
+│   ├── Settings.gd          # Persisted player settings (toggles, sound-effects level, user://settings.cfg)
 │   ├── JokerHud.gd      # Shared joker slot HUD + tooltip + sell flow (Main and Shop)
 │   ├── ShapeColorPicker.gd # Modal color-picker overlay (Chromatic Bomb on use)
 │   ├── JokerPicker.gd   # Modal joker-picker overlay (Joker Polish on use)

@@ -285,6 +285,7 @@ func run() -> int:
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
+		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
@@ -1487,6 +1488,94 @@ func _drag_to(at: Vector2) -> void:
 	var move := InputEventMouseMotion.new()
 	move.button_mask = MOUSE_BUTTON_MASK_LEFT
 	_mouse(move, at)
+
+
+# --- sfx (#426) ----------------------------------------------------------------
+# Which sounds real swaps start, read from Sfx.history.
+
+func _run_sfx() -> Array[String]:
+	var fails: Array[String] = []
+	var real_path: String = Settings.path
+	Settings.path = "user://sfx_check_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	var heard: Array = []
+	var listen: Callable = func(kind: String, _pitch: float) -> void: heard.append(kind)
+	Sfx.played.connect(listen)
+
+	# Three waves off one swap: a plip, then a pop per wave and a chime per follow-on.
+	heard.clear()
+	Sfx.history.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("square_no_joker")))
+	if heard != ["plip", "pop", "chime", "pop", "chime", "pop"]:
+		fails.append("a two-step cascade sounded %s" % str(heard))
+	var pitches: Array = Sfx.history.filter(func(e: Dictionary) -> bool: return e.kind == "chime") \
+			.map(func(e: Dictionary) -> float: return e.pitch)
+	if pitches.size() != 2 or pitches[0] != 1.0 or pitches[1] <= pitches[0]:
+		fails.append("chime pitches %s, want them to climb from 1" % str(pitches))
+	if Sfx.history.any(func(e: Dictionary) -> bool: return not e.audible):
+		fails.append("a sound was logged with no player playing it: %s" % str(Sfx.history))
+
+	heard.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("glass_shatter")))
+	if heard.slice(0, 3) != ["plip", "clink", "pop"] or heard.count("clink") != 1:
+		fails.append("a glass shatter sounded %s" % str(heard))
+
+	# Ten shells breaking in one wave are one clink.
+	heard.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("glass_chain_cap")))
+	if heard.count("clink") != 1 or heard.count("pop") != 1:
+		fails.append("a ten-shell chain sounded %s" % str(heard))
+
+	heard.clear()
+	fails.append_array(await _run_one({"name": "sfx_super_forms", "jokers": ["row_clearer"],
+			"cells": {Vector2i(0, 3): 1, Vector2i(3, 3): 1, Vector2i(2, 4): 1},
+			"swap": [Vector2i(2, 4), Vector2i(2, 3)], "expect": {}}))
+	if heard.slice(0, 3) != ["plip", "pop", "clink"] or heard.count("clink") != 1:
+		fails.append("a swap that makes a super sounded %s" % str(heard))
+
+	# A swap that goes back plips once; a consumable on a glass candy does not plip.
+	Scenarios.apply_setup({"round": 1, "jokers": []})
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = await _round_screen()
+	main.target_score = 1 << 30
+	await _play_on_idle(main.board)
+	main.board.deserialize(Scenarios.board_data({}))
+	await tree.process_frame
+	heard.clear()
+	await main.board._try_swap(Vector2i(0, 0), Vector2i(1, 0))
+	if heard != ["plip"]:
+		fails.append("a reverted swap sounded %s" % str(heard))
+	main.board.spawn_glass(Vector2i(3, 3))
+	await tree.process_frame
+	heard.clear()
+	await main.board._handle_cherry_pick_click(Vector2i(3, 3))
+	await _play_on_idle(main.board)
+	if heard.slice(0, 2) != ["clink", "pop"] or heard.has("plip"):
+		fails.append("Cherry Pick on a glass candy sounded %s" % str(heard))
+	await _play_on_free(main)
+
+	# Quiet is softer. Off starts no player at all.
+	for level in [Settings.SFX_QUIET, Settings.SFX_OFF]:
+		Settings.set_sfx_level(level)
+		for p in Sfx.get_children():
+			p.stop()
+		heard.clear()
+		Sfx.history.clear()
+		fails.append_array(await _run_one(Scenarios.by_name("glass_shatter")))
+		var volumes: Array = Sfx.history.map(func(e: Dictionary) -> float: return e.volume_db)
+		if level == Settings.SFX_QUIET and (volumes.is_empty() or volumes.any(func(v: float) -> bool: return v != Sfx.QUIET_DB)):
+			fails.append("Quiet played at %s" % str(volumes))
+		var playing: int = Sfx.get_children().filter(func(p: Node) -> bool: return p.playing).size()
+		if level == Settings.SFX_OFF and (not heard.is_empty() or not volumes.is_empty() or playing != 0):
+			fails.append("Off still sounded %s, %d players running" % [heard, playing])
+
+	Sfx.played.disconnect(listen)
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	RunData.start_new_run()
+	return fails
 
 
 # --- candy_redraw (#471) -------------------------------------------------------
