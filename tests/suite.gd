@@ -85,6 +85,7 @@ func run() -> int:
 		_test_charged_tile,
 		_test_lightning_board,
 		_test_stone,
+		_test_tile_freeze,
 		_test_minefield_timers,
 		_test_blast_no_ready_match,
 		_test_glass,
@@ -4820,6 +4821,212 @@ func _test_stone() -> void:
 	rb2.free()
 	b.free()
 
+
+
+# Tile Freeze (#156): the tile state, the move finders, swap refusal, the three-swap
+# countdown, the item's click, the shuffles and the mid-round save. Gravity tweens,
+# so it is checked in the live `tile_freeze` check of tools/scenario_suite.gd.
+func _test_tile_freeze() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	var item: Dictionary = Items.by_id("tile_freeze")
+	_check(item.get("name", "") == "Tile Freeze" and item.get("cost", 0) == 30 and item.get("category", "") == "consumable"
+		and item.get("rarity", "") == "uncommon" and item.get("weight", 0) == Items.WEIGHT_UNCOMMON, "freeze: catalog entry", str(item))
+	var latin: bool = true
+	for ch in str(item.get("description", "?")):
+		latin = latin and ch.unicode_at(0) <= 0xFF
+	_check(latin, "freeze: description has no glyph above U+00FF")
+
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	t.set_freeze(9)
+	_check(Tile.FREEZE_SWAPS == 3 and t.freeze_left == 3 and t.is_frozen(), "freeze: clamps to 3 swaps")
+	t.set_freeze(-4)
+	_check(t.freeze_left == 0 and not t.is_frozen(), "freeze: clamps to 0")
+	for obstacle in [func() -> void: t.set_stone(true, 1), func() -> void: t.set_bomb(true, 4), func() -> void: t.set_cotton_candy(true)]:
+		t.set_stone(false)
+		t.set_bomb(false)
+		t.set_cotton_candy(false)
+		t.set_freeze(3)
+		obstacle.call()
+		_check(not t.is_frozen(), "freeze: a tile that becomes an obstacle drops it")
+		t.set_freeze(3)
+		_check(not t.is_frozen(), "freeze: an obstacle cannot be frozen")
+
+	# Move finders: a frozen candy still matches, but never swaps.
+	var g: Array = _grid(["000"])
+	g[1][0].set_freeze(3)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "freeze: a frozen candy still matches")
+	g = _grid(["0.0", ".0."])
+	_check(BoardMatcher.has_valid_move(g) and not BoardMatcher.find_only_swap(g).is_empty(), "freeze: the test board has one move")
+	g[1][0].set_freeze(3)
+	_check(not BoardMatcher.has_valid_move(g), "freeze: a frozen candy cannot be swapped into a match")
+	_check(BoardMatcher.find_best_swap(g).is_empty() and BoardMatcher.find_only_swap(g).is_empty()
+		and BoardMatcher.find_potential_swap_match_cells(g).is_empty(), "freeze: the idle hint skips it")
+	g[1][0].set_freeze(0)
+	g[0][0].set_freeze(3)
+	_check(BoardMatcher.has_valid_move(g) and not BoardMatcher.find_best_swap(g).is_empty(), "freeze: a frozen candy still completes another swap's match")
+
+	# Every swap path refuses it.
+	var b: Board = _stone_board()
+	var swaps: Array = []
+	b._swap_hook = func(a: Vector2i, c: Vector2i) -> void: swaps.append([a, c])
+	(b.grid[2][2] as Tile).set_freeze(3)
+	_check(Board._is_unswappable(b.grid[2][2]), "freeze: _is_unswappable")
+	b._commit_swap(Vector2i(2, 2), Vector2i(3, 2))
+	b._commit_swap(Vector2i(3, 2), Vector2i(2, 2))
+	_check(swaps.is_empty(), "freeze: click and drag swaps are refused")
+	b._try_swap(Vector2i(2, 2), Vector2i(3, 2))
+	_check(b._last_swap_reverted and not b.busy, "freeze: _try_swap refuses it")
+	b._armed_consumable = "swap_anywhere"
+	b._handle_swap_anywhere_click(Vector2i(2, 2))
+	_check(b._swap_anywhere_first_cell == Vector2i(-1, -1), "freeze: Swap Anywhere ignores it")
+	RunData.joker_slots = ["spark_touch"]
+	(b.grid[3][2] as Tile).mark_super("4", [])
+	_check(b._spark_touch_cells(Vector2i(2, 2), Vector2i(3, 2)).is_empty(), "freeze: no Spark Touch with a frozen candy")
+	RunData.joker_slots = []
+
+	# Countdown: applied before move_made, so Main's save holds it.
+	var at_emit: Array = []
+	b.jelly_grid = range(Board.GRID_WIDTH).map(func(_x): return range(Board.GRID_HEIGHT).map(func(_y): return 0))
+	b.move_made.connect(func() -> void: at_emit.append([(b.grid[2][2] as Tile).freeze_left, b.serialize().grid[2][2].get("fz", 0)]))
+	for _i in range(4):
+		b._commit_move()
+	_check(at_emit == [[2, 2], [1, 1], [0, 0], [0, 0]], "freeze: three spent swaps, counted before move_made", str(at_emit))
+	_free_board_tiles(b)
+	b.free()
+
+	# The item: refused targets leave it armed and unspent.
+	var ib: Board = _stone_board()
+	RunData.consumables.assign(["tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze"])
+	var used: Array = []
+	ib.tile_freeze_used.connect(func() -> void: used.append(1))
+	(ib.grid[0][0] as Tile).set_stone(true, 2)
+	(ib.grid[1][0] as Tile).set_cotton_candy(true)
+	(ib.grid[2][0] as Tile).set_bomb(true, 4)
+	RunData.blackout_color = 0
+	(ib.grid[3][0] as Tile).set_type(0)
+	(ib.grid[4][0] as Tile).set_type(3)
+	(ib.grid[4][0] as Tile).set_freeze(1)
+	_check(ib.arm_tile_freeze() and ib.is_tile_freeze_armed(), "freeze: arms")
+	for x in range(5):
+		ib._handle_tile_freeze_click(Vector2i(x, 0))
+	_check(ib.is_tile_freeze_armed() and RunData.count_consumable("tile_freeze") == 6 and used.is_empty()
+		and (ib.grid[3][0] as Tile).freeze_left == 0 and (ib.grid[4][0] as Tile).freeze_left == 1,
+		"freeze: stone, cotton candy, bomb, Blackout candy and a frozen tile are refused")
+	RunData.blackout_color = -1
+	(ib.grid[0][2] as Tile).mark_super("4", [])
+	(ib.grid[1][2] as Tile).set_wildcard(true)
+	(ib.grid[2][2] as Tile).set_glass(true)
+	(ib.grid[3][2] as Tile).set_shiny(true)
+	(ib.grid[4][2] as Tile).set_charged(true)
+	for x in range(5):
+		ib.arm_tile_freeze()
+		ib._handle_tile_freeze_click(Vector2i(x, 2))
+		_check((ib.grid[x][2] as Tile).freeze_left == 3 and not ib.is_tile_freeze_armed() and not ib.busy, "freeze: special candy %d is frozen" % x)
+	_check(RunData.count_consumable("tile_freeze") == 1 and used.size() == 5 and (ib.grid[2][2] as Tile).is_glass, "freeze: one charge each, keeping the candy's state")
+	_free_board_tiles(ib)
+	ib.free()
+
+	# Freezing the last move away shuffles before the save, around the frozen candy.
+	var db: Board = Board.new()
+	db.grid = _grid(["0.0", ".0."])
+	db.jelly_grid = []
+	RunData.consumables.assign(["tile_freeze"])
+	var moves: Array = []
+	db.tile_freeze_used.connect(func() -> void: moves.append(BoardMatcher.has_valid_move(db.grid)))
+	db.arm_tile_freeze()
+	db._handle_tile_freeze_click(Vector2i(1, 1))
+	_check(moves == [true] and (db.grid[1][1] as Tile).type == 0 and (db.grid[1][1] as Tile).freeze_left == 3,
+		"freeze: losing the last move shuffles first and leaves the candy", str(moves))
+
+	# A freeze on its last swap causes no shuffle while that swap resolves.
+	var lb: Board = Board.new()
+	lb.grid = _grid(["0.0", ".0."])
+	lb.jelly_grid = []
+	(lb.grid[1][0] as Tile).set_freeze(1)
+	_check(not lb._has_move_after_swap(), "freeze: outside a swap the last freeze still holds")
+	lb._freeze_tick_due = true
+	_check(lb._has_move_after_swap() and (lb.grid[1][0] as Tile).freeze_left == 1, "freeze: during a swap it counts as gone, and stays")
+	(lb.grid[1][0] as Tile).set_freeze(2)
+	_check(not lb._has_move_after_swap(), "freeze: a longer freeze still holds during a swap")
+	_free_board_tiles(lb)
+	lb.free()
+
+	# A bomb blast's finished match between frozen candies thaws them.
+	var xb: Board = _stone_board()
+	for x in 3:
+		(xb.grid[x][5] as Tile).set_type(5)
+	(xb.grid[1][5] as Tile).set_wildcard(true)
+	(xb.grid[0][5] as Tile).set_freeze(3)
+	(xb.grid[2][5] as Tile).set_freeze(3)
+	xb._break_blast_matches()
+	_check(BoardMatcher.find_all_matches(xb.grid).is_empty(), "freeze: no finished match is left after a blast")
+	_free_board_tiles(xb)
+	xb.free()
+
+	# Shuffles never retype a frozen candy.
+	var sb: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		(sb.grid[x][3] as Tile).set_type(1)
+		(sb.grid[x][3] as Tile).set_freeze(3)
+		(sb.grid[x][3] as Tile).set_type(1 if x < 2 else 2 + x % 2)
+	var row_of := func() -> Array: return range(Board.GRID_WIDTH).map(func(x): return (sb.grid[x][3] as Tile).type)
+	var row: Array = row_of.call()
+	var all: Array = []
+	for col in sb.grid:
+		all.append_array(col)
+	for i in range(5):
+		sb._shuffle_types(all)
+		var eligible: Array = sb._consumables._reshuffle_types()
+		_check(not eligible.has(Vector2i(0, 3)) and row_of.call() == row, "freeze: shuffle %d leaves frozen candies" % i, str(row_of.call()))
+	(sb.grid[0][5] as Tile).set_type(5)
+	for x in 3:
+		(sb.grid[x][5] as Tile).set_type(5)
+	(sb.grid[1][5] as Tile).set_freeze(2)
+	sb._break_ready_matches()
+	_check((sb.grid[1][5] as Tile).type == 5 and BoardMatcher.find_all_matches(sb.grid).is_empty(), "freeze: a ready match is broken around the frozen candy")
+	_check(sb._seed_window(1, 5, false).is_empty(), "freeze: a seed window skips a frozen candy")
+	# No seed fits: the freezes thaw, stones stay.
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(sb.grid[x][y] as Tile).set_freeze(3 if (x + y) % 2 == 0 else 0)
+	(sb.grid[7][6] as Tile).set_stone(true, 2)
+	_check(not sb._seed_guaranteed_match(), "freeze: no seed window on a checkerboard of freezes")
+	sb._seed_or_crumble()
+	_check(BoardMatcher.has_valid_move(sb.grid) and sb.count_stones() == 1
+		and not sb.grid.any(func(col): return col.any(func(c): return c.is_frozen())), "freeze: the last resort thaws every tile")
+	_free_board_tiles(sb)
+	sb.free()
+
+	# Save: only frozen cells carry "fz"; bad values are clamped or dropped.
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		col.resize(Board.GRID_HEIGHT)
+		cols.append(col)
+	cols[0][0] = {"t": 1}
+	cols[0][1] = {"t": 1, "fz": 2}
+	cols[0][2] = {"t": 1, "fz": 99}
+	cols[0][3] = {"t": 1, "fz": -3}
+	cols[0][4] = {"t": 1, "fz": "x"}
+	cols[0][5] = {"t": 1, "fz": 2, "bm": true, "bt": 4}
+	rb.deserialize({"grid": cols, "jelly": []})
+	var got: Array = range(6).map(func(y): return (rb.grid[0][y] as Tile).freeze_left)
+	_check(got == [0, 2, 3, 0, 0, 0], "freeze: load clamps and drops bad values", str(got))
+	var data: Dictionary = rb.serialize()
+	_check(data.grid[0][1].get("fz", 0) == 2 and not data.grid[0][0].has("fz") and not data.grid[0][3].has("fz"), "freeze: serialize writes fz for frozen tiles only")
+	var rb2: Board = Board.new()
+	rb2.grid = _empty_board_grid()
+	rb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb2.grid[0][1] as Tile).freeze_left == 2, "freeze: round-trips through JSON")
+	_free_board_tiles(rb)
+	_free_board_tiles(rb2)
+	rb.free()
+	rb2.free()
+	db.free()
 
 
 func _lightning_wave() -> Dictionary:

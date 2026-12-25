@@ -206,6 +206,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					got_bombs[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).bomb_timer
 		if got_bombs != sc.expect_bombs:
 			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
+	if sc.has("expect_frozen"):
+		var got_frozen: Dictionary = {}
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_frozen():
+					got_frozen[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).freeze_left
+		if got_frozen != sc.expect_frozen:
+			fails.append("frozen candies at %s, want %s" % [str(got_frozen), str(sc.expect_frozen)])
 	if sc.has("expect_seeds"):
 		var got_seeds: Array = board.seeds.keys()
 		var want_seeds: Array = Array(sc.expect_seeds).duplicate()
@@ -407,6 +415,7 @@ func run() -> int:
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
 		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
+		_report("tile_freeze", "gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156)", await _run_tile_freeze())
 		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
 		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
 		_report("item_free_swaps", "swaps banked by an item are in the bank, and in the save, when the item is done (#468)", await _run_item_free_swaps())
@@ -1161,6 +1170,126 @@ func _run_blackout_refill() -> Array[String]:
 		if top == Board.GRID_HEIGHT - 1 and above == 0:
 			fails.append("round %d: row 6 is above the zone and should still get the Blackout color" % round_number)
 		await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- tile_freeze (#156) --------------------------------------------------------
+
+func _run_tile_freeze() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["row_clearer"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	# Gravity: frozen candies stay, the rest keep their order and pack toward the far
+	# side, passing them; the refill then leaves no hole.
+	var frozen: Array = [Vector2i(3, 3), Vector2i(3, 4), Vector2i(6, 6)]
+	var gone: Array = [Vector2i(3, 6), Vector2i(3, 2), Vector2i(1, 4), Vector2i(5, 3), Vector2i(6, 7), Vector2i(6, 5)]
+	for direction in Board.GRAVITY_DIRECTIONS:
+		board.deserialize(Scenarios.board_data({}))
+		for c in frozen:
+			(board.grid[c.x][c.y] as Tile).set_freeze(3)
+		var held: Array = frozen.map(func(c): return board.grid[c.x][c.y])
+		for c in gone:
+			board.grid[c.x][c.y].free()
+			board.grid[c.x][c.y] = null
+		var want: Array = []
+		for i in Board.GRID_WIDTH:   # the board is square: a column or row, far side first
+			var line: Array = range(Board.GRID_WIDTH).map(func(j):
+				return Vector2i(i, j) if direction in ["down", "up"] else Vector2i(j, i))
+			if direction in ["down", "right"]:
+				line.reverse()
+			var slots: Array = line.filter(func(c): return not frozen.has(c))
+			var tiles: Array = slots.map(func(c): return board.grid[c.x][c.y]).filter(func(t): return t != null)
+			want.append([slots, tiles])
+		await board._apply_gravity(direction)
+		for i in frozen.size():
+			if board.grid[frozen[i].x][frozen[i].y] != held[i]:
+				fails.append("%s: the frozen candy at %s moved" % [direction, frozen[i]])
+		for entry in want:
+			for i in entry[0].size():
+				var c: Vector2i = entry[0][i]
+				var expected = entry[1][i] if i < entry[1].size() else null
+				if board.grid[c.x][c.y] != expected:
+					fails.append("%s: wrong tile at %s" % [direction, c])
+				elif expected != null and not expected.position.is_equal_approx(board._grid_to_pos(c.x, c.y)):
+					fails.append("%s: the tile at %s was not moved on screen" % [direction, c])
+		await board._refill(direction)
+		if board.grid.any(func(col): return col.has(null)):
+			fails.append("%s: a hole is left after the refill" % direction)
+	# The HUD button arms it, a board press freezes, and the save then holds it.
+	board.deserialize(Scenarios.board_data({"cells": {Vector2i(2, 4): 0, Vector2i(3, 4): 0, Vector2i(4, 4): 0, Vector2i(5, 5): 0}}))
+	await tree.process_frame
+	RunData.consumables.assign(["tile_freeze", "barrel_roll"])
+	main._refresh_ui(board.score)
+	main.item_button("tile_freeze").pressed.emit()
+	board._on_board_press(board._grid_to_pos(0, 0))
+	if (board.grid[0][0] as Tile).freeze_left != 3 or RunData.count_consumable("tile_freeze") != 0 or main.item_button("tile_freeze").visible:
+		fails.append("button and press: freeze %d, button still shown %s" % [(board.grid[0][0] as Tile).freeze_left, main.item_button("tile_freeze").visible])
+	# Barrel Roll over it is refused and stays armed.
+	var before: Array = board.grid.map(func(col): return col.duplicate())
+	board.arm_barrel_roll()
+	await board._handle_barrel_roll_click(Vector2i(1, 1))
+	if not board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1 or board.grid != before:
+		fails.append("Barrel Roll over a frozen candy was not refused")
+	main.item_button("barrel_roll").pressed.emit()   # the second press puts it away
+	if board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1:
+		fails.append("a second press did not put Barrel Roll away, unspent")
+	# A half-made Swap Anywhere pick is dropped when Tile Freeze is armed.
+	RunData.consumables.assign(["swap_anywhere", "tile_freeze"])
+	board.arm_swap_anywhere()
+	board._handle_swap_anywhere_click(Vector2i(2, 2))
+	var picked: Tile = board.grid[2][2]
+	board.arm_tile_freeze()
+	if picked.is_selected or board._swap_anywhere_first_cell != Vector2i(-1, -1):
+		fails.append("the Swap Anywhere pick stayed highlighted after arming Tile Freeze")
+	board._armed_consumable = ""
+	# A match of frozen candies pops them, and a super made from one is not frozen.
+	for x in [2, 3, 4]:
+		(board.grid[x][4] as Tile).set_freeze(3)
+	var keeper: Tile = board.grid[0][0]
+	var moves_before: int = RunData.moves_remaining
+	seed(SEED)
+	await board._try_swap(Vector2i(5, 4), Vector2i(5, 5))
+	var supers: Array = []
+	for col in board.grid:
+		supers.append_array(col.filter(func(t): return t.is_super))
+	if supers.is_empty() or supers.any(func(t): return t.is_frozen()):
+		fails.append("the 4-match of frozen candies left %d supers, some frozen" % supers.size())
+	# Three spent swaps: the matching one above, then two Sticky Candy swaps.
+	for want_left in [2, 1, 0]:
+		if want_left < 2:
+			board.deserialize(board.serialize())   # a reload mid-round keeps the count
+			await tree.process_frame
+			keeper = board.grid[0][0]
+			RunData.sticky_candy_armed = true
+			await board._try_swap(Vector2i(6, 0), Vector2i(7, 0))
+		if keeper != board.grid[0][0] or keeper.freeze_left != want_left:
+			fails.append("after a swap: freeze %d, want %d" % [(board.grid[0][0] as Tile).freeze_left, want_left])
+			break
+	if RunData.moves_remaining != moves_before - 1:
+		fails.append("swaps: %d spent, want the matching one" % (moves_before - RunData.moves_remaining))
+	# Another item and a reverted swap leave the count alone, and a pick pops a frozen candy.
+	board.deserialize(Scenarios.board_data({}))
+	await tree.process_frame
+	(board.grid[0][0] as Tile).set_freeze(3)
+	RunData.consumables.assign(["cherry_pick", "cherry_pick"])
+	await board._try_swap(Vector2i(6, 0), Vector2i(7, 0))
+	if not board._last_swap_reverted:
+		fails.append("the matchless swap did not revert")
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if (board.grid[0][0] as Tile).freeze_left != 3:
+		fails.append("a reverted swap or an item use changed the freeze to %d" % (board.grid[0][0] as Tile).freeze_left)
+	var doomed: Tile = board.grid[7][7]
+	doomed.set_freeze(3)
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if is_instance_valid(doomed) and board.grid[7][7] == doomed:
+		fails.append("Cherry Pick did not pop a frozen candy")
+	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
 
@@ -2034,6 +2163,9 @@ func _run_candy_redraw() -> Array[String]:
 			tile.set_shiny(true), ["gold"]],
 		["its colour blacked out", func() -> void: RunData.blackout_color = tile.type, ["blackout", "gold"]],
 		["the blackout over", func() -> void: RunData.blackout_color = -1, ["gold"]],
+		["frozen", func() -> void: tile.set_freeze(3), ["gold"]],
+		["a swap off the freeze", func() -> void: tile.set_freeze(2), ["gold"]],
+		["thawed", func() -> void: tile.set_freeze(0), ["gold"]],
 	]
 	for step in steps:
 		var before: int = draws[0]
@@ -3027,7 +3159,8 @@ func _run_item_buttons() -> Array[String]:
 		["score_burst", "Use Score Burst (×2)"],
 		["cherry_pick", "Cherry Pick (2)", arm.bind("cherry_pick"), "Cherry Pick Armed!", true],
 		["super_cherry_pick", "Super Cherry Pick (2)", arm.bind("super_cherry_pick"), "Super Cherry Pick Armed!", true],
-		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", true],
+		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", false],
+		["tile_freeze", "Tile Freeze (2)", arm.bind("tile_freeze"), "Tile Freeze Armed!", true],
 		["chromatic_bomb", "Chromatic Bomb (2)"],
 		["reshuffle", "Re-shuffle (2)"],
 		["wildcard_candy", "Wildcard Candy (2)", board.arm_wildcard_candy, "Place 3 candies", false],

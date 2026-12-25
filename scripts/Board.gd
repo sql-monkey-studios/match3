@@ -80,6 +80,7 @@ signal sugar_crusher_used
 signal joker_wax_used
 signal gravity_wedge_used
 signal seed_packet_used
+signal tile_freeze_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -265,6 +266,8 @@ var _free_swap_queued: bool = false
 # post-swap count. False during consumable cascades (Cherry Pick, Barrel Roll),
 # which don't consume a swap and so should read moves_remaining as-is.
 var _swap_in_progress: bool = false
+# Tile Freeze (#156): true while a swap has not counted the freezes down yet.
+var _freeze_tick_due: bool = false
 # Which consumable (if any) is waiting for a board click. Mutually exclusive
 # by design — arming one clears any other. Values: "" | "cherry_pick" |
 # "super_cherry_pick" | "barrel_roll" | "wildcard_candy".
@@ -680,18 +683,20 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"joker_wax":         _handle_joker_wax_click(cell)
 		"swap_anywhere":     _handle_swap_anywhere_click(cell)
 		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
+		"tile_freeze":       _handle_tile_freeze_click(cell)
 
 
-# Cotton candy and stones never swap (#116). Takes a raw grid slot (may be null).
+# Cotton candy, stones (#116) and frozen candies (#156) never swap. Takes a raw
+# grid slot (may be null).
 static func _is_unswappable(tile) -> bool:
-	return tile != null and ((tile as Tile).is_cotton_candy or (tile as Tile).is_stone)
+	return tile != null and ((tile as Tile).is_cotton_candy or (tile as Tile).is_stone or (tile as Tile).is_frozen())
 
 
-static func _is_stone_slot(tile) -> bool:
-	return tile != null and (tile as Tile).is_stone
+static func _is_frozen_slot(tile) -> bool:
+	return tile != null and (tile as Tile).is_frozen()
 
 
-# Shared tail of a click->click or drag swap: cotton candy and stones never move.
+# Shared tail of a click->click or drag swap: an unswappable tile never moves.
 func _commit_swap(from: Vector2i, to: Vector2i) -> void:
 	var _ta = grid[from.x][from.y]
 	var _tb = grid[to.x][to.y]
@@ -786,12 +791,13 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 # --- Swap & resolution ------------------------------------------------------
 
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
-	# Stones never swap, whichever path got here (click, drag, Swap Anywhere).
-	if _is_stone_slot(grid[a.x][a.y]) or _is_stone_slot(grid[b.x][b.y]):
+	# Stones and frozen candies never swap, whichever path got here (click, drag, Swap Anywhere).
+	if _is_unswappable(grid[a.x][a.y]) or _is_unswappable(grid[b.x][b.y]):
 		_last_swap_reverted = true
 		return
 	busy = true
 	_last_swap_reverted = false
+	_freeze_tick_due = true
 	_fresh_bombs.clear()
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
@@ -921,6 +927,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _buffer_saves_swap(swap_refunded):
 			move_refunded.emit(1)
 		await _commit_move()
+	_freeze_tick_due = false   # a reverted swap never counted
 	busy = false
 
 
@@ -932,11 +939,22 @@ func _promote_free_moves() -> void:
 
 
 # Tell Main the swap is spent, then wait for any Minefield blasts it set off
-# (#390): the board stays busy until they are over.
+# (#390): the board stays busy until they are over. Every spent swap comes through
+# here, so the freezes count down here (#156), before Main saves the board.
 func _commit_move() -> void:
+	_freeze_tick_due = false
+	_tick_freezes()
 	move_made.emit()
 	if _bombs_detonating:
 		await bombs_settled
+
+
+# Tile Freeze (#156): one spent swap less on every frozen candy.
+func _tick_freezes() -> void:
+	for col in grid:
+		for tile in col:
+			if _is_frozen_slot(tile):
+				(tile as Tile).set_freeze((tile as Tile).freeze_left - 1)
 
 
 # Spark Touch (#149): the super cells a matchless swap of a and b would fire,
@@ -1226,8 +1244,26 @@ func _arm_consumable(kind: String) -> bool:
 	if selected != Vector2i(-1, -1):
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
+	# A half-made Swap Anywhere pick too: its tile may be frozen next (#156).
+	if _swap_anywhere_first_cell != Vector2i(-1, -1):
+		_set_highlight(_swap_anywhere_first_cell, false)
+		_swap_anywhere_first_cell = Vector2i(-1, -1)
 	_armed_consumable = kind
 	return true
+
+
+# Tile Freeze (#156).
+func is_tile_freeze_armed() -> bool:
+	return _armed_consumable == "tile_freeze"
+
+
+func arm_tile_freeze() -> bool:
+	return _arm_consumable("tile_freeze")
+
+
+# Delegates to BoardConsumables._handle_tile_freeze_click.
+func _handle_tile_freeze_click(cell: Vector2i) -> void:
+	_consumables._handle_tile_freeze_click(cell)
 
 
 # Delegates to BoardConsumables._handle_cherry_pick_click.
@@ -1277,7 +1313,11 @@ func is_barrel_roll_armed() -> bool:
 	return _armed_consumable == "barrel_roll"
 
 
+# A second press puts it away, unspent: frozen candies can leave it no legal target (#156).
 func arm_barrel_roll() -> bool:
+	if _armed_consumable == "barrel_roll":
+		_armed_consumable = ""
+		return false
 	return _arm_consumable("barrel_roll")
 
 
@@ -1953,6 +1993,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				# is_wildcard back to true so the super is wild in detection.
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
+				st.set_freeze(0)   # the match used up the frozen candy (#156)
 		_apply_growth_upgrades(groups)   # Crystallize and Sow (#430)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
@@ -3946,63 +3987,50 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 # done. Direction "down" (default) is the standard match-3 behavior: tiles
 # fall to the bottom row. Direction "right" is the Gravity Flip mode (tiles
 # slide toward the right column). "up" and "left" are also supported (Gravity
-# Shift boss, Gravity Flip spin).
+# Shift boss, Gravity Flip spin). A frozen candy (#156) stays put; the others
+# pass it and fill the free cells beyond, so a settle leaves no hole behind it
+# and the refill still enters from the edge.
 func _apply_gravity(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
-	match direction:
-		"down":
-			for x in range(GRID_WIDTH):
-				var write_y: int = GRID_HEIGHT - 1
-				for y in range(GRID_HEIGHT - 1, -1, -1):
-					if grid[x][y] == null:
-						continue
-					if write_y != y:
-						grid[x][write_y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
-						any = true
-					write_y -= 1
-		"up":
-			for x in range(GRID_WIDTH):
-				var write_y: int = 0
-				for y in range(GRID_HEIGHT):
-					if grid[x][y] == null:
-						continue
-					if write_y != y:
-						grid[x][write_y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
-						any = true
-					write_y += 1
-		"right":
-			for y in range(GRID_HEIGHT):
-				var write_x: int = GRID_WIDTH - 1
-				for x in range(GRID_WIDTH - 1, -1, -1):
-					if grid[x][y] == null:
-						continue
-					if write_x != x:
-						grid[write_x][y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
-						any = true
-					write_x -= 1
-		"left":
-			for y in range(GRID_HEIGHT):
-				var write_x: int = 0
-				for x in range(GRID_WIDTH):
-					if grid[x][y] == null:
-						continue
-					if write_x != x:
-						grid[write_x][y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
-						any = true
-					write_x += 1
+	for line in _gravity_lines(direction):
+		var slots: Array = line.filter(func(c: Vector2i) -> bool: return not _is_frozen_slot(grid[c.x][c.y]))
+		var write: int = 0
+		for from in slots:
+			var tile = grid[from.x][from.y]
+			if tile == null:
+				continue
+			var to: Vector2i = slots[write]
+			write += 1
+			if to == from:
+				continue
+			grid[to.x][to.y] = tile
+			grid[from.x][from.y] = null
+			tween.tween_property(tile, "position", _grid_to_pos(to.x, to.y), _anim(FALL_TIME))
+			any = true
 	if any:
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# The columns or rows gravity works on, each listed from the side tiles fall to.
+func _gravity_lines(direction: String) -> Array:
+	var lines: Array = []
+	match direction:
+		"down", "up":
+			for x in range(GRID_WIDTH):
+				var column: Array = range(GRID_HEIGHT).map(func(y: int) -> Vector2i: return Vector2i(x, y))
+				if direction == "down":
+					column.reverse()
+				lines.append(column)
+		"right", "left":
+			for y in range(GRID_HEIGHT):
+				var row: Array = range(GRID_WIDTH).map(func(x: int) -> Vector2i: return Vector2i(x, y))
+				if direction == "right":
+					row.reverse()
+				lines.append(row)
+	return lines
 
 
 # Charger (#186): a refilled candy may come in charged.
@@ -4191,6 +4219,7 @@ func _refill(direction: String = "down") -> void:
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
 #   "ch": true marks a charged candy (#185, chain lightning); omitted when false
 #   "gl": true marks a glass candy (#122); omitted when false
+#   "fz": swaps left on a frozen candy (#156); omitted when not frozen
 #   "sn" / "sm": a stone's hit points left / starting hit points (#116); omitted for candies
 #   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
@@ -4221,6 +4250,8 @@ func serialize() -> Dictionary:
 					cell["ch"] = true
 				if t.is_glass:
 					cell["gl"] = true
+				if t.is_frozen():
+					cell["fz"] = t.freeze_left   # Tile Freeze swaps left (#156)
 				if t.is_stone:
 					cell["sn"] = t.stone_hp      # hit points left (#116)
 					cell["sm"] = t.stone_max     # starting toughness, for the crack stage
@@ -4333,6 +4364,9 @@ func deserialize(data: Dictionary) -> void:
 			# Last, so set_glass can refuse a save that puts a shell on a non-candy.
 			if cell.get("gl", false):
 				(tile as Tile).set_glass(true)
+			var fz = cell.get("fz", 0)
+			if typeof(fz) == TYPE_INT or typeof(fz) == TYPE_FLOAT:
+				(tile as Tile).set_freeze(int(fz))   # clamped, and refused on an obstacle
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 
@@ -4596,8 +4630,12 @@ func _break_blast_matches() -> void:
 			var t: Tile = grid[x][y] as Tile
 			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
 				special.append(Vector2i(x, y))
-	if not _break_ready_matches(special):
-		_break_ready_matches()
+	if _break_ready_matches(special) or _break_ready_matches():
+		return
+	# A wildcard or super fell between frozen candies (#156): thaw those in the match.
+	for cell in BoardMatcher.find_all_matches(grid):
+		(grid[cell.x][cell.y] as Tile).set_freeze(0)
+	_break_ready_matches()
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast
@@ -4689,7 +4727,7 @@ func recheck_deadlock() -> void:
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock(weights: Array = []) -> void:
-	if BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty():
+	if _has_move_after_swap():
 		return
 	if weights.is_empty():
 		weights = _spawn_weights()
@@ -4708,6 +4746,21 @@ func _resolve_deadlock(weights: Array = []) -> void:
 	board_shuffled.emit()
 
 
+# True when the player has a move. A freeze on its last swap counts as gone while
+# that swap is still resolving (#156), so it causes no needless shuffle.
+func _has_move_after_swap() -> bool:
+	var ending: Array = []
+	if _freeze_tick_due:
+		for col in grid:
+			ending.append_array(col.filter(func(t) -> bool: return t != null and (t as Tile).freeze_left == 1))
+	for t in ending:
+		(t as Tile).freeze_left = 0   # set directly: nothing to redraw, put back below
+	var found: bool = BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty()
+	for t in ending:
+		(t as Tile).freeze_left = 1
+	return found
+
+
 # Give `tiles` random types until the board has a valid move and no finished match
 # (#382). Normally the first attempt does. False when every attempt failed.
 func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
@@ -4715,7 +4768,8 @@ func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
 		weights = _spawn_weights()
 	for attempt in range(SHUFFLE_ATTEMPTS):
 		for t in tiles:
-			(t as Tile).set_type(_shuffle_type(weights))
+			if not (t as Tile).is_frozen():
+				(t as Tile).set_type(_shuffle_type(weights))
 		if _break_ready_matches([], weights) and BoardMatcher.has_valid_move(grid):
 			return true
 	return false
@@ -4723,8 +4777,9 @@ func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
 
 # Re-roll the candies of finished matches until none is left, so a shuffled board
 # never shows a match that sits there unpopped (#382). `keep` lists cells to leave
-# alone. Wildcards and supers have no type of their own to change, so a match made
-# only of them and `keep` stays: returns false.
+# alone; frozen candies (#156) are left alone too. Wildcards and supers have no type
+# of their own to change, so a match made only of those, frozen candies and `keep`
+# stays: returns false.
 func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
 	if weights.is_empty():
 		weights = _spawn_weights()
@@ -4733,7 +4788,7 @@ func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
 		var rolled: bool = false
 		for cell in matched:
 			var t: Tile = grid[cell.x][cell.y] as Tile
-			if not t.is_wildcard and not keep.has(cell):
+			if not t.is_wildcard and not t.is_frozen() and not keep.has(cell):
 				t.set_type(_shuffle_type(weights))
 				rolled = true
 		if not rolled:
@@ -4746,7 +4801,7 @@ func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
 # so one swap forms a 3-match. Called only when randomized shuffle attempts exhaust,
 # so a seed always leaves the board solvable. Scans from the top-left (horizontal
 # pattern first, then vertical) for the first window whose four cells hold no stone,
-# cotton candy or bomb (those can't be swapped or retyped); on an ordinary board that
+# cotton candy, bomb or frozen candy (those can't be swapped or retyped); on an ordinary board that
 # is the top-left window. A window that leaves a finished match is passed over (#382):
 # a wildcard or super in or beside it can complete one. Returns false when no window
 # is left; the last one tried stays seeded, so there is still a move if any fitted.
@@ -4778,14 +4833,29 @@ func _seed_guaranteed_match(weights: Array = []) -> bool:
 	return false
 
 
-# Seed a guaranteed match; when stones leave no room for a clean 4-cell seed anywhere,
-# crumble them first so the board can never soft-lock (#116).
+# Seed a guaranteed match; when frozen candies or stones leave no room for a clean
+# 4-cell seed anywhere, thaw every freeze (#156) and, if that is not enough, crumble
+# the stones (#116), so the board can never soft-lock.
 func _seed_or_crumble(weights: Array = []) -> void:
 	if weights.is_empty():
 		weights = _spawn_weights()
-	if not _seed_guaranteed_match(weights):
-		_crumble_all_stones(weights)
-		_seed_guaranteed_match(weights)
+	if _seed_guaranteed_match(weights):
+		return
+	if _thaw_all() and _seed_guaranteed_match(weights):
+		return
+	_crumble_all_stones(weights)
+	_seed_guaranteed_match(weights)
+
+
+# Drop every freeze; true when there was one.
+func _thaw_all() -> bool:
+	var thawed: bool = false
+	for col in grid:
+		for tile in col:
+			if _is_frozen_slot(tile):
+				(tile as Tile).set_freeze(0)
+				thawed = true
+	return thawed
 
 
 # The four cells of a seed window anchored at (x, y), or [] when it does not fit or a
@@ -4803,7 +4873,7 @@ func _seed_window(x: int, y: int, vertical: bool) -> Array:
 		var tile = grid[c.x][c.y]
 		if tile != null:
 			var tt: Tile = tile as Tile
-			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb:
+			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb or tt.is_frozen():
 				return []
 	return cells
 

@@ -71,6 +71,30 @@ func set_glass(on: bool) -> void:
 	queue_redraw()
 
 
+# --- Freeze state -----------------------------------------------------------
+# Tile Freeze (#156) holds a candy's POSITION for FREEZE_SWAPS spent swaps: it
+# can't be swapped, moved or shuffled, but still matches, scores and pops. Board
+# owns those rules and counts the swaps down (Board._commit_move). Never on a
+# stone, bomb or cotton candy: becoming any of those drops it. Visual: a clear
+# ice pane with the swaps left. It stays still, so no per-frame work.
+const FREEZE_SWAPS: int = 3
+var freeze_left: int = 0
+
+
+func is_frozen() -> bool:
+	return freeze_left > 0
+
+
+func set_freeze(swaps: int) -> void:
+	var n: int = clampi(swaps, 0, FREEZE_SWAPS)
+	if n > 0 and (is_stone or is_bomb or is_cotton_candy):
+		return
+	if freeze_left == n:
+		return
+	freeze_left = n
+	queue_redraw()
+
+
 # True when some part of the tile moves (pulses, sparkles, spins). Mirrors the
 # precedence in _draw. A bomb is still until its timer is 2 or lower (#471).
 func _wants_process() -> bool:
@@ -103,6 +127,7 @@ func set_cotton_candy(on: bool) -> void:
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
 		is_glass = false
+		freeze_left = 0
 	_refresh_process()
 	queue_redraw()
 
@@ -121,6 +146,7 @@ func set_bomb(on: bool, timer: int = 5) -> void:
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
 		is_glass = false
+		freeze_left = 0
 	_refresh_process()
 	queue_redraw()
 
@@ -146,6 +172,7 @@ func set_stone(on: bool, hp: int = 1) -> void:
 		# A tile that becomes an obstacle drops every candy-only state.
 		is_charged = false
 		is_glass = false
+		freeze_left = 0
 		is_shiny = false
 		is_super = false
 		is_wildcard = false
@@ -308,6 +335,8 @@ func _draw() -> void:
 				_draw_blackout_overlay(_part("blackout", 13))
 		elif blackout:
 			_draw_blackout_overlay(get_canvas_item())
+	if is_frozen():
+		_draw_ice()
 	if is_charged:
 		_draw_charged_spark()
 	if is_selected:
@@ -471,6 +500,27 @@ func _draw_glass_shell() -> void:
 	draw_line(Vector2(-r * 0.78, -r * 0.18), Vector2(-r * 0.18, -r * 0.78), glint, 3.5, true)
 	draw_line(Vector2(-r * 0.74, r * 0.12), Vector2(r * 0.12, -r * 0.74), glint, 1.5, true)
 	draw_line(Vector2(r * 0.36, r * 0.76), Vector2(r * 0.76, r * 0.36), glint, 2.0, true)
+
+
+# Tile Freeze (#156): a frosted pane with icy corners and, bottom-right, the swaps
+# left (the jelly badge is top-right, the seed icon bottom-left). Drawn into the
+# tile itself, so it lies over a super's turning wedges too.
+func _draw_ice() -> void:
+	var r: float = HALF * 1.07
+	var pane: PackedVector2Array = CandyArt.rounded_box(r, 6.0)
+	CandyArt.fade(self, pane, Color(0.80, 0.95, 1.0, 0.45), Color(0.45, 0.78, 1.0, 0.28), -r, r)
+	CandyArt.edge(self, pane, Color(0.05, 0.22, 0.42, 0.85), 5.0)
+	CandyArt.edge(self, pane, Color(0.72, 0.93, 1.0, 1.0), 2.5)
+	var frost := Color(1.0, 1.0, 1.0, 0.92)
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)]:
+		var at: Vector2 = corner * r * 0.92
+		draw_line(at, at - Vector2(corner.x, 0.0) * r * 0.55, frost, 2.0, true)
+		draw_line(at, at - Vector2(0.0, corner.y) * r * 0.55, frost, 2.0, true)
+		draw_line(at, at - corner * r * 0.34, frost, 2.0, true)
+	var badge := Vector2(HALF * 0.62, HALF * 0.62)
+	draw_circle(badge, 11.0, Color(0.03, 0.14, 0.30, 0.96))
+	draw_arc(badge, 11.0, 0.0, TAU, 32, Color(0.72, 0.93, 1.0, 1.0), 1.5, true)
+	draw_string(ThemeDB.fallback_font, badge + Vector2(-11.0, 6.0), str(freeze_left), HORIZONTAL_ALIGNMENT_CENTER, 22.0, 17, Color.WHITE)
 
 
 # Small gold sparkle in the top-right of the tile — clear enough to signal
