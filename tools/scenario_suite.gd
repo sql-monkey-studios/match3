@@ -399,6 +399,7 @@ func run() -> int:
 		_report("covered_hover", "nothing in the shop lights up, and no super candy shows its text, under the Feedback window or the Glossary", await _run_covered_hover())
 		_report("swipe", "drag to swap follows the direction, with real mouse events, and may end off the board", await _run_swipe())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
+		_report("burst_effects", "blast, glass and lightning play to the end, restart cleanly and clear themselves (#473)", await _run_burst_effects())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
 		_report("challenge_row", "the rainbow challenge row stays on one line for every tier (#395)", await _run_challenge_row())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
@@ -2193,6 +2194,48 @@ func _run_candy_redraw() -> Array[String]:
 func _frames(count: int) -> void:
 	for i in range(count):
 		await tree.process_frame
+
+
+# --- burst_effects (#473) ------------------------------------------------------
+
+func _run_burst_effects() -> Array[String]:
+	var fails: Array[String] = []
+	var pos := func(c: Vector2i) -> Vector2: return Vector2(c) * 72.0
+	var line: Array = [[Vector2i(0, 0), Vector2i(1, 1)]]
+	var blast := BlastOverlay.new()
+	var glass := GlassOverlay.new()
+	var bolts := LightningOverlay.new()
+	var plays: Dictionary = {
+		blast: func(shapes: int, time: float): blast.play([Vector2i(1, 1), Vector2i(4, 4)].slice(0, shapes), pos, 72.0, time),
+		glass: func(shapes: int, time: float): glass.play((line + line).slice(0, shapes), pos, time),
+		bolts: func(shapes: int, time: float): await bolts.play((line + line).slice(0, shapes), pos, time),
+	}
+	for fx: BurstOverlay in plays:
+		var name: String = fx.get_script().get_global_name()
+		tree.root.add_child(fx)
+		for row in [[0, 0.1], [1, 0.0]]:
+			plays[fx].call(row[0], row[1])
+			if fx.is_playing():
+				fails.append("%s: plays with %d shapes over %s s" % [name, row[0], row[1]])
+		# A long play cut short by a new one: only the new shapes, from the start, and they end on time.
+		if fx != bolts:
+			plays[fx].call(1, 60.0)
+			fx._set_t(0.5)
+		var ended: Array = []
+		var play := func() -> void:
+			await plays[fx].call(2, 0.1)
+			ended.append(fx.is_playing())
+		play.call()
+		if fx._shapes.size() != 2 or fx._t != 0.0:
+			fails.append("%s: started with %d shapes at %s" % [name, fx._shapes.size(), fx._t])
+		if (fx == bolts) != ended.is_empty():
+			fails.append("%s: play() returned at once: %s" % [name, not ended.is_empty()])
+		await _wait_for("%s to end" % name, func() -> bool: return not fx.is_playing())
+		await tree.process_frame
+		if fx._t != 1.0 or ended.size() != 1 or (fx == bolts and ended[0]):
+			fails.append("%s: ended at %s, play() returned %s" % [name, fx._t, ended])
+		fx.queue_free()
+	return fails
 
 
 # --- juice (#369) --------------------------------------------------------------
