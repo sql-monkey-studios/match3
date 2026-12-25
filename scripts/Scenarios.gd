@@ -704,6 +704,16 @@ static func all() -> Array:
 			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
 		},
 		{
+			"name": "super_converter",
+			"about": "Super Converter (#152): turns a candy into a super.",
+			"try": "Press Super Converter, click the left of the two circles in a row, then make the highlighted swap: the whole row clears.",
+			"jokers": ["row_clearer", "penny"],
+			"items": ["super_converter"],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "supers_max": 0},   # the runner makes the swap only: `super_converter` in the suite uses the item
+		},
+		{
 			"name": "echo_skips_empty_super",
 			"about": "Echo waits for a super candy with a power; one without any leaves it unused (#157).",
 			"try": "Make the highlighted swap: the super candy pops once, with no power, and Echo is still ready.",

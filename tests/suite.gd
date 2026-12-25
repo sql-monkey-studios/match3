@@ -360,8 +360,6 @@ func _test_script_errors() -> void:
 	_check(errors.take().is_empty(), "script errors: taking them starts a fresh list")
 
 
-# --- Spark Touch (#149) -------------------------------------------------------
-
 # Super Converter (#152): whose power it hands out, where it is offered, what it refuses.
 func _test_super_converter() -> void:
 	var item: Dictionary = Items.by_id("super_converter")
@@ -602,6 +600,8 @@ func _count_supers(b: Board) -> int:
 		n += col.filter(func(t: Tile) -> bool: return t.is_super).size()
 	return n
 
+
+# --- Spark Touch (#149) -------------------------------------------------------
 
 func _test_spark_touch() -> void:
 
