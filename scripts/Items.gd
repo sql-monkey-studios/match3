@@ -315,6 +315,19 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Super Converter (#152). Name and price are placeholders. needs_super_joker: only on
+	# offer, and only usable, with a joker that makes super candies (RunData.can_use_item).
+	list.append({
+		"id": "super_converter",
+		"name": "Super Converter",
+		"description": "Arm it, then click a plain candy: it becomes a super candy with the power of your rightmost joker that makes super candies. Costs no swap.",
+		"cost": 75,
+		"category": "consumable",
+		"effect": "super_converter",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+		"needs_super_joker": true,
+	})
 	# Seed Packets (#112): click-armed, plant a seed of the packet's rarity.
 	for sp in [["common", 12, WEIGHT_COMMON], ["uncommon", 30, WEIGHT_UNCOMMON], ["rare", 65, WEIGHT_RARE]]:
 		list.append({

@@ -2156,6 +2156,22 @@ func has_joker_for_shape(shape_category: String) -> bool:
 # spawning super candies this run. Used to gate WIN_SUPER_ACTIVATION offers
 # (without a shape joker, _plan_super_candy_spawns produces nothing and the
 # condition is unwinnable).
+# The rightmost joker that makes super candies (a Mirror counts as what it copies), or
+# "": the power the Super Converter hands out (#152).
+func super_maker() -> String:
+	for i in range(joker_slots.size() - 1, -1, -1):
+		var jid: String = effective_joker_at(i)
+		if Jokers.is_shape_category(Jokers.by_id(jid).get("category", "")):
+			return jid
+	return ""
+
+
+# False for an item that would do nothing in this run. Whatever sells or gives random
+# items asks this first.
+func can_use_item(item: Dictionary) -> bool:
+	return not item.get("needs_super_joker", false) or super_maker() != ""
+
+
 func has_super_source() -> bool:
 	for cat in ["shape_4", "shape_5", "shape_intersection", "shape_square"]:
 		if has_joker_for_shape(cat):

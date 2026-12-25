@@ -202,6 +202,7 @@ func _ready() -> void:
 	board.joker_wax_used.connect(_refresh_item_buttons)
 	board.gravity_wedge_used.connect(_refresh_item_buttons)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.super_converter_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
 	_build_item_buttons()
@@ -1019,6 +1020,8 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%s." % CoinGlyph.amount(refund)
 	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_fit_joker_panel()   # a sold Negative joker takes its slot with it
+	if board.is_super_converter_armed() and RunData.super_maker() == "":
+		board.arm_super_converter()   # its power is gone: put it away (#152)
 	_refresh_item_buttons()   # it may have been the polished one
 	# The sold joker may have been the only way to move (Spark Touch, #149).
 	if not round_over:
@@ -1089,6 +1092,8 @@ func _make_item_rows() -> Array[Dictionary]:
 			"armed": board.is_swap_anywhere_armed, "armed_text": "Swap Anywhere Armed!"},
 		{"id": "sugar_crusher", "label": "Sugar Crusher (%d)", "press": board.arm_sugar_crusher, "mid_swap": true,
 			"armed": board.is_sugar_crusher_armed, "armed_text": "Sugar Crusher Armed!"},
+		{"id": "super_converter", "label": "Super Converter (%d)", "press": _use_super_converter, "color": "gold_text",
+			"armed": board.is_super_converter_armed, "armed_on": true, "armed_text": "Super Converter: click a candy"},
 		{"id": "joker_wax", "label": "Joker Wax (%d)", "press": _use_joker_wax,
 			"armed": board.is_joker_wax_armed, "armed_text": "Wax: armed"},
 		{"id": "gravity_wedge", "label": "Gravity Wedge (%d)", "press": _use_gravity_wedge,
@@ -1210,7 +1215,7 @@ func _use_mystery_box() -> void:
 		if eff == "spawn_tilt" or eff == "shape_multiplier":
 			continue
 		# Mystery Box can't yield another Mystery Box — would deadlock the joke.
-		if it.get("id", "") == "mystery_box":
+		if it.get("id", "") == "mystery_box" or not RunData.can_use_item(it):
 			continue
 		pool.append(it)
 	if pool.is_empty():
@@ -1323,6 +1328,13 @@ func _show_joker_wax_picker(jokers: Array) -> void:
 				hint_label.text = "%s waxed — effect doubles for the next match" % jname
 				_refresh_item_buttons()
 				_save_mid_round())
+
+
+func _use_super_converter() -> void:
+	if board.arm_super_converter():
+		hint_label.text = "Click a plain candy: it becomes a %s super candy." % Jokers.by_id(RunData.super_maker()).name
+	else:
+		hint_label.text = "" if RunData.super_maker() != "" else "Super Converter needs a joker that makes super candies."
 
 
 func _use_gravity_wedge() -> void:
