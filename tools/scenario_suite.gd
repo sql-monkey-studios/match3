@@ -1469,6 +1469,7 @@ func _run_joker_pickers() -> Array[String]:
 			for button in buttons:
 				if button.text == joker.name and button.tooltip_text != tip:
 					fails.append("%s: the hover text of %s is '%s'" % [case[0], joker.name, button.tooltip_text])
+		fails.append_array(_cut_off_rows(case[0], panel))
 		var tip_rect: Rect2 = await _hover_tooltip(buttons[0])
 		if tip_rect.size == Vector2.ZERO or not screen.encloses(tip_rect):
 			fails.append("%s: hovering a row shows no text, or off the screen: %s" % [case[0], tip_rect])
@@ -1481,8 +1482,34 @@ func _run_joker_pickers() -> Array[String]:
 		if not panel.get_global_rect().encloses((buttons.back() as Control).get_global_rect()):
 			fails.append("%s: the last row cannot be reached: %s in %s" % [case[0], (buttons.back() as Control).get_global_rect(), panel.get_global_rect()])
 		layer.free()
+	# A short list has no scroll bar, so its rows are wider.
+	JokerPicker.show_list(main, "Two jokers", ["penny", "streak"], func(_id: String) -> void: pass)
+	await tree.process_frame
+	fails.append_array(_cut_off_rows("a short list", main.get_child(-1).get_child(1)))
+	main.get_child(-1).free()
 	await _play_on_free(main)
 	RunData.start_new_run()
+	return fails
+
+
+# Rows of a joker list that would lose their round ends when they grow under the
+# mouse: cut off at the edge of the scroll area, or hidden by its scroll bar.
+func _cut_off_rows(list: String, panel: Control) -> Array[String]:
+	var fails: Array[String] = []
+	var scroll: ScrollContainer = panel.find_children("*", "ScrollContainer", true, false)[0]
+	var room: Rect2 = scroll.get_global_rect()
+	var bar: VScrollBar = scroll.get_v_scroll_bar()
+	if bar.visible:
+		room.size.x = bar.get_global_rect().position.x - room.position.x
+	for button in scroll.find_children("*", "Button", true, false):
+		var row: Rect2 = Rect2(button.global_position, button.size)
+		var grown: Rect2 = row.grow_individual(row.size.x * (AeroMotion.HOVER - 1.0) / 2.0, 0, row.size.x * (AeroMotion.HOVER - 1.0) / 2.0, 0)
+		if grown.position.x < room.position.x or grown.end.x > room.end.x:
+			fails.append("%s: %s is cut off under the mouse: %s in %s" % [list, button.text, grown, room])
+			break
+	var first: Control = scroll.find_children("*", "Button", true, false)[0]
+	if first.global_position.y - first.size.y * (AeroMotion.HOVER - 1.0) / 2.0 < room.position.y:
+		fails.append("%s: the first row's top is cut off under the mouse" % list)
 	return fails
 
 

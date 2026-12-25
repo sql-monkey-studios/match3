@@ -11,6 +11,9 @@ const ROW_H: float = 48.0
 const ROW_PAD: float = 6.0
 const HEADER_H: float = 36.0
 const FOOTER_H: float = 12.0
+const SIDE_PAD: int = 12
+const TOP_PAD: int = 2
+const BAR_GAP: int = 2   # keeps the scroll bar off the panel's rim
 const MAX_ROWS: int = 12   # a longer list scrolls, so the panel stays on screen (#468)
 
 
@@ -67,12 +70,19 @@ static func show_list(parent: Node, heading: String, jokers: Array, on_pick: Cal
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
 	scroll.get_v_scroll_bar().theme_type_variation = "AeroScroll"
-	scroll.position = Vector2(12, HEADER_H)
-	scroll.size = Vector2(PANEL_W - 24, list_h)
+	# The scroll area cuts off what leaves it, and a row grows under the mouse
+	# (AeroMotion.HOVER): the padding is inside it, so the grown row fits.
+	scroll.position = Vector2(0, HEADER_H - TOP_PAD)
+	scroll.size = Vector2(PANEL_W - BAR_GAP, list_h + TOP_PAD)
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", SIDE_PAD)
+	pad.add_theme_constant_override("margin_right", SIDE_PAD - BAR_GAP)
+	pad.add_theme_constant_override("margin_top", TOP_PAD)
+	scroll.add_child(pad)
 	var rows := VBoxContainer.new()
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", int(ROW_PAD))
-	scroll.add_child(rows)
+	pad.add_child(rows)
 
 	for jid: String in jokers:
 		var btn := Button.new()
