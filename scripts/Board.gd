@@ -4440,6 +4440,9 @@ func tick_bomb_timers() -> void:
 		else:
 			# An earlier blast took this bomb with it: no second blast, same cost.
 			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	# What the blasts dropped into a zone is taken now (#468), once every expired
+	# bomb has gone off: a defuse mid-loop would read as a bomb the blast took.
+	await _settle_board("down", false)
 	await _settle_unscored()
 	_bombs_detonating = false
 	bombs_settled.emit()

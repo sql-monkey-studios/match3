@@ -913,7 +913,30 @@ func _run_item_zones() -> Array[String]:
 				await _play_on_free(main)
 				if left:
 					break
+	fails.append_array(await _run_blast_zone())
 	RunData.start_new_run()
+	return fails
+
+
+# A blast clears three cells under a bomb, which lands in the defuse zone.
+func _run_blast_zone() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	var faller := Vector2i(0, top - 3)
+	board.deserialize(Scenarios.board_data({"cells": {}, "bombs": {faller: 9, Vector2i(1, top - 1): 1}}))
+	await tree.process_frame
+	var bomb: Tile = board.grid[faller.x][faller.y]
+	seed(SEED)
+	await board.tick_bomb_timers()
+	await _play_on_idle(board)
+	var left: bool = is_instance_valid(bomb) and board.grid.any(func(col): return col.has(bomb))
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if left:
+		fails.append("blast: the bomb that fell into the zone is still on the board")
 	return fails
 
 
