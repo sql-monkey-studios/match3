@@ -252,8 +252,6 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	return fails
 
 
-# Blackout clears its zone as the round starts (#161): the refilled candies must
-# not form a 2x2 or any other ready match.
 func _run_super_converter() -> Array[String]:
 	var fails: Array[String] = []
 	var main: Node = await _play_on_main({"jokers": ["row_clearer", "area_bomb", "penny"], "challenge": {}})
@@ -442,6 +440,8 @@ func _run_early_jokers() -> Array[String]:
 	return fails
 
 
+# Blackout clears its zone as the round starts (#161): the refilled candies must
+# not form a 2x2 or any other ready match.
 func _run_start_board() -> Array[String]:
 	var fails: Array[String] = []
 	var bad: Array = []
