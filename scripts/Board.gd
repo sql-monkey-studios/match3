@@ -475,11 +475,11 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
 			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
 		forbidden[grid[x - 1][y - 1].type] = true
-	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+	if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 		forbidden[RunData.blackout_color] = true
 	var t: int = _weighted_random_type()
 	# At most 4 of the 6 types are forbidden (3-in-a-row horiz, 3-in-a-row vert,
-	# 2×2 square, Blackout on the bottom row), so there is always room. The while
+	# 2×2 square, Blackout in its zone), so there is always room. The while
 	# is safe.
 	while forbidden.has(t):
 		t = _weighted_random_type()
@@ -898,9 +898,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		# Promote: activations from this cascade bank free swaps for FUTURE swaps.
 		# Done after the consume-check so fresh banks don't self-consume.
-		if _free_move_armed_this_swap > 0:
-			_free_move_armed += _free_move_armed_this_swap
-			_free_move_armed_this_swap = 0
+		_promote_free_moves()
 		# Quick Hands: only fires on the actual-cost branch (this one). Matchless
 		# commits already pay 0 via their own refund(+1)/move_made(-1) pair, so
 		# QH would be wasted there. Refund pre-emits so moves_remaining doesn't
@@ -917,6 +915,13 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		await _commit_move()
 	busy = false
+
+
+# Swaps banked by supers become spendable. A swap does this after its own
+# banked-swap check, so it never pays itself; an item, once its cascade is done.
+func _promote_free_moves() -> void:
+	_free_move_armed += _free_move_armed_this_swap
+	_free_move_armed_this_swap = 0
 
 
 # Tell Main the swap is spent, then wait for any Minefield blasts it set off
@@ -4024,7 +4029,7 @@ func _refill(direction: String = "down") -> void:
 			if grid[x][y] != null:
 				continue
 			var t: int = _weighted_random_type()
-			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+			if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 				while t == RunData.blackout_color:
 					t = _weighted_random_type()
 			var tile: Node2D = TileScene.instantiate()

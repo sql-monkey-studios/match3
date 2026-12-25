@@ -36,6 +36,18 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 	board.busy = false
 
 
+# How every item that removes or changes candies ends (#468): the settle of a
+# cascade wave (gravity, the Blackout sweep, Minefield defuses, refill), the cascade,
+# and only then the banked swaps it earned, before its `_used` signal saves. Items
+# refill under the Drought boss too, unless `refill_held`. `settle` is false while
+# Freeze Frame holds gravity.
+func _settle_and_cascade(direction: String = "down", settle: bool = true, refill_held: bool = false) -> void:
+	if settle:
+		await board._settle_board(direction, refill_held)
+	await board._resolve_cascade()
+	board._promote_free_moves()
+
+
 # Points, shiny gold and colour tally for the cells a consumable destroys, shard
 # pops included (#122: a glass candy scores x2). Wildcards score neutral and
 # credit no colour. Call before the pop.
@@ -75,9 +87,7 @@ func _execute_cherry_pick(cell: Vector2i) -> void:
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
-	await board._apply_gravity("down")
-	await board._refill("down")
-	await board._resolve_cascade()
+	await _settle_and_cascade()
 	board.cherry_pick_used.emit()
 
 
@@ -180,11 +190,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	board._play_shards(wave.get("shard_paths", []))
 	await board._pop_matches(pop_cells, {})
 	board._damage_jelly_for_consumable(pop_cells, stone_direct)
-	if not wave.skip_gravity:
-		var gdir: String = "right" if wave.gravity_flipped else "down"
-		await board._apply_gravity(gdir)
-		await board._refill(gdir)
-	await board._resolve_cascade()
+	await _settle_and_cascade("right" if wave.gravity_flipped else "down", not wave.skip_gravity)
 	board.super_cherry_pick_used.emit()
 
 
@@ -265,9 +271,7 @@ func _execute_barrel_roll(center: Vector2i) -> void:
 		await tween.finished
 	else:
 		tween.kill()
-	await board._apply_gravity("down")
-	await board._refill("down")
-	await board._resolve_cascade()
+	await _settle_and_cascade()
 	board.barrel_roll_used.emit()
 
 
@@ -345,9 +349,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 	board._play_shards(shards.paths)
 	await board._pop_matches(score_cells, {})
 	board._damage_jelly_for_consumable(score_cells, shards.stones)
-	await board._apply_gravity("down")
-	await board._refill("down")
-	await board._resolve_cascade()
+	await _settle_and_cascade()
 
 
 # --- Re-shuffle -------------------------------------------------------------
@@ -451,9 +453,7 @@ func _execute_detonator(center: Vector2i) -> void:
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
-	await board._apply_gravity("down")
-	await board._refill("down")
-	await board._resolve_cascade()
+	await _settle_and_cascade()
 
 
 func _handle_color_convert_click(cell: Vector2i) -> void:
@@ -470,8 +470,9 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 	board.busy = true
 	tile.set_type(board._color_convert_target)
 	board._color_convert_target = -1
-	# Conversion can directly create a match — cascade to resolve it.
-	await board._resolve_cascade()
+	# Conversion can directly create a match — cascade to resolve it. Nothing was
+	# removed, so the settle must not fill the holes the Drought boss leaves.
+	await _settle_and_cascade("down", true, RunData.current_boss_id == Bosses.BOSS_WAVE)
 	board.busy = false
 	board.color_convert_used.emit()
 
@@ -533,9 +534,7 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 	board.score_changed.emit(board.score)
 	if not tally.colors.is_empty():
 		board.tiles_scored.emit(tally.colors)
-	await board._apply_gravity("down")
-	await board._refill("down")
-	await board._resolve_cascade()
+	await _settle_and_cascade()
 
 
 func arm_wildcard_candy() -> bool:
