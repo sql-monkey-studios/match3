@@ -870,7 +870,7 @@ func _test_foresight_permit() -> void:
 		RunData.round_number = (ante - 1) * RunData.ROUNDS_PER_ANTE + 2
 		for boss in Bosses.catalog():
 			RunData.ante_boss_id = boss.id
-			for vouchers in [["foresight_permit"], ["foresight_permit", "branching_path"]]:
+			for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
 				RunData.purchased_vouchers = vouchers
 				RunData.challenge_offers = []
 				RunData.challenge_rerolled = false
@@ -893,9 +893,9 @@ func _test_foresight_permit() -> void:
 			"foresight: a second reroll in the round does nothing")
 	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == shown, "foresight: cards already drawn are kept")
 	RunData.challenge_rerolled = false
-	RunData.purchased_vouchers = ["branching_path"]
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BRANCHING_PATH]
 	_check(not RunData.can_reroll_challenge(), "foresight: needs the voucher")
-	RunData.purchased_vouchers = ["foresight_permit", "branching_path"]
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]
 	_check(RunData.can_reroll_challenge(), "foresight: available with it")
 	RunData.round_number = 4
 	_check(not RunData.can_reroll_challenge(), "foresight: only in the challenge round")
@@ -1595,7 +1595,7 @@ func _sentinel(field: String, current):
 		"upgrade_counts":
 			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
 		"challenge_offers":
-			return [{"type": "collect_color", "color": 4}, {"type": "jelly", "color": -1}]
+			return [{"type": RunData.WIN_COLLECT_COLOR, "color": 4}, {"type": RunData.WIN_JELLY, "color": -1}]
 	match typeof(current):
 		TYPE_INT:
 			return 7 if current != 7 else 8
@@ -1932,18 +1932,46 @@ func _test_ante_round_saves() -> void:
 func _test_challenge_offer_saves() -> void:
 	var save: Dictionary = {
 		"save_version": 7, "scene": "round_intro", "round_number": 2, "ante_boss_id": Bosses.catalog()[0].id, "ante_voucher_id": "",
-		"purchased_vouchers": ["foresight_permit"], "challenge_offers": [{"type": "collect_color", "color": 3.0}], "challenge_rerolled": true,
+		"purchased_vouchers": [Vouchers.VOUCHER_FORESIGHT_PERMIT], "challenge_offers": [{"type": RunData.WIN_COLLECT_COLOR, "color": 3.0}], "challenge_rerolled": true,
 	}
 	_load_save_dict(save)
-	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == [{"type": "collect_color", "color": 3}],
+	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == [{"type": RunData.WIN_COLLECT_COLOR, "color": 3}],
 			"challenge saves: continuing shows the same card", str(RunData.challenge_offers))
 	_check(not RunData.can_reroll_challenge(), "challenge saves: a used reroll stays used")
 	# A save from before #142, and ones with nonsense in them, draw new cards.
-	for raw in [null, "jelly", [7], [{"type": "score"}], [{"type": "gone"}], [{"type": "collect_color", "color": 9}], [{"type": "collect_color", "color": "red"}]]:
+	for raw in [null, "jelly", [7], [{"type": RunData.WIN_SCORE}], [{"type": "gone"}], [{"type": RunData.WIN_COLLECT_COLOR, "color": 9}], [{"type": RunData.WIN_COLLECT_COLOR, "color": "red"}]]:
 		save["challenge_offers"] = raw
 		_load_save_dict(save)
 		_check(RunData.challenge_offers.is_empty() and RunData.ensure_challenge_offers() and RunData.challenge_offers.size() == 1,
 				"challenge saves: %s draws a new card" % str(raw), str(RunData.challenge_offers))
+
+	# The real screen writes them itself: quit after the first draw, and after a
+	# reroll, then continue from the file.
+	for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
+		save.erase("challenge_offers")
+		save["challenge_rerolled"] = false
+		save["purchased_vouchers"] = vouchers
+		_load_save_dict(save)
+		var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+		intro._ready()   # the suite runs before the tree is live
+		var shown: Array = _quit_and_continue()
+		_check(shown.size() == vouchers.size() and RunData.challenge_offers == shown and RunData.can_reroll_challenge(),
+				"challenge saves: quitting on the intro keeps its %d card(s)" % vouchers.size(), "%s, then %s" % [shown, RunData.challenge_offers])
+		intro._reroll_btn.pressed.emit()
+		var rerolled: Array = _quit_and_continue()
+		_check(rerolled != shown and RunData.challenge_offers == rerolled and not RunData.can_reroll_challenge(),
+				"challenge saves: quitting after a reroll keeps the new card(s) and the reroll used", "%s, then %s" % [rerolled, RunData.challenge_offers])
+		intro.free()
+
+
+# Forgets the challenge cards in memory and loads the save. Returns the cards
+# that were on show.
+func _quit_and_continue() -> Array:
+	var shown: Array = _copy(RunData.challenge_offers)
+	RunData.challenge_offers = []
+	RunData.challenge_rerolled = false
+	RunData.load_game()
+	return shown
 
 
 func _same(a, b) -> bool:

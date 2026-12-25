@@ -702,8 +702,9 @@ func _run_round_look() -> Array[String]:
 			for b in card.find_children("*", "Button", true, false):
 				if b.visible and not card.get_global_rect().encloses(b.get_global_rect()):
 					fails.append("%s: '%s' hangs off its card" % [mood, b.text.left(20)])
-		if not intro.alt_name.text.begins_with("[center]") or not intro.alt_name.text.ends_with("[/center]"):
-			fails.append("%s: the challenge title is not centred: %s" % [mood, intro.alt_name.text])
+		var title: String = (intro.alt_card.get_node("NameLabel") as RichTextLabel).text
+		if not title.begins_with("[center]") or not title.ends_with("[/center]"):
+			fails.append("%s: the challenge title is not centred: %s" % [mood, title])
 		if intro.boss_preview.get_global_rect().intersects(intro.score_card.get_global_rect()):
 			fails.append("%s: the boss preview covers a card" % mood)
 		intro.free()
@@ -771,12 +772,13 @@ func _run_objective_tooltips() -> Array[String]:
 		fails.append("the Score card does not explain the Score goal")
 	if not intro.alt_card.tooltip_text.contains("Bronze, Silver and Gold"):
 		fails.append("the challenge card does not explain its goal: %s" % intro.alt_card.tooltip_text)
+	var intro_offer: Dictionary = RunData.challenge_offers[0]
 	var tier: int = 0
 	for b in intro.alt_card.find_children("*", "Button", true, false):
 		if not b.visible:
 			continue
 		tier += 1
-		var want: String = RunData.win_explanation(intro._alt_type, str(RunData.challenge_target(intro._alt_type, tier)), intro._alt_color)
+		var want: String = RunData.win_explanation(intro_offer["type"], str(RunData.challenge_target(intro_offer["type"], tier)), intro_offer["color"])
 		if b.tooltip_text != want:
 			fails.append("the tier %d button does not explain its goal: %s" % [tier, b.tooltip_text])
 	if tier != 3:
@@ -2357,7 +2359,7 @@ func _run_challenge_reroll() -> Array[String]:
 	if plain._reroll_btn != null:
 		fails.append("a reroll button without the voucher")
 	plain.free()
-	for vouchers in [["foresight_permit"], ["foresight_permit", "branching_path"]]:
+	for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
 		Scenarios.apply_setup({"round": 2})
 		RunData.purchased_vouchers = vouchers.duplicate()
 		RunData.animation_speed_multiplier = 0.01
@@ -2366,8 +2368,8 @@ func _run_challenge_reroll() -> Array[String]:
 		var rect: Rect2 = button.get_global_rect()
 		if button.disabled or button.get_minimum_size().x > button.size.x or not Rect2(0, 0, 1280, 800).encloses(rect):
 			fails.append("%s: the reroll button is off, too narrow or off the screen: %s" % [vouchers, rect])
-		for other in [intro.score_card, intro.alt_card, intro._alt_card2, FeedbackOverlay._button]:
-			if other != null and rect.intersects(other.get_global_rect()):
+		for other in [intro.score_card, FeedbackOverlay._button] + intro._alt_cards:
+			if rect.intersects(other.get_global_rect()):
 				fails.append("%s: the reroll button covers %s" % [vouchers, other.name])
 		var before: Array = RunData.challenge_offers.duplicate(true)
 		fails.append_array(_intro_card_faults(intro))
@@ -2387,7 +2389,7 @@ func _run_challenge_reroll() -> Array[String]:
 			fails.append("%s: reopening the intro changed the cards or gave the reroll back" % [vouchers])
 		fails.append_array(_intro_card_faults(intro))
 		# Taking the last card starts that challenge.
-		var card: Panel = intro.alt_card if intro._alt_card2 == null else intro._alt_card2
+		var card: Panel = intro._alt_cards[-1]
 		var screen: Node = await _screen_after(intro, func() -> void: _tier_buttons(card)[0].pressed.emit())
 		if screen == null:
 			fails.append("%s: taking the challenge opened no screen" % [vouchers])
@@ -2418,7 +2420,7 @@ func _tier_buttons(card: Panel) -> Array:
 # Each challenge card must show its own offer: the title and three tier buttons.
 func _intro_card_faults(intro: Node) -> Array[String]:
 	var fails: Array[String] = []
-	var cards: Array = [intro.alt_card] if intro._alt_card2 == null else [intro.alt_card, intro._alt_card2]
+	var cards: Array = intro._alt_cards
 	for i in range(cards.size()):
 		var offer: Dictionary = RunData.challenge_offers[i]
 		var title: String = str(RunData.win_card_texts(offer["type"], offer["color"])["name"]).trim_prefix("[center]").trim_suffix("[/center]")
