@@ -23,10 +23,13 @@ extends Node
 # Item catalog lives in scripts/Items.gd. Joker catalog lives in
 # scripts/Jokers.gd. Only IDs are stored here.
 
-# Build version — bumped to the upcoming PR number on every wrapup so the
-# start-menu badge and feedback-form Context field both name the exact build
-# the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.514"
+# Build version, shown on the start menu and sent with feedback and call state.
+# VERSION_SERIES is changed by hand for a big release. VERSION_BUILD stays "dev"
+# in the repo: tools/stamp_version.sh writes the Deploy workflow's run number just
+# before each export, so no PR edits it (#435).
+const VERSION_SERIES: String = "0.0"
+const VERSION_BUILD: String = "dev"
+const VERSION: String = VERSION_SERIES + "." + VERSION_BUILD
 
 const DEBUG_MENU_ENABLED: bool = true
 

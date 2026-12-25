@@ -13,6 +13,7 @@ on:
       - project.godot
       - tools/fetch_call_recorder.sh
       - tools/ci_build_needed.sh
+      - tools/stamp_version.sh
       - .github/workflows/deploy-web.yml
       - .github/actions/**
 
@@ -48,6 +49,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      # The version players see is <series>.<run number> (#435). Renaming this
+      # workflow restarts the count.
+      - name: Stamp the version number
+        run: bash tools/stamp_version.sh "${{ github.run_number }}"
 
       - name: Export templates
         uses: ./.github/actions/godot-templates
@@ -95,6 +101,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      # The version players see is <series>.<run number> (#435). Renaming this
+      # workflow restarts the count.
+      - name: Stamp the version number
+        run: bash tools/stamp_version.sh "${{ github.run_number }}"
 
       - name: Export templates
         uses: ./.github/actions/godot-templates
