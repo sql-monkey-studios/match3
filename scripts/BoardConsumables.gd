@@ -52,6 +52,8 @@ func _settle_and_cascade(direction: String = "down", settle: bool = true) -> voi
 # pops included (#122: a glass candy scores x2). Wildcards score neutral and
 # credit no colour. Call before the pop.
 func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
+	var trace := ScoreTrace.new()   # for the Last wave view (#167)
+	trace.title = "Last item"
 	var gained: int = 0
 	var colors: Dictionary = {}
 	for c in cells:
@@ -60,14 +62,19 @@ func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
 			continue
 		var tile: Tile = t as Tile
 		var scoring_color: int = -1 if tile.is_wildcard else tile.type
-		var points: float = (BoardScorer.tile_base_points() + board._score_worn_cell(c)) * BoardScorer.shape_multiplier(scoring_color) * BoardScorer.glass_mult(tile)
-		if sweet_spot:
-			points *= BoardScorer.sweet_spot_mult(c)
-		gained += int(points)
+		gained += int(trace.candy(BoardScorer.tile_base_points(), board._score_worn_cell(c), {
+			"Candy boosts": BoardScorer.shape_multiplier(scoring_color),
+			"Glass": BoardScorer.glass_mult(tile),
+			"Sweet Spot": BoardScorer.sweet_spot_mult(c) if sweet_spot else 1.0,
+		}))
 		if scoring_color >= 0:
 			colors[scoring_color] = colors.get(scoring_color, 0) + 1
 		if board._player_has_joker("shiny_candy") and tile.is_shiny:
 			RunData.add_gold(Board.SHINY_GOLD_PER_TILE)
+	trace.gained = gained
+	trace.round_candies(gained)
+	if trace.candies > 0:
+		board.last_trace = trace
 	return {"gained": gained, "colors": colors}
 
 

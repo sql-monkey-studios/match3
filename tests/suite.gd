@@ -108,6 +108,7 @@ func run() -> int:
 		_test_devotion,
 		_test_early_jokers,
 		_test_worn_path,
+		_test_score_trace,
 		_test_spark_touch,
 		_test_blackout_wildcard_survives,
 		_test_tooltip_wrap,
@@ -357,6 +358,72 @@ func _test_script_errors() -> void:
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
+
+# The Last wave view (#167): its lines are the score's own steps and end at the score.
+func _test_score_trace() -> void:
+	RunData.round_stats = {}
+	RunData.permanent_items = ["spice_up", "global_boost", "sweet_spot"]
+	RunData.quarry_stones = 0
+	RunData.blackout_color = -1
+	RunData.sugar_rush_charges = 0
+	RunData.joker_slots = ["worn_path", "edge_case", "lone_wolf", "patience_is_key", "connoisseur"]
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var cells: Array = [Vector2i(0, 0), Vector2i(3, 3)]
+	b.cell_levels = {Vector2i(0, 0): 4}
+	(b.grid[3][3] as Tile).set_glass(true)
+	(b.grid[5][5] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	b._connoisseur_colors_seen = {1: true, 2: true}
+	var wave: Dictionary = _lightning_wave()
+	b._add_chips(wave, 30, "edge_case")
+	b._add_chips(wave, 10, "edge_case")
+	b._add_chips(wave, 0, "gilded")
+	wave.bonus_chips += 5   # points nobody named still show
+	b._add_mult_bonus(wave, 0.5, "lone_wolf")
+	wave["grizzled_mult"] = 1.1
+	var gained: int = b._score_wave(cells, wave)
+	var t: ScoreTrace = b.last_trace
+	var got: Array = t.rows().map(func(r: Array) -> Array: return [r[0].get_slice("\n", 0), r[1]])
+	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.62"],
+			["Glass", "+13.12"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
+			["Cascade", "×%s" % ScoreTrace._num(1.1 + Board.PATIENCE_MULT_PER_SUPER)], ["Grizzled", "×1.1"]]
+	_check(got == want, "score trace: one line per step, named and in order", str(got))
+	_check(int(t.rows().back()[2] + 0.0001) == gained and t.gained == gained, "score trace: the lines end at the score", "%s %d" % [t.rows().back()[2], gained])
+	_check(t.bbcode().contains("Patience is Key +") and t.bbcode().contains("Connoisseur +0.1"), "score trace: a shared multiplier says who gave what", t.bbcode())
+
+	b._score_wave([], _lightning_wave())
+	_check(b.last_trace == t, "score trace: a wave without candies keeps the last one")
+	var tally: Dictionary = b._consumables._tally([Vector2i(3, 3)])
+	_check(b.last_trace.title == "Last item" and b.last_trace.gained == int(tally.gained) and _approx(b.last_trace.rows().back()[2], int(tally.gained)), "score trace: an item that scores shows too")
+
+	# Items round each candy down by itself, so with many candies the lines must say so.
+	RunData.joker_slots = []
+	var many: Array = []
+	for i in range(16):
+		many.append(Vector2i(i % 4 + 2, i / 4 + 2))
+	for item in ["global_boost", "sweet_spot"]:
+		RunData.permanent_items = [item]
+		var scored: int = int(b._consumables._tally(many, true).gained)
+		var lines: Array = b.last_trace.rows()
+		_check(_approx(lines.back()[2], scored) and lines.back()[0] == "Rounded down", "score trace: an item's lines end at its score (%s)" % item, "%d, %s" % [scored, lines])
+	RunData.permanent_items = []
+	b._consumables._tally(many, true)
+	_check(b.last_trace.rows().size() == 2, "score trace: no rounding line when nothing was rounded", str(b.last_trace.rows()))
+	var one: Dictionary = _lightning_wave()
+	b._add_mult_bonus(one, 3.5, "score_nuke")
+	b._score_wave([Vector2i(0, 0)], one)
+	_check(b.last_trace.rows().back() == ["Score Nuke (at the limit)", "×4", 40.0], "score trace: one joker at the limit keeps its name and the note", str(b.last_trace.rows()))
+	var full: Dictionary = _lightning_wave()
+	b._add_mult_bonus(full, 2.0, "score_nuke")
+	b._add_mult_bonus(full, 1.5, "dual_match")
+	b._score_wave([Vector2i(0, 0)], full)
+	_check(b.last_trace.rows().back()[0].begins_with("Jokers (at the limit)") and b.last_trace.rows().back()[1] == "×4", "score trace: the joker limit is named", str(b.last_trace.rows()))
+	b._round_mult_lock = 1.75
+	b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(b.last_trace.rows().back() == ["Multiplier Lock", "×1.75", 17.5], "score trace: a locked multiplier is named", str(b.last_trace.rows()))
+	_free_board_tiles(b)
+	b.free()
+
 
 # Worn Path (#355): cells gain points as candies score on them, for the round.
 func _test_worn_path() -> void:
@@ -6216,6 +6283,7 @@ func _test_max_useful_copies() -> void:
 				b._dispatch_super_effect(j.id, b.grid[cell.x][cell.y], cell, wave, copy > 1)
 				var seen: Dictionary = wave.duplicate(true)
 				seen["mult_bonus"] = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)))
+				seen.erase("mult_parts")   # a note for the Last wave view, not an effect
 				var now: String = str([seen, RunData.gold, RunData.consumables, RunData.permanent_items, RunData.pending_bonus_moves,
 						RunData.pending_banked_swaps, RunData.moves_remaining, b._gravity_flip_carry])
 				if now != last:

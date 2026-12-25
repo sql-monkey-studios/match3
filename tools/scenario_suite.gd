@@ -105,6 +105,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			await tree.process_frame
 			frames += 1
 		_fx_seen = board._fx.pops
+		# The Last wave view's lines must add up to the score they explain (#167).
+		if board.last_trace == null:
+			if board.score > 0:
+				fails.append("the swap scored but left no score trace")
+		else:
+			var shown: float = board.last_trace.rows().back()[2]
+			if shown < board.last_trace.gained - 0.001 or shown >= board.last_trace.gained + 1.001:
+				fails.append("the last wave scored %d, its lines add up to %s" % [board.last_trace.gained, shown])
 		if board.busy and not board.closed:
 			fails.append("the board never settled after the swap")
 		if sc.get("end_round", false):   # #387: an open challenge holds the round
@@ -238,6 +246,54 @@ func _run_one(sc: Dictionary) -> Array[String]:
 
 # Blackout clears its zone as the round starts (#161): the refilled candies must
 # not form a 2x2 or any other ready match.
+func _run_wave_view() -> Array[String]:
+	var fails: Array[String] = []
+	# Every item and a full row of scoring jokers: the longest list of lines.
+	var items: Array = Items.catalog().filter(func(i: Dictionary) -> bool: return i.category == "permanent").map(func(i: Dictionary) -> String: return i.id)
+	var main: Node = await _play_on_main({"jokers": ["worn_path", "lone_wolf", "last_stand", "connoisseur", "grizzled"], "items": items, "challenge": {}})
+	main.target_score = 1 << 30
+	var board: Board = main.board
+	var label: RichTextLabel = main._wave_label
+	var button: Button = main._wave_button
+	if label.visible or not main.items_label.visible or button.text != "Last wave":
+		fails.append("the view is not closed at first")
+	button.pressed.emit()
+	if not label.visible or main.items_label.visible or not label.get_parsed_text().contains("Make a match"):
+		fails.append("opened before any match it shows: %s" % label.get_parsed_text())
+	RunData.moves_remaining = 3   # Last Stand
+	await _play_on_swap(main)
+	await _play_on_idle(board)
+	await tree.process_frame
+	var text: String = label.get_parsed_text()
+	if board.last_trace == null or not text.begins_with("Last wave: %d points" % board.last_trace.gained):
+		fails.append("after a swap it shows: %s" % text.left(80))
+	if text.contains("["):
+		fails.append("a raw tag: %s" % text)
+	if label.get_content_width() > label.size.x:
+		fails.append("the lines are %d wide in a box of %d" % [label.get_content_width(), int(label.size.x)])
+	var box: Rect2 = main.get_node("UI/StatsPanel").get_global_rect()
+	for c in [label, button]:
+		if not box.encloses(c.get_global_rect()):
+			fails.append("%s is outside the Match Stats box: %s" % [c.name, c.get_global_rect()])
+	for other in [main.gold_label, main.chips_formula_label, label]:
+		if button.get_global_rect().intersects(other.get_global_rect()):
+			fails.append("the button covers %s" % other.name)
+	board._consumables._tally([Vector2i(0, 0)])
+	board.score_changed.emit(board.score)
+	if not label.get_parsed_text().begins_with("Last item: "):
+		fails.append("after an item it shows: %s" % label.get_parsed_text().left(80))
+	main.free()
+	main = await _round_screen()
+	if not main._wave_label.visible:
+		fails.append("the view closed itself between rounds")
+	main._wave_button.pressed.emit()
+	if main._wave_label.visible or not main.items_label.visible:
+		fails.append("a second press does not bring the items back")
+	main.free()
+	RunData.start_new_run()
+	return fails
+
+
 func _run_early_jokers() -> Array[String]:
 	var fails: Array[String] = []
 	# Normal round, then bosses that fill the board or bring a color that takes no super.
@@ -324,6 +380,7 @@ func run() -> int:
 	PlaytestBoot.no_save = true
 	if _call_hooks:
 		_report("early_jokers", "a real round starts with the Early jokers' supers, saves them, and Joker Polish adds one (#157)", await _run_early_jokers())
+		_report("wave_view", "the Last wave view opens in the Match Stats box, follows each score, fits and stays open next round (#167)", await _run_wave_view())
 		_report("start_board", "a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161)", await _run_start_board())
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
