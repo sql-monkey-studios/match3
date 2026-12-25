@@ -39,11 +39,11 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 # How an item that pops, moves or recolors candies ends (#468): the settle of a
 # cascade wave (gravity, the Blackout sweep, Minefield defuses, refill), the cascade,
 # and only then the banked swaps it earned, before its `_used` signal saves. Items
-# refill under the Drought boss too, unless `refill_held`. `settle` is false when
+# refill under the Drought boss too. `settle` is false when
 # the board must not move first.
-func _settle_and_cascade(direction: String = "down", settle: bool = true, refill_held: bool = false) -> void:
+func _settle_and_cascade(direction: String = "down", settle: bool = true) -> void:
 	if settle:
-		await board._settle_board(direction, refill_held)
+		await board._settle_board(direction, false)
 	await board._resolve_cascade()
 	board._promote_free_moves()
 
@@ -472,9 +472,9 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 	board._color_convert_target = -1
 	# Conversion can directly create a match — cascade to resolve it. Nothing moved,
 	# so settle first only when the Blackout zone has to take the candy: gravity
-	# would otherwise drop the new match into a Drought hole. No refill there either.
+	# would otherwise drop the new match into a Drought hole.
 	var into_zone: bool = tile.type == RunData.blackout_color and cell.y >= board.blackout_defuse_top_row()
-	await _settle_and_cascade("down", into_zone, RunData.current_boss_id == Bosses.BOSS_WAVE)
+	await _settle_and_cascade("down", into_zone)
 	board.busy = false
 	board.color_convert_used.emit()
 

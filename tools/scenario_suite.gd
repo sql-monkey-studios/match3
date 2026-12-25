@@ -917,6 +917,7 @@ func _run_item_zones() -> Array[String]:
 	fails.append_array(await _run_blast_zone())
 	fails.append_array(await _run_swap_zone())
 	fails.append_array(await _run_convert_over_hole())
+	fails.append_array(await _run_armed_item_mid_cascade())
 	RunData.start_new_run()
 	return fails
 
@@ -988,6 +989,24 @@ func _run_convert_over_hole() -> Array[String]:
 	var fails: Array[String] = []
 	if not scored:
 		fails.append("color_convert over a hole: the match it made did not score")
+	return fails
+
+
+# Gravity Wedge and Joker Wax fire from inside a cascade: the round must not end
+# (or be saved) from there, even with the goal reached and no swaps left.
+func _run_armed_item_mid_cascade() -> Array[String]:
+	var fails: Array[String] = []
+	for sig in ["gravity_wedge_used", "joker_wax_used"]:
+		var main: Node = await _play_on_main({"round": 3, "challenge": {}})
+		var board: Board = main.board
+		board.busy = true
+		main.pending_win = true
+		RunData.moves_remaining = 0
+		board.emit_signal(sig)
+		if main.round_over:
+			fails.append("%s: the round ended in the middle of a cascade" % sig)
+		board.busy = false
+		await _play_on_free(main)
 	return fails
 
 
