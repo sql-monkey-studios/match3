@@ -4316,8 +4316,11 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 	for y in range(top_y, GRID_HEIGHT):
 		for x in range(GRID_WIDTH):
 			var tile = grid[x][y]
+			# Wildcards and supers keep an old Blackout type but are not Blackout
+			# candy: never swept here (#460; Spark does the same on purpose).
 			if tile != null and (tile as Tile).type == RunData.blackout_color \
-					and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
+					and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone \
+					and not (tile as Tile).is_wildcard:
 				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
