@@ -216,7 +216,8 @@ func _handle_barrel_roll_click(cell: Vector2i) -> void:
 	if tile == null:
 		return
 	# A roll that would push a stone off the board edge (it would be freed with no hit)
-	# is refused and stays armed, like any other invalid target (#116).
+	# is refused and stays armed, like any other invalid target (#116). So is one that
+	# would move a frozen candy (#156).
 	if _barrel_roll_loses_stone(cell) or _barrel_roll_holds_frozen(cell):
 		return
 	board._armed_consumable = ""

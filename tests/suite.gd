@@ -4744,6 +4744,31 @@ func _test_tile_freeze() -> void:
 	_check(moves == [true] and (db.grid[1][1] as Tile).type == 0 and (db.grid[1][1] as Tile).freeze_left == 3,
 		"freeze: losing the last move shuffles first and leaves the candy", str(moves))
 
+	# A freeze on its last swap causes no shuffle while that swap resolves.
+	var lb: Board = Board.new()
+	lb.grid = _grid(["0.0", ".0."])
+	lb.jelly_grid = []
+	(lb.grid[1][0] as Tile).set_freeze(1)
+	_check(not lb._has_move_after_swap(), "freeze: outside a swap the last freeze still holds")
+	lb._freeze_tick_due = true
+	_check(lb._has_move_after_swap() and (lb.grid[1][0] as Tile).freeze_left == 1, "freeze: during a swap it counts as gone, and stays")
+	(lb.grid[1][0] as Tile).set_freeze(2)
+	_check(not lb._has_move_after_swap(), "freeze: a longer freeze still holds during a swap")
+	_free_board_tiles(lb)
+	lb.free()
+
+	# A bomb blast's finished match between frozen candies thaws them.
+	var xb: Board = _stone_board()
+	for x in 3:
+		(xb.grid[x][5] as Tile).set_type(5)
+	(xb.grid[1][5] as Tile).set_wildcard(true)
+	(xb.grid[0][5] as Tile).set_freeze(3)
+	(xb.grid[2][5] as Tile).set_freeze(3)
+	xb._break_blast_matches()
+	_check(BoardMatcher.find_all_matches(xb.grid).is_empty(), "freeze: no finished match is left after a blast")
+	_free_board_tiles(xb)
+	xb.free()
+
 	# Shuffles never retype a frozen candy.
 	var sb: Board = _stone_board()
 	for x in range(Board.GRID_WIDTH):

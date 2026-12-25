@@ -1121,6 +1121,17 @@ func _run_tile_freeze() -> Array[String]:
 	await board._handle_barrel_roll_click(Vector2i(1, 1))
 	if not board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1 or board.grid != before:
 		fails.append("Barrel Roll over a frozen candy was not refused")
+	main.item_button("barrel_roll").pressed.emit()   # the second press puts it away
+	if board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1:
+		fails.append("a second press did not put Barrel Roll away, unspent")
+	# A half-made Swap Anywhere pick is dropped when Tile Freeze is armed.
+	RunData.consumables.assign(["swap_anywhere", "tile_freeze"])
+	board.arm_swap_anywhere()
+	board._handle_swap_anywhere_click(Vector2i(2, 2))
+	var picked: Tile = board.grid[2][2]
+	board.arm_tile_freeze()
+	if picked.is_selected or board._swap_anywhere_first_cell != Vector2i(-1, -1):
+		fails.append("the Swap Anywhere pick stayed highlighted after arming Tile Freeze")
 	board._armed_consumable = ""
 	# A match of frozen candies pops them, and a super made from one is not frozen.
 	for x in [2, 3, 4]:
@@ -1147,6 +1158,26 @@ func _run_tile_freeze() -> Array[String]:
 			break
 	if RunData.moves_remaining != moves_before - 1:
 		fails.append("swaps: %d spent, want the matching one" % (moves_before - RunData.moves_remaining))
+	# Another item and a reverted swap leave the count alone, and a pick pops a frozen candy.
+	board.deserialize(Scenarios.board_data({}))
+	await tree.process_frame
+	(board.grid[0][0] as Tile).set_freeze(3)
+	RunData.consumables.assign(["cherry_pick", "cherry_pick"])
+	await board._try_swap(Vector2i(6, 0), Vector2i(7, 0))
+	if not board._last_swap_reverted:
+		fails.append("the matchless swap did not revert")
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if (board.grid[0][0] as Tile).freeze_left != 3:
+		fails.append("a reverted swap or an item use changed the freeze to %d" % (board.grid[0][0] as Tile).freeze_left)
+	var doomed: Tile = board.grid[7][7]
+	doomed.set_freeze(3)
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if is_instance_valid(doomed) and board.grid[7][7] == doomed:
+		fails.append("Cherry Pick did not pop a frozen candy")
 	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
@@ -3017,7 +3048,7 @@ func _run_item_buttons() -> Array[String]:
 		["score_burst", "Use Score Burst (×2)"],
 		["cherry_pick", "Cherry Pick (2)", arm.bind("cherry_pick"), "Cherry Pick Armed!", true],
 		["super_cherry_pick", "Super Cherry Pick (2)", arm.bind("super_cherry_pick"), "Super Cherry Pick Armed!", true],
-		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", true],
+		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", false],
 		["tile_freeze", "Tile Freeze (2)", arm.bind("tile_freeze"), "Tile Freeze Armed!", true],
 		["chromatic_bomb", "Chromatic Bomb (2)"],
 		["reshuffle", "Re-shuffle (2)"],

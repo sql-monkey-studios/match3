@@ -1012,7 +1012,7 @@ func _make_item_rows() -> Array[Dictionary]:
 			"armed": board.is_super_cherry_pick_armed, "armed_text": "Super Cherry Pick Armed!"},
 		{"id": "barrel_roll", "label": "Barrel Roll (%d)", "press": board.arm_barrel_roll,
 			"mid_swap": true, "color": "accent_green",
-			"armed": board.is_barrel_roll_armed, "armed_text": "Barrel Roll Armed!"},
+			"armed": board.is_barrel_roll_armed, "armed_on": true, "armed_text": "Barrel Roll Armed!"},
 		{"id": "tile_freeze", "label": "Tile Freeze (%d)", "press": board.arm_tile_freeze,
 			"mid_swap": true, "color": "accent_blue",
 			"armed": board.is_tile_freeze_armed, "armed_text": "Tile Freeze Armed!"},

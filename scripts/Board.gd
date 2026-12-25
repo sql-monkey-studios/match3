@@ -266,6 +266,8 @@ var _free_swap_queued: bool = false
 # post-swap count. False during consumable cascades (Cherry Pick, Barrel Roll),
 # which don't consume a swap and so should read moves_remaining as-is.
 var _swap_in_progress: bool = false
+# Tile Freeze (#156): true while a swap has not counted the freezes down yet.
+var _freeze_tick_due: bool = false
 # Which consumable (if any) is waiting for a board click. Mutually exclusive
 # by design — arming one clears any other. Values: "" | "cherry_pick" |
 # "super_cherry_pick" | "barrel_roll" | "wildcard_candy".
@@ -786,6 +788,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		return
 	busy = true
 	_last_swap_reverted = false
+	_freeze_tick_due = true
 	_fresh_bombs.clear()
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
@@ -915,6 +918,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		if _buffer_saves_swap(swap_refunded):
 			move_refunded.emit(1)
 		await _commit_move()
+	_freeze_tick_due = false   # a reverted swap never counted
 	busy = false
 
 
@@ -929,6 +933,7 @@ func _promote_free_moves() -> void:
 # (#390): the board stays busy until they are over. Every spent swap comes through
 # here, so the freezes count down here (#156), before Main saves the board.
 func _commit_move() -> void:
+	_freeze_tick_due = false
 	_tick_freezes()
 	move_made.emit()
 	if _bombs_detonating:
@@ -1230,6 +1235,10 @@ func _arm_consumable(kind: String) -> bool:
 	if selected != Vector2i(-1, -1):
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
+	# A half-made Swap Anywhere pick too: its tile may be frozen next (#156).
+	if _swap_anywhere_first_cell != Vector2i(-1, -1):
+		_set_highlight(_swap_anywhere_first_cell, false)
+		_swap_anywhere_first_cell = Vector2i(-1, -1)
 	_armed_consumable = kind
 	return true
 
@@ -1295,7 +1304,11 @@ func is_barrel_roll_armed() -> bool:
 	return _armed_consumable == "barrel_roll"
 
 
+# A second press puts it away, unspent: frozen candies can leave it no legal target (#156).
 func arm_barrel_roll() -> bool:
+	if _armed_consumable == "barrel_roll":
+		_armed_consumable = ""
+		return false
 	return _arm_consumable("barrel_roll")
 
 
@@ -4499,8 +4512,12 @@ func _break_blast_matches() -> void:
 			var t: Tile = grid[x][y] as Tile
 			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
 				special.append(Vector2i(x, y))
-	if not _break_ready_matches(special):
-		_break_ready_matches()
+	if _break_ready_matches(special) or _break_ready_matches():
+		return
+	# A wildcard or super fell between frozen candies (#156): thaw those in the match.
+	for cell in BoardMatcher.find_all_matches(grid):
+		(grid[cell.x][cell.y] as Tile).set_freeze(0)
+	_break_ready_matches()
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast
@@ -4592,7 +4609,7 @@ func recheck_deadlock() -> void:
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
 func _resolve_deadlock(weights: Array = []) -> void:
-	if BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty():
+	if _has_move_after_swap():
 		return
 	if weights.is_empty():
 		weights = _spawn_weights()
@@ -4609,6 +4626,21 @@ func _resolve_deadlock(weights: Array = []) -> void:
 		_seed_or_crumble(weights)
 	_strip_blackout_glass()
 	board_shuffled.emit()
+
+
+# True when the player has a move. A freeze on its last swap counts as gone while
+# that swap is still resolving (#156), so it causes no needless shuffle.
+func _has_move_after_swap() -> bool:
+	var ending: Array = []
+	if _freeze_tick_due:
+		for col in grid:
+			ending.append_array(col.filter(func(t) -> bool: return t != null and (t as Tile).freeze_left == 1))
+	for t in ending:
+		(t as Tile).freeze_left = 0   # set directly: nothing to redraw, put back below
+	var found: bool = BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty()
+	for t in ending:
+		(t as Tile).freeze_left = 1
+	return found
 
 
 # Give `tiles` random types until the board has a valid move and no finished match
@@ -4628,7 +4660,8 @@ func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
 # Re-roll the candies of finished matches until none is left, so a shuffled board
 # never shows a match that sits there unpopped (#382). `keep` lists cells to leave
 # alone; frozen candies (#156) are left alone too. Wildcards and supers have no type
-# of their own to change, so a match made only of those stays: returns false.
+# of their own to change, so a match made only of those, frozen candies and `keep`
+# stays: returns false.
 func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
 	if weights.is_empty():
 		weights = _spawn_weights()
