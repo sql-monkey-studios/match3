@@ -400,11 +400,12 @@ func _reshuffle_types() -> Array:
 			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
 				continue
 			eligible.append(Vector2i(x, y))
+	var weights: Array = board._spawn_weights()   # once for the whole re-shuffle (#466)
 	for cell in eligible:
-		(board.grid[cell.x][cell.y] as Tile).set_type(board._shuffle_type())
-	board._break_ready_matches()
+		(board.grid[cell.x][cell.y] as Tile).set_type(board._shuffle_type(weights))
+	board._break_ready_matches([], weights)
 	# Always run the deadlock resolver after: it guarantees a valid swap exists.
-	board._resolve_deadlock()
+	board._resolve_deadlock(weights)
 	return eligible
 
 

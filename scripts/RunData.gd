@@ -163,6 +163,14 @@ static func orchard_keeper_pay(hatched: int, copies: int) -> int:
 	if copies <= 0 or hatched <= 0:
 		return 0
 	return hatched * ORCHARD_KEEPER_GOLD_PER_HATCH * copies
+
+
+# What the Orchard Keeper pays at a round win: this run's hatches, the copies
+# held, Greed Token on top.
+func orchard_keeper_gold() -> int:
+	return int(float(orchard_keeper_pay(orchard_hatches, count_joker_copies("orchard_keeper"))) * gold_gain_multiplier())
+
+
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 7
 const CASCADE_EVENTS_PER_ANTE: int = 3
