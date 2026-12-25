@@ -252,8 +252,8 @@ var _round_mult_lock: float = 0.0
 # which effects are attached to the candy. The player manually arms a swap
 # via a HUD button; the next successful swap is then free.
 #   _free_move_armed_this_swap — counts activations this swap; promoted into
-#                                _free_move_armed at end of _try_swap so
-#                                activations on the current swap don't self-consume.
+#                                _free_move_armed at end of _try_swap (or of an
+#                                item's cascade) so they don't pay for themselves.
 #   _free_move_armed           — total banked swaps ready to use.
 #   _free_swap_queued          — player has armed one; next successful swap is free.
 var _free_move_armed: int = 0
@@ -811,9 +811,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 					_swapped_bottom_bomb = true
 					break
 		if _swapped_bottom_bomb:
-			await _check_bomb_defuses()
-			await _apply_gravity("down")
-			await _refill("down")
+			await _settle_board("down", false)
 			await _settle_unscored()   # before the move is spent: Main saves the board then
 			# Matchless commit — break the streak (consistent with Reckless and
 			# the revert path). A banked swap, if armed, absorbs the cost so the
@@ -4359,7 +4357,7 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 
 # Called from Main._ready immediately after _apply_boss_modifiers sets the
 # blackout color. Board._init_grid runs in Board._ready (before Main sets
-# blackout_color) so it can't honor the bottom-row forbid for a fresh round —
+# blackout_color) so it can't keep the color out of the zone for a fresh round —
 # this catches anything seeded there and clears it without scoring. The refill
 # is random, so any match it leaves is re-rolled: a round never starts with one.
 # The board is busy until then, so no click lands on a half-swept board.

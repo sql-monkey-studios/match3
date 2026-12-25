@@ -36,11 +36,11 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 	board.busy = false
 
 
-# How every item that removes or changes candies ends (#468): the settle of a
+# How an item that pops, moves or recolors candies ends (#468): the settle of a
 # cascade wave (gravity, the Blackout sweep, Minefield defuses, refill), the cascade,
 # and only then the banked swaps it earned, before its `_used` signal saves. Items
-# refill under the Drought boss too, unless `refill_held`. `settle` is false while
-# Freeze Frame holds gravity.
+# refill under the Drought boss too, unless `refill_held`. `settle` is false when
+# the board must not move first.
 func _settle_and_cascade(direction: String = "down", settle: bool = true, refill_held: bool = false) -> void:
 	if settle:
 		await board._settle_board(direction, refill_held)
@@ -146,7 +146,7 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		# Glass (#122): blasted shells shatter; shards may hit more supers.
 		if not board._shatter_glass([cell], wave).is_empty():
 			keep_chaining = true
-	# Free Lookahead banks are promoted once at the end of _try_swap (see the
+	# Free Lookahead banks are promoted once, by _promote_free_moves (see the
 	# comment on _free_move_armed_this_swap), not per-wave — a mid-cascade
 	# promotion would duplicate that work since nothing between waves reads
 	# _free_move_armed.
@@ -470,9 +470,11 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 	board.busy = true
 	tile.set_type(board._color_convert_target)
 	board._color_convert_target = -1
-	# Conversion can directly create a match — cascade to resolve it. Nothing was
-	# removed, so the settle must not fill the holes the Drought boss leaves.
-	await _settle_and_cascade("down", true, RunData.current_boss_id == Bosses.BOSS_WAVE)
+	# Conversion can directly create a match — cascade to resolve it. Nothing moved,
+	# so settle first only when the Blackout zone has to take the candy: gravity
+	# would otherwise drop the new match into a Drought hole. No refill there either.
+	var into_zone: bool = tile.type == RunData.blackout_color and cell.y >= board.blackout_defuse_top_row()
+	await _settle_and_cascade("down", into_zone, RunData.current_boss_id == Bosses.BOSS_WAVE)
 	board.busy = false
 	board.color_convert_used.emit()
 

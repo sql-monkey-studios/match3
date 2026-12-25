@@ -197,8 +197,10 @@ func _ready() -> void:
 	board.sticky_candy_used.connect(_on_sticky_candy_used)
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
-	board.joker_wax_used.connect(_on_consumable_used)
-	board.gravity_wedge_used.connect(_on_consumable_used)
+	# These two fire from inside a cascade: only the buttons change. The swap or item
+	# that started it saves or ends the round once it is over (#468).
+	board.joker_wax_used.connect(_refresh_item_buttons)
+	board.gravity_wedge_used.connect(_refresh_item_buttons)
 	board.seed_packet_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
@@ -1258,9 +1260,6 @@ func _use_joker_wax() -> void:
 	if on_match_jokers.is_empty():
 		hint_label.text = "No on-match jokers owned to wax"
 		return
-	# Reuse JokerPicker's show_modal flow but feed on_match jokers only.
-	# JokerPicker filters by can_polish; we need a different filter, so build
-	# our own inline modal using the same CanvasLayer approach.
 	_show_joker_wax_picker(on_match_jokers)
 
 

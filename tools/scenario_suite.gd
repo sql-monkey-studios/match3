@@ -914,6 +914,8 @@ func _run_item_zones() -> Array[String]:
 				if left:
 					break
 	fails.append_array(await _run_blast_zone())
+	fails.append_array(await _run_swap_zone())
+	fails.append_array(await _run_convert_over_hole())
 	RunData.start_new_run()
 	return fails
 
@@ -937,6 +939,54 @@ func _run_blast_zone() -> Array[String]:
 	var fails: Array[String] = []
 	if left:
 		fails.append("blast: the bomb that fell into the zone is still on the board")
+	return fails
+
+
+# A bomb swapped within the zone without a match defuses, and the one above it
+# falls in and defuses too.
+func _run_swap_zone() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	board.deserialize(Scenarios.board_data({"cells": {}, "bombs": {Vector2i(0, top): 9, Vector2i(1, top - 1): 9}}))
+	await tree.process_frame
+	var bomb: Tile = board.grid[1][top - 1]
+	seed(SEED)
+	await board._try_swap(Vector2i(0, top), Vector2i(1, top))
+	await _play_on_idle(board)
+	var left: bool = is_instance_valid(bomb) and board.grid.any(func(col): return col.has(bomb))
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if left:
+		fails.append("swap: the bomb that fell into the zone is still on the board")
+	return fails
+
+
+# Under the Drought boss a hole stays under one candy of the match Color Convert
+# makes: the match still resolves.
+func _run_convert_over_hole() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_WAVE)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	board.deserialize(Scenarios.board_data({"cells": {}}))
+	await tree.process_frame
+	for x in 3:
+		(board.grid[x][3] as Tile).set_type(0 if x < 2 else 1)
+	board.grid[0][4].free()
+	board.grid[0][4] = null
+	var before: int = board.score
+	RunData.consumables.assign(["color_convert"])
+	board._color_convert_target = 0
+	seed(SEED)
+	board._handle_color_convert_click(Vector2i(2, 3))
+	await _play_on_idle(board)
+	var scored: bool = board.score > before
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if not scored:
+		fails.append("color_convert over a hole: the match it made did not score")
 	return fails
 
 

@@ -1,9 +1,9 @@
 extends RefCounted
 class_name JokerPicker
 
-# Modal joker-picker overlay built programmatically. Used by Joker Polish:
-# the player presses the Polish button, this opens with one button per
-# polishable owned joker (excludes the entries listed in RunData.POLISH_EXCLUDED).
+# Modal joker-picker overlay built programmatically: one button per joker.
+# show_modal is Joker Polish (the owned jokers it can polish, not those in
+# RunData.POLISH_EXCLUDED); show_list takes any list, as Joker Wax does.
 # Click a joker → on_pick fires with that joker id. Click outside → cancel.
 
 const PANEL_W: float = 520.0
@@ -63,9 +63,9 @@ static func show_list(parent: Node, heading: String, jokers: Array, on_pick: Cal
 	panel.add_child(title)
 
 	var scroll := ScrollContainer.new()
-	scroll.theme_type_variation = "AeroScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
+	scroll.get_v_scroll_bar().theme_type_variation = "AeroScroll"
 	scroll.position = Vector2(12, HEADER_H)
 	scroll.size = Vector2(PANEL_W - 24, list_h)
 	var rows := VBoxContainer.new()
