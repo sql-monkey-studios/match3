@@ -316,6 +316,12 @@ static func _build_catalog() -> Array:
 			"Matched candies of its printed color score x1.25, matched candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
 			65,  "passive", "uncommon"))
 
+	# Worn Path (#355): cells gain points as candies score on them, for the round
+	# (Board._score_worn_cell). Name, cost and rarity are placeholders.
+	list.append(_make("worn_path",       "Worn Path",
+			"Every candy you score makes its cell worth +1 point more for the rest of the round, up to +5 per cell. Each copy adds the cell's bonus again. The number on a cell is its bonus now.",
+			60,  "passive", "uncommon"))
+
 	# Early jokers (#157): a super candy on the board at round start, one joker per
 	# match shape (Board.STARTING_SUPERS). Names, costs and rarities are placeholders.
 	list.append(_make("early_four", "Early Four",
