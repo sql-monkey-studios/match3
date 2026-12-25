@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.504"
+const VERSION: String = "0.505"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -2182,6 +2182,11 @@ const REMOVED_CONSUMABLE_REFUNDS: Dictionary = {
 }
 
 
+# Voucher ids removed from the catalog, mapped to the price paid, refunded when an old
+# save still owns one. steady_hand lost its only effect in #342 and was retired in #343.
+const REMOVED_VOUCHER_REFUNDS: Dictionary = {"steady_hand": 175}
+
+
 # Pure: drops removed consumable ids from a saved list and totals their refund.
 # Returns {"consumables": Array, "refund": int}. Does not touch RunData state.
 static func strip_removed_consumables(list: Array) -> Dictionary:
@@ -2242,7 +2247,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 7
+const SAVE_VERSION: int = 8
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -2390,9 +2395,20 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 		out.erase("paint_color")
 	if version < 7:
 		# v6 -> v7 (#342): an unbought offer of a voucher that is no longer offered
-		# (Lucky Spawn, Steady Hand) is dropped, so load_game rolls another.
+		# (Lucky Spawn) is dropped, so load_game rolls another.
 		var purchased = out.get("purchased_vouchers", [])
 		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
+			out.erase("ante_voucher_id")
+	if version < 8:
+		# v7 -> v8 (#343): removed vouchers are refunded. One that was this ante's
+		# offer, bought or not, makes room for another (load_game rolls it).
+		var vouchers = out.get("purchased_vouchers", null)
+		if vouchers is Array:
+			for id in REMOVED_VOUCHER_REFUNDS:
+				if vouchers.has(id):
+					vouchers.erase(id)
+					out["gold"] = int(out.get("gold", 0)) + int(REMOVED_VOUCHER_REFUNDS[id])
+		if REMOVED_VOUCHER_REFUNDS.has(str(out.get("ante_voucher_id", ""))):
 			out.erase("ante_voucher_id")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
