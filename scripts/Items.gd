@@ -126,6 +126,16 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	list.append({
+		"id": "tile_freeze",
+		"name": "Tile Freeze",
+		"description": "Arm it, then click a candy to hold it in place for your next 3 swaps. It still matches. Costs no swaps.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "tile_freeze",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
 		"id": "chromatic_bomb",
 		"name": "Chromatic Bomb",
 		"description": "Pick a color. Every tile of that color is destroyed and scored. Costs no swaps.",

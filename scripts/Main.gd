@@ -202,6 +202,7 @@ func _ready() -> void:
 	board.joker_wax_used.connect(_refresh_item_buttons)
 	board.gravity_wedge_used.connect(_refresh_item_buttons)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.tile_freeze_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
 	_build_item_buttons()
@@ -1012,6 +1013,9 @@ func _make_item_rows() -> Array[Dictionary]:
 		{"id": "barrel_roll", "label": "Barrel Roll (%d)", "press": board.arm_barrel_roll,
 			"mid_swap": true, "color": "accent_green",
 			"armed": board.is_barrel_roll_armed, "armed_text": "Barrel Roll Armed!"},
+		{"id": "tile_freeze", "label": "Tile Freeze (%d)", "press": board.arm_tile_freeze,
+			"mid_swap": true, "color": "accent_blue",
+			"armed": board.is_tile_freeze_armed, "armed_text": "Tile Freeze Armed!"},
 		{"id": "chromatic_bomb", "label": "Chromatic Bomb (%d)", "press": _use_chromatic_bomb, "color": "accent_pink"},
 		{"id": "reshuffle", "label": "Re-shuffle (%d)", "press": board.use_reshuffle, "color": "accent_violet"},
 		# A second press before the first placement puts it away again.

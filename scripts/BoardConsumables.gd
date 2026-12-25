@@ -194,19 +194,46 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	board.super_cherry_pick_used.emit()
 
 
+# Tile Freeze (#156): hold the clicked candy in place for Tile.FREEZE_SWAPS spent
+# swaps. An obstacle, a Blackout candy or a frozen one is ignored (stays armed).
+# Losing the last move shuffles at once, before the `_used` signal saves.
+func _handle_tile_freeze_click(cell: Vector2i) -> void:
+	var tile = board.grid[cell.x][cell.y]
+	if tile == null:
+		return
+	var t: Tile = tile as Tile
+	if t.is_stone or t.is_cotton_candy or t.is_bomb or t.is_frozen() or board._is_blackout_tile(t):
+		return
+	board._armed_consumable = ""
+	RunData.consume("tile_freeze")
+	t.set_freeze(Tile.FREEZE_SWAPS)
+	board._resolve_deadlock()
+	board.tile_freeze_used.emit()
+
+
 func _handle_barrel_roll_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null:
 		return
 	# A roll that would push a stone off the board edge (it would be freed with no hit)
 	# is refused and stays armed, like any other invalid target (#116).
-	if _barrel_roll_loses_stone(cell):
+	if _barrel_roll_loses_stone(cell) or _barrel_roll_holds_frozen(cell):
 		return
 	board._armed_consumable = ""
 	RunData.consume("barrel_roll")
 	board.busy = true
 	await _execute_barrel_roll(cell)
 	board.busy = false
+
+
+# True when the 3x3 around `center` holds a frozen candy, which must not move (#156).
+func _barrel_roll_holds_frozen(center: Vector2i) -> bool:
+	for dx in range(-1, 2):
+		for dy in range(-1, 2):
+			var c := Vector2i(center.x + dx, center.y + dy)
+			if board._in_bounds(c) and board._is_frozen_slot(board.grid[c.x][c.y]):
+				return true
+	return false
 
 
 # True when rotating the 3x3 around `center` would drop a stone off the board.
@@ -399,7 +426,7 @@ func _reshuffle_types() -> Array:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone:
+			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone or t.is_frozen():
 				continue
 			eligible.append(Vector2i(x, y))
 	var weights: Array = board._spawn_weights()   # once for the whole re-shuffle (#466)
@@ -600,7 +627,7 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 		return
 	var t: Tile = tile as Tile
 	# Skip non-swappable tiles.
-	if t.is_cotton_candy or t.is_stone:
+	if Board._is_unswappable(t):
 		return
 	if board._swap_anywhere_first_cell == Vector2i(-1, -1):
 		# First click: set the source tile.
