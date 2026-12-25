@@ -11,6 +11,7 @@ const ROW_H: float = 48.0
 const ROW_PAD: float = 6.0
 const HEADER_H: float = 36.0
 const FOOTER_H: float = 12.0
+const MAX_ROWS: int = 12   # a longer list scrolls, so the panel stays on screen (#468)
 
 
 # Build and show the picker. Parent should be a Node in the active scene tree.
@@ -27,6 +28,15 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 			on_cancel.call()
 		return
 
+	show_list(parent, "Polish a joker", polishable, on_pick, on_cancel,
+		func(jid: String) -> String:
+			var jdata: Dictionary = Jokers.by_id(jid)
+			return str(jdata.get("polish_text", jdata.get("description", ""))))
+
+
+# The list itself, one button per joker id; Joker Wax shows its own jokers in it.
+static func show_list(parent: Node, heading: String, jokers: Array, on_pick: Callable,
+		on_cancel: Callable = Callable(), tip_of: Callable = Callable()) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 100
 	parent.add_child(layer)
@@ -36,7 +46,8 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
 	layer.add_child(catcher)
 
-	var panel_h: float = HEADER_H + FOOTER_H + (ROW_H + ROW_PAD) * polishable.size()
+	var list_h: float = (ROW_H + ROW_PAD) * mini(jokers.size(), MAX_ROWS)
+	var panel_h: float = HEADER_H + FOOTER_H + list_h
 	var panel := Panel.new()
 	panel.theme_type_variation = "SheetPanel"
 	panel.size = Vector2(PANEL_W, panel_h)
@@ -46,31 +57,40 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 
 	var title := Label.new()
 	title.theme_type_variation = "HudValue"
-	title.text = "Polish a joker"
+	title.text = heading
 	title.add_theme_font_size_override("font_size", 16)
 	title.position = Vector2(12, 8)
 	panel.add_child(title)
 
-	for i in range(polishable.size()):
-		var jid: String = polishable[i]
-		var jdata: Dictionary = Jokers.by_id(jid)
+	var scroll := ScrollContainer.new()
+	scroll.theme_type_variation = "AeroScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	scroll.position = Vector2(12, HEADER_H)
+	scroll.size = Vector2(PANEL_W - 24, list_h)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", int(ROW_PAD))
+	scroll.add_child(rows)
+
+	for jid: String in jokers:
 		var btn := Button.new()
 		btn.theme_type_variation = "HudButton"
-		btn.size = Vector2(PANEL_W - 24, ROW_H)
-		btn.position = Vector2(12, HEADER_H + i * (ROW_H + ROW_PAD))
-		var label: String = jdata.get("name", jid)
+		btn.custom_minimum_size = Vector2(0, ROW_H)
+		var label: String = Jokers.by_id(jid).get("name", jid)
 		var copies: int = RunData.joker_slots.count(jid)
 		if copies > 1:
 			label = "%s ×%d" % [label, copies]
 		btn.text = label
-		btn.tooltip_text = str(jdata.get("polish_text", jdata.get("description", "")))
+		if tip_of.is_valid():
+			btn.tooltip_text = tip_of.call(jid)
 		btn.add_theme_font_size_override("font_size", 15)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var picked_id: String = jid
 		btn.pressed.connect(func() -> void:
 			layer.queue_free()
 			on_pick.call(picked_id))
-		panel.add_child(btn)
+		rows.add_child(btn)
 
 	catcher.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
