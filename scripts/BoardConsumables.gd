@@ -524,6 +524,36 @@ func arm_color_convert(to_color: int) -> void:
 	board._armed_consumable = "color_convert"
 
 
+# Super Converter (#152): a second press puts it away again.
+func arm_super_converter() -> bool:
+	if board._armed_consumable == "super_converter":
+		board._armed_consumable = ""
+		return false
+	return RunData.super_maker() != "" and board._arm_consumable("super_converter")
+
+
+# Any other target than a plain candy is ignored, so the item stays armed and unspent.
+# The new super is wild: it can finish a match, which then pops at once.
+func _handle_super_converter_click(cell: Vector2i) -> void:
+	var jid: String = RunData.super_maker()
+	if jid == "":
+		board._armed_consumable = ""
+		return
+	var tile = board.grid[cell.x][cell.y]
+	if tile == null or not board._can_become_super(tile as Tile):
+		return
+	board._armed_consumable = ""
+	RunData.consume("super_converter")
+	board.busy = true
+	(tile as Tile).mark_super(BoardMatcher.joker_category_to_shape(Jokers.by_id(jid).category), [jid])
+	Sfx.clink()
+	if board._fx != null:
+		board._fx.sparkle(board._grid_to_pos(cell.x, cell.y))
+	await _settle_and_cascade("down", false)   # nothing moved, as for Color Convert
+	board.busy = false
+	board.super_converter_used.emit()
+
+
 func _handle_sugar_crusher_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null:
