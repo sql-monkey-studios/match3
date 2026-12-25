@@ -118,6 +118,8 @@ func run() -> int:
 		_test_magnet_fires_once_per_swap,
 		_test_shop_offer_tooltip,
 		_test_dynamic_music,
+		_test_wav_music_loops,
+		_test_negative_buffer_slot,
 		_test_scenario_stats_survive_round_end,
 		_test_joker_hud_bonus_slots_wired,
 		_test_boss_banner_clears_joker_row,
@@ -5733,6 +5735,41 @@ func _test_dynamic_music() -> void:
 	mus.on_move_made()
 	mus.end_round()
 	mus.free()
+
+# A .wav stem has no `loop` property: it loops through loop_mode (#468).
+func _test_wav_music_loops() -> void:
+	var music = load("res://scripts/Music.gd")
+	# [format, stereo, data bytes, frames]
+	for spec in [[AudioStreamWAV.FORMAT_8_BITS, false, 1000, 1000], [AudioStreamWAV.FORMAT_16_BITS, true, 4000, 1000]]:
+		var wav := AudioStreamWAV.new()
+		wav.format = spec[0]
+		wav.stereo = spec[1]
+		var data := PackedByteArray()
+		data.resize(spec[2])
+		wav.data = data
+		music.set_looping(wav)
+		_check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0 and wav.loop_end == spec[3],
+				"music: a wav stem of %d bytes loops over its whole length" % spec[2], "mode %d, %d to %d" % [wav.loop_mode, wav.loop_begin, wav.loop_end])
+	var own := AudioStreamWAV.new()
+	own.loop_mode = AudioStreamWAV.LOOP_PINGPONG
+	own.loop_begin = 10
+	own.loop_end = 20
+	music.set_looping(own)
+	_check(own.loop_mode == AudioStreamWAV.LOOP_PINGPONG and own.loop_begin == 10 and own.loop_end == 20, "music: a wav with its own loop points keeps them")
+	for stream in [AudioStreamOggVorbis.new(), AudioStreamMP3.new()]:
+		music.set_looping(stream)
+		_check(stream.loop, "music: a %s stem loops" % stream.get_class())
+
+
+# A version 4 save's Negative Buffer joker took its extra joker slot with it (#468).
+func _test_negative_buffer_slot() -> void:
+	var negative: Dictionary = {"save_version": 4, "joker_slots": ["reckless", "buffer"], "joker_modifiers": {"buffer": {"is_negative": true}}, "bonus_joker_slots": 2.0}
+	var m: Dictionary = RunData._migrate_save(negative)
+	_check(int(m["bonus_joker_slots"]) == 1, "buffer migrate: a Negative Buffer joker's slot goes with it", str(m["bonus_joker_slots"]))
+	_check(int(RunData._migrate_save(m)["bonus_joker_slots"]) == 1 and negative["bonus_joker_slots"] == 2.0, "buffer migrate: once only, input not mutated")
+	var plain: Dictionary = {"save_version": 4, "joker_slots": ["buffer"], "joker_modifiers": {}, "bonus_joker_slots": 1.0}
+	_check(int(RunData._migrate_save(plain)["bonus_joker_slots"]) == 1, "buffer migrate: a plain Buffer joker leaves the slots alone")
+
 
 # --- Boss modifier pop-up is solid and times out (#322) ----------------------
 
