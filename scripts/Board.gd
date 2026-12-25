@@ -1933,11 +1933,15 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			_refresh_jelly_overlay()
 		# Jelly Farmer (#127): lay after the peel so a fresh layer survives this wave.
 		_jelly_farmer_lay(wave)
-		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
+		# Seeds: one watering for this wave (#111); a hatch explosion pops here. It
+		# spares what this match leaves behind: its super candies and Spark wildcards (#476).
 		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave), spawn_plan)
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
-			await _pop_matches(_seed_blast, {})
+			var _blast_keep: Dictionary = spawn_plan.duplicate()
+			for sc in spark_cells:
+				_blast_keep[sc] = true
+			await _pop_matches(_seed_blast, _blast_keep)
 		# Spreading Cotton Candy boss: drain queued spreads now, after every removal
 		# of this wave (a hatch blast included). Gated on
 		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
