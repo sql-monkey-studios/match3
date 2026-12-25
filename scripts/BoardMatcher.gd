@@ -242,11 +242,11 @@ static func find_potential_swap_match_cells(grid: Array) -> Dictionary:
 	var h: int = grid[0].size() if w > 0 else 0
 	for x in range(w):
 		for y in range(h):
-			if not _is_matchable(grid[x][y]):
+			if not _is_swappable(grid[x][y]):
 				continue
-			if x + 1 < w and _is_matchable(grid[x + 1][y]):
+			if x + 1 < w and _is_swappable(grid[x + 1][y]):
 				_collect_swap_matches(grid, x, y, x + 1, y, out)
-			if y + 1 < h and _is_matchable(grid[x][y + 1]):
+			if y + 1 < h and _is_swappable(grid[x][y + 1]):
 				_collect_swap_matches(grid, x, y, x, y + 1, out)
 	return out
 
@@ -279,11 +279,11 @@ static func find_best_swap(grid: Array) -> Dictionary:
 	var h: int = grid[0].size() if w > 0 else 0
 	for x in range(w):
 		for y in range(h):
-			if not _is_matchable(grid[x][y]):
+			if not _is_swappable(grid[x][y]):
 				continue
-			if x + 1 < w and _is_matchable(grid[x + 1][y]):
+			if x + 1 < w and _is_swappable(grid[x + 1][y]):
 				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x + 1, y))
-			if y + 1 < h and _is_matchable(grid[x][y + 1]):
+			if y + 1 < h and _is_swappable(grid[x][y + 1]):
 				best = _better_swap(best, grid, Vector2i(x, y), Vector2i(x, y + 1))
 	return best
 
@@ -297,11 +297,11 @@ static func find_only_swap(grid: Array) -> Dictionary:
 	var h: int = grid[0].size() if w > 0 else 0
 	for x in range(w):
 		for y in range(h):
-			if not _is_matchable(grid[x][y]):
+			if not _is_swappable(grid[x][y]):
 				continue
 			for d in [Vector2i(1, 0), Vector2i(0, 1)]:
 				var b: Vector2i = Vector2i(x, y) + d
-				if b.x >= w or b.y >= h or not _is_matchable(grid[b.x][b.y]):
+				if b.x >= w or b.y >= h or not _is_swappable(grid[b.x][b.y]):
 					continue
 				var one: Dictionary = _better_swap({}, grid, Vector2i(x, y), b)
 				if one.is_empty():
@@ -349,12 +349,13 @@ static func has_valid_move(grid: Array) -> bool:
 		types.append(col)
 	for x in range(w):
 		for y in range(h):
-			if types[x][y] == NO_COLOR:
-				continue  # obstacle or empty — not swappable
-			if x + 1 < w and types[x + 1][y] != NO_COLOR:
+			# Obstacle or empty, or a frozen candy (#156: it matches but never moves).
+			if types[x][y] == NO_COLOR or not _is_swappable(grid[x][y]):
+				continue
+			if x + 1 < w and types[x + 1][y] != NO_COLOR and _is_swappable(grid[x + 1][y]):
 				if _swap_creates_match(types, x, y, x + 1, y):
 					return true
-			if y + 1 < h and types[x][y + 1] != NO_COLOR:
+			if y + 1 < h and types[x][y + 1] != NO_COLOR and _is_swappable(grid[x][y + 1]):
 				if _swap_creates_match(types, x, y, x, y + 1):
 					return true
 	return false
@@ -380,6 +381,11 @@ static func joker_category_to_shape(category: String) -> String:
 
 
 # --- Internal helpers -------------------------------------------------------
+
+# Matchable and free to move. A frozen candy (#156) is matchable only.
+static func _is_swappable(tile) -> bool:
+	return _is_matchable(tile) and not (tile as Tile).is_frozen()
+
 
 # True when a tile exists and is eligible for match detection.
 # Cotton candy tiles and the active blackout color are never part of match groups.

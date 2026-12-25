@@ -126,6 +126,16 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	list.append({
+		"id": "tile_freeze",
+		"name": "Tile Freeze",
+		"description": "Arm it, then click a candy to hold it in place for your next 3 swaps. It still matches. Costs no swaps.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "tile_freeze",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
 		"id": "chromatic_bomb",
 		"name": "Chromatic Bomb",
 		"description": "Pick a color. Every tile of that color is destroyed and scored. Costs no swaps.",
@@ -180,8 +190,6 @@ static func _build_catalog() -> Array:
 	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
 	# --- Austin's content pack: items ---
 	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI (#155).
-	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
-	# logic (#156).
 	list.append({
 		"id": "detonator",
 		"name": "Detonator",
