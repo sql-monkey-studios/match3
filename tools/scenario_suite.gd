@@ -280,6 +280,7 @@ func run() -> int:
 		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
 		_report("item_buttons", "Item buttons keep their texts, and the round screen never shows old values (#462)", await _run_item_buttons())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
+		_report("challenge_reroll", "Foresight Permit redraws the challenge cards once; reopening the intro keeps them (#142)", await _run_challenge_reroll())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
 		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
@@ -2254,6 +2255,90 @@ func _run_call_hooks() -> Array[String]:
 	shop.queue_free()
 	await tree.process_frame
 	FeedbackOverlay.use_call_link(CallLink.new())
+	return fails
+
+
+# --- challenge_reroll (#142) ---------------------------------------------------
+# Foresight Permit on the real intro, with one challenge card and with two.
+
+func _run_challenge_reroll() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 2})
+	var plain: Node = await _open_intro()
+	if plain._reroll_btn != null:
+		fails.append("a reroll button without the voucher")
+	plain.free()
+	for vouchers in [["foresight_permit"], ["foresight_permit", "branching_path"]]:
+		Scenarios.apply_setup({"round": 2})
+		RunData.purchased_vouchers = vouchers.duplicate()
+		RunData.animation_speed_multiplier = 0.01
+		var intro: Node = await _open_intro()
+		var button: Button = intro._reroll_btn
+		var rect: Rect2 = button.get_global_rect()
+		if button.disabled or button.get_minimum_size().x > button.size.x or not Rect2(0, 0, 1280, 800).encloses(rect):
+			fails.append("%s: the reroll button is off, too narrow or off the screen: %s" % [vouchers, rect])
+		for other in [intro.score_card, intro.alt_card, intro._alt_card2, FeedbackOverlay._button]:
+			if other != null and rect.intersects(other.get_global_rect()):
+				fails.append("%s: the reroll button covers %s" % [vouchers, other.name])
+		var before: Array = RunData.challenge_offers.duplicate(true)
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		await tree.process_frame
+		var after: Array = RunData.challenge_offers.duplicate(true)
+		for o in after:
+			if before.any(func(b: Dictionary) -> bool: return b["type"] == o["type"]):
+				fails.append("%s: %s is still on offer after the reroll" % [vouchers, o["type"]])
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		if not button.disabled or RunData.challenge_offers != after:
+			fails.append("%s: a second reroll in the round" % [vouchers])
+		intro.free()
+		intro = await _open_intro()
+		if RunData.challenge_offers != after or not intro._reroll_btn.disabled:
+			fails.append("%s: reopening the intro changed the cards or gave the reroll back" % [vouchers])
+		fails.append_array(_intro_card_faults(intro))
+		# Taking the last card starts that challenge.
+		var card: Panel = intro.alt_card if intro._alt_card2 == null else intro._alt_card2
+		var screen: Node = await _screen_after(intro, func() -> void: _tier_buttons(card)[0].pressed.emit())
+		if screen == null:
+			fails.append("%s: taking the challenge opened no screen" % [vouchers])
+			continue
+		while screen._joker_hud == null:
+			await tree.process_frame
+		await _play_on_idle(screen.board)
+		if RunData.challenge_type != after[-1]["type"]:
+			fails.append("%s: took %s, playing '%s'" % [vouchers, after[-1]["type"], RunData.challenge_type])
+		tree.current_scene = null
+		screen.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+func _open_intro() -> Node:
+	var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+	tree.root.add_child(intro)
+	await tree.process_frame
+	return intro
+
+
+func _tier_buttons(card: Panel) -> Array:
+	return card.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.visible)
+
+
+# Each challenge card must show its own offer: the title and three tier buttons.
+func _intro_card_faults(intro: Node) -> Array[String]:
+	var fails: Array[String] = []
+	var cards: Array = [intro.alt_card] if intro._alt_card2 == null else [intro.alt_card, intro._alt_card2]
+	for i in range(cards.size()):
+		var offer: Dictionary = RunData.challenge_offers[i]
+		var title: String = str(RunData.win_card_texts(offer["type"], offer["color"])["name"]).trim_prefix("[center]").trim_suffix("[/center]")
+		if not (cards[i].get_node("NameLabel") as RichTextLabel).text.contains(title):
+			fails.append("card %d does not name its offer %s" % [i + 1, offer["type"]])
+		var goals: Array = _tier_buttons(cards[i]).map(func(b: Button) -> String: return b.text.get_slice("\n", 1))
+		var want: Array = [1, 2, 3].map(func(t: int) -> String: return RunData.challenge_goal_text(offer["type"], t, offer["color"]))
+		if goals != want:
+			fails.append("card %d tier buttons say %s, want %s" % [i + 1, goals, want])
 	return fails
 
 

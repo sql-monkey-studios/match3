@@ -1341,7 +1341,7 @@ func _consume_pending_win_condition() -> void:
 		# overrides for Minefield / Jelly / Spreading CC. Without this, last round's
 		# win_condition_type + progress carries into the boss round (instant win).
 		# Win conditions pack — May 14 2026: include the new alts, but exclude
-		# Rainbow when a Blackout-type boss is active (same rule as roll_alt_offer).
+		# Rainbow when a Blackout-type boss is active (same rule as eligible_alt_pool).
 		# Post-PR: Cascade Score added as the friendlier always-available alt;
 		# Wave Score gated to ante 4+ to keep boss rounds achievable early.
 		# Pool = Score + the shared eligible alt pool (RunData.eligible_alt_pool
