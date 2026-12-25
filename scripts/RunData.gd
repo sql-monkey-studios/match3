@@ -268,16 +268,41 @@ static func can_polish(joker_id: String) -> bool:
 
 # --- Second copies (#285, tkneeland/match3:D65) --------------------------------
 # The shop also offers jokers the player owns, for more, when another copy adds
-# something. Left out: everything Polish and Mirror can't double, and the jokers
-# below, whose effect ignores copies.
-const IGNORES_COPIES: Array = ["gardener"]
+# something. Never: everything Polish and Mirror can't double. Below: jokers that
+# stop improving, and the most copies that still help. Gardener ignores copies.
+# Footprint supers get their extra cells once, however many copies fire. Three
+# Score Nukes fill the wave's joker bonus (BoardScorer.JOKER_MULT_BONUS_CAP).
+# tests/suite.gd fires every super joker's effect and fails if this is out of date.
+const MAX_USEFUL_COPIES: Dictionary = {
+	"gardener": 1,
+	"row_clearer": 2, "column_clearer": 2, "full_cross": 2, "area_bomb": 2,
+	"demolisher": 2, "color_sweep": 2, "void": 2, "gravity_flip": 2,
+	"score_nuke": 3,
+}
 # Each copy already owned multiplies the price by this.
 const JOKER_COPY_PRICE_GROWTH: float = 1.5  # @balance
 
 
-# Does a second real copy of this joker add something?
+# Can more than one copy of this joker ever help?
 static func can_stack(joker_id: String) -> bool:
-	return can_polish(joker_id) and not IGNORES_COPIES.has(joker_id)
+	return can_polish(joker_id) and int(MAX_USEFUL_COPIES.get(joker_id, 2)) > 1
+
+
+# Would one more copy add something to the jokers owned now? Mirrors aimed at it
+# count as copies; Joker Polish does not, it ends with the round.
+func copy_adds(joker_id: String) -> bool:
+	if not can_stack(joker_id):
+		return false
+	var live: int = active_jokers().count(joker_id)
+	if MAX_USEFUL_COPIES.has(joker_id) and live >= int(MAX_USEFUL_COPIES[joker_id]):
+		return false
+	match joker_id:
+		"grizzled":   # nothing left once the copies owned reach its cap; the round to come counts
+			return BoardScorer.grizzled_factor(round_number + 1, live) < BoardScorer.GRIZZLED_MULT_CAP
+		"lone_wolf":   # each copy is one more "other joker" to the rest
+			var now: float = live * BoardScorer.lone_wolf_bonus(joker_slots.size() - 1)
+			return (live + 1) * BoardScorer.lone_wolf_bonus(joker_slots.size()) > now + 0.001
+	return true
 
 
 # May the shop offer this joker now? Never a second copy of a Negative one:
@@ -285,7 +310,7 @@ static func can_stack(joker_id: String) -> bool:
 func can_offer_joker(joker_id: String) -> bool:
 	if not joker_slots.has(joker_id):
 		return true
-	return can_stack(joker_id) and not is_joker_negative(joker_id)
+	return copy_adds(joker_id) and not is_joker_negative(joker_id)
 
 
 # The price of a joker offer that costs `base` for a first copy. Counts the slots

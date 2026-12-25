@@ -131,7 +131,9 @@ func _ready() -> void:
 		JokerHud.LAYOUT_ROW_CENTERED, JokerHud.PREFER_BELOW,
 	)
 	_joker_hud.set_on_sold(_on_joker_sold)
-	_joker_hud.set_on_reordered(_save_shop_state)   # drag-to-reorder (#139)
+	_joker_hud.set_on_reordered(func() -> void:   # drag-to-reorder (#139)
+		_save_shop_state()
+		_refresh_all())   # a moved Mirror can change what another copy adds (#285)
 	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	var padded: bool = false
@@ -715,7 +717,9 @@ static func offer_tooltip(offer: Dictionary) -> String:
 		text += "\n\nNegative: +1 joker slot"
 	var owned: int = RunData.joker_slots.count(offer.id)
 	if owned > 0:
-		text += "\n\nYou own %d. Another copy works on top of it, but costs more." % owned
+		# The row can change with the offer on display (a Mirror moved, a joker bought).
+		text += "\n\nYou own %d. %s" % [owned, "Another copy works on top of it, but costs more." if RunData.copy_adds(offer.id) \
+				else "With your jokers as they are now, another copy adds nothing."]
 	return text
 
 
