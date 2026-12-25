@@ -71,7 +71,7 @@ for an approved exception with the attempted command and reason.
   interactions (Reckless, Free Lookahead, Mult Lock, Stonks, same-category
   jokers, boss modifiers) and the result is in the PR body.
 - **Docs in sync:** every PR runs `/wrapup` first (changelog fragment, idea issues,
-  CLAUDE.md, README catalog stats; `RunData.VERSION` is stamped at ship time).
+  CLAUDE.md, README catalog stats; `RunData.VERSION` is set at build time, not in the PR).
 - **Web safety:** no glyph above U+00FF in user-facing text (except the bundled coin, `CoinGlyph.CHAR`) (CLAUDE.md, candy
   icons note).
 <!-- atlas-v3:testing:end -->
