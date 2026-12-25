@@ -107,6 +107,7 @@ func run() -> int:
 		_test_printed_colors,
 		_test_devotion,
 		_test_spark_touch,
+		_test_blackout_wildcard_survives,
 		_test_tooltip_wrap,
 		_test_shuffle_no_ready_match,
 		_test_shuffle_weights_passed_down,
@@ -419,6 +420,35 @@ func _test_spark_touch() -> void:
 	b._dispatch_relays([{"cells": [Vector2i(0, 0)], "anchor": Vector2i(0, 0)}], wave)
 	_check(int(wave.bonus_chips) == 4, "spark touch: Relay still fires it on a match")
 	b.free()
+
+
+# A wildcard (or super) that carries the Blackout color is not Blackout candy:
+# the defuse-zone sweep must leave it alone (#460). A plain Blackout candy in
+# the same zone still pops, so the sweep itself is confirmed to run.
+func _test_blackout_wildcard_survives() -> void:
+	var saved_color: int = RunData.blackout_color
+	RunData.blackout_color = 2
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	var bottom: int = Board.GRID_HEIGHT - 1
+	var wild: Tile = b.grid[0][bottom] as Tile
+	wild.type = 2
+	wild.set_wildcard(true)
+	var sup: Tile = b.grid[1][bottom] as Tile
+	sup.type = 2
+	sup.mark_super(BoardMatcher.SHAPE_4, [])
+	var plain: Tile = b.grid[2][bottom] as Tile
+	plain.type = 2
+	plain.set_wildcard(false)
+	b._pop_blackout_bottom_row(true)
+	_check(b.grid[0][bottom] != null and (b.grid[0][bottom] as Tile).is_wildcard, "blackout wildcard: a wildcard on Blackout color survives the zone sweep")
+	_check(b.grid[1][bottom] != null and (b.grid[1][bottom] as Tile).is_super, "blackout wildcard: a super on Blackout color survives the zone sweep")
+	_check(b.grid[2][bottom] == null or (b.grid[2][bottom] as Tile).type != 2, "blackout wildcard: a plain Blackout candy in the zone is still swept")
+	b.free()
+	RunData.blackout_color = saved_color
 
 
 # --- Boss ante hover tooltip (#326) -----------------------------------------
