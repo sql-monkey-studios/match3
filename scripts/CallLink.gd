@@ -167,34 +167,41 @@ static func build_body(version: String, player: String, sent_at: int, events: Ar
 	return body_text(version, player, sent_at, events)
 
 
-# What to do with the hub's answer to a batch.
-#   {action: "ok"|"wait"|"backoff"|"drop"|"not_found"|"ended"|"full"|"refused",
-#    wait_s: int, text: String}
-# `retry_after` is already parsed (retry_after_seconds), `accepted` is the hub's
-# count or -1 when unreadable, `confirmed` says an earlier batch already got a 2xx,
-# `is_join` says this batch held the join event.
-static func decide(result: int, code: int, retry_after: int, accepted: int, confirmed: bool, is_join: bool) -> Dictionary:
-	if result != HTTPRequest.RESULT_SUCCESS:
+# The part of the answer rules every hub upload shares (CallScreen's too, #473):
+#   {action: "ok"|"wait"|"backoff"|"drop", wait_s: int, text: ""}
+# `retry_after` is already parsed (retry_after_seconds).
+static func decide_common(result: int, code: int, retry_after: int) -> Dictionary:
+	if result != HTTPRequest.RESULT_SUCCESS or code >= 500:
 		return {"action": "backoff", "wait_s": 0, "text": ""}
 	if code >= 200 and code < 300:
-		if is_join and accepted == 0:
-			return {"action": "full", "wait_s": 0, "text": TEXT_FULL}
 		return {"action": "ok", "wait_s": 0, "text": ""}
-	if code == 404:
-		if confirmed:
-			return {"action": "ended", "wait_s": 0, "text": TEXT_ENDED}
-		return {"action": "not_found", "wait_s": 0, "text": TEXT_NOT_FOUND}
-	if code == 410:
-		return {"action": "ended", "wait_s": 0, "text": TEXT_ENDED}
 	if code == 429:
 		return {"action": "wait", "wait_s": retry_after, "text": ""}
-	if code >= 500:
-		return {"action": "backoff", "wait_s": 0, "text": ""}
-	# 400, 413 and anything else: the batch is bad. On the join batch a 400 means
-	# the hub refused us (e.g. the device clock is over 12 hours off).
+	# 400, 413 and anything else: what we sent is bad, so sending it again won't help.
+	return {"action": "drop", "wait_s": 0, "text": ""}
+
+
+# What to do with the hub's answer to a batch: the shared rules, and what is
+# special about a batch.
+#   {action: "ok"|"wait"|"backoff"|"drop"|"not_found"|"ended"|"full"|"refused",
+#    wait_s: int, text: String}
+# `accepted` is the hub's count or -1 when unreadable, `confirmed` says an earlier
+# batch already got a 2xx, `is_join` says this batch held the join event.
+static func decide(result: int, code: int, retry_after: int, accepted: int, confirmed: bool, is_join: bool) -> Dictionary:
+	var common: Dictionary = decide_common(result, code, retry_after)
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return common
+	if common.action == "ok" and is_join and accepted == 0:
+		return {"action": "full", "wait_s": 0, "text": TEXT_FULL}
+	if code == 404 and not confirmed:
+		return {"action": "not_found", "wait_s": 0, "text": TEXT_NOT_FOUND}
+	if code == 404 or code == 410:
+		return {"action": "ended", "wait_s": 0, "text": TEXT_ENDED}
+	# On the join batch a 400 means the hub refused us (e.g. the device clock is
+	# over 12 hours off).
 	if is_join and code == 400:
 		return {"action": "refused", "wait_s": 0, "text": TEXT_REFUSED}
-	return {"action": "drop", "wait_s": 0, "text": ""}
+	return common
 
 
 static func backoff_seconds(step: int) -> int:

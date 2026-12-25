@@ -26,12 +26,9 @@ const MAX_SEQ: int = 999
 # The shim's buffer cap (pinned against the JS literal in the suite) and the total.
 const MAX_BUFFER: int = 2
 const MAX_WAITING: int = 3
-# The hub refuses an `at` more than 10 minutes behind sentAt; drop ours at 9.
-const MAX_AGE_MS: int = 9 * 60 * 1000
+const MAX_AGE_MS: int = CallLink.MAX_AGE_MS
 # A segment still failing 2 minutes after its first try is dropped.
 const RETRY_WINDOW_MS: int = 2 * 60 * 1000
-const BACKOFF_SECONDS: Array = [5, 10, 20, 40, 60]
-const DEFAULT_RETRY_AFTER_S: int = 10
 const REQUEST_TIMEOUT_S: float = 90.0
 const TICK_INTERVAL_S: float = 1.0
 const DEFAULT_SEG_MS: int = 60000
@@ -214,28 +211,20 @@ static func segment_ok(meta: Dictionary, size: int) -> bool:
 	return true
 
 
-# What to do with the hub's answer.
+# What to do with the hub's answer: CallLink's shared rules, and what is special
+# about a segment.
 #   {action: "ok"|"stop"|"full"|"drop"|"wait"|"backoff", wait_s: int, text: String}
-# `retry_after` is already parsed (retry_after_seconds).
 static func decide(result: int, code: int, retry_after: int) -> Dictionary:
-	if result != HTTPRequest.RESULT_SUCCESS:
-		return {"action": "backoff", "wait_s": 0, "text": ""}
-	if code >= 200 and code < 300:
-		return {"action": "ok", "wait_s": 0, "text": ""}
-	if code == 404 or code == 410:
-		return {"action": "stop", "wait_s": 0, "text": TEXT_ENDED}
-	if code == 507:
-		return {"action": "full", "wait_s": 0, "text": TEXT_FULL}
-	if code == 429:
-		return {"action": "wait", "wait_s": retry_after, "text": ""}
-	if code >= 500:
-		return {"action": "backoff", "wait_s": 0, "text": ""}
-	# 400, 411, 413 and any other 4xx: the segment is bad.
-	return {"action": "drop", "wait_s": 0, "text": ""}
+	if result == HTTPRequest.RESULT_SUCCESS:
+		if code == 404 or code == 410:
+			return {"action": "stop", "wait_s": 0, "text": TEXT_ENDED}
+		if code == 507:
+			return {"action": "full", "wait_s": 0, "text": TEXT_FULL}
+	return CallLink.decide_common(result, code, retry_after)
 
 
 static func backoff_seconds(step: int) -> int:
-	return int(BACKOFF_SECONDS[clampi(step, 0, BACKOFF_SECONDS.size() - 1)])
+	return CallLink.backoff_seconds(step)
 
 
 static func retry_after_seconds(headers: PackedStringArray) -> int:
@@ -480,7 +469,7 @@ func _send_held(now: int) -> void:
 	var err: int = _send(url, headers, _held.body)
 	if err != OK:
 		_log(meta, 0, "backoff")
-		_apply(decide(HTTPRequest.RESULT_CANT_CONNECT, 0, DEFAULT_RETRY_AFTER_S))
+		_apply(decide(HTTPRequest.RESULT_CANT_CONNECT, 0, CallLink.DEFAULT_RETRY_AFTER_S))
 
 
 func _apply(d: Dictionary) -> void:
