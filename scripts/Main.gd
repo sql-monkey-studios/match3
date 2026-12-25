@@ -550,8 +550,7 @@ func _end_round(won: bool) -> void:
 			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
 			RunData.add_gold(cc_gold)
 		# Orchard Keeper (#114): 3 gold per seed hatched this run, per copy.
-		var orchard_copies: int = RunData.count_joker_copies("orchard_keeper")
-		var orchard_gold: int = int(float(RunData.orchard_keeper_pay(RunData.orchard_hatches, orchard_copies)) * RunData.gold_gain_multiplier())
+		var orchard_gold: int = RunData.orchard_keeper_gold()
 		if orchard_gold > 0:
 			RunData.add_gold(orchard_gold)
 		var interest_cap: int = RunData.effective_interest_cap()

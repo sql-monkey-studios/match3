@@ -486,19 +486,23 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	return t
 
 
-# Spawn-Tilt-aware tile-type picker. With no Spawn Tilt items owned, falls back
-# to uniform `randi() % NUM_TYPES`. Each Spawn Tilt copy on a color adds 0.05
-# to that color's relative weight (base 1.0). Stacks unlimited.
-# Used by initial board fill (_random_type_avoid_match) and post-cascade refill.
-func _weighted_random_type() -> int:
+# Each color's relative spawn weight: 1.0, plus 0.05 per Spawn Tilt copy on it.
+# Stacks unlimited. Counting the copies is slow with many items, so a shuffle
+# does it once and hands the result down as `weights` (#466).
+func _spawn_weights() -> Array:
 	var weights: Array = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-	var any_tilted: bool = false
 	for i in range(NUM_TYPES):
-		var copies: int = RunData.spawn_tilt_copies(i)
-		if copies > 0:
-			weights[i] += 0.05 * float(copies)
-			any_tilted = true
-	if not any_tilted:
+		weights[i] += 0.05 * float(RunData.spawn_tilt_copies(i))
+	return weights
+
+
+# Spawn-Tilt-aware tile-type picker. With no Spawn Tilt items owned, falls back
+# to uniform `randi() % NUM_TYPES`.
+# Used by initial board fill (_random_type_avoid_match) and post-cascade refill.
+func _weighted_random_type(weights: Array = []) -> int:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	if weights.max() == 1.0:
 		return randi() % NUM_TYPES
 	var total: float = 0.0
 	for w in weights:
@@ -513,10 +517,12 @@ func _weighted_random_type() -> int:
 
 
 # A color for a shuffled candy: respects Spawn Tilt, never the Blackout color (#385).
-func _shuffle_type() -> int:
-	var t: int = _weighted_random_type()
+func _shuffle_type(weights: Array = []) -> int:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	var t: int = _weighted_random_type(weights)
 	while t == RunData.blackout_color:
-		t = _weighted_random_type()
+		t = _weighted_random_type(weights)
 	return t
 
 
@@ -1058,8 +1064,9 @@ func spawn_cotton_candy_tiles() -> void:
 			var tile = grid[x][y]
 			if tile != null and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				normal_tiles.append(tile)
-	if not _shuffle_types(normal_tiles):
-		_seed_or_crumble()
+	var weights: Array = _spawn_weights()
+	if not _shuffle_types(normal_tiles, weights):
+		_seed_or_crumble(weights)
 	_strip_blackout_glass()
 
 
@@ -4550,9 +4557,11 @@ func recheck_deadlock() -> void:
 
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
-func _resolve_deadlock() -> void:
+func _resolve_deadlock(weights: Array = []) -> void:
 	if BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty():
 		return
+	if weights.is_empty():
+		weights = _spawn_weights()
 	# Collect all tile nodes in a flat list, shuffle their types.
 	var tiles: Array = []
 	for x in range(GRID_WIDTH):
@@ -4561,20 +4570,22 @@ func _resolve_deadlock() -> void:
 				tiles.append(grid[x][y])
 	# If every attempt fails (pathological RNG), force a seed: three same-type
 	# tiles one swap from a match. Prevents a soft-lock where the player can't move.
-	if not _shuffle_types(tiles):
+	if not _shuffle_types(tiles, weights):
 		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % SHUFFLE_ATTEMPTS)
-		_seed_or_crumble()
+		_seed_or_crumble(weights)
 	_strip_blackout_glass()
 	board_shuffled.emit()
 
 
 # Give `tiles` random types until the board has a valid move and no finished match
 # (#382). Normally the first attempt does. False when every attempt failed.
-func _shuffle_types(tiles: Array) -> bool:
+func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
 	for attempt in range(SHUFFLE_ATTEMPTS):
 		for t in tiles:
-			(t as Tile).set_type(_shuffle_type())
-		if _break_ready_matches() and BoardMatcher.has_valid_move(grid):
+			(t as Tile).set_type(_shuffle_type(weights))
+		if _break_ready_matches([], weights) and BoardMatcher.has_valid_move(grid):
 			return true
 	return false
 
@@ -4583,14 +4594,16 @@ func _shuffle_types(tiles: Array) -> bool:
 # never shows a match that sits there unpopped (#382). `keep` lists cells to leave
 # alone. Wildcards and supers have no type of their own to change, so a match made
 # only of them and `keep` stays: returns false.
-func _break_ready_matches(keep: Array = []) -> bool:
+func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
 	for i in range(SHUFFLE_ATTEMPTS):
 		var matched: Array = BoardMatcher.find_all_matches(grid)
 		var rolled: bool = false
 		for cell in matched:
 			var t: Tile = grid[cell.x][cell.y] as Tile
 			if not t.is_wildcard and not keep.has(cell):
-				t.set_type(_shuffle_type())
+				t.set_type(_shuffle_type(weights))
 				rolled = true
 		if not rolled:
 			return matched.is_empty()
@@ -4610,34 +4623,38 @@ func _break_ready_matches(keep: Array = []) -> bool:
 # 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
 # but if a future code path leaves a null at one of the seed cells, set_type
 # on null would crash.
-func _seed_guaranteed_match() -> bool:
+func _seed_guaranteed_match(weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
 	for y in range(GRID_HEIGHT):
 		for x in range(GRID_WIDTH):
 			for vertical in [false, true]:
 				var cells: Array = _seed_window(x, y, vertical)
 				if cells.is_empty():
 					continue
-				var t: int = _shuffle_type()   # the Blackout color would leave no move
+				var t: int = _shuffle_type(weights)   # the Blackout color would leave no move
 				# A different type for the odd cell so the seed doesn't create an
 				# immediate 3-in-a-row (which would resolve before the player moves).
-				var other: int = _shuffle_type()
+				var other: int = _shuffle_type(weights)
 				while other == t:
-					other = _shuffle_type()
+					other = _shuffle_type(weights)
 				_ensure_tile_at(cells[0]).set_type(t)
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
 				_ensure_tile_at(cells[3]).set_type(t)
-				if _break_ready_matches(cells):
+				if _break_ready_matches(cells, weights):
 					return true
 	return false
 
 
 # Seed a guaranteed match; when stones leave no room for a clean 4-cell seed anywhere,
 # crumble them first so the board can never soft-lock (#116).
-func _seed_or_crumble() -> void:
-	if not _seed_guaranteed_match():
-		_crumble_all_stones()
-		_seed_guaranteed_match()
+func _seed_or_crumble(weights: Array = []) -> void:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	if not _seed_guaranteed_match(weights):
+		_crumble_all_stones(weights)
+		_seed_guaranteed_match(weights)
 
 
 # The four cells of a seed window anchored at (x, y), or [] when it does not fit or a
@@ -4662,14 +4679,14 @@ func _seed_window(x: int, y: int, vertical: bool) -> Array:
 
 # Last resort for a board no seed fits: turn every stone into a plain candy in place.
 # Emits stone_broken so listeners count them. Used only by _resolve_deadlock.
-func _crumble_all_stones() -> void:
+func _crumble_all_stones(weights: Array = []) -> void:
 	var n: int = 0
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
 			if tile != null and (tile as Tile).is_stone:
 				(tile as Tile).set_stone(false)
-				(tile as Tile).set_type(_shuffle_type())
+				(tile as Tile).set_type(_shuffle_type(weights))
 				n += 1
 	if n > 0:
 		stone_broken.emit(n)

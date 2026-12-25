@@ -38,6 +38,11 @@ fails. The suite lives in `tests/suite.gd` and is loaded at runtime by
 `tests/run.gd`, because autoload names are not compile-time identifiers while
 a `-s` script is being compiled.
 
+`run()` puts `RunData` back after every test, so a test sets what it needs and
+saves or restores nothing of `RunData` afterwards. A test that writes the save
+file calls `_back_up_save(path)` first (and writes only if it returns true),
+then `_restore_save(path)`.
+
 `verified` means the command ran successfully here. `manual` means a human or
 agent performs and reports it. `unavailable` is an explicit gap.
 
