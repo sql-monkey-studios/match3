@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.507"
+const VERSION: String = "0.508"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -1481,7 +1481,7 @@ func stats_new() -> Dictionary:
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0, "quarry_stones": 0, "glass_spawned": 0,
+		"charged_spawned": 0, "charged_start": 0, "starting_supers": 0, "stones_spawned": 0, "quarry_stones": 0, "glass_spawned": 0,
 		"upgrade_glass": 0, "upgrade_seeds": 0, "stone_double_hits": 0,
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
