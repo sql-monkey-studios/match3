@@ -848,11 +848,22 @@ func _test_round_rule() -> void:
 	_check(got == [false, true, false, false, true, false], "ante rounds: only round 2 of an ante has a challenge", str(got))
 
 
-# Its only effect went with the repeat-pick rise (#342); #343 retires the entry.
+# Its only effect went with the repeat-pick rise (#342), so it was removed (#343).
+# Loading a save that has it: _test_ante_round_saves.
 func _test_steady_hand_retired() -> void:
-	var offered: bool = Vouchers.available([]).any(func(v) -> bool: return v.id == "steady_hand")
-	_check(not offered, "steady hand: no longer offered (#342)")
-	_check(not Vouchers.by_id("steady_hand").is_empty(), "steady hand: still in the catalog for saves that own it")
+	for id in RunData.REMOVED_VOUCHER_REFUNDS:
+		_check(Vouchers.by_id(id).is_empty(), "%s: gone from the voucher catalog" % id)
+	var owner: Dictionary = {"save_version": 7, "gold": 40, "ante_voucher_id": "pawn_shop",
+			"purchased_vouchers": ["pawn_shop", "steady_hand", "endowment"]}
+	var m: Dictionary = RunData._migrate_save(owner)
+	_check(m["purchased_vouchers"] == ["pawn_shop", "endowment"] and m["gold"] == 215, "steady hand: an owner gets the 175 back and keeps the rest", str(m))
+	_check(m["ante_voucher_id"] == "pawn_shop", "steady hand: another voucher on offer stays", str(m))
+	_check(owner["gold"] == 40 and owner["purchased_vouchers"].size() == 3, "steady hand: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "steady hand: refunded only once")
+	var other: Dictionary = RunData._migrate_save({"save_version": 7, "gold": 40, "ante_voucher_id": "", "purchased_vouchers": ["pawn_shop"]})
+	_check(other["gold"] == 40 and other["ante_voucher_id"] == "", "steady hand: a save without it gets no gold and no new offer", str(other))
+	var bare: Dictionary = RunData._migrate_save({"save_version": 7})
+	_check(bare == {"save_version": 8}, "steady hand: a save without voucher fields gains none", str(bare))
 
 
 # --- Optional challenges (#317) -----------------------------------------------
@@ -1398,7 +1409,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 7, "win migrate: v1 stamped current (7)")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 8, "win migrate: v1 stamped current (8)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -1459,7 +1470,6 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 # VOUCHER_SKIP_INSURANCE const is not a catalog entry, so it never reaches this
 # check.
 const NO_HANDLER_ALLOWLIST: Dictionary = {
-	"steady_hand": "no effect since #342 removed the repeat-pick rise; retired by #343",
 }
 
 const HANDLER_SOURCES: Array = [
@@ -1673,7 +1683,7 @@ func _test_content_fixes() -> void:
 		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
 	var m: Dictionary = RunData._migrate_save(v2)
 	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
-	_check(m["save_version"] == 7 and not m.has("ante_voucher_id"), "82 migrate: stamped v7, unpurchased lucky_spawn offer erased")
+	_check(m["save_version"] == 8 and not m.has("ante_voucher_id"), "82 migrate: stamped v8, unpurchased lucky_spawn offer erased")
 	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
 	# Buffer joker -> Buffer item (#248).
@@ -1681,7 +1691,7 @@ func _test_content_fixes() -> void:
 		"joker_modifiers": {"buffer": {"is_negative": false}}, "permanent_items": ["easy_money"], "buffer_used": 1}
 	var m4: Dictionary = RunData._migrate_save(v4)
 	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
-	_check(m4["save_version"] == 7 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v7, idempotent, input not mutated")
+	_check(m4["save_version"] == 8 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v8, idempotent, input not mutated")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer"], "polished_joker_id": "buffer"})["polished_joker_id"] == "", "248 migrate: stale polished Buffer id cleared")
 	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
@@ -1717,7 +1727,7 @@ func _test_content_fixes() -> void:
 	var m3: Dictionary = RunData._migrate_save(v3)
 	_check(m3["consumables"] == ["sticky_candy", "sticky_candy"], "83 migrate: match_mulligan becomes sticky_candy", str(m3))
 	_check(m3.get("sticky_candy_armed", false) == true and not m3.has("mulligan_armed"), "83 migrate: mulligan_armed folds into sticky_candy_armed")
-	_check(m3["save_version"] == 7 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v7 and idempotent")
+	_check(m3["save_version"] == 8 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v8 and idempotent")
 	_check(v3["consumables"][0] == "match_mulligan", "83 migrate: input not mutated")
 	var m3b: Dictionary = RunData._migrate_save({"save_version": 3, "consumables": ["sticky_candy"], "mulligan_armed": false, "sticky_candy_armed": true})
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
@@ -2006,7 +2016,7 @@ func _copy(v):
 func _test_printed_color_saves() -> void:
 	var v5: Dictionary = {"save_version": 5, "joker_slots": ["penny", "paint"], "paint_color": 2}
 	var m: Dictionary = RunData._migrate_save(v5)
-	_check(m["save_version"] == 7 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
+	_check(m["save_version"] == 8 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
 	_check(v5["paint_color"] == 2 and not v5.has("joker_colors"), "printed color migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "printed color migrate: a second run changes nothing")
 	var buffered: Dictionary = RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer", "paint", "buffer", "penny"], "paint_color": 4})
@@ -2014,9 +2024,9 @@ func _test_printed_color_saves() -> void:
 	var none: Dictionary = RunData._migrate_save({"save_version": 5, "paint_color": 1})
 	_check(not none.has("joker_slots") and not none.has("joker_colors") and not none.has("paint_color"), "printed color migrate: no slots, no colors key")
 	var v6: Dictionary = {"save_version": 6, "joker_slots": ["paint"], "joker_colors": [5]}
-	var v7: Dictionary = v6.duplicate(true)
-	v7["save_version"] = 7
-	_check(_same(RunData._migrate_save(v6), v7), "printed color migrate: only the version of a v6 save changes")
+	var now: Dictionary = v6.duplicate(true)
+	now["save_version"] = 8
+	_check(_same(RunData._migrate_save(v6), now), "printed color migrate: only the version of a v6 save changes")
 
 	_load_save_dict(v5)
 	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_color_at(1) == 2 and _is_printed(RunData.joker_color_at(0)) and RunData.joker_colors.size() == 2, "printed color load: a v5 file keeps Paint's color and rolls the rest", str(RunData.joker_colors))
@@ -2084,8 +2094,15 @@ func _test_ante_round_saves() -> void:
 	_check(RunData.ante_voucher_id != "steady_hand" and RunData.ante_voucher_id != "",
 			"ante saves: an unbought Steady Hand offer becomes another voucher", RunData.ante_voucher_id)
 	_check(RunData.voucher_rolled_on_load, "ante saves: the Shop is told to save the new voucher")
-	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
-	_check(RunData.purchased_vouchers == ["steady_hand"], "ante saves: a bought Steady Hand stays owned", str(RunData.purchased_vouchers))
+	# Bought this ante (#343): the gold comes back, and so does the ante's voucher offer.
+	for version in [6, 7]:
+		_load_save_dict({"save_version": version, "gold": 40, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
+		_check(RunData.purchased_vouchers == [] and RunData.gold == 215, "ante saves: a v%d Steady Hand is refunded" % version, "%s, %d" % [RunData.purchased_vouchers, RunData.gold])
+		_check(not Vouchers.by_id(RunData.ante_voucher_id).is_empty() and RunData.voucher_rolled_on_load,
+				"ante saves: ... and another voucher is on offer (v%d)" % version, RunData.ante_voucher_id)
+	RunData.save_game("shop")
+	RunData.load_game()
+	_check(RunData.gold == 215, "ante saves: saving and loading again refunds nothing more", str(RunData.gold))
 
 
 # The challenge cards survive quitting on the intro (#142). Runs inside

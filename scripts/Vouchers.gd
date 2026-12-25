@@ -36,7 +36,6 @@ const VOUCHER_NEGATIVE_MIRROR:   String = "negative_mirror"
 const VOUCHER_GENEROUS_PENSION:  String = "generous_pension"
 const VOUCHER_PAWN_SHOP:         String = "pawn_shop"
 const VOUCHER_BRANCHING_PATH:    String = "branching_path"
-const VOUCHER_STEADY_HAND:       String = "steady_hand"
 const VOUCHER_MODEST_GOALS:      String = "modest_goals"
 const VOUCHER_CASCADE_BOOST:     String = "cascade_boost"
 const VOUCHER_SHAPE_LIBRARY:     String = "shape_library"
@@ -152,15 +151,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_BRANCHING_PATH,
-		"is_voucher": true,
-	})
-	list.append({
-		"id": VOUCHER_STEADY_HAND,
-		"name": "Steady Hand",
-		"description": "Win condition targets no longer scale up the more you pick the same type.",
-		"cost": 175,
-		"category": "voucher",
-		"effect": VOUCHER_STEADY_HAND,
 		"is_voucher": true,
 	})
 	list.append({
@@ -308,7 +298,7 @@ static func by_id(id: String) -> Dictionary:
 
 
 # Vouchers kept in the catalog (old saves, Board checks) but never offered.
-const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN, VOUCHER_STEADY_HAND]
+const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN]
 
 # Returns vouchers not yet purchased this run. Fresh array, but dicts inside
 # are shared cache references — read-only.
