@@ -65,7 +65,7 @@ Between rounds, you visit a shop with 3 random items for sale. There are two kin
 
 **Items** are modifiers — shape multipliers (e.g. "Circle matches score ×1.25"), cascade bonuses, consumable score bursts, and others. Most stack if you buy duplicates.
 
-**Jokers** are the heart of the roguelike layer. Each joker fills one of your 5 slots and does something unique — earning gold on every match, triggering powerful effects when you make specific match shapes (4-in-a-row, 5-in-a-row, T/L/+ intersections, 2×2 squares), or passive board effects. Building a synergistic set of jokers is how runs become interesting. Jokers can be sold back for half price.
+**Jokers** are the heart of the roguelike layer. Each joker fills one of your 5 slots and does something unique — earning gold on every match, triggering powerful effects when you make specific match shapes (4-in-a-row, 5-in-a-row, T/L/+ intersections, 2×2 squares), or passive board effects. Building a synergistic set of jokers is how runs become interesting. The shop can offer another copy of most jokers you own, at a higher price. Jokers can be sold back for half price.
 
 ### Match shapes
 Making certain match shapes spawns a **super candy** on the board — a glowing tile that sits in place until you match it in any 3+ group. When it activates, it triggers the effect of whichever joker you own for that shape. Shapes:

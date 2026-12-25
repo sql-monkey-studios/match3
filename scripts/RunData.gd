@@ -266,6 +266,34 @@ static func can_polish(joker_id: String) -> bool:
 	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
 
 
+# --- Second copies (#285, tkneeland/match3:D65) --------------------------------
+# The shop also offers jokers the player owns, for more, when another copy adds
+# something. Left out: everything Polish and Mirror can't double, and the jokers
+# below, whose effect ignores copies.
+const IGNORES_COPIES: Array = ["gardener"]
+# Each copy already owned multiplies the price by this.
+const JOKER_COPY_PRICE_GROWTH: float = 1.5  # @balance
+
+
+# Does a second real copy of this joker add something?
+static func can_stack(joker_id: String) -> bool:
+	return can_polish(joker_id) and not IGNORES_COPIES.has(joker_id)
+
+
+# May the shop offer this joker now? Never a second copy of a Negative one:
+# joker_modifiers is keyed by id, so two copies can't differ.
+func can_offer_joker(joker_id: String) -> bool:
+	if not joker_slots.has(joker_id):
+		return true
+	return can_stack(joker_id) and not is_joker_negative(joker_id)
+
+
+# The price of a joker offer that costs `base` for a first copy. Counts the slots
+# only: a Mirror's copy or a polished joker was not bought.
+func joker_copy_price(joker_id: String, base: int) -> int:
+	return roundi(float(base) * pow(JOKER_COPY_PRICE_GROWTH, joker_slots.count(joker_id)))
+
+
 # Returns the joker's live copy count: slots holding it, plus Mirrors copying
 # it (#140), plus 1 if it's the currently polished joker. Hot path — used
 # wherever Board needs "how many copies do I own", so it counts in place

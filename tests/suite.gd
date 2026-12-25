@@ -117,6 +117,7 @@ func run() -> int:
 		_test_magnet_description,
 		_test_magnet_fires_once_per_swap,
 		_test_shop_offer_tooltip,
+		_test_second_copy_offers,
 		_test_dynamic_music,
 		_test_scenario_stats_survive_round_end,
 		_test_joker_hud_bonus_slots_wired,
@@ -5915,6 +5916,58 @@ func _test_shop_offer_tooltip() -> void:
 			var label: Control = shop.get_node("Card%d/%s" % [n, nm])
 			passes = passes and label.mouse_filter == Control.MOUSE_FILTER_PASS
 	_check(passes, "407: card labels let the hover reach the card's tooltip")
+	shop.free()
+
+
+# Second copies of an owned joker (#285): which ones the shop offers, and the price.
+func _test_second_copy_offers() -> void:
+	var shop: Control = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	var offered := func() -> Array: return shop._combined_pool().filter(
+			func(o: Dictionary) -> bool: return o.get("is_joker", false)).map(func(o: Dictionary) -> String: return o.id)
+	RunData.purchased_vouchers = []
+	RunData.joker_modifiers = {}
+	RunData.joker_slots = []
+	_check(offered.call().size() == Jokers.catalog().size(), "second copy: with none owned every joker is in the pool")
+	# One of everything: only the jokers a second copy does nothing for, or breaks, drop out.
+	RunData.joker_slots = Jokers.catalog().map(func(j: Dictionary) -> String: return j.id)
+	var gone: Array = RunData.joker_slots.filter(func(id: String) -> bool: return not offered.call().has(id))
+	gone.sort()
+	_check(gone == ["diagonal_hop", "free_lookahead", "freeze_frame", "gardener", "long_reach", "magpie", "mirror", "mult_lock",
+			"reckless", "relay", "shiny_candy", "sniper", "spark_touch", "stonks"], "second copy: the jokers never offered again", str(gone))
+
+	# Price: 1.5x per slot already holding it, after Bargain Hunter. A Mirror's copy and items don't count.
+	var prices: Array = []
+	for slots in [[], ["oversize"], ["mirror", "oversize"], ["oversize", "penny", "oversize"]]:
+		RunData.joker_slots = slots
+		prices.append(shop.offer_price(shop._offer_from_id("oversize")))
+	_check(prices == [38, 57, 57, 86], "second copy: 38 base costs 57, a third 86", str(prices))
+	RunData.joker_slots = ["oversize"]
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER]
+	_check(shop.offer_price(shop._offer_from_id("oversize")) == 42, "second copy: Bargain Hunter first (28), then 1.5x", str(shop.offer_price(shop._offer_from_id("oversize"))))
+	RunData.purchased_vouchers = []
+	var item: Dictionary = Items.catalog()[0]
+	RunData.permanent_items = [item.id]
+	_check(shop.offer_price(item) == int(item.cost), "second copy: items keep their price")
+
+	# Negative is stored per joker id, so copies never mix with it.
+	var rolled_negative: bool = false
+	for i in range(400):
+		var offer: Dictionary = Jokers.by_id("oversize").duplicate(true)
+		shop._roll_negative_offers([offer])
+		rolled_negative = rolled_negative or offer.get("is_negative", false)
+	_check(not rolled_negative, "second copy: another copy never rolls Negative")
+	RunData.joker_modifiers = {"oversize": {"is_negative": true}}
+	_check(not offered.call().has("oversize"), "second copy: a Negative joker is not offered again")
+	RunData.joker_modifiers = {}
+
+	# Buying never opens a money loop: a copy sells for less than it cost, Pawn Shop and Bargain Hunter included.
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER, Vouchers.VOUCHER_PAWN_SHOP]
+	var loops: Array = []
+	for j in Jokers.catalog():
+		RunData.joker_slots = [j.id]
+		if RunData.can_offer_joker(j.id) and shop.offer_price(shop._offer_from_id(j.id)) <= RunData.get_joker_sell_price(j.id):
+			loops.append(j.id)
+	_check(loops.is_empty(), "second copy: never sells for what it cost", str(loops))
 	shop.free()
 
 

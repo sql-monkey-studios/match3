@@ -290,6 +290,7 @@ func run() -> int:
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
+		_report("second_copy_shop", "an owned joker is offered again as Copy 2 for more; selling the first drops the price (#285)", await _run_second_copy_shop())
 		_report("printed_color_shop", "joker offers carry a color that survives reopening and buying (#135)", await _run_printed_color_shop())
 		_report("printed_color_display", "the printed color shows on card, slot and tooltip; the Blackout note only in the round (#135)", await _run_printed_color_display())
 	for name in names:
@@ -1790,10 +1791,16 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 		var neg: Dictionary = plain.duplicate(true)
 		shop._apply_negative_modifier(neg)
 		pool.append(neg)
+		if RunData.can_stack(j.id):
+			var again: Dictionary = plain.duplicate(true)
+			again["owned"] = 2   # the "Copy 3" line (#285)
+			pool.append(again)
 	for it in Items.catalog():
 		pool.append(it.duplicate(true))
 	var overflow: Array = []
+	var had: Array = RunData.joker_slots.duplicate()
 	for o in pool:
+		RunData.joker_slots = [o.id, o.id] if o.has("owned") else []
 		shop.current_offers[slot] = o
 		shop._refresh_card(slot)
 		await tree.process_frame
@@ -1804,6 +1811,7 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 			overflow.append("%s desc (%d > %d)" % [tag, lbl.get_content_height(), int(lbl.size.y)])
 		if nlbl.get_content_height() > nlbl.size.y:
 			overflow.append("%s name (%d > %d)" % [tag, nlbl.get_content_height(), int(nlbl.size.y)])
+	RunData.joker_slots = had
 	for v in Vouchers.catalog():
 		shop.current_voucher_offer = v
 		shop._refresh_voucher_card()
@@ -2143,6 +2151,38 @@ func _run_printed_color_display() -> Array[String]:
 	RunData.blackout_color = -1
 	main.queue_free()
 	await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+func _run_second_copy_shop() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny"]})
+	RunData.gold = 1000
+	RunData.set_shop_state(["penny", "score_burst", "cherry_pick"], 0, [{"printed_color": 2}, {}, {}], Upgrades.roll_row())
+	var shop: Node = await _open_shop()
+	var card: Dictionary = shop.cards[0]
+	if card.cost_label.text != CoinGlyph.amount(30) or not card.name_label.text.contains("Copy 2") or not card.root.tooltip_text.contains("You own 1."):
+		fails.append("the offer should read Copy 2 for 30, got '%s', '%s', '%s'" % [card.cost_label.text, card.name_label.text, card.root.tooltip_text])
+	RunData.gold = 29
+	shop._refresh_all()
+	if not card.buy_button.disabled:
+		fails.append("29 gold buys a 30 gold copy")
+	# Selling the first copy with the offer on display makes it a first copy again.
+	RunData.gold = 1000
+	shop._joker_hud._tooltip_index = 0
+	shop._joker_hud._on_sell_pressed()
+	if card.cost_label.text != CoinGlyph.amount(20) or card.name_label.text.contains("Copy"):
+		fails.append("after selling the first copy the offer should cost 20, got '%s', '%s'" % [card.cost_label.text, card.name_label.text])
+	RunData.add_joker("penny")
+	shop._refresh_all()
+	var before: int = RunData.gold
+	card.buy_button.pressed.emit()
+	if before - RunData.gold != 30 or RunData.joker_slots != ["penny", "penny"] or RunData.joker_color_at(1) != 2:
+		fails.append("buying should spend 30 and add a second Penny of the card's color, spent %d, jokers %s, colors %s" % [before - RunData.gold, RunData.joker_slots, RunData.joker_colors])
+	if RunData.count_joker_copies("penny") != 2:
+		fails.append("the second Penny does not count")
+	await _close_shop(shop)
 	RunData.start_new_run()
 	return fails
 
