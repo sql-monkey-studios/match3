@@ -246,6 +246,59 @@ func _run_one(sc: Dictionary) -> Array[String]:
 
 # Blackout clears its zone as the round starts (#161): the refilled candies must
 # not form a 2x2 or any other ready match.
+func _run_early_jokers() -> Array[String]:
+	var fails: Array[String] = []
+	# Normal round, then bosses that fill the board or bring a color that takes no super.
+	for boss in ["", Bosses.BOSS_BLACKOUT, Bosses.BOSS_SPREADING_CC, Bosses.BOSS_BOMB_TILES]:
+		RunData.start_new_run()
+		Scenarios.set_round(1 if boss == "" else 3)
+		if boss != "":
+			RunData.ante_boss_id = boss
+		RunData.clear_saved_round_state()
+		RunData.animation_speed_multiplier = 0.01
+		RunData.joker_slots = []
+		for id in ["early_four", "early_five", "row_clearer"]:
+			RunData.add_joker(id)
+		RunData.consumables = ["joker_polish"]
+		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+		tree.root.add_child(main)
+		var board: Board = main.board
+		await _wait_for_start(board)
+		var tag: String = "round 1" if boss == "" else boss
+		var supers := func() -> Array:
+			var out: Array = []
+			for col in board.grid:
+				for t in col:
+					if t != null and t.is_super:
+						out.append([t.shape_type, t.effects])
+			out.sort()
+			return out
+		if supers.call() != [["4", ["row_clearer"]], ["5+", []]]:
+			fails.append("%s: supers at the start: %s" % [tag, supers.call()])
+		var saved: int = 0
+		for col in board.serialize()["grid"]:
+			saved += col.filter(func(c) -> bool: return c is Dictionary and c.get("su", false)).size()
+		if saved != 2:
+			fails.append("%s: %d supers in the save" % [tag, saved])
+		main.item_button("joker_polish").pressed.emit()
+		await tree.process_frame
+		var pick: Array = tree.root.find_children("*", "Button", true, false).filter(
+				func(b: Button) -> bool: return b.is_visible_in_tree() and b.text.contains("Early Four"))
+		if pick.size() != 1:
+			fails.append("%s: %d Early Four buttons in the Polish list" % [tag, pick.size()])
+		else:
+			pick[0].pressed.emit()
+			await tree.process_frame
+			if RunData.polished_joker_id != "early_four" or supers.call().size() != 3:
+				fails.append("%s: after Polish: %s, supers %s" % [tag, RunData.polished_joker_id, supers.call()])
+		if not BoardMatcher.find_all_matches(board.grid).is_empty():
+			fails.append("%s: a finished match on the board" % tag)
+		main.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
 func _run_start_board() -> Array[String]:
 	var fails: Array[String] = []
 	var bad: Array = []
@@ -278,6 +331,7 @@ func run() -> int:
 		return 2
 	PlaytestBoot.no_save = true
 	if _call_hooks:
+		_report("early_jokers", "a real round starts with the Early jokers' supers, saves them, and Joker Polish adds one (#157)", await _run_early_jokers())
 		_report("start_board", "a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161)", await _run_start_board())
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())

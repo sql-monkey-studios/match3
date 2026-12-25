@@ -27,7 +27,8 @@ class_name Scenarios
 #                handed to Main as RoundIntro would; read its payout in gold_gain
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
-#   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
+#   round_start  optional bool: run Board.charge_round_start() (#189) and
+#                place_starting_supers() (#157) on the laid-out board
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
@@ -693,6 +694,39 @@ static func all() -> Array:
 			"expect": {"charged_start_min": 4, "charged_start_max": 4},
 		},
 		{
+			"name": "early_supers_start",
+			"about": "Early jokers: the round starts with one super candy per copy, a Mirror's included (#157).",
+			"try": "Look at the board before swapping: 3 super candies. Hover them: two fire Row Clearer, the square one has no power.",
+			"jokers": ["row_clearer", "mirror", "early_four", "early_square"],
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "echo_skips_empty_super",
+			"about": "Echo waits for a super candy with a power; one without any leaves it unused (#157).",
+			"try": "Make the highlighted swap: the super candy pops once, with no power, and Echo is still ready.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"super_shape": BoardMatcher.SHAPE_5,   # no 5-in-a-row joker, so no effects
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "supers_max": 1},
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "worn_path_grow",
+			"about": "Worn Path: a scored candy is worth its cell's bonus, then the cell gains 1, up to 5 (#355).",
+			"try": "Make the highlighted swap: the match scores 30 + 2 + 5, the cells then read +3, +5 (full, gold) and +1.",
+			"jokers": ["worn_path"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing else scores
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"worn": [[3, 4, 2], [4, 4, 5], [0, 0, 3]]},
+			"expect": {"worn_points_min": 7, "worn_points_max": 7, "worn_growth_min": 2, "worn_growth_max": 2, "best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
@@ -1153,6 +1187,7 @@ static func apply_round_state(sc: Dictionary) -> void:
 static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
+		board.place_starting_supers(RunData.active_jokers())
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers

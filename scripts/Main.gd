@@ -249,6 +249,8 @@ func _ready() -> void:
 		board.spawn_cotton_candy_tiles()
 		board.spawn_jelly_tiles()
 		board.spawn_seed_tiles()
+		# Early jokers (#157), last: the spawns above may shuffle the board.
+		board.place_starting_supers(RunData.active_jokers())
 		if RunData.is_boss_round():
 			_show_boss_banner()
 		# Snapshot the freshly-set-up round so a quit before the first swap
@@ -946,6 +948,11 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> Str
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "worn_path":
+		var best: int = 0
+		for level in board.cell_levels.values():
+			best = maxi(best, RunData.worn_path_bonus(level, RunData.count_joker_copies("worn_path")))
+		return "\n\nNow: %d of %d cells raised, best +%d." % [board.cell_levels.size(), Board.GRID_WIDTH * Board.GRID_HEIGHT, best]
 	if jid == "hot_cells":
 		var hotter: int = RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)
 		var every: int = Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER))
@@ -1140,6 +1147,7 @@ func _use_joker_polish() -> void:
 		func(joker_id: String) -> void:
 			if RunData.consume("joker_polish"):
 				RunData.polished_joker_id = joker_id
+				board.place_starting_supers([joker_id])   # an Early joker's round start is over (#157)
 				var jname: String = Jokers.by_id(joker_id).get("name", joker_id)
 				hint_label.text = "%s polished — effect doubled this round" % jname
 				_refresh_item_buttons()
@@ -1449,7 +1457,7 @@ func _on_super_candy_hovered(tile: Tile, tile_global_position: Vector2) -> void:
 		var desc: String = str(j.get("description", ""))
 		lines.append(AeroTheme.tint("[color=gold_text]%s[/color] — %s" % [name, desc]))
 	if lines.is_empty():
-		sc_tooltip_desc.text = "[i]No effects assigned.[/i]"
+		sc_tooltip_desc.text = "Matches any color. It has no power: you owned no joker for this shape when it was made."
 	else:
 		sc_tooltip_desc.text = "\n\n".join(lines)
 	_resize_super_candy_tooltip()

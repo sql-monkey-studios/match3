@@ -346,6 +346,9 @@ var _spark_match_count: int = 0
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
+# Worn Path (#355): Vector2i -> level 1..RunData.WORN_PATH_CELL_CAP. Round-scoped, saved as "worn".
+var cell_levels: Dictionary = {}
+var _worn_layer: WornPathLayer = null
 var _hot_swap_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
@@ -407,6 +410,11 @@ func _ready() -> void:
 	hot_overlay.board = self
 	hot_overlay.z_index = -1
 	add_child(hot_overlay)
+	_worn_layer = WornPathLayer.new()
+	_worn_layer.name = "WornPathLayer"
+	_worn_layer.board = self
+	_worn_layer.z_index = 2
+	add_child(_worn_layer)
 	var line_marks := LineMarkOverlay.new()
 	line_marks.name = "LineMarkOverlay"
 	line_marks.board = self
@@ -1778,7 +1786,8 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				# Joker Polish on a super-creating joker already doubles inside
 				# _activate_super_candy. Echo doubles on the OUTSIDE.
 				# Combined (Joker Polish + Echo): 4 dispatches total — intended.
-				if RunData.count_permanent("echo") > 0 and not RunData.echo_used:
+				# A super without effects (#157) has nothing to echo and leaves it unused.
+				if RunData.count_permanent("echo") > 0 and not RunData.echo_used and not tile.effects.is_empty():
 					RunData.echo_used = true
 					_activate_super_candy(tile, c, wave)
 		# Relay (#141): after the wave's on-match jokers and super activations,
@@ -3672,6 +3681,58 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
+# A plain candy, free to be turned into a super (a hatch, an Early joker).
+func _can_become_super(t: Tile) -> bool:
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t))
+
+
+# Early jokers (#157): the super candy each one puts on the board at round start.
+const STARTING_SUPERS: Dictionary = {
+	"early_four": BoardMatcher.SHAPE_4,
+	"early_square": BoardMatcher.SHAPE_SQUARE,
+	"early_cross": BoardMatcher.SHAPE_INTERSECTION,
+	"early_five": BoardMatcher.SHAPE_5,
+}
+
+
+# One super for each Early joker in `joker_ids` (repeats are copies); other ids are
+# skipped. Main calls it once per fresh round with the active jokers, after everything
+# else is on the board, and with one id when Joker Polish is used on an Early joker.
+func place_starting_supers(joker_ids: Array) -> void:
+	for id in joker_ids:
+		if STARTING_SUPERS.has(id) and _place_starting_super(STARTING_SUPERS[id]):
+			RunData.stat_add("starting_supers")
+
+
+# Turn a random plain candy into a super carrying the jokers owned for `shape`. A super
+# matches any color, so it goes where it finishes no match: nothing would pop it there.
+func _place_starting_super(shape: String) -> bool:
+	var cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
+				cells.append(Vector2i(x, y))
+	if cells.is_empty():
+		return false
+	cells.shuffle()
+	var spot: Vector2i = cells[0]
+	for c in cells:
+		var t: Tile = grid[c.x][c.y]
+		t.is_wildcard = true   # only to ask the matcher
+		var quiet: bool = BoardMatcher.find_all_matches(grid).is_empty()
+		t.is_wildcard = false
+		if quiet:
+			spot = c
+			break
+	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
+			func(j: Dictionary) -> String: return j.id)
+	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+	_break_ready_matches()   # only when no cell was quiet: re-rolls the candies it lined up
+	if _fx != null:   # a board outside the tree (tests) has no effects layer
+		_fx.sparkle(_grid_to_pos(spot.x, spot.y))
+	return true
+
+
 # Hatched super (#111): promote a random plain candy to a super carrying the
 # effects of an owned shape joker, or to a plain wildcard when there is none. Cells in
 # `taken` are skipped.
@@ -3680,7 +3741,7 @@ func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not taken.has(Vector2i(x, y)) and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not t.is_glass and not _is_blackout_tile(t as Tile):
+			if t != null and not taken.has(Vector2i(x, y)) and _can_become_super(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -3734,7 +3795,7 @@ func count_super_candies() -> int:
 
 
 # Compute the score for a single wave:
-#   base = Σ (BoardScorer.tile_base_points() × shape_multiplier) over score_cells
+#   base = Σ ((BoardScorer.tile_base_points() + Worn Path cell bonus) × shape_multiplier) over score_cells
 #   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
 #   total = base × cascade_multiplier(wave.virtual_depth)
 #
@@ -3762,7 +3823,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		if tile == null:
 			continue
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
-		var tile_score: float = BoardScorer.tile_base_points() * BoardScorer.shape_multiplier(scoring_color)
+		var tile_score: float = (BoardScorer.tile_base_points() + _score_worn_cell(c)) * BoardScorer.shape_multiplier(scoring_color)
 		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
 		tile_score *= BoardScorer.sweet_spot_mult(c)
 		tile_score *= BoardScorer.glass_mult(tile)
@@ -3823,6 +3884,23 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			mult += per_copy * float(RunData.count_joker_copies("connoisseur"))
 	mult *= wave.get("grizzled_mult", 1.0)
 	return int(base_total * mult)
+
+
+# Worn Path (#355): the points `cell` adds to the base of the candy scoring on it now;
+# then the cell gains a level for the next one. Call it once per scored candy.
+func _score_worn_cell(cell: Vector2i) -> int:
+	var copies: int = RunData.count_joker_copies("worn_path")
+	if copies == 0:
+		return 0
+	var level: int = cell_levels.get(cell, 0)
+	var bonus: int = RunData.worn_path_bonus(level, copies)
+	RunData.stat_add("worn_points", bonus)
+	if level < RunData.WORN_PATH_CELL_CAP:
+		cell_levels[cell] = level + 1
+		RunData.stat_add("worn_growth")
+		if _worn_layer != null:
+			_worn_layer.queue_redraw()
+	return bonus
 
 
 # Shrink a popped tile away inside `tween`, with its bubble (#369). The extra swell
@@ -4177,6 +4255,7 @@ func serialize() -> Dictionary:
 		"spark_count":    _spark_match_count,
 		"hot":            _hot_cells_saved(),
 		"hot_swaps":      _hot_swap_count,
+		"worn":           cell_levels.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, cell_levels[c]]),
 		"wc_charges":     _wildcard_charges_remaining,
 	}
 
@@ -4336,6 +4415,14 @@ func deserialize(data: Dictionary) -> void:
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
 	_spark_match_count = int(data.get("spark_count", 0))
 	_load_hot_cells(data)
+	# Worn Path (#355): [x, y, level] rows; saves before it have no key.
+	cell_levels.clear()
+	for row in Array(data.get("worn", [])):
+		var w: Array = Array(row)
+		if w.size() == 3 and _in_bounds(Vector2i(int(w[0]), int(w[1]))):
+			cell_levels[Vector2i(int(w[0]), int(w[1]))] = clampi(int(w[2]), 1, RunData.WORN_PATH_CELL_CAP)
+	if _worn_layer != null:
+		_worn_layer.queue_redraw()
 	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
 	# the remaining placements are not lost across save/load.
 	_wildcard_charges_remaining = int(data.get("wc_charges", 0))

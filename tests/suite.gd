@@ -107,6 +107,8 @@ func run() -> int:
 		_test_paint_after_swap_order,
 		_test_printed_colors,
 		_test_devotion,
+		_test_early_jokers,
+		_test_worn_path,
 		_test_spark_touch,
 		_test_blackout_wildcard_survives,
 		_test_tooltip_wrap,
@@ -356,6 +358,133 @@ func _test_script_errors() -> void:
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
+
+# Worn Path (#355): cells gain points as candies score on them, for the round.
+func _test_worn_path() -> void:
+	RunData.round_stats = {}
+	RunData.permanent_items = []
+	RunData.quarry_stones = 0
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	b.deserialize({})   # sets up the jelly grid serialize() reads
+	b.grid = _grid([])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0)]
+	var score := func(cells: Array) -> int: return b._score_wave(cells, _lightning_wave())
+	_check(score.call(row) == 20 and b.cell_levels.is_empty(), "worn path: nothing grows without the joker")
+
+	RunData.joker_slots = ["worn_path"]
+	var got: Array = []
+	for i in range(8):
+		got.append(score.call([Vector2i(0, 0)]))
+	_check(got == [10, 11, 12, 13, 14, 15, 15, 15], "worn path: +1 per scored candy after the first, up to +5", str(got))
+	_check(score.call(row) == 25, "worn path: only the cells that scored grow")
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 1}, "worn path: levels", str(b.cell_levels))
+	var cur: Dictionary = RunData.round_stats["cur"]
+	_check(int(cur.worn_growth) == 6 and int(cur.worn_points) == 30, "worn path: round stats", "%s %s" % [cur.worn_growth, cur.worn_points])
+
+	# A Mirror doubles a cell's bonus, not its growth. The bonus sits in the base, so glass doubles it.
+	RunData.joker_slots = ["mirror", "worn_path"]
+	_check(score.call([Vector2i(0, 0)]) == 20 and score.call([Vector2i(1, 0)]) == 12 and b.cell_levels[Vector2i(1, 0)] == 2, "worn path: a second copy adds the bonus again, one level per pop")
+	RunData.joker_slots = ["worn_path"]
+	(b.grid[0][0] as Tile).set_glass(true)
+	_check(score.call([Vector2i(0, 0)]) == 30, "worn path: glass doubles the cell's bonus too")
+
+	# Items that score by themselves (Cherry Pick, Detonator, Sugar Crusher) count as well.
+	_check(int(b._consumables._tally([Vector2i(1, 0)]).gained) == 12 and b.cell_levels[Vector2i(1, 0)] == 3, "worn path: a candy scored by an item reads and raises its cell")
+
+	# Saved with the round, through JSON; a save without it, or with bad rows, is safe.
+	var data: Dictionary = JSON.parse_string(JSON.stringify({"worn": b.serialize().worn}))
+	b.deserialize(data)
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 3}, "worn path: levels survive a save", str(b.cell_levels))
+	b.deserialize({"worn": [[9, 0, 2], [1, 1], [2, 2, 99]]})
+	_check(b.cell_levels == {Vector2i(2, 2): 5}, "worn path: bad rows are dropped and a level is capped", str(b.cell_levels))
+	b.deserialize({})
+	_check(b.cell_levels.is_empty(), "worn path: an older save has no raised cells")
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = []
+
+
+# Early jokers (#157): super candies on the board at round start.
+func _test_early_jokers() -> void:
+	var fires: Dictionary = {"early_four": "row_clearer", "early_square": "", "early_cross": "", "early_five": ""}
+	for id in fires:
+		var j: Dictionary = Jokers.by_id(id)
+		_check(j.get("category", "") == "passive" and int(j.cost) >= 60 and int(j.cost) <= 90 and Board.STARTING_SUPERS.has(id), "early: %s costs 60 to 90 and has a shape" % id)
+		_check(RunData.can_polish(id) and RunData.can_stack(id), "early: %s can be polished and stacked" % id)
+	_check(Board.STARTING_SUPERS.size() == 4, "early: one joker per match shape")
+	RunData.blackout_color = 2
+	RunData.round_stats = {}
+	RunData.joker_slots = ["row_clearer", "mirror", "early_four", "penny", "early_five", "early_cross", "early_square"]
+	var bad: Array = []
+	for i in range(40):
+		seed(700 + i)
+		var b: Board = _early_board()
+		var colors := func() -> Array: return b.grid.map(func(col: Array) -> Array: return col.map(func(t: Tile) -> int: return t.type))
+		var before: Array = colors.call()
+		b.place_starting_supers(RunData.active_jokers())
+		if colors.call() != before:
+			bad.append("board %d: other candies changed" % i)
+		var shapes: Array = []
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y]
+				if not t.is_super:
+					continue
+				shapes.append(t.shape_type)
+				if x == 0 or t.type == 2 or not t.is_wildcard:
+					bad.append("board %d: a super on a taken cell %s" % [i, Vector2i(x, y)])
+				if t.effects != (["row_clearer"] if t.shape_type == BoardMatcher.SHAPE_4 else []):
+					bad.append("board %d: %s fires %s" % [i, t.shape_type, t.effects])
+		shapes.sort()
+		if shapes != ["4", "4", "5+", "intersection", "square"]:
+			bad.append("board %d: %s" % [i, shapes])
+		if not BoardMatcher.find_all_matches(b.grid).is_empty():
+			bad.append("board %d: a finished match" % i)
+		_free_board_tiles(b)
+		b.free()
+	_check(bad.is_empty(), "early: one super per copy, on plain candies, never in a finished match", str(bad.slice(0, 4)))
+	_check(int(RunData.round_stats["cur"].get("starting_supers", 0)) == 200, "early: the stat counts them")
+	RunData.blackout_color = -1
+
+	# Pairs everywhere, so any super finishes a match: it is still placed, and the match broken up.
+	var p: Board = _early_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(p.grid[x][y] as Tile).is_cotton_candy = false
+			(p.grid[x][y] as Tile).set_type(((x / 2) + y) % 2)
+	_check(BoardMatcher.find_all_matches(p.grid).is_empty(), "early: the crowded board starts without a match")
+	p.place_starting_supers(["early_four"])
+	_check(_count_supers(p) == 1 and BoardMatcher.find_all_matches(p.grid).is_empty(), "early: a crowded board gets its super and no finished match")
+	p.place_starting_supers(["penny", "row_clearer"])
+	_check(_count_supers(p) == 1, "early: other jokers place nothing")
+	_free_board_tiles(p)
+	p.free()
+	RunData.joker_slots = []
+
+
+# A match-free random board with cotton candy in column 0.
+func _early_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type(randi() % 6)
+			t.is_cotton_candy = x == 0
+			b.grid[x][y] = t
+	b._break_ready_matches()
+	return b
+
+
+func _count_supers(b: Board) -> int:
+	var n: int = 0
+	for col in b.grid:
+		n += col.filter(func(t: Tile) -> bool: return t.is_super).size()
+	return n
+
 
 func _test_spark_touch() -> void:
 
