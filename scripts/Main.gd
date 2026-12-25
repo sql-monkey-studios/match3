@@ -947,6 +947,11 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> Str
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "worn_path":
+		var best: int = 0
+		for level in board.cell_levels.values():
+			best = maxi(best, RunData.worn_path_bonus(level, RunData.count_joker_copies("worn_path")))
+		return "\n\nNow: %d of %d cells raised, best +%d." % [board.cell_levels.size(), Board.GRID_WIDTH * Board.GRID_HEIGHT, best]
 	if jid == "hot_cells":
 		var hotter: int = RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)
 		var every: int = Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER))

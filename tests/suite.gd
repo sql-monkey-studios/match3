@@ -107,6 +107,7 @@ func run() -> int:
 		_test_printed_colors,
 		_test_devotion,
 		_test_early_jokers,
+		_test_worn_path,
 		_test_spark_touch,
 		_test_blackout_wildcard_survives,
 		_test_tooltip_wrap,
@@ -356,6 +357,54 @@ func _test_script_errors() -> void:
 
 
 # --- Spark Touch (#149) -------------------------------------------------------
+
+# Worn Path (#355): cells gain points as candies score on them, for the round.
+func _test_worn_path() -> void:
+	RunData.round_stats = {}
+	RunData.permanent_items = []
+	RunData.quarry_stones = 0
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	b.deserialize({})   # sets up the jelly grid serialize() reads
+	b.grid = _grid([])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0)]
+	var score := func(cells: Array) -> int: return b._score_wave(cells, _lightning_wave())
+	_check(score.call(row) == 20 and b.cell_levels.is_empty(), "worn path: nothing grows without the joker")
+
+	RunData.joker_slots = ["worn_path"]
+	var got: Array = []
+	for i in range(8):
+		got.append(score.call([Vector2i(0, 0)]))
+	_check(got == [10, 11, 12, 13, 14, 15, 15, 15], "worn path: +1 per scored candy after the first, up to +5", str(got))
+	_check(score.call(row) == 25, "worn path: only the cells that scored grow")
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 1}, "worn path: levels", str(b.cell_levels))
+	var cur: Dictionary = RunData.round_stats["cur"]
+	_check(int(cur.worn_growth) == 6 and int(cur.worn_points) == 30, "worn path: round stats", "%s %s" % [cur.worn_growth, cur.worn_points])
+
+	# A Mirror doubles a cell's bonus, not its growth. The bonus sits in the base, so glass doubles it.
+	RunData.joker_slots = ["mirror", "worn_path"]
+	_check(score.call([Vector2i(0, 0)]) == 20 and score.call([Vector2i(1, 0)]) == 12 and b.cell_levels[Vector2i(1, 0)] == 2, "worn path: a second copy adds the bonus again, one level per pop")
+	RunData.joker_slots = ["worn_path"]
+	(b.grid[0][0] as Tile).set_glass(true)
+	_check(score.call([Vector2i(0, 0)]) == 30, "worn path: glass doubles the cell's bonus too")
+
+	# Items that score by themselves (Cherry Pick, Detonator, Sugar Crusher) count as well.
+	_check(int(b._consumables._tally([Vector2i(1, 0)]).gained) == 12 and b.cell_levels[Vector2i(1, 0)] == 3, "worn path: a candy scored by an item reads and raises its cell")
+
+	# Saved with the round, through JSON; a save without it, or with bad rows, is safe.
+	var data: Dictionary = JSON.parse_string(JSON.stringify({"worn": b.serialize().worn}))
+	b.deserialize(data)
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 3}, "worn path: levels survive a save", str(b.cell_levels))
+	b.deserialize({"worn": [[9, 0, 2], [1, 1], [2, 2, 99]]})
+	_check(b.cell_levels == {Vector2i(2, 2): 5}, "worn path: bad rows are dropped and a level is capped", str(b.cell_levels))
+	b.deserialize({})
+	_check(b.cell_levels.is_empty(), "worn path: an older save has no raised cells")
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = []
+
 
 # Early jokers (#157): super candies on the board at round start.
 func _test_early_jokers() -> void:

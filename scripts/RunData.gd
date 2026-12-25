@@ -26,7 +26,7 @@ extends Node
 # Build version — bumped to the upcoming PR number on every wrapup so the
 # start-menu badge and feedback-form Context field both name the exact build
 # the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.508"
+const VERSION: String = "0.510"
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -119,6 +119,15 @@ static func quarry_bonus(stones: int, copies: int) -> int:
 	if copies <= 0 or stones <= 0:
 		return 0
 	return stones * QUARRY_POINTS_PER_STONE * copies
+
+
+# Worn Path (#355): a cell gains 1 level per candy scored on it, up to the cap, and
+# each level is worth 1 point per copy on every later candy scored there. @balance
+const WORN_PATH_CELL_CAP: int = 5
+
+
+static func worn_path_bonus(level: int, copies: int) -> int:
+	return clampi(level, 0, WORN_PATH_CELL_CAP) * maxi(copies, 0)
 
 
 # Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
@@ -1482,6 +1491,7 @@ func stats_new() -> Dictionary:
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
 		"charged_spawned": 0, "charged_start": 0, "starting_supers": 0, "stones_spawned": 0, "quarry_stones": 0, "glass_spawned": 0,
+		"worn_growth": 0, "worn_points": 0,   # Worn Path (#355): levels gained, points added before multipliers
 		"upgrade_glass": 0, "upgrade_seeds": 0, "stone_double_hits": 0,
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)

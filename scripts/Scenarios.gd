@@ -700,6 +700,17 @@ static func all() -> Array:
 			"expect_run": {"echo_used": false},
 		},
 		{
+			"name": "worn_path_grow",
+			"about": "Worn Path: a scored candy is worth its cell's bonus, then the cell gains 1, up to 5 (#355).",
+			"try": "Make the highlighted swap: the match scores 30 + 2 + 5, the cells then read +3, +5 (full, gold) and +1.",
+			"jokers": ["worn_path"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing else scores
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"worn": [[3, 4, 2], [4, 4, 5], [0, 0, 3]]},
+			"expect": {"worn_points_min": 7, "worn_points_max": 7, "worn_growth_min": 2, "worn_growth_max": 2, "best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
