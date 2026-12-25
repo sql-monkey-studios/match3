@@ -2378,6 +2378,10 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 				out["permanent_items"] = perm
 		var bjm = out.get("joker_modifiers", null)
 		if bjm is Dictionary:
+			# A Negative Buffer joker came with its own slot; it leaves too (#468).
+			var mod = bjm.get("buffer", null)
+			if mod is Dictionary and bool(mod.get("is_negative", false)):
+				out["bonus_joker_slots"] = maxi(0, int(out.get("bonus_joker_slots", 0)) - 1)
 			bjm.erase("buffer")
 		out.erase("buffer_used")
 		if out.get("polished_joker_id", "") == "buffer":
