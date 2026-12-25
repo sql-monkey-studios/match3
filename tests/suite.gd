@@ -2705,6 +2705,29 @@ func _test_aero_backdrop() -> void:
 	for rarity in ["common", "uncommon", "rare", "legendary"]:
 		_check(AeroStyle.rarity_ink(rarity) in ["ink_soft", "accent_blue", "gold_text", "accent_red"], "aero: %s has a readable text colour" % rarity)
 	_check(AeroStyle.card_box("rare", true, AeroStyle.DAY).texture != AeroStyle.card_box("rare", false, AeroStyle.DAY).texture, "aero: a Negative card has its own rim")
+	# Panels keep their pictures by name (#473): a shared name would show one panel's
+	# look on another, and a lost one would draw the picture again on every call.
+	var looks: Dictionary = {}
+	var redrawn: int = 0
+	for mood in AeroStyle.MOODS:
+		var twice: Array = []
+		for i in range(2):
+			var boxes: Array = [AeroStyle.glass_box(mood), AeroStyle.sheet_box(mood), AeroStyle.hud_box(mood), AeroStyle.well_box(mood)]
+			for rarity in ["", "common", "uncommon", "rare", "legendary", "upgrade"]:
+				boxes.append(AeroStyle.card_box(rarity, false, mood))
+			boxes.append(AeroStyle.card_box("rare", true, mood))
+			twice.append(boxes)
+		for i in range(twice[0].size()):
+			looks[twice[0][i].texture.get_image().get_data()] = true
+			redrawn += int(twice[0][i].texture != twice[1][i].texture)
+	_check(looks.size() == 22, "aero: every panel has its own look in each mood", "%d of 22" % looks.size())
+	_check(redrawn == 0, "aero: a panel's picture is drawn once", "%d drawn again" % redrawn)
+	var bare: Array = []
+	for kind in ["PrimaryButton", "SecondaryButton", "QuietButton", "HudButton", "BuyButton", "BareButton", "SmallButton", "GlassToggle", "AeroOption", "AeroMenu", "AeroCheck"]:
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			if not ThemeDB.get_project_theme().has_color(item, kind):
+				bare.append("%s %s" % [kind, item])
+	_check(bare.is_empty(), "aero: a button's text has a colour in every state", str(bare))
 	var hinted := RichTextLabel.new()
 	hinted.bbcode_enabled = true
 	hinted.text = GameUI.hint("every candy's \"color\"", "Re-shuffle")
