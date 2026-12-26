@@ -125,6 +125,7 @@ func run() -> int:
 		_test_magnet_fires_once_per_swap,
 		_test_shop_offer_tooltip,
 		_test_second_copy_offers,
+		_test_voucher_discounts,
 		_test_max_useful_copies,
 		_test_dynamic_music,
 		_test_wav_music_loops,
@@ -6683,6 +6684,28 @@ func _test_second_copy_offers() -> void:
 		if RunData.can_offer_joker(j.id) and shop.offer_price(shop._offer_from_id(j.id)) <= RunData.get_joker_sell_price(j.id):
 			loops.append(j.id)
 	_check(loops.is_empty(), "second copy: never sells for what it cost", str(loops))
+	shop.free()
+
+
+# Voucher discounts (#473): the prices, and that an offer costs the same when the shop
+# rolls it and when it comes back from a save.
+func _test_voucher_discounts() -> void:
+	var shop: Control = load("res://scripts/Shop.gd").new()
+	RunData.joker_slots = []
+	RunData.joker_modifiers = {}
+	# 25 and 38 gold in the catalog: both discounts round down, Shape Library first.
+	for row in [
+		[[], 25, 38], [[Vouchers.VOUCHER_SHAPE_LIBRARY], 12, 38],
+		[[Vouchers.VOUCHER_BARGAIN_HUNTER], 18, 28],
+		[[Vouchers.VOUCHER_BARGAIN_HUNTER, Vouchers.VOUCHER_SHAPE_LIBRARY], 9, 28],
+	]:
+		RunData.purchased_vouchers = row[0]
+		var got: Array = [shop._offer_from_id("mult_circle").cost, shop._offer_from_id("oversize").cost]
+		_check(got == [row[1], row[2]], "discounts: Circle Boost and Oversize with %s" % [row[0]], str(got))
+		var rolled: Array = shop._roll_offers(10000)
+		var differ: Array = rolled.filter(func(o: Dictionary) -> bool: return o.cost != shop._offer_from_id(o.id).cost)
+		_check(rolled.size() > 100 and differ.is_empty(), "discounts: rolled and restored offers cost the same with %s" % [row[0]],
+				str(differ.map(func(o: Dictionary) -> String: return o.id)))
 	shop.free()
 
 
