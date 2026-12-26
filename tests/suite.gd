@@ -15,77 +15,692 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 	"_saved_round_state": "load-side holder for the round_state blob; written via the save_game argument",
 	"debug_win_condition": "dev-only sticky Force Win Condition override (#173); never persisted",
 	"_spawn_tilt_id_by_type": "lazily built lookup cache derived from the Items catalog",
+	"voucher_rolled_on_load": "set by load_game for the Shop to save its new voucher roll (#342)",
 }
 
 var _passed: int = 0
 var _failed: int = 0
 var _tiles: Array = []
+var _held_saves: Dictionary = {}   # path -> the bytes backed up, null when there was no save
 
 
 func run() -> int:
-	_test_matcher()
-	_test_idle_hint()
-	_test_scorer()
-	_test_repeat_pick()
-	_test_win_table()
-	_test_challenges()
-	_test_catalogs()
-	_test_content_fixes()
-	_test_boss_reroll()
-	_test_boss_ante_tooltip()
-	_test_upgrade_hover_frame()
-	_test_save_roundtrip()
-	_test_settings_page()
-	_test_items_hint_underline()
-	_test_boss_banner_popup()
-	_test_debug_win_sticky()
-	_test_single_match_highlight()
-	_test_drag_swap()
-	_test_joker_reorder()
-	_test_mirror()
-	_test_playtest_boot()
-	_test_relay()
-	_test_edge_corner_jokers()
-	_test_deep_pockets()
-	_test_row_column_jokers()
-	_test_hot_upgrades()
-	_test_long_bolt()
-	_test_lightning_boosters()
-	_test_hot_cells()
-	_test_jelly_farmer()
-	_test_feedback_payload()
-	_test_call_link()
-	_test_call_link_node()
-	_test_call_state()
-	_test_call_ui_layout()
-	_test_leftover_taper()
-	_test_upgrades()
-	_test_lightning()
-	_test_charged_tile()
-	_test_lightning_board()
-	_test_stone()
-	_test_seeds()
-	_test_seed_packets()
-	_test_gardener()
-	_test_charger()
-	_test_orchard_keeper()
-	_test_stonemason()
-	_test_blackout_candy()
-	_test_magnet_convert_animation()
-	_test_dynamic_music()
-	_test_scenario_stats_survive_round_end()
-	_test_joker_hud_bonus_slots_wired()
-	_test_boss_banner_clears_joker_row()
-	_test_candy_shapes_distinct()
-	_test_call_screen()
-	_test_call_screen_node()
-	_test_call_screen_ui()
-	_test_call_screen_page_gave_up()
+	_recover_save(RunData.SAVE_PATH)   # first: a crashed run's backup (#466)
+	_run_tests([
+		_test_script_errors,
+		_test_matcher,
+		_test_squares_always,
+		_test_idle_hint,
+		_test_scorer,
+		_test_modest_goals_rounding,
+		_test_round_rule,
+		_test_steady_hand_retired,
+		_test_win_table,
+		_test_objective_tooltips,
+		_test_rebalance,
+		_test_foresight_permit,
+		_test_challenges,
+		_test_catalogs,
+		_test_content_fixes,
+		_test_boss_reroll,
+		_test_boss_ante_tooltip,
+		_test_upgrade_hover_frame,
+		_test_save_roundtrip,
+		_test_settings_page,
+		_test_aero_theme,
+		_test_coin,
+		_test_aero_backdrop,
+		_test_sun_flare,
+		_test_bay_dolphins,
+		_test_aero_text_fit,
+		_test_mood_setting,
+		_test_sfx_setting,
+		_test_sfx_streams,
+		_test_aero_fx,
+		_test_items_hint_underline,
+		_test_boss_banner_popup,
+		_test_debug_win_sticky,
+		_test_single_match_highlight,
+		_test_drag_swap,
+		_test_joker_reorder,
+		_test_mirror,
+		_test_playtest_boot,
+		_test_relay,
+		_test_edge_corner_jokers,
+		_test_deep_pockets,
+		_test_row_column_jokers,
+		_test_hot_upgrades,
+		_test_long_bolt,
+		_test_lightning_boosters,
+		_test_hot_cells,
+		_test_jelly_farmer,
+		_test_feedback_payload,
+		_test_call_link,
+		_test_call_link_node,
+		_test_call_state,
+		_test_version,
+		_test_call_ui_layout,
+		_test_leftover_taper,
+		_test_upgrades,
+		_test_wider_selection,
+		_test_lightning,
+		_test_charged_tile,
+		_test_lightning_board,
+		_test_stone,
+		_test_tile_freeze,
+		_test_minefield_timers,
+		_test_blast_no_ready_match,
+		_test_glass,
+		_test_shard_seeker,
+		_test_geode,
+		_test_gold_seam,
+		_test_seeds,
+		_test_seed_reward_text,
+		_test_seed_packets,
+		_test_gardener,
+		_test_charger,
+		_test_orchard_keeper,
+		_test_stonemason,
+		_test_growth_upgrades,
+		_test_glassblower,
+		_test_glassblower_mult,
+		_test_quarry,
+		_test_paint,
+		_test_paint_after_swap_order,
+		_test_printed_colors,
+		_test_devotion,
+		_test_early_jokers,
+		_test_worn_path,
+		_test_score_trace,
+		_test_super_converter,
+		_test_spark_touch,
+		_test_blackout_wildcard_survives,
+		_test_tooltip_wrap,
+		_test_shuffle_no_ready_match,
+		_test_shuffle_weights_passed_down,
+		_test_shuffle_same_rolls,
+		_test_blackout_candy,
+		_test_magnet_convert_animation,
+		_test_magnet_description,
+		_test_magnet_fires_once_per_swap,
+		_test_shop_offer_tooltip,
+		_test_second_copy_offers,
+		_test_max_useful_copies,
+		_test_dynamic_music,
+		_test_wav_music_loops,
+		_test_negative_buffer_slot,
+		_test_scenario_stats_survive_round_end,
+		_test_joker_hud_bonus_slots_wired,
+		_test_boss_banner_clears_joker_row,
+		_test_candy_shapes_distinct,
+		_test_candy_palette,
+		_test_tile_still_and_moving,
+		_test_call_screen,
+		_test_call_screen_node,
+		_test_call_screen_ui,
+		_test_call_screen_page_gave_up,
+		_test_desktop_call_screen,
+		_test_desktop_call_screen_addon,
+		_test_run_isolation,
+		_test_save_backup,
+	])
 	for t in _tiles:
 		if is_instance_valid(t):
 			t.free()
 	print("%d passed, %d failed" % [_passed, _failed])
 	return 1 if _failed > 0 else 0
+
+
+# --- One test's changes to the run never reach the next (#466) ------------------
+
+# Every test runs on RunData as run() found it: what it changes is put back
+# before the next one starts, also when a script error stopped it half way.
+func _run_tests(tests: Array) -> void:
+	for test: Callable in tests:
+		var run_data: Dictionary = _snapshot_run_data()
+		test.call()
+		_restore_run_data(run_data)
+		_restore_save(RunData.SAVE_PATH)   # a test stopped before doing it itself
+
+
+# Every script variable of RunData, containers copied all the way down.
+func _snapshot_run_data() -> Dictionary:
+	var snap: Dictionary = {}
+	for p in RunData.get_script().get_script_property_list():
+		if (p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0:
+			snap[p.name] = _copy(RunData.get(p.name))
+	return snap
+
+
+func _restore_run_data(snap: Dictionary) -> void:
+	for field in snap:
+		RunData.set(field, _copy(snap[field]))
+
+
+func _test_run_isolation() -> void:
+	RunData.permanent_items = ["kept"]
+	RunData.win_state = {"rainbow": {"target": 6, "counts": {0: 1}}}
+	var before: Dictionary = _snapshot_run_data()
+	var seen: Dictionary = {}
+	var leaks: Callable = func() -> void:
+		RunData.permanent_items.append("leaked")   # in place, one level and three down
+		RunData.win_state["rainbow"]["counts"][0] = 99
+		for field in before:
+			if field != "permanent_items" and field != "win_state":
+				RunData.set(field, _sentinel(field, before[field]))
+	var looks: Callable = func() -> void:
+		seen.merge(_snapshot_run_data())
+	_run_tests([leaks, looks])
+	var leaked: Array = before.keys().filter(func(f: String) -> bool: return not _same(seen.get(f), before[f]))
+	_check(before.size() > 40 and seen.size() == before.size() and leaked.is_empty(),
+		"isolation: what one test does to RunData is gone before the next", "leaked: %s" % str(leaked))
+	# Against literals too: a shallow snapshot shares its containers with RunData,
+	# so `before` above would change along with them.
+	_check(RunData.permanent_items == ["kept"] and RunData.win_state["rainbow"]["counts"][0] == 1,
+		"isolation: what a test changes inside a list or a dictionary is put back",
+		"%s %s" % [str(RunData.permanent_items), str(RunData.win_state)])
+	_restore_run_data(before)
+
+
+# --- Tests that write the save keep the developer's own on disk (#466) ---------
+
+# Before a test writes over `path`: copy it to "<path>.testbak", or leave an empty
+# "<path>.testnone" when there is no save. False means don't write.
+func _back_up_save(path: String) -> bool:
+	_recover_save(path)   # first, so a leftover backup is never overwritten
+	if _has_save_backup(path):
+		return false
+	# Held in memory too: a second run on this machine may take the disk backup away.
+	_held_saves[path] = FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null
+	if not FileAccess.file_exists(path):
+		var none := FileAccess.open(path + ".testnone", FileAccess.WRITE)
+		if none == null:
+			return false
+		none.close()
+		return true
+	# Copy, then rename, so a crash half way never leaves a cut-off backup.
+	return DirAccess.copy_absolute(path, path + ".testbak.tmp") == OK \
+			and DirAccess.rename_absolute(path + ".testbak.tmp", path + ".testbak") == OK
+
+
+func _has_save_backup(path: String) -> bool:
+	return FileAccess.file_exists(path + ".testbak") or FileAccess.file_exists(path + ".testnone")
+
+
+func _restore_save(path: String) -> void:
+	if FileAccess.file_exists(path + ".testbak"):
+		if DirAccess.copy_absolute(path + ".testbak", path) != OK:
+			print("SAVE  could not put your save back; it is at %s" % ProjectSettings.globalize_path(path + ".testbak"))
+			return
+		DirAccess.remove_absolute(path + ".testbak")
+	elif FileAccess.file_exists(path + ".testnone"):
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+		DirAccess.remove_absolute(path + ".testnone")
+	elif _held_saves.has(path):
+		if _held_saves[path] == null:
+			DirAccess.remove_absolute(path)
+		else:
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			f.store_buffer(_held_saves[path])
+			f.close()
+	_held_saves.erase(path)
+
+
+# A crashed run left its backup behind. Whatever is in the slot now (it may be a
+# game played since) is kept at "<path>.testaside" (then ".testaside2", ...: an
+# earlier one is never written over) before the backup goes back.
+func _recover_save(path: String) -> void:
+	if not _has_save_backup(path):
+		return
+	if FileAccess.file_exists(path):
+		var aside: String = path + ".testaside"
+		var n: int = 1
+		while FileAccess.file_exists(aside):
+			n += 1
+			aside = "%s.testaside%d" % [path, n]
+		if DirAccess.copy_absolute(path, aside) != OK:
+			return   # leave both as they are; no test writes while a backup is there
+		print("SAVE  a test run stopped early; its backup goes back, the file that was there is at %s" % ProjectSettings.globalize_path(aside))
+	_restore_save(path)
+
+
+func _write_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+# The save's text, "<none>" when there is no file.
+func _read_text(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else "<none>"
+
+
+func _test_save_backup() -> void:
+	var path: String = "user://save_backup_probe.json"   # never the real save
+	var extras: Array = ["", ".testbak", ".testnone", ".testaside", ".testaside2", ".testbak.tmp"]
+	var wipe: Callable = func() -> void:
+		for extra in extras:
+			DirAccess.remove_absolute(path + extra)
+	var left_over: Callable = func() -> bool:
+		return extras.slice(1).any(func(extra: String) -> bool: return FileAccess.file_exists(path + extra))
+	wipe.call()
+
+	_write_text(path, "mine")
+	_check(_back_up_save(path) and _read_text(path + ".testbak") == "mine", "save backup: the save is copied to disk first")
+	_write_text(path, "test")
+	_restore_save(path)
+	_check(_read_text(path) == "mine" and not left_over.call(), "save backup: and put back afterwards", _read_text(path))
+
+	# A run that crashed after writing its own save: the next one puts yours back first.
+	_back_up_save(path)
+	_write_text(path, "test")
+	_recover_save(path)
+	_check(_read_text(path) == "mine" and _read_text(path + ".testaside") == "test" and not FileAccess.file_exists(path + ".testbak"),
+		"save backup: a leftover backup is restored, what was in the slot is set aside", _read_text(path))
+	_back_up_save(path)
+	_write_text(path, "test again")
+	_recover_save(path)
+	_check(_read_text(path + ".testaside") == "test" and _read_text(path + ".testaside2") == "test again",
+		"save backup: an earlier set-aside file is not written over")
+	wipe.call()
+
+	# A second run on this machine took the disk backup away, then this one wrote.
+	_write_text(path, "mine")
+	_back_up_save(path)
+	DirAccess.remove_absolute(path + ".testbak")
+	_write_text(path, "test")
+	_restore_save(path)
+	_check(_read_text(path) == "mine", "save backup: the copy in memory comes back without the file", _read_text(path))
+	wipe.call()
+
+	# ... and backing up again never takes the crashed test's save over a good backup.
+	_write_text(path, "mine")
+	_back_up_save(path)
+	_write_text(path, "test")
+	_back_up_save(path)
+	_check(_read_text(path + ".testbak") == "mine", "save backup: a good leftover backup is not overwritten", _read_text(path + ".testbak"))
+	_restore_save(path)
+	_check(_read_text(path) == "mine", "save backup: the leftover comes back", _read_text(path))
+	wipe.call()
+
+	# No save at all: the test leaves none behind, also after a crash.
+	_check(_back_up_save(path), "save backup: no save is remembered too")
+	_write_text(path, "test")
+	_restore_save(path)
+	_check(_read_text(path) == "<none>" and not left_over.call(), "save backup: no save before, none after", _read_text(path))
+	_back_up_save(path)
+	_write_text(path, "test")
+	_recover_save(path)
+	_check(_read_text(path) == "<none>" and not FileAccess.file_exists(path + ".testnone"), "save backup: no save before a crash, none after the next run", _read_text(path))
+	wipe.call()
+
+	# The runner puts a save back when a test stopped before doing it itself.
+	var had: String = _read_text(RunData.SAVE_PATH)
+	var stops_early: Callable = func() -> void:
+		if _back_up_save(RunData.SAVE_PATH):
+			_write_text(RunData.SAVE_PATH, "test")
+	_run_tests([stops_early])
+	_check(_read_text(RunData.SAVE_PATH) == had and not FileAccess.file_exists(RunData.SAVE_PATH + ".testbak") and not FileAccess.file_exists(RunData.SAVE_PATH + ".testnone"),
+		"save backup: the runner restores it after a test that stopped half way")
+
+
+# --- The runners' script error collector (#384) --------------------------------
+
+func _test_script_errors() -> void:
+	var errors = load("res://tools/script_errors.gd").new()
+	var none: Array[ScriptBacktrace] = []
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "a.gd", 3, "code", "Invalid call", false, Logger.ERROR_TYPE_SCRIPT, none)
+	errors._log_error("f", "b.gd", 4, "code", "on purpose", false, Logger.ERROR_TYPE_ERROR, none)
+	errors._log_error("f", "b.gd", 5, "code", "on purpose", false, Logger.ERROR_TYPE_WARNING, none)
+	errors._log_error("f", "c.cpp", 6, "Failed to load script \"x.gd\"", "", false, Logger.ERROR_TYPE_ERROR, none)
+	var found: Array = errors.take()
+	_check(found.size() == 2 and found[0] == "script error: Invalid call (a.gd:3)" and found[1].contains("Failed to load script"),
+		"script errors: script errors and scripts that don't load count, once each; pushed ones don't", str(found))
+	_check(errors.take().is_empty(), "script errors: taking them starts a fresh list")
+
+
+# Super Converter (#152): whose power it hands out, where it is offered, what it refuses.
+func _test_super_converter() -> void:
+	var item: Dictionary = Items.by_id("super_converter")
+	for row in [[[], ""], [["penny", "quarry"], ""], [["row_clearer", "area_bomb", "penny"], "area_bomb"],
+			[["row_clearer", "area_bomb", "mirror", "penny"], "area_bomb"], [["area_bomb", "mirror", "row_clearer"], "row_clearer"]]:
+		RunData.joker_slots.assign(row[0])
+		_check(RunData.super_maker() == row[1], "super converter: %s gives '%s'" % row, RunData.super_maker())
+		_check(RunData.can_use_item(item) == (row[1] != ""), "super converter: usable with %s only if one makes supers" % [row[0]])
+	for j in Jokers.catalog():
+		if Jokers.is_shape_category(j.category):
+			_check(BoardMatcher.joker_category_to_shape(j.category) != "", "super converter: %s has a shape" % j.id)
+
+	# Random gifts leave it out unless it can be used.
+	var rng := RandomNumberGenerator.new()
+	for owned in [[], ["row_clearer"]]:
+		RunData.joker_slots.assign(owned)
+		var seen: Dictionary = {}
+		for i in range(1500):
+			rng.seed = i
+			seen[SeedData._pick_item(rng, "", "rare").id] = true
+		_check(seen.has("super_converter") == not owned.is_empty(), "super converter: a seed gives it only with a super joker (%s)" % [owned])
+
+	# Everything but a plain candy is refused, and the item stays armed and unspent.
+	RunData.joker_slots.assign(["row_clearer"])
+	RunData.blackout_color = 5
+	RunData.consumables.assign(["super_converter"])
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	_check(b.arm_super_converter() and b.is_super_converter_armed(), "super converter: arms")
+	for change in [["mark_super", BoardMatcher.SHAPE_4, []], ["set_wildcard", true], ["set_bomb", true, 3],
+			["set_cotton_candy", true], ["set_stone", true, 1], ["set_glass", true], ["set_type", 5]]:
+		var t: Tile = Tile.new()
+		t.set_type(1)
+		b.grid[2][2].free()
+		b.grid[2][2] = t
+		t.callv(change[0], change.slice(1))
+		b._handle_super_converter_click(Vector2i(2, 2))
+		_check(b.is_super_converter_armed() and RunData.count_consumable("super_converter") == 1 and not t.effects.has("row_clearer"), "super converter: refuses a candy after %s" % change[0])
+	_check(not b.arm_super_converter() and not b.is_super_converter_armed() and RunData.count_consumable("super_converter") == 1, "super converter: a second press puts it away unspent")
+	RunData.joker_slots.assign(["penny"])
+	_check(not b.arm_super_converter() and not b.is_super_converter_armed(), "super converter: can't be armed without a super joker")
+	_free_board_tiles(b)
+	b.free()
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.consumables = []
+
+
+# The Last wave view (#167): its lines are the score's own steps and end at the score.
+func _test_score_trace() -> void:
+	RunData.round_stats = {}
+	RunData.permanent_items = ["spice_up", "global_boost", "sweet_spot"]
+	RunData.quarry_stones = 0
+	RunData.blackout_color = -1
+	RunData.sugar_rush_charges = 0
+	RunData.joker_slots = ["worn_path", "edge_case", "lone_wolf", "patience_is_key", "connoisseur"]
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var cells: Array = [Vector2i(0, 0), Vector2i(3, 3)]
+	b.cell_levels = {Vector2i(0, 0): 4}
+	(b.grid[3][3] as Tile).set_glass(true)
+	(b.grid[5][5] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	b._connoisseur_colors_seen = {1: true, 2: true}
+	var wave: Dictionary = _lightning_wave()
+	b._add_chips(wave, 30, "edge_case")
+	b._add_chips(wave, 10, "edge_case")
+	b._add_chips(wave, 0, "gilded")
+	wave.bonus_chips += 5   # points nobody named still show
+	b._add_mult_bonus(wave, 0.5, "lone_wolf")
+	wave["grizzled_mult"] = 1.1
+	var gained: int = b._score_wave(cells, wave)
+	var t: ScoreTrace = b.last_trace
+	var got: Array = t.rows().map(func(r: Array) -> Array: return [r[0].get_slice("\n", 0), r[1]])
+	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.62"],
+			["Glass", "+13.12"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
+			["Cascade", "×%s" % ScoreTrace._num(1.1 + Board.PATIENCE_MULT_PER_SUPER)], ["Grizzled", "×1.1"]]
+	_check(got == want, "score trace: one line per step, named and in order", str(got))
+	_check(int(t.rows().back()[2] + 0.0001) == gained and t.gained == gained, "score trace: the lines end at the score", "%s %d" % [t.rows().back()[2], gained])
+	_check(t.bbcode().contains("Patience is Key +") and t.bbcode().contains("Connoisseur +0.1"), "score trace: a shared multiplier says who gave what", t.bbcode())
+
+	b._score_wave([], _lightning_wave())
+	_check(b.last_trace == t, "score trace: a wave without candies keeps the last one")
+	var tally: Dictionary = b._consumables._tally([Vector2i(3, 3)])
+	_check(b.last_trace.title == "Last item" and b.last_trace.gained == int(tally.gained) and _approx(b.last_trace.rows().back()[2], int(tally.gained)), "score trace: an item that scores shows too")
+
+	# Items round each candy down by itself, so with many candies the lines must say so.
+	RunData.joker_slots = []
+	var many: Array = []
+	for i in range(16):
+		many.append(Vector2i(i % 4 + 2, i / 4 + 2))
+	for item in ["global_boost", "sweet_spot"]:
+		RunData.permanent_items = [item]
+		var scored: int = int(b._consumables._tally(many, true).gained)
+		var lines: Array = b.last_trace.rows()
+		_check(_approx(lines.back()[2], scored) and lines.back()[0] == "Rounded down", "score trace: an item's lines end at its score (%s)" % item, "%d, %s" % [scored, lines])
+	RunData.permanent_items = []
+	b._consumables._tally(many, true)
+	_check(b.last_trace.rows().size() == 2, "score trace: no rounding line when nothing was rounded", str(b.last_trace.rows()))
+	var one: Dictionary = _lightning_wave()
+	b._add_mult_bonus(one, 3.5, "score_nuke")
+	b._score_wave([Vector2i(0, 0)], one)
+	_check(b.last_trace.rows().back() == ["Score Nuke (at the limit)", "×4", 40.0], "score trace: one joker at the limit keeps its name and the note", str(b.last_trace.rows()))
+	var full: Dictionary = _lightning_wave()
+	b._add_mult_bonus(full, 2.0, "score_nuke")
+	b._add_mult_bonus(full, 1.5, "dual_match")
+	b._score_wave([Vector2i(0, 0)], full)
+	_check(b.last_trace.rows().back()[0].begins_with("Jokers (at the limit)") and b.last_trace.rows().back()[1] == "×4", "score trace: the joker limit is named", str(b.last_trace.rows()))
+	b._round_mult_lock = 1.75
+	b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(b.last_trace.rows().back() == ["Multiplier Lock", "×1.75", 17.5], "score trace: a locked multiplier is named", str(b.last_trace.rows()))
+	_free_board_tiles(b)
+	b.free()
+
+
+# Worn Path (#355): cells gain points as candies score on them, for the round.
+func _test_worn_path() -> void:
+	RunData.round_stats = {}
+	RunData.permanent_items = []
+	RunData.quarry_stones = 0
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	b.deserialize({})   # sets up the jelly grid serialize() reads
+	b.grid = _grid([])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0)]
+	var score := func(cells: Array) -> int: return b._score_wave(cells, _lightning_wave())
+	_check(score.call(row) == 20 and b.cell_levels.is_empty(), "worn path: nothing grows without the joker")
+
+	RunData.joker_slots = ["worn_path"]
+	var got: Array = []
+	for i in range(8):
+		got.append(score.call([Vector2i(0, 0)]))
+	_check(got == [10, 11, 12, 13, 14, 15, 15, 15], "worn path: +1 per scored candy after the first, up to +5", str(got))
+	_check(score.call(row) == 25, "worn path: only the cells that scored grow")
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 1}, "worn path: levels", str(b.cell_levels))
+	var cur: Dictionary = RunData.round_stats["cur"]
+	_check(int(cur.worn_growth) == 6 and int(cur.worn_points) == 30, "worn path: round stats", "%s %s" % [cur.worn_growth, cur.worn_points])
+
+	# A Mirror doubles a cell's bonus, not its growth. The bonus sits in the base, so glass doubles it.
+	RunData.joker_slots = ["mirror", "worn_path"]
+	_check(score.call([Vector2i(0, 0)]) == 20 and score.call([Vector2i(1, 0)]) == 12 and b.cell_levels[Vector2i(1, 0)] == 2, "worn path: a second copy adds the bonus again, one level per pop")
+	RunData.joker_slots = ["worn_path"]
+	(b.grid[0][0] as Tile).set_glass(true)
+	_check(score.call([Vector2i(0, 0)]) == 30, "worn path: glass doubles the cell's bonus too")
+
+	# Items that score by themselves (Cherry Pick, Detonator, Sugar Crusher) count as well.
+	_check(int(b._consumables._tally([Vector2i(1, 0)]).gained) == 12 and b.cell_levels[Vector2i(1, 0)] == 3, "worn path: a candy scored by an item reads and raises its cell")
+
+	# Saved with the round, through JSON; a save without it, or with bad rows, is safe.
+	var data: Dictionary = JSON.parse_string(JSON.stringify({"worn": b.serialize().worn}))
+	b.deserialize(data)
+	_check(b.cell_levels == {Vector2i(0, 0): 5, Vector2i(1, 0): 3}, "worn path: levels survive a save", str(b.cell_levels))
+	b.deserialize({"worn": [[9, 0, 2], [1, 1], [2, 2, 99]]})
+	_check(b.cell_levels == {Vector2i(2, 2): 5}, "worn path: bad rows are dropped and a level is capped", str(b.cell_levels))
+	b.deserialize({})
+	_check(b.cell_levels.is_empty(), "worn path: an older save has no raised cells")
+	_free_board_tiles(b)
+	b.free()
+	RunData.joker_slots = []
+
+
+# Early jokers (#157): super candies on the board at round start.
+func _test_early_jokers() -> void:
+	var fires: Dictionary = {"early_four": "row_clearer", "early_square": "", "early_cross": "", "early_five": ""}
+	for id in fires:
+		var j: Dictionary = Jokers.by_id(id)
+		_check(j.get("category", "") == "passive" and int(j.cost) >= 60 and int(j.cost) <= 90 and Board.STARTING_SUPERS.has(id), "early: %s costs 60 to 90 and has a shape" % id)
+		_check(RunData.can_polish(id) and RunData.can_stack(id), "early: %s can be polished and stacked" % id)
+	_check(Board.STARTING_SUPERS.size() == 4, "early: one joker per match shape")
+	RunData.blackout_color = 2
+	RunData.round_stats = {}
+	RunData.joker_slots = ["row_clearer", "mirror", "early_four", "penny", "early_five", "early_cross", "early_square"]
+	var bad: Array = []
+	for i in range(40):
+		seed(700 + i)
+		var b: Board = _early_board()
+		var colors := func() -> Array: return b.grid.map(func(col: Array) -> Array: return col.map(func(t: Tile) -> int: return t.type))
+		var before: Array = colors.call()
+		b.place_starting_supers(RunData.active_jokers())
+		if colors.call() != before:
+			bad.append("board %d: other candies changed" % i)
+		var shapes: Array = []
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y]
+				if not t.is_super:
+					continue
+				shapes.append(t.shape_type)
+				if x == 0 or t.type == 2 or not t.is_wildcard:
+					bad.append("board %d: a super on a taken cell %s" % [i, Vector2i(x, y)])
+				if t.effects != (["row_clearer"] if t.shape_type == BoardMatcher.SHAPE_4 else []):
+					bad.append("board %d: %s fires %s" % [i, t.shape_type, t.effects])
+		shapes.sort()
+		if shapes != ["4", "4", "5+", "intersection", "square"]:
+			bad.append("board %d: %s" % [i, shapes])
+		if not BoardMatcher.find_all_matches(b.grid).is_empty():
+			bad.append("board %d: a finished match" % i)
+		_free_board_tiles(b)
+		b.free()
+	_check(bad.is_empty(), "early: one super per copy, on plain candies, never in a finished match", str(bad.slice(0, 4)))
+	_check(int(RunData.round_stats["cur"].get("starting_supers", 0)) == 200, "early: the stat counts them")
+	RunData.blackout_color = -1
+
+	# Pairs everywhere, so any super finishes a match: it is still placed, and the match broken up.
+	var p: Board = _early_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(p.grid[x][y] as Tile).is_cotton_candy = false
+			(p.grid[x][y] as Tile).set_type(((x / 2) + y) % 2)
+	_check(BoardMatcher.find_all_matches(p.grid).is_empty(), "early: the crowded board starts without a match")
+	p.place_starting_supers(["early_four"])
+	_check(_count_supers(p) == 1 and BoardMatcher.find_all_matches(p.grid).is_empty(), "early: a crowded board gets its super and no finished match")
+	p.place_starting_supers(["penny", "row_clearer"])
+	_check(_count_supers(p) == 1, "early: other jokers place nothing")
+	_free_board_tiles(p)
+	p.free()
+	RunData.joker_slots = []
+
+
+# A match-free random board with cotton candy in column 0.
+func _early_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type(randi() % 6)
+			t.is_cotton_candy = x == 0
+			b.grid[x][y] = t
+	b._break_ready_matches()
+	return b
+
+
+func _count_supers(b: Board) -> int:
+	var n: int = 0
+	for col in b.grid:
+		n += col.filter(func(t: Tile) -> bool: return t.is_super).size()
+	return n
+
+
+# --- Spark Touch (#149) -------------------------------------------------------
+
+func _test_spark_touch() -> void:
+
+	var j: Dictionary = Jokers.by_id("spark_touch")
+	_check(not j.is_empty() and j.name == "Spark Touch" and j.category == "passive" and j.rarity == "legendary" and int(j.cost) == 200,
+		"spark touch: catalog entry (passive, legendary, 200g)")
+	_check(int(j.get("weight", 0)) == 3 and Jokers.WEIGHT_RARE == 10, "spark touch: legendary shop weight is 3, rare stays 10")
+	_check(Jokers.rarity_label("legendary") == "Legendary", "spark touch: rarity label")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "?")):
+		if ch.unicode_at(0) > 0x7F:
+			ascii_ok = false
+	_check(ascii_ok, "spark touch: description is ASCII")
+	_check(AeroStyle.TOKENS.has("rarity_legendary") and AeroStyle.rarity_ink("legendary") == "accent_red", "spark touch: legendary has its own rim and name colour")
+	_check(AeroStyle.color("rarity_legendary", AeroStyle.DAY) != AeroStyle.color("rarity_rare", AeroStyle.DAY), "spark touch: legendary rim differs from rare")
+	_check(not RunData.can_polish("spark_touch") and Jokers.copy_note("spark_touch") != "", "spark touch: Polish can't double it")
+	RunData.joker_slots = ["mirror", "spark_touch"]
+	_check(RunData.count_joker_copies("spark_touch") == 1 and RunData.mirror_target(0) == "", "spark touch: Mirror can't copy it")
+
+	# Deadlock: a board whose only move is a Spark Touch one is not dead. The
+	# (x + 2y) % 6 board has no matching swap, a lone corner super included.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	_check(not BoardMatcher.has_valid_move(b.grid), "spark touch: the test board has no matching swap")
+	var shuffles: Array = []
+	b.board_shuffled.connect(func() -> void: shuffles.append(1))
+	RunData.joker_slots = ["spark_touch"]
+	b._resolve_deadlock()
+	_check(shuffles.is_empty(), "spark touch: a board with a touch move is not shuffled")
+	(b.grid[1][0] as Tile).set_stone(true, 1)
+	(b.grid[0][1] as Tile).set_stone(true, 1)
+	b._resolve_deadlock()
+	_check(shuffles.size() == 1, "spark touch: a super walled in by stones is no move")
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).set_stone(false)
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	RunData.joker_slots = []
+	b._resolve_deadlock()
+	_check(shuffles.size() == 2, "spark touch: without the joker the same board is shuffled")
+
+	# A sale while the board is busy (the Re-shuffle pulse, a swap going back) is
+	# checked once the action ends.
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	b.busy = true
+	b.recheck_deadlock()
+	_check(shuffles.size() == 2, "spark touch: a sale mid-action doesn't shuffle under it")
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: the sale is checked when the action ends")
+	b.busy = true
+	b.busy = false
+	_check(shuffles.size() == 3, "spark touch: one sale is checked once")
+
+	# A wave with no match groups: Relay may not carry a super joker's firing on
+	# to an on-match joker.
+	RunData.joker_slots = ["row_clearer", "relay", "streak"]
+	b._streak_bonus = 4
+	var wave: Dictionary = {"cascade_depth": 0, "bonus_chips": 0, "extra_destroys": {}, "super_fired": {"row_clearer": Vector2i(0, 0)}}
+	b._dispatch_relays([], wave)
+	_check(int(wave.bonus_chips) == 0, "spark touch: Relay fires no on-match joker without a match")
+	b._dispatch_relays([{"cells": [Vector2i(0, 0)], "anchor": Vector2i(0, 0)}], wave)
+	_check(int(wave.bonus_chips) == 4, "spark touch: Relay still fires it on a match")
+	b.free()
+
+
+# A wildcard (or super) that carries the Blackout color is not Blackout candy:
+# the defuse-zone sweep must leave it alone (#460). A plain Blackout candy in
+# the same zone still pops, so the sweep itself is confirmed to run.
+func _test_blackout_wildcard_survives() -> void:
+	var saved_color: int = RunData.blackout_color
+	RunData.blackout_color = 2
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = (x + 2 * y) % 6
+	var bottom: int = Board.GRID_HEIGHT - 1
+	var wild: Tile = b.grid[0][bottom] as Tile
+	wild.type = 2
+	wild.set_wildcard(true)
+	var sup: Tile = b.grid[1][bottom] as Tile
+	sup.type = 2
+	sup.mark_super(BoardMatcher.SHAPE_4, [])
+	var plain: Tile = b.grid[2][bottom] as Tile
+	plain.type = 2
+	plain.set_wildcard(false)
+	b._pop_blackout_bottom_row(true)
+	_check(b.grid[0][bottom] != null and (b.grid[0][bottom] as Tile).is_wildcard, "blackout wildcard: a wildcard on Blackout color survives the zone sweep")
+	_check(b.grid[1][bottom] != null and (b.grid[1][bottom] as Tile).is_super, "blackout wildcard: a super on Blackout color survives the zone sweep")
+	_check(b.grid[2][bottom] == null or (b.grid[2][bottom] as Tile).type != 2, "blackout wildcard: a plain Blackout candy in the zone is still swept")
+	b.free()
+	RunData.blackout_color = saved_color
 
 
 # --- Boss ante hover tooltip (#326) -----------------------------------------
@@ -119,7 +734,7 @@ func _test_upgrade_hover_frame() -> void:
 	var shop: Control = load("res://scripts/Shop.gd").new()
 	var frame: Panel = shop._make_upgrade_hover_frame()
 	var style := frame.get_theme_stylebox("panel") as StyleBoxFlat
-	_check(style != null and style.border_color == JokerHud.FRAME_HOVER and not style.draw_center,
+	_check(style != null and style.border_color == AeroTheme.color("ink") and not style.draw_center,
 		"upgrade hover: outline uses the joker slot's hover colour, no fill")
 	_check(not frame.visible and frame.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"upgrade hover: frame starts hidden and never takes the mouse")
@@ -142,10 +757,6 @@ func _test_upgrade_hover_frame() -> void:
 # --- Boss preview / Crystal Ball reroll (#93) -------------------------------
 
 func _test_boss_reroll() -> void:
-	var saved_boss: String = RunData.ante_boss_id
-	var saved_vouchers: Array = RunData.purchased_vouchers
-	var saved_round: int = RunData.round_number
-	var saved_flag: bool = RunData.boss_rerolled_this_run
 
 	# Catalog entry survives with its id and the new text.
 	var cb: Dictionary = Vouchers.by_id(Vouchers.VOUCHER_CRYSTAL_BALL)
@@ -198,11 +809,6 @@ func _test_boss_reroll() -> void:
 	RunData.ante_boss_id = ""
 	_check(not RunData.can_reroll_boss(), "reroll gate: no boss, no reroll")
 
-	RunData.ante_boss_id = saved_boss
-	RunData.purchased_vouchers = saved_vouchers
-	RunData.round_number = saved_round
-	RunData.boss_rerolled_this_run = saved_flag
-
 
 func _check(ok: bool, name: String, detail: String = "") -> void:
 	if ok:
@@ -250,29 +856,29 @@ func _sorted(cells: Array) -> Array:
 func _test_matcher() -> void:
 	RunData.blackout_color = -1
 	var g: Array = _grid(["000"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: 3-in-a-row")
-	var groups: Array = BoardMatcher.classify_match_shapes(g, false)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: 3-in-a-row")
+	var groups: Array = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_3, "matcher: 3-run classified as 3")
 
 	g = _grid(["0000"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_4 and groups[0].cells.size() == 4, "matcher: 4-in-a-row")
 
 	g = _grid(["00000"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_5 and groups[0].cells.size() == 5, "matcher: 5-in-a-row")
 
 	g = _grid(["0", "0", "0"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: vertical 3")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: vertical 3")
 
 	# L shape: horizontal run on row 0 plus vertical run down from (0,0).
 	g = _grid(["000", "0", "0"])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_INTERSECTION and groups[0].cells.size() == 5, "matcher: L intersection")
 
 	# T shape: horizontal run on row 1 crossing a vertical run at x=1.
 	g = _grid([".0.", "000", ".0."])
-	groups = BoardMatcher.classify_match_shapes(g, false)
+	groups = BoardMatcher.classify_match_shapes(g)
 	var tshape_ok: bool = false
 	for gr in groups:
 		if gr.shape == BoardMatcher.SHAPE_INTERSECTION and gr.type == 0:
@@ -280,40 +886,100 @@ func _test_matcher() -> void:
 	_check(tshape_ok, "matcher: T intersection")
 
 	g = _grid(["00"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: 2-run does not match")
-	g = _grid(["00", "00"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: 2x2 ignored without square joker")
-	_check(BoardMatcher.find_all_matches(g, true).size() == 4, "matcher: 2x2 matches with include_squares")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: 2-run does not match")
 
 	# Wildcard pivot case `X S + +`: color 1, wild, 0, 0 -> the wild joins the right-hand run.
 	g = _grid(["1W00"])
-	var cells: Array = _sorted(BoardMatcher.find_all_matches(g, false))
+	var cells: Array = _sorted(BoardMatcher.find_all_matches(g))
 	_check(cells == [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)], "matcher: wildcard pivot X S + + joins right run", str(cells))
 	g = _grid(["0W0"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: wildcard bridges two same-color tiles")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: wildcard bridges two same-color tiles")
 	g = _grid(["WWWWWWWW"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: all-wildcard run does not match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: all-wildcard run does not match")
 
 	# Blackout exclusion: the blackout color cannot match, other colors still do.
 	RunData.blackout_color = 0
 	g = _grid(["000"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: blackout color excluded")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: blackout color excluded")
 	g = _grid(["0W0"])
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: blackout tiles cannot anchor a wildcard run")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: blackout tiles cannot anchor a wildcard run")
 	g = _grid(["111"])
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "matcher: non-blackout color still matches")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "matcher: non-blackout color still matches")
 	RunData.blackout_color = -1
 
 	g = _grid(["000"])
 	g[1][0].is_cotton_candy = true
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: cotton candy blocks match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: cotton candy blocks match")
 	g = _grid(["000"])
 	g[1][0].is_bomb = true
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "matcher: bomb blocks match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "matcher: bomb blocks match")
 
 	# Swapping (1,0) with (1,1) turns row 0 into 000.
 	g = _grid(["0.0", ".0."])
-	_check(BoardMatcher.has_valid_move(g, false), "matcher: has_valid_move finds a swap")
+	_check(BoardMatcher.has_valid_move(g), "matcher: has_valid_move finds a swap")
+
+
+# --- 2x2 squares are always a match (#161) ----------------------------------
+
+# Four same-type candies in a 2x2 block, read off the tiles themselves.
+func _square_count(grid: Array) -> int:
+	var found: int = 0
+	for x in range(Board.GRID_WIDTH - 1):
+		for y in range(Board.GRID_HEIGHT - 1):
+			var t: int = (grid[x][y] as Tile).type
+			if (grid[x + 1][y] as Tile).type == t and (grid[x][y + 1] as Tile).type == t and (grid[x + 1][y + 1] as Tile).type == t:
+				found += 1
+	return found
+
+
+func _test_squares_always() -> void:
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	RunData.win_condition_type = RunData.WIN_SCORE
+
+	var g: Array = _grid(["00", "00"])
+	_check(_sorted(BoardMatcher.find_all_matches(g)) == [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 0), Vector2i(1, 1)],
+		"squares: a 2x2 is a match with no joker")
+	var groups: Array = BoardMatcher.classify_match_shapes(g)
+	_check(groups.size() == 1 and groups[0].shape == BoardMatcher.SHAPE_SQUARE and groups[0].cells.size() == 4, "squares: a 2x2 is classified as a square")
+
+	# Two moves on this board: (2,1) <-> (1,1) makes a 2x2 and no line, (1,0) <-> (1,1)
+	# makes a line of 3. Stones everywhere else. The hint takes the bigger one.
+	g = _grid(["00", "010"])
+	for x in range(8):
+		for y in range(8):
+			if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)]:
+				(g[x][y] as Tile).set_stone(true, 1)
+	var best: Dictionary = BoardMatcher.find_best_swap(g)
+	_check(not best.is_empty() and best.a == Vector2i(1, 1) and best.b == Vector2i(2, 1) and best.size == 4, "squares: the hint points at a swap that only makes a 2x2", str(best))
+
+	var starting: int = 0
+	var shuffled: int = 0
+	for i in range(200):
+		var b: Board = Board.new()
+		seed(161 + i)
+		b._init_grid()
+		starting += _square_count(b.grid)
+		_free_board_tiles(b)
+		b.free()
+		var d: Board = _dead_board()
+		seed(161 + i)
+		d._resolve_deadlock()
+		shuffled += _square_count(d.grid)
+		_free_board_tiles(d)
+		d.free()
+	_check(starting == 0, "squares: no starting board holds a 2x2", "%d in 200 boards" % starting)
+	_check(shuffled == 0, "squares: no shuffled board holds a 2x2", "%d in 200 boards" % shuffled)
+	randomize()
+
+	var planner: Board = Board.new()
+	planner.grid = _grid(["00", "00"])
+	groups = BoardMatcher.classify_match_shapes(planner.grid)
+	_check(planner._plan_super_candy_spawns(groups).is_empty(), "squares: no super candy without a Square joker")
+	RunData.joker_slots = ["score_mirror"]
+	var square_group: Array = [{"shape": BoardMatcher.SHAPE_SQUARE, "cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)], "type": 0, "anchor": Vector2i(1, 1)}]
+	_check(planner._plan_super_candy_spawns(square_group).has(Vector2i(1, 1)), "squares: a Square joker makes a super candy from a 2x2")
+	planner.free()
 
 
 # --- Scorer -----------------------------------------------------------------
@@ -323,8 +989,6 @@ func _approx(a: float, b: float) -> bool:
 
 
 func _test_scorer() -> void:
-	var saved_items: Array = RunData.permanent_items.duplicate()
-	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
 	RunData.permanent_items = []
 	RunData.purchased_vouchers = []
 
@@ -380,10 +1044,22 @@ func _test_scorer() -> void:
 	_check(_approx(BoardScorer.lone_wolf_bonus(4), 0.1), "scorer: lone_wolf_bonus full slots = 0.1")
 	_check(_approx(BoardScorer.lone_wolf_bonus(5), 0.0) and _approx(BoardScorer.lone_wolf_bonus(9), 0.0), "scorer: lone_wolf_bonus floors at 0")
 	_check(_approx(BoardScorer.JOKER_MULT_BONUS_CAP, 3.0), "scorer: joker mult bonus cap is 3.0")
-	# Bucket arithmetic as _score_wave applies it: 1 + min(bucket, cap), at most x4.0.
-	var all_four: float = 1.0 + 1.5 + 0.5 + 0.35 * 2.0 + 1.0
-	_check(_approx(1.0 + minf(all_four, BoardScorer.JOKER_MULT_BONUS_CAP), 4.0), "scorer: mult bucket caps at x4.0")
-	_check(_approx(1.0 + minf(1.5, BoardScorer.JOKER_MULT_BONUS_CAP), 2.5), "scorer: Dual Match alone is x2.5")
+	# The bucket as _score_wave applies it, on four candies worth 10 each.
+	RunData.permanent_items = []
+	RunData.joker_slots = []
+	RunData.sugar_rush_charges = 0
+	var scored: Board = Board.new()
+	scored.grid = _grid(["0000"])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
+	var wave: Dictionary = _cascade_wave()
+	wave.mult_bonus = 1.0 + 1.5 + 0.5 + 0.35 * 2.0 + 1.0
+	var capped: int = scored._score_wave(row, wave)
+	_check(capped == 160, "scorer: mult bucket caps at x4.0", str(capped))
+	wave.mult_bonus = 1.5
+	var dual: int = scored._score_wave(row, wave)
+	_check(dual == 100, "scorer: Dual Match alone is x2.5", str(dual))
+	_free_board_tiles(scored)
+	scored.free()
 
 	RunData.permanent_items = ["compound_sweetness"]
 	_check(_approx(BoardScorer.cascade_multiplier(1, 0.0, 0), 1.0), "scorer: compound wave 0 no bonus")
@@ -401,59 +1077,151 @@ func _test_scorer() -> void:
 	RunData.purchased_vouchers = []
 	_check(_approx(RunData.cascade_flat_bonus(), 0.0), "scorer: cascade_flat_bonus 0 without voucher")
 
-	RunData.permanent_items = saved_items
-	RunData.purchased_vouchers = saved_vouchers
 
-
-func _test_repeat_pick() -> void:
-	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
-	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
-	RunData.purchased_vouchers = []
-	for type in [RunData.WIN_COLLECT_COLOR, RunData.WIN_COTTON_CANDY, RunData.WIN_SCORE]:
-		RunData.win_condition_picks[type] = 0
-		var base: int = RunData.compute_target_for(type)
-		for picks in range(4):
-			RunData.win_condition_picks[type] = picks
-			var f: float = RunData.repeat_pick_factor(type)
-			_check(_approx(f, 1.0 + 0.5 * picks), "repeat_pick: %s picks=%d factor" % [type, picks])
-			# base is the already-truncated picks-0 target, so allow 2 for the rounded repeat product
-			_check(absi(RunData.compute_target_for(type) - int(float(base) * f)) <= 2, "repeat_pick: %s picks=%d matches compute_target_for" % [type, picks])
-	RunData.win_condition_picks[RunData.WIN_SCORE] = 2
-	RunData.purchased_vouchers = [Vouchers.VOUCHER_STEADY_HAND]
-	_check(_approx(RunData.repeat_pick_factor(RunData.WIN_SCORE), 1.0), "repeat_pick: Steady Hand forces 1.0")
-	# roundi (#83): repeat factor 1.5 on 21 -> 32 (was 31); Modest Goals on 3 -> 3 (was 2).
-	var saved_round: int = RunData.round_number
-	RunData.round_number = 4  # ante 2, round 1: Collect Color base 21
-	RunData.purchased_vouchers = []
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 1
-	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 32, "repeat_pick: 21 x 1.5 rounds to 32")
-	RunData.win_condition_picks[RunData.WIN_COLLECT_COLOR] = 0
+# roundi (#83): Modest Goals on 3 -> 3 (was 2).
+func _test_modest_goals_rounding() -> void:
 	RunData.round_number = 1
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
 	_check(RunData.compute_target_for(RunData.WIN_SUPER_ACTIVATION) == 3, "modest goals: 3 x 0.9 rounds to 3")
 	_check(RunData.compute_target_for(RunData.WIN_COLLECT_COLOR) == 16, "modest goals: 18 x 0.9 = 16")
-	RunData.round_number = saved_round
-	RunData.win_condition_picks = saved_picks
-	RunData.purchased_vouchers = saved_vouchers
 
+
+# --- Ante rounds (#342) -------------------------------------------------------
+
+func _test_round_rule() -> void:
+	var got: Array = []
+	for r in range(1, 7):
+		RunData.round_number = r
+		got.append(RunData.is_challenge_round())
+	_check(got == [false, true, false, false, true, false], "ante rounds: only round 2 of an ante has a challenge", str(got))
+
+
+# Its only effect went with the repeat-pick rise (#342), so it was removed (#343).
+# Loading a save that has it: _test_ante_round_saves.
+func _test_steady_hand_retired() -> void:
+	for id in RunData.REMOVED_VOUCHER_REFUNDS:
+		_check(Vouchers.by_id(id).is_empty(), "%s: gone from the voucher catalog" % id)
+	var owner: Dictionary = {"save_version": 7, "gold": 40, "ante_voucher_id": "pawn_shop",
+			"purchased_vouchers": ["pawn_shop", "steady_hand", "endowment"]}
+	var m: Dictionary = RunData._migrate_save(owner)
+	_check(m["purchased_vouchers"] == ["pawn_shop", "endowment"] and m["gold"] == 215, "steady hand: an owner gets the 175 back and keeps the rest", str(m))
+	_check(m["ante_voucher_id"] == "pawn_shop", "steady hand: another voucher on offer stays", str(m))
+	_check(owner["gold"] == 40 and owner["purchased_vouchers"].size() == 3, "steady hand: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "steady hand: refunded only once")
+	var other: Dictionary = RunData._migrate_save({"save_version": 7, "gold": 40, "ante_voucher_id": "", "purchased_vouchers": ["pawn_shop"]})
+	_check(other["gold"] == 40 and other["ante_voucher_id"] == "", "steady hand: a save without it gets no gold and no new offer", str(other))
+	var bare: Dictionary = RunData._migrate_save({"save_version": 7})
+	_check(bare == {"save_version": 8}, "steady hand: a save without voucher fields gains none", str(bare))
 
 
 # --- Optional challenges (#317) -----------------------------------------------
 
+# #389: Gold targets per type at [ante, round] [1,1] [2,2] [4,2] [8,2] [12,2].
+const CHALLENGE_GOLD: Dictionary = {
+	"collect_color": [24, 30, 40, 62, 80],
+	"cotton_candy": [12, 15, 20, 31, 32],
+	"jelly": [18, 23, 30, 40, 40],
+	"cascade_chain": [10, 13, 17, 28, 40],
+	"super_activation": [4, 5, 7, 10, 14],
+	"long_match": [6, 8, 10, 15, 18],
+	"rainbow": [5, 6, 8, 8, 9],
+	"big_pop": [9, 11, 15, 23, 28],
+	"cascade_score": [216, 540, 1620, 9600, 90037],
+	"wave_score": [108, 270, 810, 4800, 45018],
+}
+
+
+# The caller has cleared vouchers.
+func _test_challenge_targets() -> void:
+	var rounds: Array = [1, 5, 11, 23, 35]
+	for t in CHALLENGE_GOLD:
+		var got: Array = []
+		for r in rounds:
+			RunData.round_number = r
+			got.append(RunData.challenge_full_target(t))
+		_check(got == CHALLENGE_GOLD[t], "challenge targets: %s table (#389)" % t, str(got))
+		# Higher than the condition's own target at first, never below it later.
+		RunData.round_number = 1
+		_check(RunData.challenge_full_target(t) > RunData.compute_target_for(t), "challenge targets: %s raised at ante 1" % t)
+		var lowest_margin: int = 0
+		var last: int = 0
+		var fell: bool = false
+		for r in range(1, 60):
+			RunData.round_number = r
+			var full: int = RunData.challenge_full_target(t)
+			lowest_margin = mini(lowest_margin, full - RunData.compute_target_for(t))
+			fell = fell or (not RunData.is_boss_round() and full < last)
+			last = full if not RunData.is_boss_round() else last
+		_check(lowest_margin == 0 and not fell, "challenge targets: %s never below the condition or falling" % t)
+	_check(RunData.challenge_full_target(RunData.WIN_DEFUSE_BOMBS) == 0, "challenge targets: none for defuse_bombs")
+	# Modest Goals still applies.
+	RunData.round_number = 1
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_MODEST_GOALS]
+	_check(RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR) == 22, "challenge targets: Modest Goals takes 10% off")
+	RunData.purchased_vouchers = []
+	# The cap holds in every round (a capped cotton candy board still has moves),
+	# unless the condition's own target is already past it.
+	for t in RunData.CHALLENGE_TARGET_CAPS:
+		var past: Array = []
+		for r in range(1, 36):
+			RunData.round_number = r
+			var limit: int = maxi(int(RunData.CHALLENGE_TARGET_CAPS[t]), RunData.compute_target_for(t))
+			if RunData.challenge_full_target(t) > limit:
+				past.append([r, RunData.challenge_full_target(t)])
+		_check(past.is_empty(), "challenge targets: %s stays at the cap" % t, str(past.slice(0, 3)))
+	# Cotton candy and jelly fill the board, so nothing takes them past the cap, however
+	# deep the endless run (#419).
+	var over: Array = []
+	for r in range(1, 301):
+		RunData.round_number = r
+		for t in [RunData.WIN_COTTON_CANDY, RunData.WIN_JELLY]:
+			var cap: int = int(RunData.CHALLENGE_TARGET_CAPS[t])
+			if RunData.compute_target_for(t) > cap or RunData.challenge_full_target(t) > cap:
+				over.append([t, r])
+		var layers: int = RunData.jelly_boss_layers_for_ante(RunData.get_ante())
+		if int(RunData.boss_objective(Bosses.BOSS_JELLY)["target"]) > 64 * layers:
+			over.append(["jelly boss", r])
+	_check(over.is_empty(), "targets: cotton candy and jelly never pass their cap", str(over.slice(0, 4)))
+	# Below the cap nothing changed: antes 1 and 8, and the last ante before each cap.
+	var kept: Array = []
+	for r in [1, 22, 73, 46]:
+		RunData.round_number = r
+		kept.append([RunData.compute_target_for(RunData.WIN_COTTON_CANDY), RunData.compute_target_for(RunData.WIN_JELLY)])
+	_check(kept == [[8, 12], [15, 26], [32, 40], [23, 40]], "targets: cotton candy and jelly unchanged below the cap", str(kept))
+	# A board at the cap can still be played.
+	RunData.round_number = 298   # ante 100
+	var saved_win: String = RunData.win_condition_type
+	RunData.apply_win_condition(RunData.WIN_COTTON_CANDY)
+	var stuck: int = 0
+	var wrong: int = 0
+	for i in range(100):
+		seed(4190 + i)
+		var b: Board = Board.new()
+		b.grid = _grid([])
+		b.spawn_cotton_candy_tiles()
+		stuck += 0 if BoardMatcher.has_valid_move(b.grid) else 1
+		var placed: int = 0
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				placed += 1 if (b.grid[x][y] as Tile).is_cotton_candy else 0
+		wrong += 0 if placed == RunData.win_target(RunData.WIN_COTTON_CANDY) else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(stuck == 0 and wrong == 0, "targets: a cotton candy board at ante 100 has a move and all its pieces", "%d stuck, %d short" % [stuck, wrong])
+	RunData.apply_win_condition(saved_win)
+	RunData.round_number = 1
+
+
 func _test_challenges() -> void:
-	var keep: Dictionary = {}
-	for f in ["win_condition_type", "win_state", "challenge_type", "challenge_tier", "gold", "round_number",
-			"joker_slots", "joker_modifiers", "bonus_joker_slots", "purchased_vouchers", "permanent_items",
-			"win_condition_picks", "pending_challenge_type", "pending_challenge_tier", "pending_challenge_color"]:
-		var v = RunData.get(f)
-		keep[f] = v.duplicate(true) if (v is Array or v is Dictionary) else v
 	RunData.purchased_vouchers = []
 	RunData.permanent_items = []
 	RunData.round_number = 1  # ante 1, round 1, not a boss round
 	RunData.apply_win_condition(RunData.WIN_SCORE)
 
-	# Targets: Gold tier is the full condition target, lower tiers scale down.
-	var full: int = RunData.compute_target_for(RunData.WIN_COTTON_CANDY)
+	_test_challenge_targets()
+
+	# Targets: Gold tier is the full challenge target, lower tiers scale down.
+	var full: int = RunData.challenge_full_target(RunData.WIN_COTTON_CANDY)
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 3) == full, "challenge: Gold tier = full target")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 1) == maxi(1, roundi(float(full) * 0.5)), "challenge: Bronze = half")
 	_check(RunData.challenge_target(RunData.WIN_COTTON_CANDY, 9) == 0, "challenge: unknown tier has no target")
@@ -476,10 +1244,12 @@ func _test_challenges() -> void:
 	_check(RunData.tracks_win(RunData.WIN_LONG_MATCH) and RunData.tracks_win(RunData.WIN_SCORE), "challenge: tracks_win both")
 	_check(not RunData.tracks_win(RunData.WIN_JELLY), "challenge: other types not tracked")
 	_check(not RunData.challenge_met(), "challenge: not met at 0")
+	_check(RunData.challenge_open(), "challenge: unfinished one is open (#387)")
 	_check(RunData.challenge_hud_text().find("Silver") != -1, "challenge: HUD names the tier")
 	var need: int = RunData.win_target(RunData.WIN_LONG_MATCH)
 	RunData.add_win_progress(RunData.WIN_LONG_MATCH, need)
 	_check(RunData.challenge_met(), "challenge: met at target")
+	_check(not RunData.challenge_open(), "challenge: a met one is not open (#387)")
 
 	# Settling pays gold (Greed Token applies), clears, and a second call pays nothing.
 	RunData.gold = 0
@@ -513,11 +1283,24 @@ func _test_challenges() -> void:
 	res = RunData.settle_challenge()
 	_check(res["joker"] == "" and RunData.gold == 45 + RunData.CHALLENGE_JOKER_FALLBACK_GOLD, "challenge: full Joker bar pays fallback gold")
 
-	# Rainbow counts toward the compact HUD tally.
+	# Rainbow shows the per-color target once and a candy icon + count for each
+	# color still short, in color order (#395). That it fits the row on one line
+	# needs a live tree: `challenge_row` in tools/scenario_suite.gd.
 	RunData.apply_win_condition(RunData.WIN_SCORE)
-	RunData.apply_challenge(RunData.WIN_RAINBOW, 1)
+	RunData.apply_challenge(RunData.WIN_RAINBOW, 2)
+	RunData.set_win_target(RunData.WIN_RAINBOW, 2)
 	RunData.bump_rainbow_color(0)
-	_check(RunData.challenge_hud_text().find("1 / ") != -1, "challenge: rainbow tally shown")
+	var icon: String = "[img=15]res://assets/icons/candies/%s.svg[/img]"
+	var chips: String = "%s1 %s0 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "square", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] 2 each: " + chips), "challenge: rainbow shows progress per color with icons", RunData.challenge_hud_text())
+	RunData.bump_rainbow_color(1)
+	RunData.bump_rainbow_color(1)
+	chips = "%s1 %s0 %s0 %s0 %s0" % [icon % "circle", icon % "triangle", icon % "diamond", icon % "cross", icon % "hexagon"]
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] 2 each: " + chips), "challenge: a finished rainbow color drops off", RunData.challenge_hud_text())
+	for c in range(6):
+		RunData.bump_rainbow_color(c)
+		RunData.bump_rainbow_color(c)
+	_check(RunData.challenge_hud_text() == AeroTheme.tint("[color=gold_text]Silver[/color] Rainbow  all 6 colors done [x]"), "challenge: rainbow says when all colors are done", RunData.challenge_hud_text())
 
 	# Pending hand-off from RoundIntro, and refusal clears it.
 	RunData.apply_win_condition(RunData.WIN_SCORE)
@@ -527,67 +1310,149 @@ func _test_challenges() -> void:
 	_check(RunData.pending_challenge_type == "", "challenge: pending cleared")
 	RunData.clear_challenge()
 	_check(not RunData.win_state.has(RunData.WIN_JELLY), "challenge: clear drops its win_state entry")
+	_check(not RunData.challenge_open(), "challenge: none accepted is not open (#387)")
 
 	# Round advance drops a leftover challenge.
 	RunData.apply_challenge(RunData.WIN_JELLY, 1)
 	RunData.advance_round()
 	_check(RunData.challenge_type == "", "challenge: advance_round clears")
 
-	for f in keep.keys():
-		RunData.set(f, keep[f])
+
+# --- Foresight Permit (#142) --------------------------------------------------
+
+func _offer_types() -> Array:
+	return RunData.challenge_offers.map(func(o: Dictionary) -> String: return o["type"])
+
+
+func _test_foresight_permit() -> void:
+	RunData.joker_slots = []
+	RunData.joker_colors = []
+	RunData.ante_alt_offers_used = []
+
+	# Every ante and boss, one card and two: a reroll shows only new conditions.
+	var bad: Array = []
+	for ante in [1, 4, 9]:
+		RunData.round_number = (ante - 1) * RunData.ROUNDS_PER_ANTE + 2
+		for boss in Bosses.catalog():
+			RunData.ante_boss_id = boss.id
+			for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
+				RunData.purchased_vouchers = vouchers
+				RunData.challenge_offers = []
+				RunData.challenge_rerolled = false
+				RunData.ensure_challenge_offers()
+				var before: Array = _offer_types()
+				var done: bool = RunData.reroll_challenge_offers()
+				var after: Array = _offer_types()
+				var pool: Array = RunData.eligible_alt_pool()
+				var ok: bool = done and before.size() == vouchers.size() and after.size() == vouchers.size()
+				for i in range(after.size()):
+					ok = ok and pool.has(after[i]) and not before.has(after[i]) and after.count(after[i]) == 1
+					ok = ok and (int(RunData.challenge_offers[i]["color"]) >= 0) == (after[i] == RunData.WIN_COLLECT_COLOR)
+				if not ok:
+					bad.append([ante, boss.id, before, after])
+	_check(bad.is_empty(), "foresight: a reroll replaces every card with a new, eligible condition", str(bad))
+
+	# Once per round, and only with the voucher, in the challenge round.
+	var shown: Array = _copy(RunData.challenge_offers)
+	_check(not RunData.can_reroll_challenge() and not RunData.reroll_challenge_offers() and RunData.challenge_offers == shown,
+			"foresight: a second reroll in the round does nothing")
+	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == shown, "foresight: cards already drawn are kept")
+	RunData.challenge_rerolled = false
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BRANCHING_PATH]
+	_check(not RunData.can_reroll_challenge(), "foresight: needs the voucher")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]
+	_check(RunData.can_reroll_challenge(), "foresight: available with it")
+	RunData.round_number = 4
+	_check(not RunData.can_reroll_challenge(), "foresight: only in the challenge round")
+	RunData.challenge_rerolled = true
+	RunData.advance_round()
+	_check(RunData.can_reroll_challenge() and RunData.challenge_offers.is_empty(), "foresight: the next challenge round has a new reroll and new cards")
+
+
+# --- Fewer swaps, steeper curve (#388) ---------------------------------------
+
+func _test_rebalance() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	var saved_bonus: int = RunData.pending_bonus_moves
+	RunData.pending_bonus_moves = 0
+	for row in [[[], 16], [["loose_pockets"], 17], [["spice_up"], 15], [["greed_token"], 14]]:
+		RunData.permanent_items = row[0].duplicate()
+		var swaps: int = RunData.get_starting_moves()
+		_check(swaps == row[1], "rebalance: %d starting swaps with items %s" % [row[1], str(row[0])], str(swaps))
+	RunData.permanent_items = saved_items
+	RunData.pending_bonus_moves = saved_bonus
+
+	var table: Array = RunData.ANTE_BASE_TARGETS
+	var before: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
+	_check(table == [400, 900, 1600, 2700, 4300, 6500, 10000, 16000], "rebalance: ante base targets", str(table))
+	var rises: bool = true
+	var not_lower: bool = table.size() == before.size()
+	for i in range(table.size()):
+		if i > 0 and table[i] <= table[i - 1]:
+			rises = false
+		if i < before.size() and table[i] < before[i]:
+			not_lower = false
+	_check(rises, "rebalance: every ante asks more than the one before", str(table))
+	_check(not_lower, "rebalance: no ante asks less than before #388", str(table))
 
 
 # --- Win-condition table (#89) ------------------------------------------------
 
 # Expected values captured from the pre-refactor code on origin/main by driving
-# the real Main scene (targets, HUD label text, win flag); see the PR.
+# the real Main scene (targets, HUD label text, win flag), except the three
+# score-based ones (score, wave_score, cascade_score): #388 raised the curve, so
+# those are worked out from the formula. Ante base 400 / 900 / 2700 / 16000 for
+# antes 1 / 2 / 4 / 8, and 16000 x 1.75 for ante 9; Score ramps 0.9 / 1.0 / 1.1
+# over the rounds, Wave Score is 0.25 and Cascade Score 0.50 of the base. Each
+# row is ante 1, 2, 4, 8, 9, three rounds each.
 const OLD_TARGETS: Dictionary = {
-	"score": [300, 451, 601, 334, 501, 668, 367, 551, 735, 540, 810, 1080, 600, 900, 1200, 660, 990, 1320, 1710, 2565, 3420, 1900, 2850, 3800, 2090, 3135, 4180, 14400, 21600, 28800, 16000, 24000, 32000, 17600, 26400, 35200, 25200, 37800, 50400, 28000, 42000, 56000, 30800, 46200, 61600],
-	"collect_color": [18, 27, 36, 18, 27, 36, 18, 27, 36, 21, 32, 42, 21, 32, 42, 21, 32, 42, 27, 41, 54, 27, 41, 54, 27, 41, 54, 39, 59, 78, 39, 59, 78, 39, 59, 78, 42, 63, 84, 42, 63, 84, 42, 63, 84],
-	"cotton_candy": [8, 12, 16, 8, 12, 16, 8, 12, 16, 9, 14, 18, 9, 14, 18, 9, 14, 18, 11, 17, 22, 11, 17, 22, 11, 17, 22, 15, 23, 30, 15, 23, 30, 15, 23, 30, 16, 24, 32, 16, 24, 32, 16, 24, 32],
-	"jelly": [12, 18, 24, 12, 18, 24, 12, 18, 24, 14, 21, 28, 14, 21, 28, 14, 21, 28, 18, 27, 36, 18, 27, 36, 18, 27, 36, 26, 39, 52, 26, 39, 52, 26, 39, 52, 28, 42, 56, 28, 42, 56, 28, 42, 56],
-	"cascade_chain": [7, 11, 14, 7, 11, 14, 7, 11, 14, 10, 15, 20, 10, 15, 20, 10, 15, 20, 16, 24, 32, 16, 24, 32, 16, 24, 32, 28, 42, 56, 28, 42, 56, 28, 42, 56, 31, 47, 62, 31, 47, 62, 31, 47, 62],
-	"super_activation": [3, 5, 6, 3, 5, 6, 3, 5, 6, 4, 6, 8, 4, 6, 8, 4, 6, 8, 6, 9, 12, 6, 9, 12, 6, 9, 12, 10, 15, 20, 10, 15, 20, 10, 15, 20, 11, 17, 22, 11, 17, 22, 11, 17, 22],
-	"long_match": [4, 6, 8, 4, 6, 8, 4, 6, 8, 5, 8, 10, 5, 8, 10, 5, 8, 10, 7, 11, 14, 7, 11, 14, 7, 11, 14, 11, 17, 22, 11, 17, 22, 11, 17, 22, 12, 18, 24, 12, 18, 24, 12, 18, 24],
-	"rainbow": [4, 6, 8, 4, 6, 8, 4, 6, 8, 4, 7, 9, 4, 7, 9, 4, 7, 9, 5, 8, 11, 5, 8, 11, 5, 8, 11, 7, 11, 15, 7, 11, 15, 7, 11, 15, 8, 12, 16, 8, 12, 16, 8, 12, 16],
-	"wave_score": [83, 125, 166, 83, 125, 166, 83, 125, 166, 150, 225, 300, 150, 225, 300, 150, 225, 300, 475, 713, 950, 475, 713, 950, 475, 713, 950, 4000, 6000, 8000, 4000, 6000, 8000, 4000, 6000, 8000, 7000, 10500, 14000, 7000, 10500, 14000, 7000, 10500, 14000],
-	"big_pop": [6, 9, 12, 6, 9, 12, 6, 9, 12, 8, 12, 16, 8, 12, 16, 8, 12, 16, 12, 18, 24, 12, 18, 24, 12, 18, 24, 20, 30, 40, 20, 30, 40, 20, 30, 40, 22, 33, 44, 22, 33, 44, 22, 33, 44],
-	"cascade_score": [167, 251, 334, 167, 251, 334, 167, 251, 334, 300, 450, 600, 300, 450, 600, 300, 450, 600, 950, 1425, 1900, 950, 1425, 1900, 950, 1425, 1900, 8000, 12000, 16000, 8000, 12000, 16000, 8000, 12000, 16000, 14000, 21000, 28000, 14000, 21000, 28000, 14000, 21000, 28000],
+	"score": [360, 400, 440, 810, 900, 990, 2430, 2700, 2970, 14400, 16000, 17600, 25200, 28000, 30800],
+	"collect_color": [18, 18, 18, 21, 21, 21, 27, 27, 27, 39, 39, 39, 42, 42, 42],
+	"cotton_candy": [8, 8, 8, 9, 9, 9, 11, 11, 11, 15, 15, 15, 16, 16, 16],
+	"jelly": [12, 12, 12, 14, 14, 14, 18, 18, 18, 26, 26, 26, 28, 28, 28],
+	"cascade_chain": [7, 7, 7, 10, 10, 10, 16, 16, 16, 28, 28, 28, 31, 31, 31],
+	"super_activation": [3, 3, 3, 4, 4, 4, 6, 6, 6, 10, 10, 10, 11, 11, 11],
+	"long_match": [4, 4, 4, 5, 5, 5, 7, 7, 7, 11, 11, 11, 12, 12, 12],
+	"rainbow": [4, 4, 4, 4, 4, 4, 5, 5, 5, 7, 7, 7, 8, 8, 8],
+	"wave_score": [100, 100, 100, 225, 225, 225, 675, 675, 675, 4000, 4000, 4000, 7000, 7000, 7000],
+	"big_pop": [6, 6, 6, 8, 8, 8, 12, 12, 12, 20, 20, 20, 22, 22, 22],
+	"cascade_score": [200, 200, 200, 450, 450, 450, 1350, 1350, 1350, 8000, 8000, 8000, 14000, 14000, 14000],
 }
 
+# Ante 3 round 1 (base 1600) under Modest Goals, in WIN_TYPES order.
 const OLD_VOUCHER_TARGETS: Dictionary = {
-	"modest_goals": [1337, 32, 14, 22, 18, 7, 8, 7, 372, 14, 743],
-	"steady_hand": [990, 24, 10, 16, 13, 5, 6, 5, 275, 10, 550],
+	"modest_goals": [1296, 22, 9, 14, 12, 5, 5, 5, 360, 9, 720],
 }
 
 # type -> target at ante 2 round 2, and Main's HUD label text at progress 0, target-1, target.
 const OLD_HUD: Dictionary = {
-	"big_pop": {"target": 8, "hud": ["[color=#ff8877]Big Pop[/color]  0 / 8", "[color=#ff8877]Big Pop[/color]  7 / 8", "[color=#ff8877]Big Pop[/color]  8 / 8 [x]"]},
-	"cascade_chain": {"target": 10, "hud": ["[color=#aaddff]Cascades[/color]  0 / 10", "[color=#aaddff]Cascades[/color]  9 / 10", "[color=#aaddff]Cascades[/color]  10 / 10 [x]"]},
-	"cascade_score": {"target": 300, "hud": ["[color=#88ddaa]Best Cascade[/color]  0 / 300", "[color=#88ddaa]Best Cascade[/color]  299 / 300", "[color=#88ddaa]Best Cascade[/color]  300 / 300 [x]"]},
+	"big_pop": {"target": 8, "hud": ["[color=accent_red]Big Pop[/color]  0 / 8", "[color=accent_red]Big Pop[/color]  7 / 8", "[color=accent_red]Big Pop[/color]  8 / 8 [x]"]},
+	"cascade_chain": {"target": 10, "hud": ["[color=accent_blue]Cascades[/color]  0 / 10", "[color=accent_blue]Cascades[/color]  9 / 10", "[color=accent_blue]Cascades[/color]  10 / 10 [x]"]},
+	"cascade_score": {"target": 450, "hud": ["[color=accent_green]Best Cascade[/color]  0 / 450", "[color=accent_green]Best Cascade[/color]  449 / 450", "[color=accent_green]Best Cascade[/color]  450 / 450 [x]"]},
 	"collect_color": {"target": 21, "hud": ["[img=22]res://assets/icons/candies/triangle.svg[/img]  0 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  20 / 21", "[img=22]res://assets/icons/candies/triangle.svg[/img]  21 / 21 [x]"]},
-	"cotton_candy": {"target": 9, "hud": ["[color=#ff99cc]Candy[/color]  0 / 9", "[color=#ff99cc]Candy[/color]  8 / 9", "[color=#ff99cc]Candy[/color]  9 / 9 [x]"]},
-	"defuse_bombs": {"target": 6, "hud": ["[color=#ff4444][B][/color] Defused  0 / 6", "[color=#ff4444][B][/color] Defused  5 / 6", "[color=#ff4444][B][/color] Defused  6 / 6 [x]"]},
-	"jelly": {"target": 14, "hud": ["[color=#88ccff]Jelly[/color]  0 / 14", "[color=#88ccff]Jelly[/color]  13 / 14", "[color=#88ccff]Jelly[/color]  14 / 14 [x]"]},
-	"long_match": {"target": 5, "hud": ["[color=#99ffcc]Long Matches[/color]  0 / 5", "[color=#99ffcc]Long Matches[/color]  4 / 5", "[color=#99ffcc]Long Matches[/color]  5 / 5 [x]"]},
-	"rainbow": {"target": 4, "hud": ["[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]0/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]0/4[/color][/nobr]", "[nobr][img=18]res://assets/icons/candies/circle.svg[/img] [color=#3387e6]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/square.svg[/img] [color=#f2991a]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/triangle.svg[/img] [color=#e13399]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/diamond.svg[/img] [color=#33e0e0]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/cross.svg[/img] [color=#f2e633]3/4[/color][/nobr]  [nobr][img=18]res://assets/icons/candies/hexagon.svg[/img] [color=#e0e0e0]3/4[/color][/nobr]", "[color=#88ff99]Rainbow complete [x][/color]"]},
-	"super_activation": {"target": 4, "hud": ["[color=#ffdd88]Supers[/color]  0 / 4", "[color=#ffdd88]Supers[/color]  3 / 4", "[color=#ffdd88]Supers[/color]  4 / 4 [x]"]},
-	"wave_score": {"target": 150, "hud": ["[color=#ffcc66]Best Wave[/color]  0 / 150", "[color=#ffcc66]Best Wave[/color]  149 / 150", "[color=#ffcc66]Best Wave[/color]  150 / 150 [x]"]},
+	"cotton_candy": {"target": 9, "hud": ["[color=accent_pink]Candy[/color]  0 / 9", "[color=accent_pink]Candy[/color]  8 / 9", "[color=accent_pink]Candy[/color]  9 / 9 [x]"]},
+	"defuse_bombs": {"target": 6, "hud": ["[color=accent_red][B][/color] Defused  0 / 6", "[color=accent_red][B][/color] Defused  5 / 6", "[color=accent_red][B][/color] Defused  6 / 6 [x]"]},
+	"jelly": {"target": 14, "hud": ["[color=accent_blue]Jelly[/color]  0 / 14", "[color=accent_blue]Jelly[/color]  13 / 14", "[color=accent_blue]Jelly[/color]  14 / 14 [x]"]},
+	"long_match": {"target": 5, "hud": ["[color=accent_green]Long Matches[/color]  0 / 5", "[color=accent_green]Long Matches[/color]  4 / 5", "[color=accent_green]Long Matches[/color]  5 / 5 [x]"]},
+	"rainbow": {"target": 4, "hud": ["[img=18]res://assets/icons/candies/circle.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/square.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/triangle.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/diamond.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/cross.svg[/img]\u00a00/4  [img=18]res://assets/icons/candies/hexagon.svg[/img]\u00a00/4", "[img=18]res://assets/icons/candies/circle.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/square.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/triangle.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/diamond.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/cross.svg[/img]\u00a03/4  [img=18]res://assets/icons/candies/hexagon.svg[/img]\u00a03/4", "[color=accent_green]Rainbow complete [x][/color]"]},
+	"super_activation": {"target": 4, "hud": ["[color=gold_text]Supers[/color]  0 / 4", "[color=gold_text]Supers[/color]  3 / 4", "[color=gold_text]Supers[/color]  4 / 4 [x]"]},
+	"wave_score": {"target": 225, "hud": ["[color=accent_orange]Best Wave[/color]  0 / 225", "[color=accent_orange]Best Wave[/color]  224 / 225", "[color=accent_orange]Best Wave[/color]  225 / 225 [x]"]},
 }
 
 # [type, win line, loss text, card title, card goal template] at ante 2 round 2,
-# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro.
+# progress 3, from the pre-#89 strings in Main._end_round / RoundIntro (the
+# Wave Score target in its loss line is the #388 one).
 const OLD_TEXTS: Array = [
 	["cotton_candy", "Destroyed 3 cotton candy", "Out of swaps!\nDestroyed 3 / 9 cotton candy", "Cotton Candy", "Destroy {t} cotton candy"],
 	["jelly", "Cleared 3 jelly cells", "Out of swaps!\nCleared 3 / 14 jelly cells", "Jelly", "Clear {t} jelly cells"],
 	["defuse_bombs", "Defused 3 bombs", "Bombs detonated!\nDefused 3 / 6 bombs", "", ""],
-	["cascade_chain", "3 cascade events", "Out of swaps!\nCascades: 3 / 10", "Cascade Chain", "Trigger {t} cascade events"],
+	["cascade_chain", "3 cascade events", "Out of swaps!\nCascades: 3 / 10", "Cascade Chain", "Set off {t} chain reactions"],
 	["super_activation", "3 supers activated", "Out of swaps!\nSupers: 3 / 4", "Super Activation", "Activate {t} super candies"],
 	["long_match", "3 long matches", "Out of swaps!\nLong matches: 3 / 5", "Long Match", "Make {t} matches of 4+ tiles"],
-	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Match each of 6 colors {t}+ times"],
-	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 150", "Wave Score", "Score {t} in one wave"],
-	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Destroy {t} tiles in one resolution"],
-	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} across one cascade chain"],
+	["rainbow", "All 6 colors matched!", "Out of swaps!\nNot all colors matched", "Rainbow", "Clear each of 6 colors {t}+ times"],
+	["wave_score", "Best wave: 3 pts", "Out of swaps!\nBest wave: 3 / 225", "Wave Score", "Score {t} from one clear"],
+	["big_pop", "Best pop: 3 tiles", "Out of swaps!\nBest pop: 3 / 8 tiles", "Big Pop", "Clear {t} candies at once"],
+	["cascade_score", "Best cascade: 3 pts", "", "Cascade Score", "Score {t} in one swap"],
 ]
 
 const WIN_TYPES: Array = [
@@ -596,44 +1461,84 @@ const WIN_TYPES: Array = [
 ]
 
 
+# --- Objective hover texts (#394) --------------------------------------------
+
+func _test_objective_tooltips() -> void:
+	RunData.purchased_vouchers = []
+	RunData.round_number = 1
+	RunData.clear_challenge()
+
+	for t in RunData.WIN_CONDITIONS.keys():
+		var raw: String = str(RunData.WIN_CONDITIONS[t].get("explain", ""))
+		var filled: String = RunData.win_explanation(t, "7", 2)
+		_check(raw.contains("{t}") and filled.contains("7") and not filled.contains("{") and not filled.contains("}"), "objective tooltip: %s is explained with its target" % t, filled)
+		if t == RunData.WIN_SCORE:
+			RunData.apply_win_condition(t)
+			_check(RunData.win_tooltip(t, 360) == RunData.win_explanation(t, "360", -1), "objective tooltip: score takes the round's target")
+			continue
+		RunData.apply_win_condition(t, 2)
+		if t == RunData.WIN_DEFUSE_BOMBS:
+			RunData.set_win_target(t, 6)
+		var tip: String = RunData.win_tooltip(t)
+		_check(tip.begins_with(RunData.win_explanation(t, str(RunData.win_target(t)), 2)) and not tip.contains("{"), "objective tooltip: %s carries the live target" % t, tip)
+	_check(RunData.win_explanation(RunData.WIN_COLLECT_COLOR, "21", 2).contains("triangle"), "objective tooltip: collect names the color")
+
+	RunData.apply_win_condition(RunData.WIN_RAINBOW)
+	RunData.set_win_target(RunData.WIN_RAINBOW, 2)
+	RunData.bump_rainbow_color(0)
+	RunData.bump_rainbow_color(1)
+	RunData.bump_rainbow_color(1)
+	var rainbow: String = RunData.win_tooltip(RunData.WIN_RAINBOW)
+	_check(rainbow.ends_with("\nStill short: circle (1 more), triangle (2 more), diamond (2 more), cross (2 more), hexagon (2 more)."), "objective tooltip: rainbow lists the colors still short", rainbow)
+	for c in range(6):
+		RunData.bump_rainbow_color(c)
+		RunData.bump_rainbow_color(c)
+	_check(RunData.win_tooltip(RunData.WIN_RAINBOW).ends_with("\nAll 6 colors are done."), "objective tooltip: rainbow says when all colors are done")
+	_check(not RunData.win_explanation(RunData.WIN_RAINBOW, "2", -1).contains("Still short"), "objective tooltip: a preview lists no short colors")
+
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	_check(RunData.challenge_tooltip() == "", "objective tooltip: no challenge, no text")
+	RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+	var chall: String = RunData.challenge_tooltip()
+	_check(chall.begins_with("Optional Gold challenge: ") and chall.contains(RunData.win_tooltip(RunData.WIN_BIG_POP)) and chall.contains("costs nothing"), "objective tooltip: the challenge row explains its goal", chall)
+	RunData.clear_challenge()
+
+	# Boss rounds that force an objective preview it with the target Main will set.
+	RunData.round_number = 4   # ante 2
+	_check(RunData.boss_objective(Bosses.BOSS_BOMB_TILES) == {"type": RunData.WIN_DEFUSE_BOMBS, "target": 4}, "objective tooltip: Minefield's bombs")
+	_check(RunData.boss_objective(Bosses.BOSS_JELLY) == {"type": RunData.WIN_JELLY, "target": 12}, "objective tooltip: Layered Jelly's layers")
+	var cc: Dictionary = {"type": RunData.WIN_COTTON_CANDY, "target": RunData.compute_target_for(RunData.WIN_COTTON_CANDY)}
+	_check(RunData.boss_objective(Bosses.BOSS_SPREADING_CC) == cc and RunData.boss_objective(Bosses.BOSS_SPREADING_CC_ENDLESS) == cc, "objective tooltip: Spreading Cotton Candy")
+	_check(RunData.boss_objective(Bosses.BOSS_WAVE).is_empty() and RunData.boss_objective_tooltip(Bosses.BOSS_WAVE) == "", "objective tooltip: a boss that forces nothing has no objective text")
+	_check(RunData.boss_objective_tooltip(Bosses.BOSS_JELLY) == "Boss round goal: " + RunData.win_explanation(RunData.WIN_JELLY, "12", -1), "objective tooltip: the boss preview text")
+
+
 func _test_win_table() -> void:
-	var saved_picks: Dictionary = RunData.win_condition_picks.duplicate()
-	var saved_vouchers: Array = RunData.purchased_vouchers.duplicate()
-	var saved_round: int = RunData.round_number
-	var saved_state: Dictionary = RunData.win_state.duplicate(true)
-	var saved_type: String = RunData.win_condition_type
-	var saved_boss: String = RunData.ante_boss_id
-	var saved_jokers: Array = RunData.joker_slots.duplicate()
 	RunData.purchased_vouchers = []
 
-	# Every WIN_* constant used for picks has a table entry (and defuse_bombs too).
+	# Every WIN_* constant has a table entry (and defuse_bombs too).
 	for t in WIN_TYPES:
 		_check(RunData.WIN_CONDITIONS.has(t), "win table: entry for %s" % t)
 	_check(RunData.WIN_CONDITIONS.has(RunData.WIN_DEFUSE_BOMBS), "win table: entry for defuse_bombs")
 	_check(RunData.WIN_CONDITIONS.size() == 12, "win table: 12 entries (11 + defuse_bombs)")
 
-	# compute_target_for: ante [1,2,4,8,9] x round 1..3 x picks 0..2, hard-coded
-	# from the pre-#89 code (captured from origin/main before the refactor).
+	# compute_target_for: ante [1,2,4,8,9] x round 1..3, hard-coded (see the note
+	# on OLD_TARGETS for where each row comes from).
 	for t in WIN_TYPES:
 		var got: Array = []
 		for ante in [1, 2, 4, 8, 9]:
 			for r in [1, 2, 3]:
 				RunData.round_number = (ante - 1) * 3 + r
-				for picks in [0, 1, 2]:
-					RunData.win_condition_picks[t] = picks
-					got.append(RunData.compute_target_for(t))
-		RunData.win_condition_picks[t] = 0
-		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches old code" % t, str(got))
+				got.append(RunData.compute_target_for(t))
+		_check(got == OLD_TARGETS[t], "win table: compute_target_for(%s) matches the frozen table" % t, str(got))
 	_check(RunData.compute_target_for(RunData.WIN_DEFUSE_BOMBS) == 0, "win table: defuse_bombs has no computed target")
 	RunData.round_number = 7
-	for v in [Vouchers.VOUCHER_MODEST_GOALS, Vouchers.VOUCHER_STEADY_HAND]:
+	for v in OLD_VOUCHER_TARGETS:
 		RunData.purchased_vouchers = [v]
 		var got2: Array = []
 		for t in WIN_TYPES:
-			RunData.win_condition_picks[t] = 1
 			got2.append(RunData.compute_target_for(t))
-			RunData.win_condition_picks[t] = 0
-		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match old code" % v, str(got2))
+		_check(got2 == OLD_VOUCHER_TARGETS[v], "win table: targets under %s match the frozen table" % v, str(got2))
 	RunData.purchased_vouchers = []
 
 	# HUD text + win check before/after progress (ante 2, round 2, color 2).
@@ -647,7 +1552,7 @@ func _test_win_table() -> void:
 		var progs: Array = [0, target - 1, target]
 		for i in range(3):
 			_win_set_progress(t, progs[i])
-			_check(RunData.win_hud_text(t) == OLD_HUD[t]["hud"][i], "win table: %s HUD text at progress %d" % [t, progs[i]], RunData.win_hud_text(t))
+			_check(RunData.win_hud_text(t) == AeroTheme.tint(OLD_HUD[t]["hud"][i]), "win table: %s HUD text at progress %d" % [t, progs[i]], RunData.win_hud_text(t))
 		_win_set_progress(t, 0)
 		_check(not RunData.win_met(t), "win table: %s not won at 0" % t)
 		_win_set_progress(t, target - 1)
@@ -721,14 +1626,6 @@ func _test_win_table() -> void:
 			break
 	_check(RunData.eligible_alt_pool() == ["collect_color", "cotton_candy", "jelly", "cascade_chain", "super_activation", "long_match", "rainbow", "wave_score", "big_pop", "cascade_score"], "win table: ante 4 pool with a super source", str(RunData.eligible_alt_pool()))
 
-	RunData.win_condition_picks = saved_picks
-	RunData.purchased_vouchers = saved_vouchers
-	RunData.round_number = saved_round
-	RunData.win_state = saved_state
-	RunData.win_condition_type = saved_type
-	RunData.ante_boss_id = saved_boss
-	RunData.joker_slots = saved_jokers
-
 
 # Set progress for any condition (rainbow: every color's count).
 func _win_set_progress(t: String, p: int) -> void:
@@ -760,7 +1657,7 @@ func _test_win_state_migration() -> void:
 		"cascade_chain": {"progress": 2, "target": 10},
 		"rainbow": {"target": 6, "counts": {0: 3, 5: 9}},
 	}
-	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 5, "win migrate: v1 stamped current (5)")
+	_check(m.get("save_version", -1) == RunData.SAVE_VERSION and RunData.SAVE_VERSION == 8, "win migrate: v1 stamped current (8)")
 	_check(_same(m.get("win_state", null), want), "win migrate: v1 fields become win_state", str(m.get("win_state")))
 	_check(not m.has("cotton_candy_target") and not m.has("rainbow_color_counts"), "win migrate: legacy keys dropped")
 	_check(v1.has("cotton_candy_target"), "win migrate: input not mutated")
@@ -816,10 +1713,10 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 	_check(lookup_ok, "catalog %s: by_id resolves every entry" % label)
 
 
-# Catalog ids with no handler reference outside their catalog file (currently none;
-# the scaffolded VOUCHER_SKIP_INSURANCE / FORESIGHT_PERMIT / WIDER_SELECTION consts
-# are not catalog entries, so they never reach this check).
-# reason; a listed id that DOES have a handler fails (stale entry).
+# Catalog ids with no handler reference outside their catalog file, each with its
+# reason; a listed id that DOES have a handler fails (stale entry). The scaffolded
+# VOUCHER_SKIP_INSURANCE const is not a catalog entry, so it never reaches this
+# check.
 const NO_HANDLER_ALLOWLIST: Dictionary = {
 }
 
@@ -894,9 +1791,8 @@ func _test_catalogs() -> void:
 # --- #168 colorblind accessibility: every candy type has its own shape ------
 
 # Colour alone must never be the only difference between candy types: each type
-# keeps a distinct shape name, glyph and HUD icon, and a distinct colour. The
-# per-type draw call in Tile._draw is checked by source so a copy-paste of one
-# shape onto two types fails here.
+# keeps a distinct shape name, glyph and HUD icon, a distinct colour and a
+# distinct outline on the board.
 func _test_candy_shapes_distinct() -> void:
 	var names: Dictionary = {}
 	var symbols: Dictionary = {}
@@ -916,14 +1812,98 @@ func _test_candy_shapes_distinct() -> void:
 			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < 0.3:
 				colors_ok = false
 	_check(colors_ok, "candy shapes: six clearly different colours")
-	var src: String = FileAccess.get_file_as_string("res://scripts/Tile.gd")
-	var calls: Dictionary = {}
-	for line in src.split("\n"):
-		var l: String = line.strip_edges()
-		for n in range(6):
-			if l.begins_with("%d: _draw_" % n):
-				calls[l.substr(3)] = true
-	_check(calls.size() == 6, "candy shapes: Tile._draw uses a different draw call for each type", str(calls.keys()))
+	# Colour is not the only difference: overlay any two outlines and a good part
+	# of them must not overlap.
+	var worst: float = 1.0
+	for i in range(6):
+		for j in range(i + 1, 6):
+			worst = minf(worst, _outline_difference(CandyArt.outline(i), CandyArt.outline(j)))
+	_check(worst > 0.10, "candy shapes: six clearly different outlines", "closest pair differs by %.2f" % worst)
+
+
+# Share of the combined area that only one of the two outlines covers.
+func _outline_difference(a: PackedVector2Array, b: PackedVector2Array) -> float:
+	var both: float = 0.0
+	for p in Geometry2D.intersect_polygons(a, b):
+		both += _polygon_area(p)
+	var total: float = _polygon_area(a) + _polygon_area(b) - both
+	return 1.0 - both / total
+
+
+func _polygon_area(p: PackedVector2Array) -> float:
+	var sum: float = 0.0
+	for i in range(p.size()):
+		sum += p[i].cross(p[(i + 1) % p.size()])
+	return absf(sum) * 0.5
+
+
+# --- #365 glossy candies -----------------------------------------------------
+
+# Colour blindness as RGB matrices in linear light (Machado et al. 2009, full
+# strength).
+const CVD: Dictionary = {
+	"normal": [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+	"protanopia": [Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)],
+	"deuteranopia": [Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.011820, 0.042940, 0.968881)],
+	"tritanopia": [Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.303900)],
+}
+
+func _lab_as_seen(c: Color, vision: String) -> Vector3:
+	var l: Color = c.srgb_to_linear()
+	var rgb := Vector3(l.r, l.g, l.b)
+	var m: Array = CVD[vision]
+	var v := Vector3(clampf(m[0].dot(rgb), 0, 1), clampf(m[1].dot(rgb), 0, 1), clampf(m[2].dot(rgb), 0, 1))
+	var xyz := Vector3(v.dot(Vector3(0.4124, 0.3576, 0.1805)) / 0.9505, v.dot(Vector3(0.2126, 0.7152, 0.0722)), v.dot(Vector3(0.0193, 0.1192, 0.9505)) / 1.089)
+	for i in range(3):
+		xyz[i] = pow(xyz[i], 1.0 / 3.0) if xyz[i] > 0.008856 else 7.787 * xyz[i] + 16.0 / 116.0
+	return Vector3(116.0 * xyz.y - 16.0, 500.0 * (xyz.x - xyz.y), 200.0 * (xyz.y - xyz.z))
+
+
+func _palette_worst(colors: Array, vision: String) -> float:
+	var worst: float = INF
+	for i in range(colors.size()):
+		for j in range(i + 1, colors.size()):
+			worst = minf(worst, _lab_as_seen(colors[i], vision).distance_to(_lab_as_seen(colors[j], vision)))
+	return worst
+
+
+# A tile runs every frame only while something on it moves (#471).
+func _test_tile_still_and_moving() -> void:
+	var t := Tile.new()
+	_check(not t.is_processing(), "tile motion: a plain candy stands still")
+	t.set_bomb(true, 3)
+	_check(not t.is_processing(), "tile motion: a calm bomb stands still")
+	t.tick_bomb()
+	_check(t.is_processing(), "tile motion: a bomb moves once its timer is 2")
+	t.set_bomb(true, 5)
+	_check(not t.is_processing(), "tile motion: a bomb given a new, longer timer stands still again")
+	t.set_selected(true)
+	_check(t.is_processing(), "tile motion: a selected calm bomb moves")
+	t.set_selected(false)
+	_check(not t.is_processing(), "tile motion: and stops when it is let go")
+	t.set_bomb(false)
+	t.set_shiny(true)
+	_check(t.is_processing(), "tile motion: a shiny candy moves")
+	t.set_stone(true, 2)
+	_check(not t.is_processing(), "tile motion: a stone stands still")
+	t.free()
+
+
+func _test_candy_palette() -> void:
+	for vision in CVD:
+		var worst: float = _palette_worst(Tile.COLORS, vision)
+		_check(worst >= 15.0, "candy palette: every pair stays apart (%s)" % vision, "closest pair %.1f" % worst)
+	# The check has teeth: a brighter lime next to the old orange fails it.
+	_check(_palette_worst([Color("f2991a"), Color("7ed321")], "deuteranopia") < 10.0, "candy palette: the check catches a lime that reads as orange")
+	for t in range(6):
+		var c: Color = Tile.COLORS[t]
+		_check(GameUI.shape_color_hex(t) == "#" + c.to_html(false), "candy palette: HUD text colour matches the board (%s)" % GameUI.shape_name(t))
+		var svg: String = FileAccess.get_file_as_string(GameUI.shape_icon_path(t)).replace("\r\n", "\n")
+		_check(svg == CandyArt.icon_svg(t, c), "candy palette: the HUD icon is up to date (%s)" % GameUI.shape_name(t), "run tools/gen_candy_icons.gd")
+		for well in ["well_top", "well_bottom"]:
+			for mood in AeroStyle.MOODS:
+				_check(_contrast(c, Color(AeroStyle.color(well, mood), 1.0)) >= 1.5, "candy palette: %s shows on the %s %s" % [GameUI.shape_name(t), mood, well])
+	_check(GameUI.shape_color_hex(-1) == "#ffffff" and GameUI.shape_color_hex(6) == "#ffffff", "candy palette: unknown types stay white")
 
 
 func _all_files_exist(paths: Array) -> bool:
@@ -951,7 +1931,7 @@ func _test_content_fixes() -> void:
 		"ante_voucher_id": "lucky_spawn", "purchased_vouchers": []}
 	var m: Dictionary = RunData._migrate_save(v2)
 	_check(m["consumables"] == ["cherry_pick"] and m["gold"] == 95, "82 migrate: removed consumables stripped and refunded", str(m))
-	_check(m["save_version"] == 5 and not m.has("ante_voucher_id"), "82 migrate: stamped v5, unpurchased lucky_spawn offer erased")
+	_check(m["save_version"] == 8 and not m.has("ante_voucher_id"), "82 migrate: stamped v8, unpurchased lucky_spawn offer erased")
 	_check(v2["consumables"].size() == 3 and v2["gold"] == 10, "82 migrate: input not mutated")
 	_check(_same(RunData._migrate_save(m), m), "82 migrate: idempotent on v3")
 	# Buffer joker -> Buffer item (#248).
@@ -959,7 +1939,7 @@ func _test_content_fixes() -> void:
 		"joker_modifiers": {"buffer": {"is_negative": false}}, "permanent_items": ["easy_money"], "buffer_used": 1}
 	var m4: Dictionary = RunData._migrate_save(v4)
 	_check(m4["joker_slots"] == ["reckless"] and m4["permanent_items"] == ["easy_money", "buffer", "buffer"] and not m4["joker_modifiers"].has("buffer") and not m4.has("buffer_used"), "248 migrate: Buffer jokers become Buffer items", str(m4))
-	_check(m4["save_version"] == 5 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v5, idempotent, input not mutated")
+	_check(m4["save_version"] == 8 and _same(RunData._migrate_save(m4), m4) and v4["joker_slots"].size() == 3, "248 migrate: stamped v8, idempotent, input not mutated")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["reckless"]})["joker_slots"] == ["reckless"], "248 migrate: saves without Buffer unchanged")
 	_check(RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer"], "polished_joker_id": "buffer"})["polished_joker_id"] == "", "248 migrate: stale polished Buffer id cleared")
 	_check(Jokers.by_id("buffer").is_empty() and not Items.by_id("buffer").is_empty(), "248: Buffer is an item, not a joker")
@@ -995,7 +1975,7 @@ func _test_content_fixes() -> void:
 	var m3: Dictionary = RunData._migrate_save(v3)
 	_check(m3["consumables"] == ["sticky_candy", "sticky_candy"], "83 migrate: match_mulligan becomes sticky_candy", str(m3))
 	_check(m3.get("sticky_candy_armed", false) == true and not m3.has("mulligan_armed"), "83 migrate: mulligan_armed folds into sticky_candy_armed")
-	_check(m3["save_version"] == 5 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v5 and idempotent")
+	_check(m3["save_version"] == 8 and _same(RunData._migrate_save(m3), m3), "83 migrate: stamped v8 and idempotent")
 	_check(v3["consumables"][0] == "match_mulligan", "83 migrate: input not mutated")
 	var m3b: Dictionary = RunData._migrate_save({"save_version": 3, "consumables": ["sticky_candy"], "mulligan_armed": false, "sticky_candy_armed": true})
 	_check(m3b["sticky_candy_armed"] == true and not m3b.has("mulligan_armed"), "83 migrate: existing sticky_candy_armed kept")
@@ -1037,13 +2017,10 @@ func _sentinel(field: String, current):
 	match field:
 		"joker_slots":
 			return [Jokers.catalog()[0].id, Jokers.catalog()[1].id]
+		"joker_colors":
+			return [3, 5]
 		"joker_modifiers":
 			return {Jokers.catalog()[0].id: "negative"}
-		"win_condition_picks":
-			var d: Dictionary = {}
-			for k in current.keys():
-				d[k] = 2
-			return d
 		"win_state":
 			return {
 				"collect_color": {"progress": 4, "target": 8, "color": 3},
@@ -1058,6 +2035,8 @@ func _sentinel(field: String, current):
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
 		"upgrade_counts":
 			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
+		"challenge_offers":
+			return [{"type": RunData.WIN_COLLECT_COLOR, "color": 4}, {"type": RunData.WIN_JELLY, "color": -1}]
 	match typeof(current):
 		TYPE_INT:
 			return 7 if current != 7 else 8
@@ -1075,22 +2054,10 @@ func _sentinel(field: String, current):
 
 
 func _test_save_roundtrip() -> void:
-	# Never clobber a real dev save: back it up and restore afterward.
-	# The backup also goes to disk (BACKUP_PATH) so a crash mid-test leaves the real
-	# save recoverable; a stale backup from a crashed run is restored first.
-	var BACKUP_PATH: String = "user://save_data.json.testbak"
-	if FileAccess.file_exists(BACKUP_PATH):
-		var stale: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
-		stale.store_buffer(FileAccess.get_file_as_bytes(BACKUP_PATH))
-		stale.close()
-		DirAccess.remove_absolute(BACKUP_PATH)
-	var had_save: bool = FileAccess.file_exists(RunData.SAVE_PATH)
-	var backup: PackedByteArray = PackedByteArray()
-	if had_save:
-		backup = FileAccess.get_file_as_bytes(RunData.SAVE_PATH)
-		var bk: FileAccess = FileAccess.open(BACKUP_PATH, FileAccess.WRITE)
-		bk.store_buffer(backup)
-		bk.close()
+	# Never clobber a real dev save: it is on disk before the first write.
+	if not _back_up_save(RunData.SAVE_PATH):
+		_check(false, "save: the real save is backed up first")
+		return
 
 	var fields: Array = []
 	for p in RunData.get_script().get_script_property_list():
@@ -1151,19 +2118,12 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.consumables == ["score_burst"], "save: removed color_sense consumable dropped on load", str(RunData.consumables))
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
+	_test_printed_color_saves()
+	_test_ante_round_saves()
+	_test_challenge_offer_saves()
 	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
-
-	# Restore RunData defaults and the dev's real save file.
-	for f in fields:
-		RunData.set(f, _copy(baseline[f]))
-	if had_save:
-		var fw: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
-		fw.store_buffer(backup)
-		fw.close()
-	else:
-		RunData.delete_save()
-	DirAccess.remove_absolute("user://save_data.json.testbak")
+	_restore_save(RunData.SAVE_PATH)
 
 
 # Version-0 (no save_version) dicts upgrade; unknown keys are ignored. Runs
@@ -1225,7 +2185,7 @@ func _test_save_migration() -> void:
 		RunData.set(f, _sentinel(f, RunData.get(f)))
 	RunData.load_game()
 	for f in RunData.SAVED_FIELDS:
-		if f == "ante_boss_id" or f == "ante_voucher_id" or f == "win_condition_picks":
+		if f == "ante_boss_id" or f == "ante_voucher_id":
 			continue
 		var got = RunData.get(f)
 		var want
@@ -1299,6 +2259,147 @@ func _copy(v):
 
 
 # Deep equality (dict/array aware).
+# Printed colors in the save (#135): v5 -> v6, and bad values. Runs inside
+# _test_save_roundtrip so the dev's real save is already backed up.
+func _test_printed_color_saves() -> void:
+	var v5: Dictionary = {"save_version": 5, "joker_slots": ["penny", "paint"], "paint_color": 2}
+	var m: Dictionary = RunData._migrate_save(v5)
+	_check(m["save_version"] == 8 and m.get("joker_colors") == [-1, 2] and not m.has("paint_color"), "printed color migrate: Paint keeps its run color, others are left to roll", str(m))
+	_check(v5["paint_color"] == 2 and not v5.has("joker_colors"), "printed color migrate: input not mutated")
+	_check(_same(RunData._migrate_save(m), m), "printed color migrate: a second run changes nothing")
+	var buffered: Dictionary = RunData._migrate_save({"save_version": 4, "joker_slots": ["buffer", "paint", "buffer", "penny"], "paint_color": 4})
+	_check(buffered["joker_slots"] == ["paint", "penny"] and buffered["joker_colors"] == [4, -1], "printed color migrate: colors line up after the Buffer jokers leave", str(buffered))
+	var none: Dictionary = RunData._migrate_save({"save_version": 5, "paint_color": 1})
+	_check(not none.has("joker_slots") and not none.has("joker_colors") and not none.has("paint_color"), "printed color migrate: no slots, no colors key")
+	var v6: Dictionary = {"save_version": 6, "joker_slots": ["paint"], "joker_colors": [5]}
+	var now: Dictionary = v6.duplicate(true)
+	now["save_version"] = 8
+	_check(_same(RunData._migrate_save(v6), now), "printed color migrate: only the version of a v6 save changes")
+
+	_load_save_dict(v5)
+	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_color_at(1) == 2 and _is_printed(RunData.joker_color_at(0)) and RunData.joker_colors.size() == 2, "printed color load: a v5 file keeps Paint's color and rolls the rest", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny", "not_a_joker", "paint"], "joker_colors": [1, 2, 3]})
+	_check(RunData.joker_slots == ["penny", "paint"] and RunData.joker_colors == [1, 3], "printed color load: dropping an unknown joker drops its color", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny", "penny", "penny", "penny", "penny"], "joker_colors": [2.0, "3", null, 9]})
+	var bad: Array = RunData.joker_colors
+	_check(bad.size() == 5 and bad.all(func(c) -> bool: return typeof(c) == TYPE_INT and _is_printed(c)) and bad[0] == 2, "printed color load: float, string, null, 9 and a short list all become 0..5", str(bad))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny"], "joker_colors": [4, 1, 1]})
+	_check(RunData.joker_colors == [4], "printed color load: extra colors are cut", str(RunData.joker_colors))
+	_load_save_dict({"save_version": 6, "joker_slots": ["penny"], "joker_colors": "red"})
+	_check(RunData.joker_colors.size() == 1 and _is_printed(RunData.joker_colors[0]), "printed color load: a non-array is rolled")
+
+
+func _load_save_dict(data: Dictionary) -> String:
+	var f: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(data))
+	f.close()
+	return RunData.load_game()
+
+
+# Version 6 saves under the ante rounds of #342. Runs inside _test_save_roundtrip
+# so the dev's real save is already backed up.
+func _test_ante_round_saves() -> void:
+	var boss: String = Bosses.catalog()[0].id
+	var clicked: Dictionary = {
+		"save_version": 6, "scene": "round_intro", "round_number": 4, "ante_boss_id": boss, "ante_voucher_id": "",
+		"pending_win_condition": "collect_color", "pending_win_condition_color": 2,
+		"pending_challenge_type": "jelly", "pending_challenge_tier": 2, "pending_challenge_color": 3,
+	}
+	var scene: String = _load_save_dict(clicked)
+	_check(scene == "main", "ante saves: an intro saved for round 1 continues in the round", scene)
+	var left: Array = [RunData.pending_win_condition, RunData.pending_win_condition_color,
+			RunData.pending_challenge_type, RunData.pending_challenge_tier, RunData.pending_challenge_color]
+	_check(left == ["", -1, "", 0, -1], "ante saves: that round starts with nothing pending", str(left))
+
+	var round_two: Dictionary = clicked.duplicate(true)
+	round_two["round_number"] = 5
+	scene = _load_save_dict(round_two)
+	_check(scene == "round_intro", "ante saves: an intro saved for round 2 stays an intro", scene)
+	_check(RunData.pending_challenge_type == "jelly", "ante saves: that intro keeps what was pending", RunData.pending_challenge_type)
+	_check(RunData.next_scene_hint() == "round_intro", "ante saves: round 2 opens the intro", RunData.next_scene_hint())
+	RunData.round_number = 4
+	_check(RunData.next_scene_hint() == "main", "ante saves: round 1 goes to the board", RunData.next_scene_hint())
+
+	scene = _load_save_dict({
+		"save_version": 6, "scene": "main", "round_number": 4, "ante_boss_id": boss, "ante_voucher_id": "",
+		"challenge_type": "jelly", "challenge_tier": 2, "win_state": {"jelly": {"progress": 5, "target": 17}},
+	})
+	var kept: Array = [scene, RunData.challenge_type, RunData.challenge_tier,
+			RunData.win_target("jelly"), RunData.win_progress("jelly")]
+	_check(kept == ["main", "jelly", 2, 17, 5], "ante saves: a round 1 challenge in progress is kept", str(kept))
+
+	# Repeat picks no longer raise anything: 21 and 30 are the zero-pick targets.
+	_load_save_dict({
+		"save_version": 6, "scene": "shop", "round_number": 5, "ante_boss_id": boss, "ante_voucher_id": "",
+		"win_condition_picks": {"collect_color": 3}, "current_round_chosen_type": "collect_color",
+	})
+	var targets: Array = [RunData.round_number, RunData.compute_target_for(RunData.WIN_COLLECT_COLOR),
+			RunData.challenge_full_target(RunData.WIN_COLLECT_COLOR)]
+	_check(targets == [5, 21, 30], "ante saves: a save with repeat picks loads with first-pick targets", str(targets))
+	_check(RunData.get("win_condition_picks") == null, "ante saves: the pick counts are gone")
+
+	_load_save_dict({"save_version": 6, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": []})
+	_check(RunData.ante_voucher_id != "steady_hand" and RunData.ante_voucher_id != "",
+			"ante saves: an unbought Steady Hand offer becomes another voucher", RunData.ante_voucher_id)
+	_check(RunData.voucher_rolled_on_load, "ante saves: the Shop is told to save the new voucher")
+	# Bought this ante (#343): the gold comes back, and so does the ante's voucher offer.
+	for version in [6, 7]:
+		_load_save_dict({"save_version": version, "gold": 40, "ante_boss_id": boss, "ante_voucher_id": "steady_hand", "purchased_vouchers": ["steady_hand"]})
+		_check(RunData.purchased_vouchers == [] and RunData.gold == 215, "ante saves: a v%d Steady Hand is refunded" % version, "%s, %d" % [RunData.purchased_vouchers, RunData.gold])
+		_check(not Vouchers.by_id(RunData.ante_voucher_id).is_empty() and RunData.voucher_rolled_on_load,
+				"ante saves: ... and another voucher is on offer (v%d)" % version, RunData.ante_voucher_id)
+	RunData.save_game("shop")
+	RunData.load_game()
+	_check(RunData.gold == 215, "ante saves: saving and loading again refunds nothing more", str(RunData.gold))
+
+
+# The challenge cards survive quitting on the intro (#142). Runs inside
+# _test_save_roundtrip, like the test above.
+func _test_challenge_offer_saves() -> void:
+	var save: Dictionary = {
+		"save_version": 7, "scene": "round_intro", "round_number": 2, "ante_boss_id": Bosses.catalog()[0].id, "ante_voucher_id": "",
+		"purchased_vouchers": [Vouchers.VOUCHER_FORESIGHT_PERMIT], "challenge_offers": [{"type": RunData.WIN_COLLECT_COLOR, "color": 3.0}], "challenge_rerolled": true,
+	}
+	_load_save_dict(save)
+	_check(not RunData.ensure_challenge_offers() and RunData.challenge_offers == [{"type": RunData.WIN_COLLECT_COLOR, "color": 3}],
+			"challenge saves: continuing shows the same card", str(RunData.challenge_offers))
+	_check(not RunData.can_reroll_challenge(), "challenge saves: a used reroll stays used")
+	# A save from before #142, and ones with nonsense in them, draw new cards.
+	for raw in [null, "jelly", [7], [{"type": RunData.WIN_SCORE}], [{"type": "gone"}], [{"type": RunData.WIN_COLLECT_COLOR, "color": 9}], [{"type": RunData.WIN_COLLECT_COLOR, "color": "red"}]]:
+		save["challenge_offers"] = raw
+		_load_save_dict(save)
+		_check(RunData.challenge_offers.is_empty() and RunData.ensure_challenge_offers() and RunData.challenge_offers.size() == 1,
+				"challenge saves: %s draws a new card" % str(raw), str(RunData.challenge_offers))
+
+	# The real screen writes them itself: quit after the first draw, and after a
+	# reroll, then continue from the file.
+	for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
+		save.erase("challenge_offers")
+		save["challenge_rerolled"] = false
+		save["purchased_vouchers"] = vouchers
+		_load_save_dict(save)
+		var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+		intro._ready()   # the suite runs before the tree is live
+		var shown: Array = _quit_and_continue()
+		_check(shown.size() == vouchers.size() and RunData.challenge_offers == shown and RunData.can_reroll_challenge(),
+				"challenge saves: quitting on the intro keeps its %d card(s)" % vouchers.size(), "%s, then %s" % [shown, RunData.challenge_offers])
+		intro._reroll_btn.pressed.emit()
+		var rerolled: Array = _quit_and_continue()
+		_check(rerolled != shown and RunData.challenge_offers == rerolled and not RunData.can_reroll_challenge(),
+				"challenge saves: quitting after a reroll keeps the new card(s) and the reroll used", "%s, then %s" % [rerolled, RunData.challenge_offers])
+		intro.free()
+
+
+# Forgets the challenge cards in memory and loads the save. Returns the cards
+# that were on show.
+func _quit_and_continue() -> Array:
+	var shown: Array = _copy(RunData.challenge_offers)
+	RunData.challenge_offers = []
+	RunData.challenge_rerolled = false
+	RunData.load_game()
+	return shown
+
+
 func _same(a, b) -> bool:
 	if a is Dictionary and b is Dictionary:
 		if a.size() != b.size():
@@ -1327,7 +2428,7 @@ func _test_idle_hint() -> void:
 	for x in range(8):
 		for y in range(8):
 			before.append(g[x][y])
-	var best: Dictionary = BoardMatcher.find_best_swap(g, false)
+	var best: Dictionary = BoardMatcher.find_best_swap(g)
 	_check(not best.is_empty(), "hint: finds a swap")
 	_check(best.get("size", 0) == 5, "hint: prefers the largest match", str(best.get("size", 0)))
 	var pair: Array = [best.get("a"), best.get("b")]
@@ -1353,7 +2454,7 @@ func _test_idle_hint() -> void:
 			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
 			col.append(t)
 		empty_grid.append(col)
-	_check(BoardMatcher.find_best_swap(empty_grid, false).is_empty(), "hint: empty result when no swap matches")
+	_check(BoardMatcher.find_best_swap(empty_grid).is_empty(), "hint: empty result when no swap matches")
 
 	# Catalog: Color Sense is gone; removed-id migration is pure and correct.
 	_check(Items.by_id("color_sense").is_empty(), "hint: color_sense not in item catalog")
@@ -1393,7 +2494,7 @@ func _test_single_match_highlight() -> void:
 			t.type = (x + y) % 2 + 3 * ((x / 2 + y / 2) % 2)
 			col.append(t)
 		one_grid.append(col)
-	_check(BoardMatcher.find_only_swap(one_grid, false).is_empty(), "single: no swaps -> empty")
+	_check(BoardMatcher.find_only_swap(one_grid).is_empty(), "single: no swaps -> empty")
 	var found: bool = false
 	for x in range(8):
 		for y in range(8):
@@ -1402,7 +2503,7 @@ func _test_single_match_highlight() -> void:
 			var orig: int = one_grid[x][y].type
 			for ty in range(6):
 				one_grid[x][y].type = ty
-				if not BoardMatcher.find_only_swap(one_grid, false).is_empty():
+				if not BoardMatcher.find_only_swap(one_grid).is_empty():
 					found = true
 					break
 				one_grid[x][y].type = orig
@@ -1420,7 +2521,7 @@ func _test_single_match_highlight() -> void:
 
 	# Two available swaps: no immediate highlight.
 	var two: Array = _grid(["00.00", "..0", "", "", "11.", "..1"])
-	_check(BoardMatcher.find_only_swap(two, false).is_empty(), "single: 2+ swaps -> empty")
+	_check(BoardMatcher.find_only_swap(two).is_empty(), "single: 2+ swaps -> empty")
 	var board2: Board = Board.new()
 	board2.grid = two
 	board2._tick_idle_hint(0.016)
@@ -1437,12 +2538,514 @@ func _test_single_match_highlight() -> void:
 	_check(board3._color_sense_cells.is_empty() and not board3._single_hint_active, "disable: clears hint highlight")
 	board3.free()
 
+	# Spark Touch (#149): a lone matching swap is not the only move while a Spark
+	# Touch move exists, so it is not highlighted as the only one. Runs last: it
+	# turns a corner candy into a super on the shared grid.
+	RunData.joker_slots = ["spark_touch"]
+	(one_grid[7][7] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+	_check(not BoardMatcher.find_only_swap(one_grid).is_empty(), "single+touch: the lone matching swap still exists")
+	var touch_board: Board = Board.new()
+	touch_board.grid = one_grid
+	_check(not touch_board._spark_touch_move().is_empty(), "single+touch: a Spark Touch move exists")
+	touch_board._tick_idle_hint(0.016)
+	_check(touch_board._color_sense_cells.is_empty() and not touch_board._single_hint_active,
+		"single+touch: the lone matching swap is not highlighted as the only move")
+	RunData.joker_slots = []
+	touch_board.free()
+
 	DirAccess.remove_absolute(test_path)
 	Settings.path = real_path
 	Settings.clear_cache()
 
 
 # --- Settings page (#159) -----------------------------------------------------
+
+# --- Aero theme foundation (#364) -------------------------------------------
+
+func _test_aero_theme() -> void:
+	for token in AeroStyle.TOKENS:
+		_check(AeroStyle.TOKENS[token].size() == AeroStyle.MOODS.size(), "aero: %s has a value for every mood" % token)
+	_check(AeroStyle.color("ink", AeroStyle.DAY) != AeroStyle.color("ink", AeroStyle.NIGHT), "aero: day and night differ")
+
+	AeroTheme.set_mood(AeroStyle.NIGHT)   # autoloads are not ready yet in this harness
+	var theme: Theme = ThemeDB.get_project_theme()
+	_check(theme != null and theme.resource_path == "res://assets/theme/aero_theme.tres", "aero: project theme is loaded")
+	var bases: Dictionary = {
+		"PrimaryButton": "Button", "SecondaryButton": "Button", "QuietButton": "Button",
+		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
+		"SheetPanelContainer": "PanelContainer", "GlassToggle": "CheckButton",
+		"SheetPanel": "Panel", "HudPanel": "Panel", "WellPanel": "Panel", "BannerText": "RichTextLabel",
+		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BuyButton": "Button", "BareButton": "Button",
+		"ScreenTitle": "Label", "HudTitle": "Label", "HudValue": "Label", "GlassLabel": "Label",
+		"SoftLabel": "Label", "SmallButton": "Button", "StripPanel": "Panel", "StripLabel": "Label", "SheetLine": "HSeparator",
+		"AeroField": "LineEdit", "AeroTextBox": "TextEdit", "AeroSpin": "SpinBox", "AeroOption": "OptionButton", "AeroMenu": "PopupMenu", "AeroCheck": "CheckBox", "AeroScroll": "VScrollBar",
+	}
+	for v in bases:
+		_check(theme.get_type_variation_base(v) == bases[v], "aero: variation %s is registered" % v)
+	for t in ["Label", "Button", "Panel", "PanelContainer", "CheckButton", "LineEdit", "TextEdit", "OptionButton", "PopupMenu", "CheckBox"]:
+		_check(theme.get_color_list(t).is_empty() and theme.get_stylebox_list(t).is_empty(), "aero: plain %s keeps its look" % t)
+
+	# (The live switch on screen is the scenario runner's theme_live check: this
+	# harness runs before the tree does.)
+	AeroTheme.set_mood("dusk")
+	_check(AeroTheme.mood == AeroStyle.DAY, "aero: unknown mood falls back to day")
+
+	# Button text is readable on every part of the gel (WCAG AA, 4.5:1).
+	var kinds: Dictionary = AeroStyle.GEL.duplicate()
+	kinds["disabled"] = AeroStyle.GEL_DISABLED
+	for kind in kinds:
+		var worst: float = 99.0
+		for stop in kinds[kind].stops:
+			for state in (["normal"] if kind == "disabled" else ["normal", "hover", "pressed"]):
+				worst = minf(worst, _contrast(kinds[kind].text, AeroStyle._state_color(stop, state)))
+		_check(worst >= 4.5, "aero: %s text contrast" % kind, "%.2f" % worst)
+
+	# The 9-slice source: clear corners, solid middle.
+	var img: Image = AeroStyle.gel_box("PrimaryButton", "normal").texture.get_image()
+	_check(img.get_pixel(0, 0).a == 0.0 and img.get_pixel(32, 32).a == 1.0, "aero: gel texture is a rounded shape")
+
+	# Bold must stay bold: with only a default font it silently is not.
+	var normal: Font = theme.get_font("normal_font", "RichTextLabel")
+	var bold: Font = theme.get_font("bold_font", "RichTextLabel")
+	_check(bold.get_string_size("Negative", 0, -1, 32).x > normal.get_string_size("Negative", 0, -1, 32).x, "aero: bold text is bolder")
+
+	# Every character the game's texts may use (printable Latin-1 plus the dashes,
+	# bullet and minus already on the web build) can be drawn.
+	var missing: String = ""
+	for code in range(0x20, 0x100):
+		if (code < 0x7F or code > 0xA0) and not normal.has_char(code):
+			missing += char(code)
+	for ch in "\u2014\u2013\u2022\u2212":
+		if not normal.has_char(ch.unicode_at(0)):
+			missing += ch
+	_check(missing == "", "aero: the font covers Latin-1", missing)
+
+
+# The gold coin that replaces the word "gold" after an amount (#392).
+func _test_coin() -> void:
+	var theme: Theme = ThemeDB.get_project_theme()
+	var fonts: Dictionary = {"default": theme.default_font}
+	for item in ["normal_font", "bold_font", "italics_font", "bold_italics_font"]:
+		fonts[item] = theme.get_font(item, "RichTextLabel")
+	var missing: Array = []
+	for key in fonts:
+		var font: Font = fonts[key]
+		for size in [11, 12, 14, 16, 24, 32, 48]:
+			if not font.has_char(CoinGlyph.CHAR.unicode_at(0)) or font.get_string_size(CoinGlyph.CHAR, 0, -1, size).x < size * 0.6:
+				missing.append("%s at %d" % [key, size])
+	_check(missing.is_empty(), "coin: every theme font draws the coin at every size", str(missing))
+	_check(CoinGlyph.amount(45) == "45" + CoinGlyph.CHAR, "coin: an amount is the number and the coin")
+	var tall: Font = theme.default_font
+	_check(tall.get_string_size("45" + CoinGlyph.CHAR, 0, -1, 32).y == tall.get_string_size("45", 0, -1, 32).y, "coin: a coin does not make its line taller")
+
+	# No player-facing text goes back to "<number> gold", "<number>g" or "$<number>".
+	# Debug tools, logs and feedback text keep the word.
+	var dev_only: Array = ["DebugMenu.gd", "DebugMenu.tscn", "FeedbackOverlay.gd", "PlaytestBoot.gd", "Scenarios.gd"]
+	var literal := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)*\"")
+	var worded := RegEx.create_from_string("(?i)(\\d|%[ds])\\s*(bonus )?(g|gold)\\b|\\bgold: *[%\\d]|\\$[%\\d]")
+	var bad: Array = []
+	var scanned: int = 0
+	for dir in ["res://scripts", "res://scenes"]:
+		for file in DirAccess.get_files_at(dir):
+			if dev_only.has(file) or not (file.ends_with(".gd") or file.ends_with(".tscn")):
+				continue
+			var lines: PackedStringArray = FileAccess.get_file_as_string(dir.path_join(file)).split("\n")
+			for i in range(lines.size()):
+				var line: String = lines[i].strip_edges()
+				if line.begins_with("#") or line.begins_with("print") or line.begins_with("push_"):
+					continue
+				for found in literal.search_all(line):
+					scanned += 1
+					if worded.search(found.get_string()) != null:
+						bad.append("%s:%d %s" % [file, i + 1, found.get_string()])
+	_check(scanned > 500 and bad.is_empty(), "coin: no amount is written with the word gold", "%d literals, %s" % [scanned, bad])
+
+
+# The backdrop (#366): text on it stays readable, and nothing it does touches the
+# game's own random numbers.
+func _test_aero_backdrop() -> void:
+	for mood in AeroStyle.MOODS:
+		var ink: Color = AeroStyle.color("ink", mood)
+		for token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low", "sheet_top", "sheet_bottom"]:
+			_check(_contrast(ink, AeroStyle.color(token, mood)) >= 4.5, "aero: %s text on %s" % [mood, token], "%.2f" % _contrast(ink, AeroStyle.color(token, mood)))
+		for token in ["sheet_top", "sheet_bottom"]:
+			_check(AeroStyle.color(token, mood).a == 1.0, "aero: a modal's sheet is solid (%s)" % mood)
+
+	# Form fields and strips (#378): typed text, hints and selected text are readable,
+	# and a field's outline shows on the sheet.
+	for mood in AeroStyle.MOODS:
+		for pair in [["ink", "field"], ["ink_soft", "field"], ["ink", "field_select"], ["accent_green", "sheet_top"], ["accent_orange", "sheet_bottom"], ["ink_soft", "sheet_bottom"]]:
+			var ratio: float = _contrast(AeroStyle.color(pair[0], mood), AeroStyle.color(pair[1], mood))
+			_check(ratio >= 4.5, "aero: %s %s on %s" % [mood, pair[0], pair[1]], "%.2f" % ratio)
+		for under in ["field", "sheet_top", "sheet_bottom"]:
+			var line: float = _contrast(AeroStyle.color("field_line", mood), AeroStyle.color(under, mood))
+			_check(line >= 3.0, "aero: %s field outline on %s" % [mood, under], "%.2f" % line)
+		var dot: float = _contrast(AeroStyle.color("rec_dot", mood), AeroStyle.color("sheet_top", mood))
+		_check(dot >= 3.0, "aero: %s recording dot on its strip" % mood, "%.2f" % dot)
+
+	# The round's HUD text (#367): every text colour on the HUD panel, over every
+	# part of the backdrop, and on a solid sheet.
+	for mood in AeroStyle.MOODS:
+		for token in ["ink", "ink_soft", "gold_text", "accent_pink", "accent_blue", "accent_green", "accent_red", "accent_orange", "accent_violet"]:
+			var c: Color = AeroStyle.color(token, mood)
+			var worst: float = 99.0
+			for sky_token in ["sky_top", "sky_mid", "sky_low", "sky_horizon", "hill_far_top", "hill_far_low", "hill_near_top", "hill_near_low", "water_top", "water_low"]:
+				for panel in ["hud_top", "hud_bottom"]:
+					worst = minf(worst, _contrast(c, AeroStyle.color(sky_token, mood).blend(AeroStyle.color(panel, mood))))
+			for sheet in ["sheet_top", "sheet_bottom"]:
+				worst = minf(worst, _contrast(c, AeroStyle.color(sheet, mood)))
+			_check(worst >= 4.5, "aero: %s %s is readable on the HUD" % [mood, token], "%.2f" % worst)
+	# Outlines that show what the mouse is on (3:1 is the target for lines).
+	for mood in AeroStyle.MOODS:
+		for token in [JokerHud.HOVER_TOKEN, JokerHud.TARGET_TOKEN]:
+			for sheet in ["sheet_top", "sheet_bottom"]:
+				_check(_contrast(AeroStyle.color(token, mood), AeroStyle.color(sheet, mood)) >= 3.0, "aero: %s joker outline %s shows on %s" % [mood, token, sheet])
+		_check(_contrast(AeroStyle.color("well_hover", mood), Color(AeroStyle.color("well_bottom", mood), 1.0)) >= 3.0, "aero: %s colour picker outline shows" % mood)
+	_check(AeroStyle.tint("[color=accent_red]a[/color] [color=#123456]b[/color]", AeroStyle.DAY) == "[color=#9c1010]a[/color] [color=#123456]b[/color]", "aero: tint fills in token names only")
+	# Every rarity's name uses a text colour checked above, never the pale rim colour.
+	for rarity in ["common", "uncommon", "rare", "legendary"]:
+		_check(AeroStyle.rarity_ink(rarity) in ["ink_soft", "accent_blue", "gold_text", "accent_red"], "aero: %s has a readable text colour" % rarity)
+	_check(AeroStyle.card_box("rare", true, AeroStyle.DAY).texture != AeroStyle.card_box("rare", false, AeroStyle.DAY).texture, "aero: a Negative card has its own rim")
+	# Panels keep their pictures by name (#473): a shared name would show one panel's
+	# look on another, and a lost one would draw the picture again on every call.
+	var looks: Dictionary = {}
+	var redrawn: int = 0
+	for mood in AeroStyle.MOODS:
+		var twice: Array = []
+		for i in range(2):
+			var boxes: Array = [AeroStyle.glass_box(mood), AeroStyle.sheet_box(mood), AeroStyle.hud_box(mood), AeroStyle.well_box(mood)]
+			for rarity in ["", "common", "uncommon", "rare", "legendary", "upgrade"]:
+				boxes.append(AeroStyle.card_box(rarity, false, mood))
+			boxes.append(AeroStyle.card_box("rare", true, mood))
+			twice.append(boxes)
+		for i in range(twice[0].size()):
+			looks[twice[0][i].texture.get_image().get_data()] = true
+			redrawn += int(twice[0][i].texture != twice[1][i].texture)
+	_check(looks.size() == 22, "aero: every panel has its own look in each mood", "%d of 22" % looks.size())
+	_check(redrawn == 0, "aero: a panel's picture is drawn once", "%d drawn again" % redrawn)
+	var bare: Array = []
+	for kind in ["PrimaryButton", "SecondaryButton", "QuietButton", "HudButton", "BuyButton", "BareButton", "SmallButton", "GlassToggle", "AeroOption", "AeroMenu", "AeroCheck"]:
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			if not ThemeDB.get_project_theme().has_color(item, kind):
+				bare.append("%s %s" % [kind, item])
+	_check(bare.is_empty(), "aero: a button's text has a colour in every state", str(bare))
+	var hinted := RichTextLabel.new()
+	hinted.bbcode_enabled = true
+	hinted.text = GameUI.hint("every candy's \"color\"", "Re-shuffle")
+	_check(hinted.get_parsed_text() == "Re-shuffle", "hint: quotes and apostrophes don't break the tag", hinted.get_parsed_text())
+	hinted.free()
+
+	seed(7)
+	var want: int = randi()
+	seed(7)
+	var sky := AeroBackdrop.new()
+	for i in range(600):   # through a few dolphin leaps (#425)
+		sky.dolphins.advance(0.05)
+	_check(randi() == want, "backdrop: leaves the game's random numbers alone")
+	randomize()   # later tests must not run on this fixed sequence
+	_check(sky.layer < 0, "backdrop: draws behind the screen")
+	var ok: bool = true
+	for b in sky._bubbles:
+		for t in [0.0, 13.0, 500.0]:
+			var y: float = AeroBackdrop.bubble_position(b, t).y
+			ok = ok and y >= -b.r - 0.01 and y <= AeroBackdrop.SIZE.y + b.r + 0.01
+		ok = ok and AeroBackdrop.bubble_position(b, 1.0).y != AeroBackdrop.bubble_position(b, 2.0).y
+	_check(ok, "backdrop: bubbles move and always come back into view")
+	sky.free()
+
+	# An old hidden copy of the menu lived in the scene file; the sky would show it.
+	var menu: Node = load("res://scenes/StartMenu.tscn").instantiate()
+	_check(menu.get_child_count() == 0, "title: the scene file adds nothing under the menu")
+	menu.free()
+
+
+# Sun flare and bokeh (#424): the same every time, clear of the middle where
+# titles and panels sit, and drawn without moving anything that was already there.
+func _test_sun_flare() -> void:
+	var sky := AeroBackdrop.new()
+	var again := AeroBackdrop.new()
+	_check(sky._bokeh.size() >= 8 and sky._rays.size() >= 6, "flare: the sun has bokeh and rays", "%d bokeh, %d rays" % [sky._bokeh.size(), sky._rays.size()])
+	_check(sky._bokeh == again._bokeh and sky._rays == again._rays, "flare: the same bokeh and rays every time")
+	var circles: Array = sky._bokeh.duplicate()
+	for g in AeroBackdrop.GHOSTS:
+		circles.append({"pos": AeroBackdrop.ghost_position(g), "r": g.r})
+	var in_text: Array = circles.filter(func(c: Dictionary) -> bool: return AeroBackdrop.STAR_FREE.grow(c.r).has_point(c.pos))
+	_check(in_text.is_empty(), "flare: no circle reaches the titles and panels", str(in_text))
+	var crossing: Array = []
+	for ray in sky._rays:
+		var tip: Vector2 = AeroBackdrop.SUN + Vector2.from_angle(ray.angle) * ray.length
+		if AeroBackdrop.STAR_FREE.has_point(tip) or ray.length <= 130.0:   # and it shows past the sun's glow
+			crossing.append(tip)
+	_check(crossing.is_empty(), "flare: rays show past the glow and stop short of the middle", str(crossing))
+	# Values from before #424: the new shapes take no numbers from the older ones.
+	_check(sky._stars.size() == 76 and sky._stars[0].pos.is_equal_approx(Vector2(334.5563, 491.4143))
+			and sky._stars[-1].pos.is_equal_approx(Vector2(459.0158, 59.24369))
+			and is_equal_approx(sky._bubbles[0].x, 83.0286679949079)
+			and sky._fireflies[-1].home.is_equal_approx(Vector2(1253.531, 676.4412)),
+			"flare: stars, bubbles and fireflies are where they were")
+	sky.free()
+	again.free()
+
+
+# The dolphin in the bay (#425): it leaps in the water either side of the board,
+# never over it, and Reduce motion stops the leaps.
+func _test_bay_dolphins() -> void:
+	var board := Rect2(352, 112, 576, 576)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var near: Array = []
+	var sides: Dictionary = {}
+	var at_line: bool = true
+	for i in range(200):
+		var leap: Dictionary = AeroDolphins.make_leap(rng)
+		for k in range(51):
+			var at: Vector2 = AeroDolphins.leap_position(leap, lerpf(-AeroDolphins.LEAD, 1.0 + AeroDolphins.LEAD, k / 50.0))
+			if board.grow(50.0).has_point(at) or at.x < 0.0 or at.x > 1280.0:
+				near.append(at)
+		sides[leap.from < 640.0] = true
+		at_line = at_line and is_equal_approx(AeroDolphins.leap_position(leap, 0.0).y, AeroDolphins.LINE) \
+				and is_equal_approx(AeroDolphins.leap_position(leap, 1.0).y, AeroDolphins.LINE) \
+				and AeroDolphins.leap_position(leap, 0.5).y < AeroDolphins.LINE - 50.0
+	_check(near.is_empty(), "dolphin: a leap never comes near the board", str(near.slice(0, 4)))
+	_check(sides.size() == 2, "dolphin: it leaps on both sides of the board")
+	_check(at_line, "dolphin: a leap starts and ends at the water line and rises above it")
+
+	var real_path: String = Settings.path
+	Settings.path = "user://dolphin_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	var sea := AeroDolphins.new()
+	var starts: Array = []
+	var was: bool = false
+	for i in range(2400):   # two minutes, a twentieth of a second at a time
+		sea.advance(0.05)
+		if sea.visible and not was:
+			starts.append(i * 0.05)
+		was = sea.visible
+	var gaps: Array = []
+	for i in range(1, starts.size()):
+		gaps.append(starts[i] - starts[i - 1])
+	_check(starts.size() >= 8 and starts[0] < 5.0, "dolphin: the first leap comes soon", str(starts))
+	_check(gaps.all(func(g: float) -> bool: return g > 5.8 and g < 14.2), "dolphin: then one now and then", str(gaps))
+	for i in range(2400):
+		if sea.visible:
+			break
+		sea.advance(0.05)
+	_check(sea.visible, "dolphin: a leap is in the air")
+	Settings.set_reduce_motion(true)
+	sea.advance(0.05)
+	_check(not sea.visible, "dolphin: Reduce motion switched on mid-leap clears it")
+	var drawn: bool = false
+	for i in range(2400):
+		sea.advance(0.05)
+		drawn = drawn or sea.visible
+	_check(not drawn, "dolphin: Reduce motion draws no leap")
+	sea.free()
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+
+
+func _contrast(a: Color, b: Color) -> float:
+	var la: float = a.srgb_to_linear().get_luminance() + 0.05
+	var lb: float = b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(la, lb) / minf(la, lb)
+
+
+# Every joker name fits its slot in the theme's font. (Card descriptions need a
+# laid-out label: the scenario runner's text_fit check.)
+func _test_aero_text_fit() -> void:
+	var font: Font = ThemeDB.get_project_theme().default_font
+	var wide: Array = []
+	for j in Jokers.catalog():
+		for word in str(j.name).split(" ", false):
+			if font.get_string_size(word, 0, -1, Jokers.slot_font_size_for(j.name)).x > 56.0:
+				wide.append(j.name)
+	_check(wide.is_empty(), "text fit: every joker name fits its slot", str(wide))
+
+
+# Sound effects level (#426): On / Quiet / Off under its own key.
+func _test_sfx_setting() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://sfx_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: on by default")
+	Settings.set_idle_hint_enabled(false)
+	for level in [Settings.SFX_QUIET, Settings.SFX_OFF, Settings.SFX_ON]:
+		Settings.set_sfx_level(level)
+		Settings.clear_cache()
+		_check(Settings.sfx_level() == level and not Settings.idle_hint_enabled(),
+				"sfx: '%s' is saved next to the other settings" % level)
+	Settings.set_sfx_level(Settings.SFX_OFF)
+	Settings.set_sfx_level("loud")
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: an unknown value is on")
+	var cfg := ConfigFile.new()
+	cfg.load(Settings.path)
+	cfg.set_value("sound", "sfx", 7)
+	cfg.save(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_ON, "sfx: a bad value in the file is on")
+
+	var page: Control = load("res://scripts/SettingsScreen.gd").new()
+	page._ready()
+	var option: OptionButton = page.sfx_option
+	_check(option != null and option.item_count == 3 and option.get_item_text(option.selected) == "On",
+			"sfx: the Settings row starts on the saved level")
+	option.item_selected.emit(2)
+	Settings.clear_cache()
+	_check(Settings.sfx_level() == Settings.SFX_OFF, "sfx: picking Off in Settings saves it")
+	page.free()
+
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+
+
+# Every sound is made by Sfx itself: it exists, is short, and is not silent.
+func _test_sfx_streams() -> void:
+	var lengths: Array = []
+	for kind in ["plip", "pop", "clink", "chime"]:
+		var stream: AudioStreamWAV = Sfx.stream(kind)
+		_check(stream != null and stream.format == AudioStreamWAV.FORMAT_16_BITS, "sfx: %s has a 16-bit stream" % kind)
+		if stream == null:
+			continue
+		var peak: int = 0
+		for i in range(0, stream.data.size() - 1, 2):
+			peak = maxi(peak, absi(stream.data.decode_s16(i)))
+		_check(peak > 3000 and peak < 24000, "sfx: %s is soft but not silent" % kind, str(peak))
+		var seconds: float = stream.data.size() / 2.0 / stream.mix_rate
+		_check(seconds > 0.05 and seconds < 1.0, "sfx: %s is short" % kind, str(seconds))
+		lengths.append(seconds)
+		_check(Sfx.stream(kind) == stream, "sfx: %s is built once" % kind)
+	_check(lengths.size() == 4 and lengths.all(func(v: float) -> bool: return lengths.count(v) == 1), "sfx: four different sounds", str(lengths))
+	_check(Sfx.chime_pitch(1) == 1.0, "sfx: the first follow-on wave chimes at the base note")
+	_check(is_equal_approx(Sfx.chime_pitch(2), pow(2.0, 2.0 / 12.0)) and is_equal_approx(Sfx.chime_pitch(6), 2.0),
+			"sfx: chimes climb a pentatonic ladder")
+	var climbs: bool = true
+	for depth in range(2, 12):
+		climbs = climbs and Sfx.chime_pitch(depth) > Sfx.chime_pitch(depth - 1)
+	_check(climbs and Sfx.chime_pitch(200) == Sfx.chime_pitch(11), "sfx: each wave is higher, up to a ceiling")
+
+
+func _test_mood_setting() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://mood_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.DAY, "mood: day by default")
+	Settings.set_idle_hint_enabled(false)
+	Settings.set_mood(AeroStyle.NIGHT)
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.NIGHT and not Settings.idle_hint_enabled(), "mood: saved next to the other settings")
+	Settings.set_mood("dusk")
+	_check(Settings.mood() == AeroStyle.DAY, "mood: an unknown value is day")
+
+	# mood= in a playtest shows the look without saving it.
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=settings", "mood=night"]))
+	_check(PlaytestBoot.apply(cfg).ends_with("SettingsScreen.tscn") and AeroTheme.mood == AeroStyle.NIGHT, "playtest: scene=settings mood=night")
+	Settings.clear_cache()
+	_check(Settings.mood() == AeroStyle.DAY, "playtest: mood= is never saved")
+	for scene in PlaytestBoot.SCENES:
+		_check(ResourceLoader.exists(PlaytestBoot.SCENES[scene]), "playtest: scene %s exists" % scene)
+	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=nope"])).scene == "main", "playtest: unknown scene opens a round")
+	PlaytestBoot.open_scene = ""
+	PlaytestBoot.no_save = false
+
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	AeroTheme.set_mood(Settings.mood())
+
+
+# Effects (#369): capped, off with Reduce motion, and never on the game's dice.
+func _test_aero_fx() -> void:
+	var real_path: String = Settings.path
+	Settings.path = "user://fx_test_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	_check(not Settings.reduce_motion(), "fx: motion is on by default")
+	seed(7)
+	var want: int = randi()
+	seed(7)
+	var fx := AeroFx.new()
+	for i in range(200):
+		fx.pop(Vector2(100, 100), Color.RED, true)
+		fx.score_popup(Vector2(100, 100), 50 + i)
+	_check(randi() == want, "fx: leaves the game's random numbers alone")
+	randomize()   # later tests must not run on this fixed sequence
+	_check(fx._pops.size() == AeroFx.MAX_POPS and fx._sparkles.size() == AeroFx.MAX_SPARKLES and fx._popups.size() == AeroFx.MAX_POPUPS, "fx: every kind stops at its cap")
+	_check(fx._popups.back().get_meta("text") == "+249", "fx: the newest score is the one kept")
+	fx.free()
+	fx = AeroFx.new()
+	fx.score_popup(Vector2(300, 300), 60)
+	fx.score_popup(Vector2(300, 300), 90)
+	_check(absf(fx._popups[0].position.y - fx._popups[1].position.y) >= AeroFx.POPUP_GAP, "fx: two scores in one place don't overprint")
+	fx.score_popup(Vector2(0, 0), 0)
+	_check(fx._popups.size() == 2, "fx: no popup for a wave that scored nothing")
+	fx.free()
+	# Seed rewards (#391): their own list, clear of each other and of the scores.
+	seed(7)
+	want = randi()
+	seed(7)
+	fx = AeroFx.new()
+	fx.reward_popup(Vector2(300, 300), "+5 gold", Color.GREEN)
+	for i in range(10):
+		fx.score_popup(Vector2(300, 300), 100 + i)
+	_check(fx._rewards.size() == 1 and fx._rewards[0].get_meta("text") == "+5 gold", "fx: a long cascade's scores do not evict a reward")
+	_check(fx.count() == 1 + AeroFx.MAX_POPUPS, "fx: the count includes rewards")
+	fx.free()
+	fx = AeroFx.new()
+	for i in range(20):
+		fx.reward_popup(Vector2(100, 100), "New joker: %d" % i, Color.GREEN)
+	_check(fx._rewards.size() == AeroFx.MAX_REWARDS and fx._rewards.back().get_meta("text") == "New joker: 19", "fx: rewards stop at their cap, newest kept")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx._sparkles.size() == 1 and fx.pops == 0, "fx: a sparkle on its own counts no popped candy")
+	_check(randi() == want, "fx: rewards leave the game's random numbers alone")
+	randomize()
+	fx.free()
+	fx = AeroFx.new()
+	var long_text: String = "New joker: A Very Long Joker Name Indeed, Longer Than Any Catalog Entry"
+	for x in [0.0, 576.0]:
+		fx.reward_popup(Vector2(x, 0.0), long_text, Color.GREEN)
+	for r in fx._rewards:
+		var at: Vector2 = r.position
+		var half: float = r.get_meta("half")
+		_check(half > 100.0 and at.x - half >= 0.0 and at.x + half <= AeroFx.AREA and at.y >= 0.0 and at.y <= AeroFx.AREA,
+			"fx: a long reward stays on the board", "%s half %.0f" % [at, half])
+	fx.free()
+	fx = AeroFx.new()
+	fx.score_popup(Vector2(300, 300), 60)
+	fx.reward_popup(Vector2(300, 300), "+80 gold instead of a joker", Color.GREEN)
+	fx.reward_popup(Vector2(300, 300), "New joker: Mirror", Color.GREEN)
+	fx.score_popup(Vector2(420, 300), 90)
+	var all: Array = fx._popups + fx._rewards
+	var clear: bool = true
+	for i in range(all.size()):
+		for j in range(i + 1, all.size()):
+			var gap: Vector2 = (all[i].position - all[j].position).abs()
+			if gap.x < float(all[i].get_meta("half")) + float(all[j].get_meta("half")) and gap.y < AeroFx.POPUP_GAP:
+				clear = false
+	_check(clear, "fx: rewards and scores in one place don't overprint")
+	fx.free()
+	fx = AeroFx.new()
+	Settings.set_reduce_motion(true)
+	Settings.clear_cache()
+	_check(Settings.reduce_motion(), "fx: Reduce motion is saved")
+	fx.pop(Vector2(100, 100), Color.RED, true)
+	_check(fx.count() == 0, "fx: Reduce motion stops the pops and sparkles")
+	fx.score_popup(Vector2(100, 100), 50)
+	_check(fx.count() == 1, "fx: Reduce motion keeps the score")
+	fx.sparkle(Vector2(100, 100))
+	_check(fx.count() == 1, "fx: Reduce motion stops the reward sparkles")
+	fx.reward_popup(Vector2(100, 100), "+5 gold", Color.GREEN)
+	_check(fx.count() == 2 and fx._rewards.size() == 1, "fx: Reduce motion keeps the reward")
+	fx.free()
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+
 
 func _test_settings_page() -> void:
 	var test_path: String = "user://settings_page_test_tmp.cfg"
@@ -1490,26 +3093,34 @@ func _test_items_hint_underline() -> void:
 	for spec in [["res://scenes/Main.tscn", "ItemsLabel"], ["res://scenes/Main.tscn", "LeftItemsLabel"], ["res://scenes/Shop.tscn", "ItemsLabel"]]:
 		_check(_hint_underlined_in_scene(spec[0], spec[1]) == false,
 			"hint underline: %s/%s hides dotted underline" % [spec[0].get_file(), spec[1]])
-	# Hover descriptions must still be emitted as [hint=...] BBCode.
+	# Main's item lines still carry their hover description as [hint=...] BBCode.
+	var main = load("res://scripts/Main.gd").new()
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
 	rt.hint_underlined = false
-	rt.text = "[hint=desc]Item[/hint]"
-	_check(rt.get_parsed_text() == "Item" and not rt.hint_underlined, "hint underline: hint tag still parses with underline off")
+	rt.text = main._wrap_hint("Item", "Sugar's \"rush\"")
+	_check(rt.text.begins_with("[hint=") and rt.get_parsed_text() == "Item" and main._wrap_hint("Item", "") == "Item",
+		"hint underline: Main wraps an item line in a hover tag that parses", rt.text)
 	rt.free()
+	main.free()
 
 # --- Debug-picked win condition survives round restart (#173) ----------------
 
 func _test_debug_win_sticky() -> void:
-	var saved: String = RunData.debug_win_condition
+	# Main consumes the win condition on every round entry. Restart Round is another
+	# entry, so a Debug pick has to apply again.
+	var main = load("res://scripts/Main.gd").new()
+	RunData.round_number = 1
 	RunData.debug_win_condition = RunData.WIN_RAINBOW
 	if OS.is_debug_build():
-		# Two consecutive round entries (initial + Restart Round) both see it.
-		_check(RunData.debug_win_override() == RunData.WIN_RAINBOW, "debug win: override on first entry")
-		_check(RunData.debug_win_override() == RunData.WIN_RAINBOW, "debug win: override survives restart")
+		for entry in ["the first entry", "Restart Round"]:
+			RunData.win_condition_type = RunData.WIN_SCORE
+			main._consume_pending_win_condition()
+			_check(RunData.win_condition_type == RunData.WIN_RAINBOW, "debug win: the pick applies on %s" % entry, RunData.win_condition_type)
 	RunData.debug_win_condition = ""
-	_check(RunData.debug_win_override() == "", "debug win: empty when unset")
-	RunData.debug_win_condition = saved
+	main._consume_pending_win_condition()
+	_check(RunData.win_condition_type == RunData.WIN_SCORE, "debug win: nothing forced when unset", RunData.win_condition_type)
+	main.free()
 
 
 # --- Drag-to-swap (#160) ------------------------------------------------------
@@ -1542,38 +3153,97 @@ func _test_drag_swap() -> void:
 	board._swap_hook = func(a: Vector2i, b: Vector2i): swaps.append([a, b])
 	board._armed_click_hook = func(c: Vector2i): armed.append(c)
 
-	# Drag mode: press A, release on adjacent B swaps.
+	# Drag mode (#429): the direction decides, not the cell under the mouse.
+	var none := Vector2i(-1, -1)
+	var saved_jokers: Array = RunData.joker_slots
+	RunData.joker_slots = []
 	Settings.set_drag_swap_enabled(true)
-	board._on_board_press(Vector2i(2, 2))
-	_check(swaps.is_empty() and board._drag_origin == Vector2i(2, 2), "drag: press only records origin")
-	board._on_board_release(Vector2i(3, 2))
-	_check(swaps.size() == 1 and swaps[0] == [Vector2i(2, 2), Vector2i(3, 2)], "drag: release on adjacent cell swaps")
-	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after release")
-	# Non-adjacent, same cell, out of bounds: no swap.
-	for target in [Vector2i(5, 5), Vector2i(2, 2), Vector2i(3, 3), Vector2i(-1, 2)]:
-		board._on_board_press(Vector2i(2, 2))
-		board._on_board_release(target)
-	_check(swaps.size() == 1, "drag: release on non-adjacent/same/diagonal/out-of-bounds does not swap")
-	_check(board._drag_origin == Vector2i(-1, -1), "drag: origin cleared after failed release")
-	# Release with no press is ignored.
-	board._on_board_release(Vector2i(1, 1))
-	_check(swaps.size() == 1, "drag: stray release ignored")
+	var mid: Vector2 = board._grid_to_pos(2, 2)
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(10, 0))
+	_check(swaps.is_empty() and board._drag_origin == Vector2i(2, 2), "drag: a few pixels are not a swipe yet")
+	board._on_board_release(mid + Vector2(10, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: a click that slips does not swap")
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(-30, 12))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(1, 2)]] and board._drag_origin == none, "drag: a short swipe left swaps at once, still inside its own cell")
+	board._on_board_drag(mid + Vector2(-200, 12))
+	board._on_board_release(mid + Vector2(-200, 12))
+	_check(swaps.size() == 1, "drag: the rest of the same swipe does nothing")
+	var far: Dictionary = {Vector2(300, 40): Vector2i(3, 2), Vector2(-900, 90): Vector2i(1, 2), Vector2(-60, 400): Vector2i(2, 3), Vector2(60, -400): Vector2i(2, 1)}
+	for moved in far:
+		swaps.clear()
+		board._on_board_press(mid)
+		board._on_board_drag(mid + moved)
+		_check(swaps == [[Vector2i(2, 2), far[moved]]], "drag: a long swipe %s goes one cell that way" % str(moved), str(swaps))
+	swaps.clear()
+	board._on_board_press(board._grid_to_pos(0, 2))
+	board._on_board_drag(board._grid_to_pos(0, 2) + Vector2(-100, 0))
+	board._on_board_release(board._grid_to_pos(0, 2) + Vector2(-100, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: a swipe off the board does nothing")
+	board._on_board_release(mid)
+	_check(swaps.is_empty(), "drag: stray release ignored")
+	# Diagonal Hop: eight directions. Without it a diagonal drag takes the nearer axis.
+	RunData.joker_slots = ["diagonal_hop"]
+	board._on_board_press(mid)
+	board._on_board_drag(mid + Vector2(27, 8))   # starts flat, ends diagonal
+	_check(swaps.is_empty(), "drag: Diagonal Hop does not swap before the release")
+	board._on_board_release(mid + Vector2(300, 280))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(3, 3)]], "drag: Diagonal Hop swipes diagonally", str(swaps))
+	# With either joker, a release on a cell it may swap with takes that cell, wherever
+	# in it the drag began and ended. [joker, press, release, cell]
+	for pick in [["long_reach", Vector2(146, 180), Vector2(284, 180), Vector2i(3, 2)],
+			["long_reach", Vector2(214, 180), Vector2(292, 180), Vector2i(4, 2)],
+			["diagonal_hop", Vector2(212, 180), Vector2(220, 250), Vector2i(3, 3)],
+			["diagonal_hop", Vector2(180, 180), Vector2(220, 220), Vector2i(3, 3)]]:
+		RunData.joker_slots = [pick[0]]
+		swaps.clear()
+		board._on_board_press(pick[1])
+		board._on_board_drag(pick[1].lerp(pick[2], 0.5))
+		board._on_board_release(pick[2])
+		_check(swaps == [[Vector2i(2, 2), pick[3]]], "drag: %s from %s takes the cell at %s" % [pick[0], pick[1], pick[2]], str(swaps))
+	# Long Reach: waits for the release; the distance picks one cell or two.
+	RunData.joker_slots = ["long_reach"]
+	for reach in [[80.0, Vector2i(3, 2)], [150.0, Vector2i(4, 2)], [900.0, Vector2i(4, 2)]]:
+		swaps.clear()
+		board._on_board_press(mid)
+		board._on_board_drag(mid + Vector2(reach[0], 5))
+		_check(swaps.is_empty(), "drag: Long Reach does not swap before the release")
+		board._on_board_release(mid + Vector2(reach[0], 5))
+		_check(swaps == [[Vector2i(2, 2), reach[1]]], "drag: Long Reach over %d px" % int(reach[0]), str(swaps))
+	swaps.clear()
+	board._on_board_press(board._grid_to_pos(1, 2))
+	board._on_board_release(board._grid_to_pos(1, 2) + Vector2(-300, 0))
+	_check(swaps == [[Vector2i(1, 2), Vector2i(0, 2)]], "drag: Long Reach takes one cell when two would leave the board", str(swaps))
+	RunData.joker_slots = ["long_reach", "diagonal_hop"]
+	swaps.clear()
+	board._on_board_press(mid)
+	board._on_board_release(mid + Vector2(140, 150))
+	_check(swaps == [[Vector2i(2, 2), Vector2i(4, 4)]], "drag: both jokers reach two cells diagonally", str(swaps))
+	RunData.joker_slots = saved_jokers
+	swaps.clear()
+	# The round ended or a cascade began mid-drag.
+	board._on_board_press(mid)
+	board.busy = true
+	board._on_board_drag(mid + Vector2(60, 0))
+	_check(swaps.is_empty() and board._drag_origin == none, "drag: no swap while the board is busy")
+	board.busy = false
 	# Armed consumable resolves on press, no drag started.
 	board._armed_consumable = "color_convert"
-	board._on_board_press(Vector2i(4, 4))
+	board._on_board_press(board._grid_to_pos(4, 4))
 	_check(armed == [Vector2i(4, 4)] and board._drag_origin == Vector2i(-1, -1), "drag: armed consumable resolves on click")
-	board._on_board_release(Vector2i(4, 5))
-	_check(swaps.size() == 1, "drag: armed consumable does not swap on release")
+	board._on_board_release(board._grid_to_pos(4, 5))
+	_check(swaps.is_empty(), "drag: armed consumable does not swap on release")
 	board._armed_consumable = ""
 
 	# Click mode unchanged: first click selects, second adjacent click swaps; no drag state.
 	Settings.set_drag_swap_enabled(false)
-	board._on_board_press(Vector2i(1, 1))
+	board._on_board_press(board._grid_to_pos(1, 1))
 	_check(board.selected == Vector2i(1, 1) and board._drag_origin == Vector2i(-1, -1), "click mode: first click selects")
-	board._on_board_press(Vector2i(1, 2))
-	_check(swaps.size() == 2 and swaps[1] == [Vector2i(1, 1), Vector2i(1, 2)], "click mode: second adjacent click swaps")
-	board._on_board_release(Vector2i(1, 3))
-	_check(swaps.size() == 2, "click mode: release does nothing")
+	board._on_board_press(board._grid_to_pos(1, 2))
+	_check(swaps.size() == 1 and swaps[0] == [Vector2i(1, 1), Vector2i(1, 2)], "click mode: second adjacent click swaps")
+	board._on_board_release(board._grid_to_pos(1, 3))
+	_check(swaps.size() == 1, "click mode: release does nothing")
 	board.free()
 
 	DirAccess.remove_absolute(test_path)
@@ -1591,8 +3261,6 @@ func _first_joker_of(category: String) -> String:
 
 
 func _test_joker_reorder() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_bonus: int = RunData.bonus_joker_slots
 	RunData.joker_slots = []
 	RunData.bonus_joker_slots = 5
 	var shape: String = _first_joker_of("shape_4")
@@ -1611,15 +3279,11 @@ func _test_joker_reorder() -> void:
 	_check(not RunData.move_joker(-1, 0) and not RunData.move_joker(0, 3), "reorder: out of range refused")
 	_check(RunData.joker_slots == [shape, on_match, passive], "reorder: refused moves leave the order alone")
 	_check(RunData.SAVED_FIELDS.has("joker_slots"), "reorder: slot order is a saved field")
-	RunData.joker_slots = saved_slots
-	RunData.bonus_joker_slots = saved_bonus
 
 
 # --- Mirror (#140) -------------------------------------------------------------
 
 func _test_mirror() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_polish: String = RunData.polished_joker_id
 	RunData.polished_joker_id = ""
 	var x: String = _first_joker_of("on_match")
 	_check(not Jokers.by_id("mirror").is_empty(), "mirror: in the catalog")
@@ -1685,15 +3349,11 @@ func _test_mirror() -> void:
 	mboard._activate_super_candy(mtile, Vector2i(2, 3), mwave)
 	_check(mwave.extra_destroys.size() == 8, "mirror: a single Row Clearer still clears one row")
 	mboard.free()
-	RunData.joker_slots = saved_slots
-	RunData.polished_joker_id = saved_polish
 
 # Bonus slots (6th and later) are duplicated from Slot1 after Slot1 is wired.
 # duplicate() copies node metadata, so wiring must not be tracked in metadata
 # or the copies never get a gui_input connection and cannot be dragged (#245).
 func _test_joker_hud_bonus_slots_wired() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_bonus: int = RunData.bonus_joker_slots
 	RunData.joker_slots = []
 	RunData.bonus_joker_slots = 2
 	var root := Control.new()
@@ -1736,8 +3396,6 @@ func _test_joker_hud_bonus_slots_wired() -> void:
 	RunData.bonus_joker_slots = 2
 	hud.refresh_slots()
 	_check(last.visible and int(last.get_meta("slot_index", -1)) == limit - 1, "joker hud: a hidden slot comes back when the limit grows")
-	RunData.joker_slots = saved_slots
-	RunData.bonus_joker_slots = saved_bonus
 	for n in [root, tooltip, header, tip_name, tip_cat, tip_desc, sell]:
 		n.free()
 
@@ -1766,11 +3424,11 @@ func _test_playtest_boot() -> void:
 	# shot= only screenshots a shop the playtest opened itself (scene=shop), not
 	# a shop reached later from a scenario or a main-scene boot (#272).
 	var shop_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "shot=x.png"]))
-	_check(PlaytestBoot.apply(shop_cfg).ends_with("Shop.tscn") and PlaytestBoot.shop_scene, "playtest: scene=shop flags the shop shot")
+	_check(PlaytestBoot.apply(shop_cfg).ends_with("Shop.tscn") and PlaytestBoot.open_scene == "shop", "playtest: scene=shop flags the shop shot")
 	var main_cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=main", "shot=x.png"]))
-	_check(PlaytestBoot.apply(main_cfg).ends_with("Main.tscn") and not PlaytestBoot.shop_scene, "playtest: scene=main never takes the shop shot")
+	_check(PlaytestBoot.apply(main_cfg).ends_with("Main.tscn") and PlaytestBoot.open_scene == "main", "playtest: scene=main never takes the shop shot")
 	PlaytestBoot.shot_path = ""
-	PlaytestBoot.shop_scene = false
+	PlaytestBoot.open_scene = ""
 	PlaytestBoot.no_save = false
 
 	# Scenario upgrades go through add_upgrade and skip unknown ids (#272).
@@ -1779,21 +3437,15 @@ func _test_playtest_boot() -> void:
 		"scenario: upgrades add copies and skip unknown ids")
 
 	# A playtest never deletes the real save (losing a round calls delete_save).
-	var had_save: bool = FileAccess.file_exists(RunData.SAVE_PATH)
-	var original: PackedByteArray = FileAccess.get_file_as_bytes(RunData.SAVE_PATH) if had_save else PackedByteArray()
-	var f := FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
-	f.store_string("{}")
-	f.close()
-	PlaytestBoot.no_save = true
-	RunData.delete_save()
-	_check(FileAccess.file_exists(RunData.SAVE_PATH), "playtest: delete_save leaves the real save alone")
-	PlaytestBoot.no_save = false
-	if had_save:
-		var w := FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
-		w.store_buffer(original)
-		w.close()
+	if _back_up_save(RunData.SAVE_PATH):
+		_write_text(RunData.SAVE_PATH, "{}")
+		PlaytestBoot.no_save = true
+		RunData.delete_save()
+		_check(FileAccess.file_exists(RunData.SAVE_PATH), "playtest: delete_save leaves the real save alone")
+		PlaytestBoot.no_save = false
+		_restore_save(RunData.SAVE_PATH)
 	else:
-		DirAccess.remove_absolute(RunData.SAVE_PATH)
+		_check(false, "playtest: the real save is backed up first")
 
 	# round=N re-rolls the boss for that ante (ante 1's roll would be wrong).
 	RunData.start_new_run()
@@ -1805,7 +3457,6 @@ func _test_playtest_boot() -> void:
 # --- Relay (#141) ----------------------------------------------------------------
 
 func _test_relay() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
 	var on_match: String = _first_joker_of("on_match")
 	_check(not Jokers.by_id("relay").is_empty() and RunData.POLISH_EXCLUDED.has("relay"), "relay: in the catalog, Polish/Mirror can't copy it")
 	RunData.joker_slots = ["row_clearer", "relay", "area_bomb"]
@@ -1823,13 +3474,10 @@ func _test_relay() -> void:
 	RunData.joker_slots = ["row_clearer", "relay", "mirror", on_match]
 	_check(RunData.relay_pair(1) == ["row_clearer", on_match], "relay: a Mirror neighbour counts as what it copies")
 	_check(Jokers.copy_note("relay").begins_with("Can't fire passive jokers"), "relay: tooltip says what it can't fire")
-	RunData.joker_slots = saved_slots
 
 
 # Edge Case and Corner Pocket (#130).
 func _test_edge_corner_jokers() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	# Geometry: 28 edge cells, 4 corners (known literals).
 	var edges: int = 0
@@ -1896,15 +3544,10 @@ func _test_edge_corner_jokers() -> void:
 	var fresh: Dictionary = RunData.stats_new()
 	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
 	board.free()
-	RunData.joker_slots = saved_slots
-	RunData.round_stats = saved_stats
 
 
 # Deep Pockets (#148): base points = 2 x floor(sqrt(gold)) per copy, per match group.
 func _test_deep_pockets() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_gold: int = RunData.gold
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	_check(BoardScorer.deep_pockets_chips(0, 1) == 0, "deep pockets: no gold, no chips")
 	_check(BoardScorer.deep_pockets_chips(-5, 1) == 0, "deep pockets: negative gold, no chips")
@@ -1915,7 +3558,7 @@ func _test_deep_pockets() -> void:
 	_check(BoardScorer.deep_pockets_chips(100, 0) == 0, "deep pockets: no copies, no chips")
 	var j: Dictionary = Jokers.by_id("deep_pockets")
 	var ascii_ok: bool = true
-	for ch in String(j.name) + String(j.description):
+	for ch in String(j.name) + String(j.description).replace(CoinGlyph.CHAR, ""):
 		if ch.unicode_at(0) > 0xFF:
 			ascii_ok = false
 	_check(not j.is_empty() and j.category == "on_match" and j.rarity == "rare" and ascii_ok, "catalog: deep_pockets is a rare on_match joker with Latin-1 text")
@@ -1942,15 +3585,10 @@ func _test_deep_pockets() -> void:
 	_check(not board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets without gold does not")
 	_check(RunData.stats_new().has("pocket_points"), "stats_new has pocket_points")
 	board.free()
-	RunData.joker_slots = saved_slots
-	RunData.gold = saved_gold
-	RunData.round_stats = saved_stats
 
 
 # Row and column jokers (#131): Ground Floor and Plumb Line, lines follow gravity.
 func _test_row_column_jokers() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	# Geometry for all four fall directions.
 	for dir in ["down", "up", "left", "right"]:
@@ -2043,14 +3681,10 @@ func _test_row_column_jokers() -> void:
 	var fresh: Dictionary = RunData.stats_new()
 	_check(fresh.has("floor_points") and fresh.has("lane_refunds"), "stats_new has floor_points and lane_refunds")
 	board.free()
-	RunData.joker_slots = saved_slots
-	RunData.round_stats = saved_stats
 
 
 # Hot Cells (#132): upgrade numbers, gating and status lines.
 func _test_hot_upgrades() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
 	RunData.upgrade_counts = {}
 	_check(Upgrades.hot_interval(0) == 3 and Upgrades.hot_interval(1) == 2 and Upgrades.hot_interval(2) == 1 and Upgrades.hot_interval(3) == 1 and Upgrades.hot_interval(-4) == 3, "hot upgrades: interval 3,2,1,1")
 	_check(Upgrades.hot_per_spawn(0) == 2 and Upgrades.hot_per_spawn(1) == 3 and Upgrades.hot_per_spawn(2) == 4, "hot upgrades: per spawn 2,3,4")
@@ -2106,15 +3740,10 @@ func _test_hot_upgrades() -> void:
 	_check(Upgrades.status_line("quicker", 2) == "Owned: 2 · every swap (max)", "hot status: Quicker floor")
 	_check(Upgrades.status_line("searing", 0) == "Owned: 0 · next: +100 per hot candy", "hot status: Searing 0")
 	_check(Upgrades.status_line("searing", 1) == "Owned: 1 · +100 per hot candy (next: +125)", "hot status: Searing 1")
-	RunData.joker_slots = saved_slots
-	RunData.upgrade_counts = saved_counts
 
 
 # Long Bolt (#187): +1 hop per copy, joker-gated (Charger or Lightning), max 6 copies.
 func _test_long_bolt() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
-	var saved_gold: int = RunData.gold
 	RunData.upgrade_counts = {}
 	RunData.joker_slots = ["penny"]
 	var id: String = Upgrades.UPGRADE_CHAIN_LENGTH
@@ -2170,17 +3799,10 @@ func _test_long_bolt() -> void:
 	_check("".join(Upgrades.owned_lines()).contains("needs the Charger joker or the Lightning upgrade"), "long bolt: owned line says what it needs")
 	RunData.joker_slots = ["charger"]
 	_check(not "".join(Upgrades.owned_lines()).contains("needs the"), "long bolt: no note with the Charger joker")
-	RunData.joker_slots = saved_slots
-	RunData.upgrade_counts = saved_counts
-	RunData.gold = saved_gold
 
 
 # Fork (#188) and Charge Rate (#189): chain lightning boosters.
 func _test_lightning_boosters() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
-	var saved_gold: int = RunData.gold
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	RunData.upgrade_counts = {}
 	RunData.joker_slots = ["penny"]
@@ -2298,17 +3920,10 @@ func _test_lightning_boosters() -> void:
 	_check("".join(Upgrades.owned_lines()).contains("needs the Charger joker"), "needs note: charge rate names the Charger")
 	RunData.upgrade_counts = {Upgrades.UPGRADE_HOTTER: 1}
 	_check("".join(Upgrades.owned_lines()).contains("needs the Hot Cells joker"), "needs note: hotter still names Hot Cells")
-	RunData.joker_slots = saved_slots
-	RunData.upgrade_counts = saved_counts
-	RunData.gold = saved_gold
-	RunData.round_stats = saved_stats
 
 
 # Hot Cells (#132): the joker on the Board.
 func _test_hot_cells() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	RunData.upgrade_counts = {}
 	# Scorer + catalog.
@@ -2458,9 +4073,6 @@ func _test_hot_cells() -> void:
 	_check(b2.hot_cells.size() == 4, "hot save: truncated to the cap")
 	b.free()
 	b2.free()
-	RunData.joker_slots = saved_slots
-	RunData.upgrade_counts = saved_counts
-	RunData.round_stats = saved_stats
 
 
 # Jelly Farmer (#127).
@@ -2475,8 +4087,6 @@ func _jf_board() -> Board:
 
 
 func _test_jelly_farmer() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	var j: Dictionary = Jokers.by_id("jelly_farmer")
 	_check(not j.is_empty() and j.category == "on_match" and int(j.cost) == 65 and j.rarity == "uncommon", "jelly farmer: catalog entry (on_match, uncommon, 65g)")
@@ -2602,8 +4212,6 @@ func _test_jelly_farmer() -> void:
 	_check(Jokers.by_id("jelly_farmer").get("name", "") == "Jelly Farmer", "catalog: name")
 	var fresh: Dictionary = RunData.stats_new()
 	_check(fresh.has("jelly_farmer_laid") and fresh.has("jelly_farmer_pay"), "stats_new has the jelly farmer stats")
-	RunData.joker_slots = saved_slots
-	RunData.round_stats = saved_stats
 
 
 # Why the scenario runner (tools/scenario_suite.gd) keeps the round from
@@ -2612,7 +4220,6 @@ func _test_jelly_farmer() -> void:
 # every stat (flaky mirror_row_clearer, match3#254). The runner now fails
 # loudly if history grows; this pins the reset it guards against.
 func _test_scenario_stats_survive_round_end() -> void:
-	var saved: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
 	RunData.stat_add("supers")
@@ -2622,7 +4229,37 @@ func _test_scenario_stats_survive_round_end() -> void:
 	var hist: Array = RunData.round_stats.get("hist", [])
 	_check(hist.size() == hist_before + 1 and int(hist[-1].get("supers", 0)) == 1 and int(hist[-1].get("big_pop", 0)) == 16,
 			"scenario stats: the finished round's counts move to history")
-	RunData.round_stats = saved
+
+
+# --- Build version (#435) ----------------------------------------------------------
+
+# The repo keeps the build at "dev"; the Deploy workflow writes its run number
+# with tools/stamp_version.sh just before an export.
+func _test_version() -> void:
+	_check(RunData.VERSION == RunData.VERSION_SERIES + "." + RunData.VERSION_BUILD, "version: series, a dot, then the build", RunData.VERSION)
+	var committed: String = 'const VERSION_BUILD: String = "dev"'
+	var source: String = FileAccess.get_file_as_string("res://scripts/RunData.gd")
+	_check(source.replace("\r", "").split("\n").has(committed), "version: the committed build is \"dev\" (a number would conflict between PRs)")
+	if OS.get_name() == "Windows":
+		print("SKIP  version: stamp_version.sh needs bash")
+		return
+	var copy: String = "user://stamp_version_probe.gd"
+	var script: String = ProjectSettings.globalize_path("res://tools/stamp_version.sh")
+	var file: String = ProjectSettings.globalize_path(copy)
+	var before: String = "# a script\n" + committed + "\nconst OTHER: int = 1\n"
+	var output: Array = []   # keeps the script's messages out of the test log
+
+	_write_text(copy, before)
+	var code: int = OS.execute("bash", [script, "512", file], output, true)
+	_check(code == 0 and _read_text(copy) == before.replace('"dev"', '"512"'), "version: stamp_version.sh writes the build number", "exit %d, %s" % [code, output])
+	for bad in ["", "12a", "1.5", "-3"]:
+		_write_text(copy, before)
+		code = OS.execute("bash", [script, bad, file], output, true)
+		_check(code != 0 and _read_text(copy) == before, "version: stamp_version.sh refuses '%s' and changes nothing" % bad, "exit %d" % code)
+	_write_text(copy, "const OTHER: int = 1\n")
+	code = OS.execute("bash", [script, "512", file], output, true)
+	_check(code != 0 and _read_text(copy) == "const OTHER: int = 1\n", "version: stamp_version.sh fails on a file with no build line", "exit %d" % code)
+	DirAccess.remove_absolute(copy)
 
 
 # --- Tester feedback to the hive (#204) --------------------------------------------
@@ -2640,16 +4277,16 @@ func _test_feedback_payload() -> void:
 	_check(keys == ["context", "game", "name", "text", "type", "version"], "feedback: payload has exactly the hub's keys")
 	_check(overlay_script.TYPES == ["Bug", "Balance", "Confusing UI", "Idea", "Other"], "feedback: types match the hub's list")
 	var ver := RegEx.new()
-	ver.compile("^0[.][0-9]+$")
-	_check(ver.search(str(p.version)) != null, "feedback: version is 0.<PR number>")
+	ver.compile("^[0-9]+[.][0-9]+[.](dev|[0-9]+)$")
+	_check(ver.search(str(p.version)) != null, "feedback: version is <series>.<build>")
 	# The button never sits on Main's Debug Menu (940..1256 x 740..782) or Save & Quit (top 694).
 	var mp: Vector2 = overlay_script.button_pos_for("Main")
 	_check(mp.y + overlay_script.BUTTON_H <= 694.0 and mp.x >= 940.0, "feedback: button clears Main's bottom-right buttons")
 	_check(overlay_script.button_pos_for("Shop") == overlay_script.BUTTON_POS_DEFAULT and overlay_script.BUTTON_POS_DEFAULT.x >= 1162.0, "feedback: shop button clears Start Round")
-	_check(overlay_script.HIVE_NAME_MAX == 40 and overlay_script.HIVE_TEXT_MAX == 1000 and overlay_script.HIVE_CONTEXT_MAX == 700, "feedback: limits match the hub (claude-hive feedback.ts)")
+	_check(overlay_script.HIVE_NAME_MAX == 40 and overlay_script.HIVE_TEXT_MAX == 1000 and overlay_script.HIVE_CONTEXT_MAX == 6000, "feedback: limits fit within the hub (claude-hive feedback.ts)")
 	_check(overlay_script.HIVE_FEEDBACK_URL.ends_with("/feedback/match3"), "feedback: hive URL is the match3 feedback route")
 	var long_ctx: String = "x".repeat(overlay_script.HIVE_CONTEXT_MAX + 50)
-	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the hub's limit")
+	_check(str(overlay_script.hive_payload("Bug", "t", "", long_ctx).context).length() == overlay_script.HIVE_CONTEXT_MAX, "feedback: context capped at the game's limit")
 	# Send results: only 2xx is sent; network/timeout errors and 429 get their own text.
 	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 201) == "", "feedback: 201 is sent")
 	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_SUCCESS, 302) != "", "feedback: a redirect is not sent")
@@ -2663,8 +4300,6 @@ func _test_feedback_payload() -> void:
 # --- Shop upgrades row (#259) and Blast (#260) -------------------------------
 
 func _test_upgrades() -> void:
-	var saved_counts: Dictionary = RunData.upgrade_counts.duplicate()
-	var saved_gold: int = RunData.gold
 	var blast: String = Upgrades.UPGRADE_BLAST
 	# Chance curve: each copy is its own 5% roll (grill Q59).
 	_check(Upgrades.chance(0) == 0.0, "upgrades: 0 copies never fire")
@@ -2818,12 +4453,57 @@ func _test_upgrades() -> void:
 	_check(sb2._spark_match_count == 3, "spark: counter restored on load")
 	sb.free()
 	sb2.free()
-	RunData.upgrade_counts = saved_counts
-	RunData.gold = saved_gold
+
+
+# --- Wider Selection voucher: shops offer 4 items (#143) ---------------------
+
+func _test_wider_selection() -> void:
+	var saved_vouchers: Array = RunData.purchased_vouchers
+	var v: Dictionary = Vouchers.by_id(Vouchers.VOUCHER_WIDER_SELECTION)
+	_check(not v.is_empty() and v.id == "wider_selection" and v.name == "Wider Selection", "143: Wider Selection is in the voucher catalog")
+	_check(int(v.get("cost", 0)) == 150 and v.get("category", "") == "voucher" and v.get("is_voucher", false) == true,
+		"143: Wider Selection costs 150 and is a voucher")
+	_check(Vouchers.available([]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is offered while unowned")
+	_check(not Vouchers.available(["wider_selection"]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is not offered once owned")
+	var latin: bool = true
+	for t in [str(v.get("name", "")), str(v.get("description", ""))]:
+		for i in range(t.length()):
+			latin = latin and t.unicode_at(i) <= 0xFF
+	_check(latin, "143: Wider Selection text has no glyph above U+00FF")
+	RunData.purchased_vouchers = []
+	_check(RunData.effective_shop_offer_count() == 3, "143: a shop offers 3 items without the voucher")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_WIDER_SELECTION]
+	_check(RunData.effective_shop_offer_count() == 4, "143: a shop offers 4 items with the voucher")
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_NEGATIVE_MIRROR, Vouchers.VOUCHER_BARGAIN_HUNTER]
+	_check(RunData.effective_shop_offer_count() == 3, "143: other vouchers leave the shop at 3 items")
+	RunData.purchased_vouchers = saved_vouchers
+	# Layout: 3 cards keep their old places; 4 cards plus the voucher card fit the
+	# 1280-wide screen without overlapping each other.
+	var shop_script = load("res://scripts/Shop.gd")
+	var three: Array = shop_script.card_slots(3)
+	_check(three == [Vector2(50, 280), Vector2(340, 280), Vector2(630, 280), Vector2(920, 280)], "143: three cards keep the old layout")
+	for n in [3, 4]:
+		var slots: Array = shop_script.card_slots(n)
+		var ok: bool = slots.size() == n + 1
+		for i in range(slots.size()):
+			var r := Rect2(slots[i].x, 272.0, slots[i].y, 322.0)
+			ok = ok and r.position.x >= 50.0 and r.end.x <= 1200.0 and slots[i].y >= 200.0
+			if i > 0:
+				ok = ok and slots[i].x >= slots[i - 1].x + slots[i - 1].y   # no overlap with the card on its left
+		_check(ok, "143: %d cards + the voucher card fit side by side" % n)
+	# Card4 exists in the scene with the same child nodes as Card1..3.
+	var packed := load("res://scenes/Shop.tscn") as PackedScene
+	var root: Node = packed.instantiate()
+	var card4: Node = root.get_node_or_null("Card4")
+	var kids_ok: bool = card4 != null
+	if kids_ok:
+		for nm in ["NameLabel", "TypeLabel", "DescLabel", "CostLabel", "BuyButton"]:
+			kids_ok = kids_ok and card4.get_node_or_null(nm) != null
+	_check(kids_ok, "143: Shop.tscn has Card4 with the card child nodes")
+	root.free()
 
 
 func _test_leftover_taper() -> void:
-	var saved: Array = RunData.purchased_vouchers.duplicate()
 	RunData.purchased_vouchers = []
 	_check(RunData.leftover_swap_gold(0) == 0, "taper: 0 swaps pay 0")
 	_check(RunData.leftover_swap_gold(3) == 30, "taper: 3 swaps pay 10g each")
@@ -2832,7 +4512,6 @@ func _test_leftover_taper() -> void:
 	_check(RunData.leftover_swap_gold(20) == 65, "taper: 20 swaps pay 50g + 15x1g")
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_GENEROUS_PENSION]
 	_check(RunData.leftover_swap_gold(10) == 75, "taper: Generous Pension adds +2 to every swap (5x12 + 5x3)")
-	RunData.purchased_vouchers = saved
 
 
 # --- Charged candies and chain lightning (#185) ------------------------------
@@ -2985,7 +4664,7 @@ func _test_charged_tile() -> void:
 	RunData.blackout_color = -1
 	var g: Array = _grid(["000"])
 	(g[1][0] as Tile).set_charged(true)
-	_check(BoardMatcher.find_all_matches(g, false).size() == 3, "charged: a charged candy still matches")
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "charged: a charged candy still matches")
 	# Save/load: "ch" written only for charged tiles, restored on load, absent = uncharged.
 	var sb: Board = Board.new()
 	sb.grid = _empty_board_grid()
@@ -3023,10 +4702,100 @@ func _stone_board() -> Board:
 	return b
 
 
+# Minefield bombs (#390): each rolls 3 to 5 swaps, and one placed during a swap keeps
+# its full timer until the next one. Blasts need a live tree: scenarios minefield_*.
+func _test_minefield_timers() -> void:
+	var b: Board = _stone_board()
+	var rolled: Dictionary = {}
+	for i in range(200):
+		b.spawn_bomb()
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y] as Tile
+				if t.is_bomb:
+					rolled[t.bomb_timer] = true
+					t.set_bomb(false, 0)
+	var seen: Array = rolled.keys()
+	seen.sort()
+	_check(seen == [3, 4, 5], "minefield: bombs roll 3, 4 or 5 swaps, got %s" % str(seen))
+	b._fresh_bombs.clear()
+	(b.grid[0][0] as Tile).set_bomb(true, 5)
+	b.grid[4][0].set_bomb(true, 4)
+	b._fresh_bombs[b.grid[4][0].get_instance_id()] = true
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 4 and (b.grid[4][0] as Tile).bomb_timer == 4,
+		"minefield: a bomb placed during this swap does not tick on it")
+	b._fresh_bombs.clear()   # what the next swap does first
+	b.tick_bomb_timers()
+	_check((b.grid[0][0] as Tile).bomb_timer == 3 and (b.grid[4][0] as Tile).bomb_timer == 3,
+		"minefield: from the next swap on it ticks like the others")
+	_check(not b._bombs_detonating, "minefield: nothing to wait for while no bomb runs out")
+	_free_board_tiles(b)
+
+
+# A blast leaves no finished match (#408): plain candies are recolored, special ones kept.
+func _test_blast_no_ready_match() -> void:
+	RunData.joker_slots = []
+	RunData.blackout_color = -1
+	var left: int = 0
+	var lost: int = 0
+	var recolored: int = 0
+	var strays: int = 0
+	for i in range(40):
+		seed(408 + i)
+		var b: Board = _stone_board()
+		# Row 0: a super, glass, plain. Row 3: shiny, charged, plain. Row 6: only glass.
+		(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, ["row_clearer"])
+		for c in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]:
+			(b.grid[c.x][c.y] as Tile).set_type(5)
+		(b.grid[1][0] as Tile).set_glass(true)
+		(b.grid[3][3] as Tile).set_shiny(true)
+		(b.grid[4][3] as Tile).set_charged(true)
+		for x in range(3):
+			(b.grid[x][6] as Tile).set_type(4)
+			(b.grid[x][6] as Tile).set_glass(true)
+		(b.grid[7][7] as Tile).set_bomb(true, 4)
+		(b.grid[7][0] as Tile).set_stone(true, 2)
+		(b.grid[6][0] as Tile).set_wildcard(true)
+		b.seeds = {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		if i == 0:
+			var found: Array = BoardMatcher.find_all_matches(b.grid)
+			_check(found.has(Vector2i(2, 0)) and found.has(Vector2i(5, 3)) and found.has(Vector2i(1, 6)), "blast clean-up: the test board starts with three finished matches", str(found))
+		b._break_blast_matches()
+		left += BoardMatcher.find_all_matches(b.grid).size()
+		var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[0][0] as Tile).effects == ["row_clearer"] \
+				and (b.grid[1][0] as Tile).is_glass and (b.grid[3][3] as Tile).is_shiny and (b.grid[4][3] as Tile).is_charged \
+				and (b.grid[0][6] as Tile).is_glass and (b.grid[1][6] as Tile).is_glass and (b.grid[2][6] as Tile).is_glass \
+				and (b.grid[7][7] as Tile).bomb_timer == 4 and (b.grid[7][0] as Tile).stone_hp == 2 and (b.grid[6][0] as Tile).is_wildcard \
+				and b.seeds == {Vector2i(5, 3): {"rarity": "rare", "timer": 3}}
+		lost += 0 if kept else 1
+		_free_board_tiles(b)
+		# With a plain candy in the match, only that one changes color.
+		b.grid = _grid([])
+		for x in range(3):
+			(b.grid[x][0] as Tile).set_type(5)
+		(b.grid[0][0] as Tile).set_glass(true)
+		(b.grid[1][0] as Tile).set_charged(true)
+		b._break_blast_matches()
+		recolored += 0 if (b.grid[0][0] as Tile).type == 5 and (b.grid[1][0] as Tile).type == 5 and (b.grid[2][0] as Tile).type != 5 else 1
+		_free_board_tiles(b)
+		# A board without a finished match is left alone.
+		b.grid = _grid([])
+		var types: Callable = func() -> Array: return b.grid.map(func(col): return col.map(func(t): return t.type))
+		var before: Array = types.call()
+		b._break_blast_matches()
+		strays += 0 if types.call() == before else 1
+		_free_board_tiles(b)
+		b.free()
+	_check(left == 0, "blast clean-up: no finished match is left", "%d matched cells" % left)
+	_check(lost == 0, "blast clean-up: supers, wildcards, bombs, stones, glass, charge, shine and seeds stay", "%d of 40 boards" % lost)
+	_check(recolored == 0, "blast clean-up: a plain candy changes color before a glass or charged one", "%d of 40 boards" % recolored)
+	_check(strays == 0, "blast clean-up: a board with no finished match is not touched", "%d of 40 boards" % strays)
+
+
 # The stone tile on Board.new() grids: state, matching, hits, blasts, the idle hint,
 # deadlock handling and the mid-round save. Plain Tile grids, no tree.
 func _test_stone() -> void:
-	var saved_black: int = RunData.blackout_color
 	RunData.blackout_color = -1
 	# Tile state: toughness clamps to 1..3, hits count down, a stone drops candy-only state.
 	var t: Tile = Tile.new()
@@ -3046,18 +4815,18 @@ func _test_stone() -> void:
 	# Matcher: a stone is never matchable and a wildcard does not change that.
 	var g: Array = _grid(["000"])
 	g[1][0].set_stone(true, 1)
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: blocks a match")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "stone: blocks a match")
 	g = _grid(["0W0"])
 	g[1][0].set_stone(true, 1)
-	_check(BoardMatcher.find_all_matches(g, false).is_empty(), "stone: a wildcard-flagged stone is still not matchable")
+	_check(BoardMatcher.find_all_matches(g).is_empty(), "stone: a wildcard-flagged stone is still not matchable")
 	g = _grid(["0.0", ".0."])
 	g[1][0].set_stone(true, 1)
-	_check(not BoardMatcher.has_valid_move(g, false), "stone: it cannot be swapped into a match")
+	_check(not BoardMatcher.has_valid_move(g), "stone: it cannot be swapped into a match")
 	# Idle hint ignores stones: the only swap would need the stone to move.
-	_check(BoardMatcher.find_best_swap(g, false).is_empty(), "stone: the idle hint never picks a swap with a stone")
+	_check(BoardMatcher.find_best_swap(g).is_empty(), "stone: the idle hint never picks a swap with a stone")
 	g = _grid(["0.0", ".0."])
 	g[0][1].set_stone(true, 1)
-	_check(BoardMatcher.has_valid_move(g, false), "stone: a stone elsewhere does not hide a real swap")
+	_check(BoardMatcher.has_valid_move(g), "stone: a stone elsewhere does not hide a real swap")
 
 	# Swaps are refused.
 	var b: Board = _stone_board()
@@ -3151,7 +4920,7 @@ func _test_stone() -> void:
 	db.stone_broken.connect(func(n: int) -> void: crumbled[0] += n)
 	db._resolve_deadlock()
 	_check(db.count_stones() == 0 and crumbled[0] == 32, "stone: a stone-locked board crumbles its stones", str(crumbled[0]))
-	_check(BoardMatcher.has_valid_move(db.grid, false), "stone: the board is playable after the crumble")
+	_check(BoardMatcher.has_valid_move(db.grid), "stone: the board is playable after the crumble")
 	db.free()
 	# Seed picks a window that avoids a stone, and lands on the top-left window otherwise.
 	var sb: Board = _stone_board()
@@ -3197,8 +4966,213 @@ func _test_stone() -> void:
 	rb.free()
 	rb2.free()
 	b.free()
-	RunData.blackout_color = saved_black
 
+
+
+# Tile Freeze (#156): the tile state, the move finders, swap refusal, the three-swap
+# countdown, the item's click, the shuffles and the mid-round save. Gravity tweens,
+# so it is checked in the live `tile_freeze` check of tools/scenario_suite.gd.
+func _test_tile_freeze() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	var item: Dictionary = Items.by_id("tile_freeze")
+	_check(item.get("name", "") == "Tile Freeze" and item.get("cost", 0) == 30 and item.get("category", "") == "consumable"
+		and item.get("rarity", "") == "uncommon" and item.get("weight", 0) == Items.WEIGHT_UNCOMMON, "freeze: catalog entry", str(item))
+	var latin: bool = true
+	for ch in str(item.get("description", "?")):
+		latin = latin and ch.unicode_at(0) <= 0xFF
+	_check(latin, "freeze: description has no glyph above U+00FF")
+
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	t.set_freeze(9)
+	_check(Tile.FREEZE_SWAPS == 3 and t.freeze_left == 3 and t.is_frozen(), "freeze: clamps to 3 swaps")
+	t.set_freeze(-4)
+	_check(t.freeze_left == 0 and not t.is_frozen(), "freeze: clamps to 0")
+	for obstacle in [func() -> void: t.set_stone(true, 1), func() -> void: t.set_bomb(true, 4), func() -> void: t.set_cotton_candy(true)]:
+		t.set_stone(false)
+		t.set_bomb(false)
+		t.set_cotton_candy(false)
+		t.set_freeze(3)
+		obstacle.call()
+		_check(not t.is_frozen(), "freeze: a tile that becomes an obstacle drops it")
+		t.set_freeze(3)
+		_check(not t.is_frozen(), "freeze: an obstacle cannot be frozen")
+
+	# Move finders: a frozen candy still matches, but never swaps.
+	var g: Array = _grid(["000"])
+	g[1][0].set_freeze(3)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "freeze: a frozen candy still matches")
+	g = _grid(["0.0", ".0."])
+	_check(BoardMatcher.has_valid_move(g) and not BoardMatcher.find_only_swap(g).is_empty(), "freeze: the test board has one move")
+	g[1][0].set_freeze(3)
+	_check(not BoardMatcher.has_valid_move(g), "freeze: a frozen candy cannot be swapped into a match")
+	_check(BoardMatcher.find_best_swap(g).is_empty() and BoardMatcher.find_only_swap(g).is_empty()
+		and BoardMatcher.find_potential_swap_match_cells(g).is_empty(), "freeze: the idle hint skips it")
+	g[1][0].set_freeze(0)
+	g[0][0].set_freeze(3)
+	_check(BoardMatcher.has_valid_move(g) and not BoardMatcher.find_best_swap(g).is_empty(), "freeze: a frozen candy still completes another swap's match")
+
+	# Every swap path refuses it.
+	var b: Board = _stone_board()
+	var swaps: Array = []
+	b._swap_hook = func(a: Vector2i, c: Vector2i) -> void: swaps.append([a, c])
+	(b.grid[2][2] as Tile).set_freeze(3)
+	_check(Board._is_unswappable(b.grid[2][2]), "freeze: _is_unswappable")
+	b._commit_swap(Vector2i(2, 2), Vector2i(3, 2))
+	b._commit_swap(Vector2i(3, 2), Vector2i(2, 2))
+	_check(swaps.is_empty(), "freeze: click and drag swaps are refused")
+	b._try_swap(Vector2i(2, 2), Vector2i(3, 2))
+	_check(b._last_swap_reverted and not b.busy, "freeze: _try_swap refuses it")
+	b._armed_consumable = "swap_anywhere"
+	b._handle_swap_anywhere_click(Vector2i(2, 2))
+	_check(b._swap_anywhere_first_cell == Vector2i(-1, -1), "freeze: Swap Anywhere ignores it")
+	RunData.joker_slots = ["spark_touch"]
+	(b.grid[3][2] as Tile).mark_super("4", [])
+	_check(b._spark_touch_cells(Vector2i(2, 2), Vector2i(3, 2)).is_empty(), "freeze: no Spark Touch with a frozen candy")
+	RunData.joker_slots = []
+
+	# Countdown: applied before move_made, so Main's save holds it.
+	var at_emit: Array = []
+	b.jelly_grid = range(Board.GRID_WIDTH).map(func(_x): return range(Board.GRID_HEIGHT).map(func(_y): return 0))
+	b.move_made.connect(func() -> void: at_emit.append([(b.grid[2][2] as Tile).freeze_left, b.serialize().grid[2][2].get("fz", 0)]))
+	for _i in range(4):
+		b._commit_move()
+	_check(at_emit == [[2, 2], [1, 1], [0, 0], [0, 0]], "freeze: three spent swaps, counted before move_made", str(at_emit))
+	_free_board_tiles(b)
+	b.free()
+
+	# The item: refused targets leave it armed and unspent.
+	var ib: Board = _stone_board()
+	RunData.consumables.assign(["tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze", "tile_freeze"])
+	var used: Array = []
+	ib.tile_freeze_used.connect(func() -> void: used.append(1))
+	(ib.grid[0][0] as Tile).set_stone(true, 2)
+	(ib.grid[1][0] as Tile).set_cotton_candy(true)
+	(ib.grid[2][0] as Tile).set_bomb(true, 4)
+	RunData.blackout_color = 0
+	(ib.grid[3][0] as Tile).set_type(0)
+	(ib.grid[4][0] as Tile).set_type(3)
+	(ib.grid[4][0] as Tile).set_freeze(1)
+	_check(ib.arm_tile_freeze() and ib.is_tile_freeze_armed(), "freeze: arms")
+	for x in range(5):
+		ib._handle_tile_freeze_click(Vector2i(x, 0))
+	_check(ib.is_tile_freeze_armed() and RunData.count_consumable("tile_freeze") == 6 and used.is_empty()
+		and (ib.grid[3][0] as Tile).freeze_left == 0 and (ib.grid[4][0] as Tile).freeze_left == 1,
+		"freeze: stone, cotton candy, bomb, Blackout candy and a frozen tile are refused")
+	RunData.blackout_color = -1
+	(ib.grid[0][2] as Tile).mark_super("4", [])
+	(ib.grid[1][2] as Tile).set_wildcard(true)
+	(ib.grid[2][2] as Tile).set_glass(true)
+	(ib.grid[3][2] as Tile).set_shiny(true)
+	(ib.grid[4][2] as Tile).set_charged(true)
+	for x in range(5):
+		ib.arm_tile_freeze()
+		ib._handle_tile_freeze_click(Vector2i(x, 2))
+		_check((ib.grid[x][2] as Tile).freeze_left == 3 and not ib.is_tile_freeze_armed() and not ib.busy, "freeze: special candy %d is frozen" % x)
+	_check(RunData.count_consumable("tile_freeze") == 1 and used.size() == 5 and (ib.grid[2][2] as Tile).is_glass, "freeze: one charge each, keeping the candy's state")
+	_free_board_tiles(ib)
+	ib.free()
+
+	# Freezing the last move away shuffles before the save, around the frozen candy.
+	var db: Board = Board.new()
+	db.grid = _grid(["0.0", ".0."])
+	db.jelly_grid = []
+	RunData.consumables.assign(["tile_freeze"])
+	var moves: Array = []
+	db.tile_freeze_used.connect(func() -> void: moves.append(BoardMatcher.has_valid_move(db.grid)))
+	db.arm_tile_freeze()
+	db._handle_tile_freeze_click(Vector2i(1, 1))
+	_check(moves == [true] and (db.grid[1][1] as Tile).type == 0 and (db.grid[1][1] as Tile).freeze_left == 3,
+		"freeze: losing the last move shuffles first and leaves the candy", str(moves))
+
+	# A freeze on its last swap causes no shuffle while that swap resolves.
+	var lb: Board = Board.new()
+	lb.grid = _grid(["0.0", ".0."])
+	lb.jelly_grid = []
+	(lb.grid[1][0] as Tile).set_freeze(1)
+	_check(not lb._has_move_after_swap(), "freeze: outside a swap the last freeze still holds")
+	lb._freeze_tick_due = true
+	_check(lb._has_move_after_swap() and (lb.grid[1][0] as Tile).freeze_left == 1, "freeze: during a swap it counts as gone, and stays")
+	(lb.grid[1][0] as Tile).set_freeze(2)
+	_check(not lb._has_move_after_swap(), "freeze: a longer freeze still holds during a swap")
+	_free_board_tiles(lb)
+	lb.free()
+
+	# A bomb blast's finished match between frozen candies thaws them.
+	var xb: Board = _stone_board()
+	for x in 3:
+		(xb.grid[x][5] as Tile).set_type(5)
+	(xb.grid[1][5] as Tile).set_wildcard(true)
+	(xb.grid[0][5] as Tile).set_freeze(3)
+	(xb.grid[2][5] as Tile).set_freeze(3)
+	xb._break_blast_matches()
+	_check(BoardMatcher.find_all_matches(xb.grid).is_empty(), "freeze: no finished match is left after a blast")
+	_free_board_tiles(xb)
+	xb.free()
+
+	# Shuffles never retype a frozen candy.
+	var sb: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		(sb.grid[x][3] as Tile).set_type(1)
+		(sb.grid[x][3] as Tile).set_freeze(3)
+		(sb.grid[x][3] as Tile).set_type(1 if x < 2 else 2 + x % 2)
+	var row_of := func() -> Array: return range(Board.GRID_WIDTH).map(func(x): return (sb.grid[x][3] as Tile).type)
+	var row: Array = row_of.call()
+	var all: Array = []
+	for col in sb.grid:
+		all.append_array(col)
+	for i in range(5):
+		sb._shuffle_types(all)
+		var eligible: Array = sb._consumables._reshuffle_types()
+		_check(not eligible.has(Vector2i(0, 3)) and row_of.call() == row, "freeze: shuffle %d leaves frozen candies" % i, str(row_of.call()))
+	(sb.grid[0][5] as Tile).set_type(5)
+	for x in 3:
+		(sb.grid[x][5] as Tile).set_type(5)
+	(sb.grid[1][5] as Tile).set_freeze(2)
+	sb._break_ready_matches()
+	_check((sb.grid[1][5] as Tile).type == 5 and BoardMatcher.find_all_matches(sb.grid).is_empty(), "freeze: a ready match is broken around the frozen candy")
+	_check(sb._seed_window(1, 5, false).is_empty(), "freeze: a seed window skips a frozen candy")
+	# No seed fits: the freezes thaw, stones stay.
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(sb.grid[x][y] as Tile).set_freeze(3 if (x + y) % 2 == 0 else 0)
+	(sb.grid[7][6] as Tile).set_stone(true, 2)
+	_check(not sb._seed_guaranteed_match(), "freeze: no seed window on a checkerboard of freezes")
+	sb._seed_or_crumble()
+	_check(BoardMatcher.has_valid_move(sb.grid) and sb.count_stones() == 1
+		and not sb.grid.any(func(col): return col.any(func(c): return c.is_frozen())), "freeze: the last resort thaws every tile")
+	_free_board_tiles(sb)
+	sb.free()
+
+	# Save: only frozen cells carry "fz"; bad values are clamped or dropped.
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		col.resize(Board.GRID_HEIGHT)
+		cols.append(col)
+	cols[0][0] = {"t": 1}
+	cols[0][1] = {"t": 1, "fz": 2}
+	cols[0][2] = {"t": 1, "fz": 99}
+	cols[0][3] = {"t": 1, "fz": -3}
+	cols[0][4] = {"t": 1, "fz": "x"}
+	cols[0][5] = {"t": 1, "fz": 2, "bm": true, "bt": 4}
+	rb.deserialize({"grid": cols, "jelly": []})
+	var got: Array = range(6).map(func(y): return (rb.grid[0][y] as Tile).freeze_left)
+	_check(got == [0, 2, 3, 0, 0, 0], "freeze: load clamps and drops bad values", str(got))
+	var data: Dictionary = rb.serialize()
+	_check(data.grid[0][1].get("fz", 0) == 2 and not data.grid[0][0].has("fz") and not data.grid[0][3].has("fz"), "freeze: serialize writes fz for frozen tiles only")
+	var rb2: Board = Board.new()
+	rb2.grid = _empty_board_grid()
+	rb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb2.grid[0][1] as Tile).freeze_left == 2, "freeze: round-trips through JSON")
+	_free_board_tiles(rb)
+	_free_board_tiles(rb2)
+	rb.free()
+	rb2.free()
+	db.free()
 
 
 func _lightning_wave() -> Dictionary:
@@ -3209,12 +5183,6 @@ func _lightning_wave() -> Dictionary:
 # Board-side chain lightning on a Board.new() grid: targets, trigger set, wave
 # integration, layers and scoring (A2, A4, A5, A6, A7). Plain Tile grids, no tree.
 func _test_lightning_board() -> void:
-	var saved_rs: Dictionary = RunData.round_stats.duplicate(true)
-	var saved_fs: bool = RunData.first_strike_used
-	var saved_sr: int = RunData.sugar_rush_charges
-	var saved_jokers: Array = RunData.joker_slots.duplicate()
-	var saved_ups: Dictionary = RunData.upgrade_counts.duplicate()
-	var saved_black: int = RunData.blackout_color
 	RunData.round_stats = {}
 	RunData.first_strike_used = false
 	RunData.sugar_rush_charges = 0
@@ -3349,22 +5317,12 @@ func _test_lightning_board() -> void:
 	_check(b._fire_lightning([Vector2i(4, 4)], _lightning_wave(), {}).is_empty(), "lightning cap: no bolts once the budget is spent")
 	_free_board_tiles(b)
 	b.free()
-	RunData.round_stats = saved_rs
-	RunData.first_strike_used = saved_fs
-	RunData.sugar_rush_charges = saved_sr
-	RunData.joker_slots = saved_jokers
-	RunData.upgrade_counts = saved_ups
-	RunData.blackout_color = saved_black
 
 
 
 # Seed tiles (#111): watering rules, rarity timers, hatch pools, joker-full gold,
 # the Board hooks and the mid-round save.
 func _test_seeds() -> void:
-	var saved_gold: int = RunData.gold
-	var saved_jokers: Array = RunData.joker_slots.duplicate()
-	var saved_bonus: int = RunData.bonus_joker_slots
-	var saved_cons: Array = RunData.consumables.duplicate()
 	RunData.joker_slots = []
 	RunData.bonus_joker_slots = 0
 	# Timers by rarity.
@@ -3444,6 +5402,80 @@ func _test_seeds() -> void:
 			if cells.size() != 9:
 				ok = false
 	_check(ok and blasts > 0 and blasts < 40, "seed: common hatches roll gold or a 3x3 explosion")
+	# Rewards on screen (#391): one popup per hatch, at the seed, saying what it gave.
+	var fx := AeroFx.new()
+	b._fx = fx
+	b.deserialize({"grid": [], "jelly": [], "seed_hatch": "gold",
+			"seeds": [[1, 1, "common", 1], [5, 5, "uncommon", 1]]})
+	b.grid = _grid([])
+	b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
+	var shown: Array = fx._rewards.map(func(r): return r.get_meta("text"))
+	_check(shown == ["+" + CoinGlyph.amount(5), "+" + CoinGlyph.amount(10)], "seed: each hatch gets a reward popup with its own text", str(shown))
+	var spots: Array = fx._rewards.map(func(r): return r.position)
+	_check(spots == [b._grid_to_pos(1, 1), b._grid_to_pos(5, 5)], "seed: each reward popup sits on its seed's cell", str(spots))
+	_check(fx._sparkles.is_empty(), "seed: a gold hatch has no sparkles")
+	_check(not b.serialize().has("seed_hatch"), "seed: the forced hatch is never saved")
+	b.deserialize({"grid": [], "jelly": []})
+	_check(b.seed_hatch_override == "", "seed: an old save loads with no forced hatch")
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+	b.seed_hatch_override = "super"
+	b._water_seeds([Vector2i(1, 1)])
+	var promoted: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b.grid[x][y] as Tile).is_wildcard:
+				promoted.append(b._grid_to_pos(x, y))
+	_check(fx._rewards.back().get_meta("text") == "Wildcard candy!" and promoted.size() == 1 and fx._sparkles.size() == 1
+			and fx._sparkles[0].position == promoted[0], "seed: a super hatch sparkles on the candy it promoted")
+	b.seed_hatch_override = ""
+	b._fx = null
+	fx.free()
+	# A super never hatches where the wave is making one, or in a hatch blast (#423).
+	RunData.joker_slots = []
+	_free_board_tiles(b)
+	var only: Vector2i = Vector2i(6, 6)
+	var lost: int = 0
+	for i in range(20):
+		b.grid = _grid([])
+		b.seeds = {Vector2i(1, 1): {"rarity": "rare", "timer": 1}}
+		b.seed_hatch_override = "super"
+		var plan: Dictionary = {}   # every cell but one is about to become a super
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				if Vector2i(x, y) != only:
+					plan[Vector2i(x, y)] = {}
+		b._water_seeds([Vector2i(1, 1)], plan)
+		lost += 0 if (b.grid[only.x][only.y] as Tile).is_wildcard else 1
+		_free_board_tiles(b)
+	_check(lost == 0, "seed: a hatched super skips the cells this wave turns into supers (#423)", "%d of 20 landed on one" % lost)
+	b.grid = _grid([])
+	var taken: Dictionary = {}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			taken[Vector2i(x, y)] = true
+	_check(not b._hatch_super({"kind": "super"}, taken).has("cell"), "seed: with every cell taken the hatch reports no candy to upgrade")
+	_free_board_tiles(b)
+	b.seed_hatch_override = ""
+	var both: int = 0
+	var blown: int = 0
+	var saved_consumables: Array = RunData.consumables.duplicate()
+	for i in range(400):   # two uncommon seeds, natural rolls: some pairs are a blast and a super
+		b.grid = _grid([])
+		b.seeds = {Vector2i(2, 2): {"rarity": "uncommon", "timer": 1}, Vector2i(5, 5): {"rarity": "uncommon", "timer": 1}}
+		var got: Dictionary = {}
+		var note: Callable = func(_c: Vector2i, r: Dictionary) -> void: got[str(r.kind)] = r
+		b.seed_hatched.connect(note)
+		var blast_cells: Array = b._water_seeds([Vector2i(2, 2), Vector2i(5, 5)])
+		b.seed_hatched.disconnect(note)
+		if got.has("super") and not blast_cells.is_empty():
+			both += 1
+			blown += 1 if blast_cells.has(got["super"].get("cell")) else 0
+		_free_board_tiles(b)
+	RunData.consumables.assign(saved_consumables)
+	_check(both > 0 and blown == 0, "seed: a hatched super is never inside another hatch's explosion (#423)", "%d of %d" % [blown, both])
 	# Super hatch: a wildcard without a shape joker, a super with one.
 	_free_board_tiles(b)
 	b.grid = _grid([])
@@ -3464,15 +5496,48 @@ func _test_seeds() -> void:
 	_free_board_tiles(b)
 	b.free()
 	b2.free()
-	RunData.gold = saved_gold
-	RunData.joker_slots = saved_jokers
-	RunData.bonus_joker_slots = saved_bonus
-	RunData.consumables = saved_cons
+
+
+# Seeds (#391): which growth icon shows, and what a hatch says it gave.
+func _test_seed_reward_text() -> void:
+	# [rarity, timer, stage], both edges of every run in the plan's table.
+	var table: Array = [
+		["common", 6, 0], ["common", 5, 0], ["common", 4, 1], ["common", 3, 2], ["common", 2, 2], ["common", 1, 3],
+		["uncommon", 10, 0], ["uncommon", 8, 0], ["uncommon", 7, 1], ["uncommon", 6, 1], ["uncommon", 5, 2], ["uncommon", 3, 2], ["uncommon", 2, 3], ["uncommon", 1, 3],
+		["rare", 15, 0], ["rare", 12, 0], ["rare", 11, 1], ["rare", 8, 1], ["rare", 7, 2], ["rare", 4, 2], ["rare", 3, 3], ["rare", 1, 3],
+		["common", 99, 0], ["common", 0, 3], ["mythic", 6, 0], ["mythic", 1, 3],
+	]
+	for row in table:
+		_check(SeedData.growth_stage(row[0], row[1]) == row[2], "seed stage: %s at timer %d is %d" % row,
+			str(SeedData.growth_stage(row[0], row[1])))
+	var texts: Array = [
+		[{"kind": "gold", "gold": 5}, "+" + CoinGlyph.amount(5)],
+		[{"kind": "gold", "gold": 80, "from_joker": true}, "+%s instead of a joker" % CoinGlyph.amount(80)],
+		[{"kind": "consumable", "id": "cherry_pick"}, "+1 Cherry Pick"],
+		[{"kind": "item", "id": "geode"}, "New item: Geode"],
+		[{"kind": "joker", "id": "mirror"}, "New joker: Mirror"],
+		[{"kind": "explosion_small"}, "Explosion!"],
+		[{"kind": "explosion_big"}, "Big explosion!"],
+		[{"kind": "super", "cell": Vector2i(1, 1)}, "Super candy!"],
+		[{"kind": "super", "cell": Vector2i(1, 1), "wildcard": true}, "Wildcard candy!"],
+		[{"kind": "super"}, "No candy to upgrade"],
+	]
+	for row in texts:
+		_check(SeedData.hatch_text(row[0]) == row[1], "seed text: %s" % row[1], SeedData.hatch_text(row[0]))
+	# Web safe: no name a hatch can print goes past Latin-1.
+	var wide: Array = []
+	for pair in [["item", Items.catalog()], ["joker", Jokers.catalog()]]:
+		for entry in pair[1]:
+			var text: String = SeedData.hatch_text({"kind": pair[0], "id": entry.id})
+			for ch in text:
+				if ch.unicode_at(0) > 0xFF:
+					wide.append(text)
+					break
+	_check(wide.is_empty(), "seed text: no glyph above U+00FF in any reward name", str(wide))
 
 
 # Seed Packet consumables (#112): arm, click an empty cell, plant a seed of the packet's rarity.
 func _test_seed_packets() -> void:
-	var saved_cons: Array = RunData.consumables.duplicate()
 	# Catalog: three single-use consumables, rarer = pricier, rarity shown (not the hatch).
 	var last_cost: int = 0
 	for r in ["common", "uncommon", "rare"]:
@@ -3522,15 +5587,12 @@ func _test_seed_packets() -> void:
 	# Cannot arm without owning one.
 	_check(not b.arm_seed_packet("uncommon"), "seed packet: cannot arm without owning one")
 	b.free()
-	RunData.consumables = saved_cons
 
 
 # Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
 # at most GARDENER_SEED_CAP seeds on the board.
 # Charger (#186): refilled candies roll to be charged.
 func _test_charger() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats.duplicate(true)
 	RunData.round_stats["cur"] = RunData.stats_new()
 	var j: Dictionary = Jokers.by_id("charger")
 	_check(not j.is_empty() and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "charger: catalog entry (passive, uncommon, 65g)")
@@ -3584,14 +5646,10 @@ func _test_charger() -> void:
 	_check(b2.charger_chance_override == 1.0, "charger: board_state test hook is read by deserialize")
 	b.free()
 	b2.free()
-	RunData.joker_slots = saved_slots
-	RunData.round_stats = saved_stats
 
 
 # Stonemason (#117): refilled candies may arrive as stones, capped, weighted to weak stones.
 func _test_stonemason() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_stats: Dictionary = RunData.round_stats
 	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
 	var j: Dictionary = Jokers.by_id("stonemason")
 	_check(not j.is_empty() and j.name == "Stonemason" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 60, "stonemason: catalog entry (passive, uncommon, 60g)")
@@ -3657,30 +5715,484 @@ func _test_stonemason() -> void:
 	_check(b2.stone_chance_override == 1.0 and b2.stone_hp_override == 2, "stonemason: board_state test hooks are read by deserialize")
 	b.free()
 	b2.free()
-	RunData.joker_slots = saved_slots
-	RunData.round_stats = saved_stats
+
+
+# Glassblower (#123): refilled candies may arrive wrapped in glass, about 1 in 12 per copy.
+func _test_glassblower() -> void:
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	var j: Dictionary = Jokers.by_id("glassblower")
+	_check(not j.is_empty() and j.name == "Glassblower" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "glassblower: catalog entry (passive, uncommon, 65g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("1 in 12"), "glassblower: ASCII description naming 1 in 12")
+	_check(RunData.glassblower_chance(0) == 0.0, "glassblower chance: 0 copies = 0")
+	_check(is_equal_approx(RunData.glassblower_chance(1), 1.0 / 12.0), "glassblower chance: 1 copy = 1 in 12")
+	_check(is_equal_approx(RunData.glassblower_chance(2), 1.0 - pow(11.0 / 12.0, 2.0)), "glassblower chance: 2 copies roll separately")
+	_check(RunData.stats_new().has("glass_spawned"), "glassblower: stat key")
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	RunData.joker_slots = []
+	var made: int = 0
+	for i in range(200):
+		var t: Tile = Tile.new()
+		if b._glassblower_roll(t):
+			made += 1
+		t.free()
+	_check(made == 0, "glassblower: no copies, no glass")
+	b.glass_chance_override = 1.0
+	var t1: Tile = Tile.new()
+	_check(b._glassblower_roll(t1) and t1.is_glass, "glassblower: override 1.0 wraps the candy in glass")
+	_check(int(RunData.round_stats["cur"].get("glass_spawned", 0)) == 1, "glassblower: glass_spawned counts it")
+	t1.free()
+	var st: Tile = Tile.new()
+	st.set_stone(true, 1)
+	_check(not b._glassblower_roll(st) and not st.is_glass, "glassblower: a stone takes no shell and is not counted")
+	_check(int(RunData.round_stats["cur"].get("glass_spawned", 0)) == 1, "glassblower: a refused shell is not counted")
+	st.free()
+	b.glass_chance_override = -1.0
+	RunData.joker_slots = ["glassblower"]
+	seed(123)
+	made = 0
+	for i in range(1200):
+		var t: Tile = Tile.new()
+		if b._glassblower_roll(t):
+			made += 1
+		t.free()
+	_check(made >= 70 and made <= 135, "glassblower: about 1 in 12 refills arrive as glass (got %d/1200)" % made)
+	RunData.joker_slots = ["mirror", "glassblower"]
+	_check(RunData.count_joker_copies("glassblower") == 2, "glassblower: a Mirror counts as a second copy")
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "glass_chance": 1.0})
+	_check(b2.glass_chance_override == 1.0, "glassblower: board_state test hook is read by deserialize")
+	b.free()
+	b2.free()
+
+
+# Printed colors (#135): every joker copy carries a candy color.
+func _test_printed_colors() -> void:
+	RunData.start_new_run()
+	RunData.joker_colors = [1, 2]
+	RunData.start_new_run()
+	_check(RunData.joker_colors.is_empty(), "printed color: a new run starts with no colors")
+
+	var seen: Dictionary = {}
+	for i in range(600):
+		seen[RunData.roll_printed_color()] = true
+	_check(seen.size() == 6 and seen.has(0) and seen.has(5), "printed color: rolls cover exactly the six candy types", str(seen.keys()))
+
+	RunData.add_joker("paint", {}, 4)
+	_check(RunData.joker_color_at(0) == 4, "printed color: add_joker keeps the color passed in")
+	RunData.add_joker("penny")
+	RunData.add_joker("penny", {}, 9)
+	_check(_is_printed(RunData.joker_color_at(1)) and _is_printed(RunData.joker_color_at(2)), "printed color: a missing or out-of-range color is rolled", str(RunData.joker_colors))
+	_check(RunData.joker_color_at(-1) == -1 and RunData.joker_color_at(3) == -1, "printed color: no slot, no color")
+
+	seed(1)
+	var plain: int = randi()
+	seed(1)
+	RunData.add_joker("penny")
+	_check(randi() == plain, "printed color: rolling one does not draw from the global generator")
+
+	# Color follows its joker, also with two copies of one id.
+	RunData.joker_slots = ["paint", "penny", "paint"]
+	RunData.joker_colors = [1, 2, 3]
+	RunData.move_joker(0, 2)
+	_check(RunData.joker_slots == ["penny", "paint", "paint"] and RunData.joker_colors == [2, 3, 1], "printed color: reorder carries the color", str(RunData.joker_colors))
+	RunData.sell_joker_at(1)
+	_check(RunData.joker_colors == [2, 1], "printed color: selling drops that slot's color", str(RunData.joker_colors))
+	RunData.remove_joker_at(0)
+	_check(RunData.joker_colors == [1], "printed color: removing drops that slot's color", str(RunData.joker_colors))
+
+	# Slots assigned directly (tests, tools) have no color; the slot operations pad and cut.
+	RunData.joker_slots = ["paint", "penny"]
+	RunData.joker_colors = []
+	_check(RunData.joker_color_at(1) == -1, "printed color: a slot without a color reads -1")
+	RunData.move_joker(0, 1)
+	_check(RunData.joker_colors == [-1, -1], "printed color: move pads to the slot count", str(RunData.joker_colors))
+	RunData.joker_colors = [5, 4, 3, 2]
+	RunData.add_joker("penny", {}, 0)
+	_check(RunData.joker_colors == [5, 4, 0], "printed color: add cuts stale colors first", str(RunData.joker_colors))
+
+	# Jokers not bought in the shop get a color too.
+	RunData.start_new_run()
+	RunData.apply_challenge(RunData.WIN_BIG_POP, 3)
+	RunData.raise_win_progress(RunData.WIN_BIG_POP, 64)
+	var reward: Dictionary = RunData.settle_challenge()
+	_check(str(reward.get("joker", "")) != "" and _is_printed(RunData.joker_color_at(0)), "printed color: a challenge reward joker has one", str(reward))
+	var hatch: Dictionary = SeedData.grant({"kind": "joker", "rarity": SeedData.RARE})
+	_check(hatch.kind == "joker" and _is_printed(RunData.joker_color_at(1)), "printed color: a hatched joker has one", str(hatch))
+
+	# Copies: Mirror and Polish keep the original's color (D62).
+	RunData.start_new_run()
+	_copy_colors_case(["mirror", "paint"], [0, 3], "", [3, 3], "Mirror copies the color")
+	_check(RunData.effective_color_at(0) == 3 and RunData.joker_color_at(0) == 0, "printed color: a copying Mirror shows the copied color and keeps its own")
+	_copy_colors_case(["mirror", "mirror", "paint"], [0, 1, 4], "", [4, 4, 4], "chained Mirrors copy the color")
+	_copy_colors_case(["paint", "mirror"], [2, 5], "", [2], "a Mirror copying nothing adds none")
+	_check(RunData.effective_color_at(1) == 5, "printed color: a Mirror copying nothing shows its own")
+	RunData.joker_slots = ["mirror", "reckless"]
+	RunData.joker_colors = [2, 3]
+	_check(RunData.effective_color_at(0) == 2 and RunData.joker_copy_colors("reckless") == [3], "printed color: an incompatible Mirror keeps its own color")
+	_copy_colors_case(["paint", "paint"], [1, 2], "paint", [1, 2, 1], "Polish adds the first copy's color")
+	_copy_colors_case(["mirror", "paint"], [0, 3], "paint", [3, 3, 3], "Polish plus Mirror")
+	_copy_colors_case([], [], "paint", [-1], "Polish with no copy owned gives -1")
+	RunData.polished_joker_id = ""
+
+	# Tools name the color: scenarios, the playtest boot and the feedback context.
+	Scenarios.apply_setup({"jokers": ["paint", "penny"], "joker_colors": [5, 1]})
+	_check(RunData.joker_colors == [5, 1], "printed color: the scenario key joker_colors sets them", str(RunData.joker_colors))
+	Scenarios.apply_setup({"jokers": ["paint"]})
+	_check(_is_printed(RunData.joker_color_at(0)), "printed color: a scenario without the key still rolls one")
+	PlaytestBoot.apply(PlaytestBoot.parse(PackedStringArray(["--playtest", "scene=shop", "jokers=paint:5,penny"])))
+	_check(RunData.joker_slots == ["paint", "penny"] and RunData.joker_color_at(0) == 5 and _is_printed(RunData.joker_color_at(1)), "printed color: playtest jokers=paint:5", "%s %s" % [str(RunData.joker_slots), str(RunData.joker_colors)])
+	PlaytestBoot.open_scene = ""
+	PlaytestBoot.no_save = false
+	RunData.start_new_run()
+
+
+func _is_printed(color: int) -> bool:
+	return color >= 0 and color < 6
+
+
+func _copy_colors_case(slots: Array, colors: Array, polished: String, want: Array, label: String) -> void:
+	RunData.joker_slots = slots.duplicate()
+	RunData.joker_colors = colors.duplicate()
+	RunData.polished_joker_id = polished
+	var got: Array = RunData.joker_copy_colors("paint")
+	_check(got == want and got.size() == RunData.count_joker_copies("paint"), "printed color: " + label, "got %s, %d copies" % [str(got), RunData.count_joker_copies("paint")])
+
+
+# Paint (#136): after a match swap, repaints plain candies to its printed color (#135).
+func _test_paint() -> void:
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	var j: Dictionary = Jokers.by_id("paint")
+	_check(not j.is_empty() and j.name == "Paint" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "paint: catalog entry (passive, uncommon, 65g)")
+	var ascii_ok: bool = true
+	for ch in String(j.get("description", "")):
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("printed color"), "paint: ASCII description naming the printed color")
+	_check(RunData.stats_new().has("paint_repainted") and RunData.stats_new().has("paint_cascades"), "paint: stat keys")
+	_check(RunData.paint_candy_count(0) == 0 and RunData.paint_candy_count(1) == 2 and RunData.paint_candy_count(3) == 6, "paint: 2 candies per copy, 0 without copies")
+	# A board of all color 4, with one cell of each excluded kind on row 0.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = 4
+	(b.grid[0][0] as Tile).is_super = true
+	(b.grid[1][0] as Tile).is_wildcard = true
+	(b.grid[2][0] as Tile).is_bomb = true
+	(b.grid[3][0] as Tile).is_cotton_candy = true
+	(b.grid[4][0] as Tile).is_stone = true
+	(b.grid[5][0] as Tile).is_glass = true
+	(b.grid[6][0] as Tile).type = 5   # Blackout candy below
+	(b.grid[7][0] as Tile).type = 0   # already the Paint color
+	RunData.blackout_color = 5
+	var elig: Array = b._paint_eligible_cells(0)
+	var bad: bool = false
+	for x in range(8):
+		if elig.has(Vector2i(x, 0)):
+			bad = true
+	_check(elig.size() == 56 and not bad, "paint: super, wildcard, bomb, cotton candy, stone, glass, Blackout and already-painted candies are skipped (got %d)" % elig.size())
+	RunData.blackout_color = 0
+	_check(b._paint_eligible_cells(0).is_empty(), "paint: a Paint color equal to the Blackout color repaints nothing")
+	RunData.blackout_color = 5
+	var pick: Array = b._paint_pick(0, 2)
+	var distinct: bool = pick.size() == 2 and pick[0] != pick[1]
+	_check(distinct and elig.has(pick[0]) and elig.has(pick[1]), "paint: picks distinct eligible cells")
+	_check(b._paint_pick(0, 100).size() == 56, "paint: free when fewer eligible candies than wanted, repaints as many as exist")
+	_check(b._paint_pick(0, 0).is_empty(), "paint: a count of 0 picks nothing")
+	# Repaint: copies scale the count, tiles change, the stat counts them.
+	RunData.joker_slots = []
+	_check(b._paint_repaint() == 0, "paint: not owned, nothing repainted")
+	RunData.joker_slots = ["paint"]
+	b.paint_color_override = 0
+	_check(b._paint_repaint() == 2, "paint: one copy repaints 2")
+	var painted: int = 0
+	for x in range(8):
+		for y in range(8):
+			if (b.grid[x][y] as Tile).type == 0:
+				painted += 1
+	_check(painted == 3, "paint: the repainted tiles now hold the Paint color (got %d, expected 1 + 2)" % painted)
+	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 2, "paint: paint_repainted counts them")
+	b.paint_color_override = -1
+	RunData.joker_slots = ["paint", "paint"]
+	RunData.joker_colors = [1, 2]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 1) == 2 and _count_color(b, 2) == 2, "paint: two copies repaint 2 each to their own color")
+	RunData.joker_colors = [3, 3]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 3) == 4, "paint: two copies of one color paint 4 different cells")
+	RunData.joker_slots = ["mirror", "paint"]
+	RunData.joker_colors = [0, 2]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 2) == 4, "paint: a Mirror counts as a second copy, in Paint's color")
+	# A copy printed in the Blackout color does nothing; the others still work.
+	RunData.joker_slots = ["paint", "paint"]
+	RunData.joker_colors = [5, 1]
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 2 and _count_color(b, 1) == 2 and _count_color(b, 5) == 0, "paint: the Blackout-colored copy repaints nothing")
+	RunData.joker_colors = [-1, -1]
+	_check(b._paint_repaint() == 0, "paint: a copy without a color repaints nothing")
+	b.paint_color_override = 0
+	_fill_color(b, 4)
+	_check(b._paint_repaint() == 4 and _count_color(b, 0) == 4, "paint: the test hook replaces every copy's color")
+	# The exact-cell hook only names eligible cells.
+	RunData.joker_slots = ["paint"]
+	b.paint_cells_override = [Vector2i(0, 0), Vector2i(3, 3), Vector2i(7, 7), Vector2i(3, 3)]
+	var hooked: Array = b._paint_pick(1, 5)
+	_check(hooked.has(Vector2i(3, 3)) and hooked.has(Vector2i(7, 7)) and not hooked.has(Vector2i(0, 0)), "paint: cell hook skips an excluded cell")
+	_check(hooked.size() == 2, "paint: cell hook never repeats a cell (got %d)" % hooked.size())
+	# board_state test hooks.
+	var b2: Board = Board.new()
+	b2.grid = _empty_board_grid()
+	b2.deserialize({"grid": [], "jelly": [], "paint_color": 4, "paint_cells": [[1, 2], [3, 4]]})
+	_check(b2.paint_color_override == 4 and b2.paint_cells_override == [Vector2i(1, 2), Vector2i(3, 4)], "paint: board_state test hooks are read by deserialize")
+	b.free()
+	b2.free()
+
+
+func _fill_color(b: Board, color: int) -> void:
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).type = color
+
+
+func _count_color(b: Board, color: int) -> int:
+	var n: int = 0
+	for x in range(8):
+		for y in range(8):
+			if (b.grid[x][y] as Tile).type == color:
+				n += 1
+	return n
+
+
+# Paint (#136): while Paint is pending the swap cascade leaves the arrow roll and the deadlock
+# shuffle for AFTER Paint (the repaint cascade falls this swap's way; a shuffle must not leave
+# a ready match for Paint's follow-up). Matchless cascades run synchronously, so no tree is needed.
+func _test_paint_after_swap_order() -> void:
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	RunData.current_boss_id = Bosses.BOSS_GRAVITY_SHIFT
+	RunData.joker_slots = []
+	var b: Board = Board.new()
+	var shuffles: Array = [0]
+	var rolls: Array = [0]
+	b.board_shuffled.connect(func() -> void: shuffles[0] += 1)
+	b.gravity_direction_changed.connect(func(_d: String) -> void: rolls[0] += 1)
+	# Control: with no Paint pending, a deadlocked board shuffles and the arrow rolls at once.
+	b.grid = _deadlock_grid()
+	b._resolve_cascade()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: no Paint pending, the cascade shuffles and rolls the arrow (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	# Paint pending: neither happens at the end of the swap cascade ...
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	b._paint_pending = true
+	b._resolve_cascade()
+	_check(shuffles[0] == 0, "paint order: a pending Paint holds the deadlock shuffle back (got %d)" % shuffles[0])
+	_check(rolls[0] == 0, "paint order: a pending Paint holds the Gravity Shift arrow roll back (got %d)" % rolls[0])
+	# ... and a repaint of 0 candies runs both once, after Paint.
+	b._paint_after_swap()
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: Paint with nothing to repaint then shuffles and rolls once (got %d, %d)" % [shuffles[0], rolls[0]])
+	_check(not b._paint_pending, "paint order: the pending flag ends with Paint")
+	_free_board_tiles(b)
+	# A repaint that sets off no match: same, once.
+	shuffles[0] = 0
+	rolls[0] = 0
+	b.grid = _deadlock_grid()
+	RunData.joker_slots = ["paint"]
+	b.paint_color_override = 5
+	b.paint_cells_override = [Vector2i(2, 2)]
+	b._paint_pending = true
+	b._resolve_cascade()
+	b._paint_after_swap()
+	_check(int(RunData.round_stats["cur"].get("paint_repainted", 0)) == 1, "paint order: the repaint ran")
+	_check(shuffles[0] == 1 and rolls[0] == 1, "paint order: a matchless repaint shuffles and rolls once, after Paint (got %d, %d)" % [shuffles[0], rolls[0]])
+	_free_board_tiles(b)
+	b.free()
+
+
+# An 8x8 board of four colors laid out so that no swap makes a match.
+func _deadlock_grid() -> Array:
+	var g: Array = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(g[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return g
+
+
+# Glassblower mult (#124): every shell shattered while owned adds permanent mult, inside
+# the shared joker mult bucket and its cap (settled: tkneeland/match3:D32).
+func _test_glassblower_mult() -> void:
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	_check(String(Jokers.by_id("glassblower").description).contains("mult"), "glassblower mult: the description names the mult")
+	_check(RunData.SAVED_FIELDS.has("glassblower_shatters"), "glassblower mult: counter is a saved field")
+	_check(RunData.glassblower_mult_bonus(0, 1) == 0.0 and RunData.glassblower_mult_bonus(10, 0) == 0.0, "glassblower mult: nothing without shells or copies")
+	_check(_approx(RunData.glassblower_mult_bonus(10, 1), 10.0 * RunData.GLASSBLOWER_MULT_PER_SHATTER), "glassblower mult: grows per shell")
+	_check(_approx(RunData.glassblower_mult_bonus(10, 2), 20.0 * RunData.GLASSBLOWER_MULT_PER_SHATTER), "glassblower mult: pays per copy")
+	# Shared cap: the bucket plus the grower never passes the cap.
+	_check(_approx(BoardScorer.joker_mult_bucket(1.5, 0.5), 2.0), "glassblower mult: joins the bucket additively")
+	_check(_approx(BoardScorer.joker_mult_bucket(2.5, 2.0), BoardScorer.JOKER_MULT_BONUS_CAP), "glassblower mult: shares the +3.0 cap with the other jokers")
+	_check(_approx(BoardScorer.joker_mult_bucket(0.0, 99.0), BoardScorer.JOKER_MULT_BONUS_CAP), "glassblower mult: alone it stops at the cap")
+	# Counting: only while owned, one per shell (not per copy), chains and consumables included.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	RunData.joker_slots = []
+	RunData.glassblower_shatters = 0
+	b.spawn_glass(Vector2i(3, 3))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([Vector2i(3, 3)], _lightning_wave())
+	_check(RunData.glassblower_shatters == 0, "glassblower mult: a shell shattered without the joker is not counted")
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	RunData.joker_slots = ["mirror", "glassblower"]
+	_check(RunData.count_joker_copies("glassblower") == 2, "glassblower mult: a Mirror makes it two copies")
+	RunData.glassblower_shatters = 0
+	b.spawn_glass(Vector2i(3, 3))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	var wave: Dictionary = _lightning_wave()
+	b._shatter_glass([Vector2i(3, 3)], wave)
+	_check(RunData.glassblower_shatters == 1, "glassblower mult: one shell with two copies counts 1, not 2 (got %d)" % RunData.glassblower_shatters)
+	b._shatter_glass([Vector2i(3, 3)], wave)
+	_check(RunData.glassblower_shatters == 1, "glassblower mult: a shell shatters, and counts, once")
+	_free_board_tiles(b)
+	# A chain: every shell the shards break counts too.
+	b.grid = _grid([])
+	RunData.glassblower_shatters = 0
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	for x in range(8):
+		b.spawn_glass(Vector2i(x, 4))
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([Vector2i(0, 4)], _lightning_wave())
+	_check(RunData.glassblower_shatters == int(RunData.round_stats["cur"].get("shatters", 0)) and RunData.glassblower_shatters >= 1,
+		"glassblower mult: the counter follows the shatters stat, chains included (got %d)" % RunData.glassblower_shatters)
+	_free_board_tiles(b)
+	# Scoring: the growth lifts a wave's score; zero shells changes nothing.
+	b.grid = _grid([])
+	RunData.joker_slots = ["glassblower"]
+	RunData.glassblower_shatters = 0
+	var base_score: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	RunData.glassblower_shatters = 20   # +1.0 mult at 0.05 per shell
+	var boosted: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(base_score == 10 and boosted == 20, "glassblower mult: 20 shells make a wave x2 (got %d then %d)" % [base_score, boosted])
+	RunData.glassblower_shatters = 100000
+	var capped: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(capped == 40, "glassblower mult: capped at x4 in the shared bucket (got %d)" % capped)
+	var w2: Dictionary = _lightning_wave()
+	w2["mult_bonus"] = 2.0
+	_check(b._score_wave([Vector2i(0, 0)], w2) == 40, "glassblower mult: another joker's bucket and the grower share one cap")
+	RunData.joker_slots = ["mirror", "glassblower"]
+	RunData.glassblower_shatters = 10   # +0.5 per copy, 2 copies via the Mirror = +1.0
+	_check(b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 20, "glassblower mult: a Mirror doubles the per-shell value in the score")
+	RunData.joker_slots = []
+	_check(b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 10, "glassblower mult: sold, the stored shells add nothing")
+	_free_board_tiles(b)
+	b.free()
+	RunData.glassblower_shatters = 5
+	RunData.start_new_run()
+	_check(RunData.glassblower_shatters == 0, "glassblower mult: a new run resets the counter")
+
+
+# Crystallize, Sow and Pickaxe upgrades (#430).
+func _test_growth_upgrades() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# Odds, price, texts.
+	for row in [["crystallize", 0.10, 0.15, 17, "match"], ["sow", 0.10, 0.15, 17, "match"], ["pickaxe", 0.20, 0.30, 8, "hit"]]:
+		var id: String = row[0]
+		_check(Upgrades.flat_chance(id, 0) == 0.0 and is_equal_approx(Upgrades.flat_chance(id, 1), row[1]) and is_equal_approx(Upgrades.flat_chance(id, 2), row[2]), "430: %s odds for 0, 1 and 2 copies" % id)
+		_check(is_equal_approx(Upgrades.flat_chance(id, row[3]), 0.90) and is_equal_approx(Upgrades.flat_chance(id, 100), 0.90), "430: %s stops at 90%%" % id)
+		_check(Upgrades.cost_of(id, 0) == 30 and Upgrades.cost_of(id, 1) == 45, "430: %s costs 30, then 45" % id)
+		_check(Upgrades.status_line(id, 1) == "Owned: 1 · %d%% per %s (next: %d%%)" % [roundi(row[1] * 100), row[4], roundi(row[2] * 100)], "430: %s status line" % id, Upgrades.status_line(id, 1))
+		_check(Upgrades.status_line(id, 100).ends_with("(max)"), "430: %s status line at the cap" % id)
+	# The row: glass and seeds from the first shop, the stone one only with the Stonemason.
+	_check(Upgrades.offerable("crystallize") and Upgrades.offerable("sow") and not Upgrades.offerable("pickaxe"), "430: first shop offers Crystallize and Sow, not Pickaxe")
+	RunData.joker_slots = ["stonemason"]
+	_check(Upgrades.offerable("pickaxe"), "430: the Stonemason unlocks Pickaxe")
+	RunData.joker_slots = []
+	var seen: Dictionary = {}
+	for i in range(60):
+		for id in Upgrades.roll_row():
+			seen[id] = true
+	_check(seen.size() == 5, "430: the first shop's row draws from five upgrades", str(seen.keys()))
+	# No copies: nothing happens and no random number is drawn.
+	var b: Board = _stone_board()
+	b.jelly_grid = _empty_board_grid()
+	var group: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	b.upgrade_chance_override = 1.0
+	seed(430)
+	var next: int = randi()
+	seed(430)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and b.seeds.is_empty() and _glass_count(b) == 0, "430: no copies, no effect and no random draw")
+	# Glass: one plain candy per match, never a special one.
+	RunData.upgrade_counts = {"crystallize": 1}
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if Vector2i(x, y) != Vector2i(5, 5):
+				(b.grid[x][y] as Tile).set_wildcard(true)
+	b._apply_growth_upgrades([group, group])
+	_check((b.grid[5][5] as Tile).is_glass and _glass_count(b) == 1, "430: Crystallize takes the only plain candy and nothing else")
+	_check(int(RunData.round_stats["cur"]["upgrade_glass"]) == 1, "430: only a real new shell is counted")
+	# Seeds: common, in a cell of the match, full timer, at most 3 on the board.
+	RunData.upgrade_counts = {"sow": 1}
+	b._apply_growth_upgrades([group, group])
+	_check(b.seeds.size() == 2 and b.seeds.keys().all(func(c): return c in group.cells and b.seeds[c].rarity == "common" and b.seeds[c].timer == SeedData.make_seed("common").timer), "430: Sow plants in the match's cells", str(b.seeds))
+	var far: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	b._apply_growth_upgrades([far, far, far])
+	_check(b.seeds.size() == 3, "430: Sow stops at 3 seeds on the board")
+	_free_board_tiles(b)
+	# Stones: a hit counts twice, never more, and only with a copy.
+	for copies in [0, 1]:
+		b.grid = _grid([])
+		RunData.upgrade_counts = {"pickaxe": copies}
+		b.spawn_stone(Vector2i(2, 2), 3)
+		b.spawn_stone(Vector2i(5, 5), 2)
+		var broken: Array = b._hit_stone_cells([Vector2i(2, 3), Vector2i(5, 4)])
+		_check((b.grid[2][2] as Tile).stone_hp == (1 if copies else 2) and broken == ([Vector2i(5, 5)] if copies else []), "430: stone hits with %d Pickaxe" % copies, str(broken))
+		_free_board_tiles(b)
+	b.grid = _grid([])
+	b.spawn_stone(Vector2i(2, 2), 1)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
+	_free_board_tiles(b)
+	b.free()
+
+
+func _glass_count(b: Board) -> int:
+	var n: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			n += 1 if (b.grid[x][y] as Tile).is_glass else 0
+	return n
 
 
 # Orchard Keeper (#114): counts hatches while owned, pays 3 gold per hatch per copy.
 func _test_orchard_keeper() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
-	var saved_perm: Array = RunData.permanent_items.duplicate()
-	var saved_hatches: int = RunData.orchard_hatches
 	var j: Dictionary = Jokers.by_id("orchard_keeper")
 	_check(not j.is_empty() and j.name == "Orchard Keeper" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 70, "orchard keeper: catalog entry (passive, uncommon, 70g)")
 	var ascii_ok: bool = true
 	for ch in String(j.get("description", "")):
-		if ch.unicode_at(0) > 255:
+		if ch.unicode_at(0) > 255 and ch != CoinGlyph.CHAR:
 			ascii_ok = false
-	_check(ascii_ok and String(j.description).contains("3 gold"), "orchard keeper: description names 3 gold, no glyphs above U+00FF")
+	_check(ascii_ok and String(j.description).contains(CoinGlyph.amount(3)), "orchard keeper: description names 3 and the coin, no other glyphs above U+00FF")
 	# Pay helper: literals from the spec (3 gold per hatch per copy, before Greed Token).
 	_check(RunData.orchard_keeper_pay(3, 1) == 9, "orchard keeper pay: 3 hatched, 1 copy = 9")
 	_check(RunData.orchard_keeper_pay(3, 2) == 18, "orchard keeper pay: 3 hatched, 2 copies = 18")
 	_check(RunData.orchard_keeper_pay(0, 2) == 0 and RunData.orchard_keeper_pay(5, 0) == 0, "orchard keeper pay: nothing hatched or no copies = 0")
-	# Greed Token applies on top (the same expression Main uses at the pay site).
+	# What Main pays at the end of a round, Greed Token on top.
+	RunData.joker_slots = ["orchard_keeper"]
+	RunData.orchard_hatches = 3
+	RunData.permanent_items = []
+	_check(RunData.orchard_keeper_gold() == 9, "orchard keeper gold: 3 hatched this run, 1 copy held = 9 (got %d)" % RunData.orchard_keeper_gold())
 	RunData.permanent_items = ["greed_token"]
-	var paid: int = int(float(RunData.orchard_keeper_pay(3, 1)) * RunData.gold_gain_multiplier())
-	_check(paid == 11, "orchard keeper pay: Greed Token x1.25 turns 9 into 11 (got %d)" % paid)
+	_check(RunData.orchard_keeper_gold() == 11, "orchard keeper pay: Greed Token x1.25 turns 9 into 11 (got %d)" % RunData.orchard_keeper_gold())
 	RunData.permanent_items = []
 	# Counter via Board._water_seeds: only while owned, 1 per hatch not per copy.
 	var b: Board = Board.new()
@@ -3704,13 +6216,9 @@ func _test_orchard_keeper() -> void:
 	_free_board_tiles(b)
 	b.free()
 	_check(RunData.SAVED_FIELDS.has("orchard_hatches"), "orchard keeper: counter is a saved field")
-	RunData.joker_slots = saved_slots
-	RunData.permanent_items = saved_perm
-	RunData.orchard_hatches = saved_hatches
 
 
 func _test_gardener() -> void:
-	var saved_slots: Array = RunData.joker_slots.duplicate()
 	var b: Board = Board.new()
 	RunData.joker_slots = []
 	seed(11)
@@ -3738,7 +6246,6 @@ func _test_gardener() -> void:
 		if b.seeds[c].rarity != SeedData.COMMON:
 			all_common = false
 	_check(all_common, "gardener: planted seeds are common")
-	RunData.joker_slots = saved_slots
 	b.free()
 
 
@@ -3797,16 +6304,45 @@ func _test_dynamic_music() -> void:
 	mus.end_round()
 	mus.free()
 
+# A .wav stem has no `loop` property: it loops through loop_mode (#468).
+func _test_wav_music_loops() -> void:
+	var music = load("res://scripts/Music.gd")
+	# [format, stereo, data bytes, frames]
+	for spec in [[AudioStreamWAV.FORMAT_8_BITS, false, 1000, 1000], [AudioStreamWAV.FORMAT_16_BITS, true, 4000, 1000]]:
+		var wav := AudioStreamWAV.new()
+		wav.format = spec[0]
+		wav.stereo = spec[1]
+		var data := PackedByteArray()
+		data.resize(spec[2])
+		wav.data = data
+		music.set_looping(wav)
+		_check(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0 and wav.loop_end == spec[3],
+				"music: a wav stem of %d bytes loops over its whole length" % spec[2], "mode %d, %d to %d" % [wav.loop_mode, wav.loop_begin, wav.loop_end])
+	var own := AudioStreamWAV.new()
+	own.loop_mode = AudioStreamWAV.LOOP_PINGPONG
+	own.loop_begin = 10
+	own.loop_end = 20
+	music.set_looping(own)
+	_check(own.loop_mode == AudioStreamWAV.LOOP_PINGPONG and own.loop_begin == 10 and own.loop_end == 20, "music: a wav with its own loop points keeps them")
+	for stream in [AudioStreamOggVorbis.new(), AudioStreamMP3.new()]:
+		music.set_looping(stream)
+		_check(stream.loop, "music: a %s stem loops" % stream.get_class())
+
+
+# A version 4 save's Negative Buffer joker took its extra joker slot with it (#468).
+func _test_negative_buffer_slot() -> void:
+	var negative: Dictionary = {"save_version": 4, "joker_slots": ["reckless", "buffer"], "joker_modifiers": {"buffer": {"is_negative": true}}, "bonus_joker_slots": 2.0}
+	var m: Dictionary = RunData._migrate_save(negative)
+	_check(int(m["bonus_joker_slots"]) == 1, "buffer migrate: a Negative Buffer joker's slot goes with it", str(m["bonus_joker_slots"]))
+	_check(int(RunData._migrate_save(m)["bonus_joker_slots"]) == 1 and negative["bonus_joker_slots"] == 2.0, "buffer migrate: once only, input not mutated")
+	var plain: Dictionary = {"save_version": 4, "joker_slots": ["buffer"], "joker_modifiers": {}, "bonus_joker_slots": 1.0}
+	_check(int(RunData._migrate_save(plain)["bonus_joker_slots"]) == 1, "buffer migrate: a plain Buffer joker leaves the slots alone")
+
+
 # --- Boss modifier pop-up is solid and times out (#322) ----------------------
 
 func _test_boss_banner_popup() -> void:
-	var panel := Panel.new()
-	GameUI.make_panel_opaque(panel)
-	var sb = panel.get_theme_stylebox("panel")
-	_check(sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color.a == 1.0, "boss banner: opaque panel style has a solid background")
-	panel.free()
 	var src: String = FileAccess.get_file_as_string("res://scripts/Main.gd")
-	_check(src.contains("GameUI.make_panel_opaque(boss_banner)"), "boss banner: Main makes the pop-up opaque")
 	_check(src.contains("boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP"), "boss banner: pop-up swallows clicks")
 	_check(src.contains("get_tree().create_timer(BOSS_BANNER_SECONDS)"), "boss banner: pop-up auto-dismisses on a timer")
 
@@ -3814,8 +6350,6 @@ func _test_boss_banner_popup() -> void:
 # Blackout candy (#310): tiles of the Blackout color take no shiny, charge or
 # hatched super, and a fresh round strips what the pre-boss grid gave them.
 func _test_blackout_candy() -> void:
-	var saved_blackout: int = RunData.blackout_color
-	var saved_slots: Array = RunData.joker_slots
 	RunData.joker_slots = ["charger"]
 	var b: Board = Board.new()
 	var bt: Tile = Tile.new()
@@ -3890,14 +6424,235 @@ func _test_blackout_candy() -> void:
 	b.free()
 	bt.free()
 	ot.free()
-	RunData.blackout_color = saved_blackout
-	RunData.joker_slots = saved_slots
+
+
+# Magnet's text says when it really fires (#407, #451): on the swap's own match
+# only, once per copy.
+func _test_magnet_description() -> void:
+	var d: String = str(Jokers.by_id("magnet").description)
+	_check(d.contains("your swap") and d.contains("cascades do not set it off") and d.contains("most common color")
+			and d.contains("Each copy"), "451: Magnet text names the swap, cascades and copies", d)
+	var latin1: bool = true
+	for ch in d:
+		if ch.unicode_at(0) > 0xFF:
+			latin1 = false
+	_check(latin1 and Jokers.copy_note("magnet") == "", "407: Magnet text is Latin-1 and the copy rule is said once")
+
+
+# What the text promises, on the Board itself (#451): two copies convert two candies
+# on the swap's own wave, however many groups it has, and none on a cascade wave.
+func _test_magnet_fires_once_per_swap() -> void:
+	RunData.joker_slots = ["magnet", "magnet"]
+	RunData.joker_colors = [-1, -1]
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for i in range(14):
+		var t: Tile = Tile.new()
+		t.set_type(0 if i < 8 else 1)
+		b.grid[i % 7][i / 7] = t
+	var groups: Array = [{"type": 2, "cells": [Vector2i(7, 7)]}, {"type": 3, "cells": [Vector2i(6, 7)]}]
+	var zeros := func() -> int:
+		var n: int = 0
+		for i in range(14):
+			n += 1 if (b.grid[i % 7][i / 7] as Tile).type == 0 else 0
+		return n
+	var own: Dictionary = {"cascade_depth": 0, "moves_refunded": 0}
+	var cascade: Dictionary = {"cascade_depth": 1, "moves_refunded": 0}
+	b._dispatch_on_match_effects(groups, cascade)
+	b._dispatch_on_match_effects_for_joker("magnet", groups, cascade)
+	_check(zeros.call() == 8 and not b._on_match_would_fire("magnet", groups, cascade), "451: Magnet does nothing on a cascade wave, replays included", str(zeros.call()))
+	b._dispatch_on_match_effects(groups, own)
+	_check(zeros.call() == 10 and b._on_match_would_fire("magnet", groups, own), "451: Magnet converts once per copy on the swap's own wave, not per group", str(zeros.call()))
+	b._dispatch_on_match_effects_for_joker("magnet", groups, own)
+	_check(zeros.call() == 12, "451: a replay (Joker Wax, Apprentice, Relay) converts once more per copy", str(zeros.call()))
+	_free_board_tiles(b)
+	b.free()
+
+
+# Shop joker offer cards show the name and full text on hover (#407).
+func _test_shop_offer_tooltip() -> void:
+	RunData.joker_slots = []
+	var shop: Control = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	var card: Dictionary = shop._card_refs(shop.get_node("Card1"))
+	shop.cards = [card]
+	var root: Panel = card.root
+
+	var magnet: Dictionary = Jokers.by_id("magnet").duplicate(true)
+	var plain: String = "Magnet\n" + str(magnet.description)
+	shop.current_offers = [magnet]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == plain, "407: joker offer card tooltip is the name and full text", root.tooltip_text)
+
+	var negative: Dictionary = magnet.duplicate(true)
+	negative["is_negative"] = true
+	shop.current_offers = [negative]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == plain + "\n\nNegative: +1 joker slot",
+			"407: a Negative offer's tooltip adds the slot line without BBCode", root.tooltip_text)
+
+	shop.current_offers = [{}]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == "", "407: a sold-out card keeps no joker tooltip", root.tooltip_text)
+
+	shop.current_offers = [magnet]
+	shop._refresh_card(0)
+	shop.current_offers = [Items.catalog()[0].duplicate(true)]
+	shop._refresh_card(0)
+	_check(root.tooltip_text == "", "407: an item offer keeps no joker tooltip", root.tooltip_text)
+
+	var every_ok: bool = true
+	for j in Jokers.catalog():
+		shop.current_offers = [j.duplicate(true)]
+		shop._refresh_card(0)
+		var tip: String = root.tooltip_text
+		# begins_with: the name, the description and, for some jokers, a copy note.
+		if not tip.begins_with(str(j.name) + "\n" + Jokers.with_copy_note(j.id, str(j.description))) or tip.contains("[/"):
+			every_ok = false
+	_check(every_ok, "407: every joker offer has the tooltip, copy note included")
+	shop.current_offers = [Jokers.by_id("mirror").duplicate(true)]
+	shop._refresh_card(0)
+	_check(root.tooltip_text.contains("Can't copy: "), "407: the tooltip carries the joker's copy note", root.tooltip_text)
+
+	# The labels cover most of the card: they must pass the hover up to it.
+	var passes: bool = true
+	for n in range(1, 5):
+		for nm in ["NameLabel", "DescLabel"]:
+			var label: Control = shop.get_node("Card%d/%s" % [n, nm])
+			passes = passes and label.mouse_filter == Control.MOUSE_FILTER_PASS
+	_check(passes, "407: card labels let the hover reach the card's tooltip")
+	shop.free()
+
+
+# Second copies of an owned joker (#285): which ones the shop offers, and the price.
+func _test_second_copy_offers() -> void:
+	var shop: Control = (load("res://scenes/Shop.tscn") as PackedScene).instantiate()
+	var offered := func() -> Array: return shop._combined_pool().filter(
+			func(o: Dictionary) -> bool: return o.get("is_joker", false)).map(func(o: Dictionary) -> String: return o.id)
+	RunData.purchased_vouchers = []
+	RunData.joker_modifiers = {}
+	RunData.joker_slots = []
+	_check(offered.call().size() == Jokers.catalog().size(), "second copy: with none owned every joker is in the pool")
+	# Owned alone: only the jokers a second copy does nothing for, or breaks, drop out.
+	RunData.round_number = 1
+	var gone: Array = []
+	for j in Jokers.catalog():
+		RunData.joker_slots = [j.id]
+		if not offered.call().has(j.id):
+			gone.append(j.id)
+	gone.sort()
+	_check(gone == ["diagonal_hop", "free_lookahead", "freeze_frame", "gardener", "long_reach", "magpie", "mirror", "mult_lock",
+			"reckless", "relay", "shiny_candy", "sniper", "spark_touch", "stonks"], "second copy: the jokers never offered again", str(gone))
+
+	# Offered only while one more copy adds something: [slots, round, joker, offered].
+	for row in [
+		[["row_clearer"], 1, "row_clearer", true], [["row_clearer", "row_clearer"], 1, "row_clearer", false],
+		[["mirror", "row_clearer"], 1, "row_clearer", false], [["row_clearer", "mirror"], 1, "row_clearer", true],
+		[["score_nuke", "score_nuke"], 1, "score_nuke", true], [["score_nuke", "score_nuke", "score_nuke"], 1, "score_nuke", false],
+		[["penny", "penny", "penny", "penny"], 1, "penny", true],
+		[["grizzled"], 15, "grizzled", true], [["grizzled", "grizzled"], 3, "grizzled", true],
+		[["grizzled", "grizzled"], 24, "grizzled", false], [["grizzled"], 63, "grizzled", false],
+		[["lone_wolf"], 1, "lone_wolf", true], [["lone_wolf", "penny", "oversize"], 1, "lone_wolf", true],
+		[["lone_wolf", "penny", "oversize", "scatter"], 1, "lone_wolf", false],
+	]:
+		RunData.joker_slots = row[0]
+		RunData.round_number = row[1]
+		_check(offered.call().has(row[2]) == row[3], "second copy: %s in round %d %s %s" % [row[0], row[1], "offers" if row[3] else "does not offer", row[2]])
+	RunData.round_number = 1
+	RunData.joker_slots = ["row_clearer"]
+	RunData.polished_joker_id = "row_clearer"
+	_check(offered.call().has("row_clearer"), "second copy: last round's Joker Polish does not count as a copy")
+	RunData.polished_joker_id = ""
+	var row_offer: Dictionary = Jokers.by_id("row_clearer")
+	_check(shop.offer_tooltip(row_offer).ends_with("costs more."), "second copy: the hover text says a copy helps", shop.offer_tooltip(row_offer))
+	RunData.joker_slots = ["mirror", "row_clearer"]
+	_check(shop.offer_tooltip(row_offer).ends_with("adds nothing."), "second copy: ... and says so when it would not", shop.offer_tooltip(row_offer))
+
+	# Price: 1.5x per slot already holding it, after Bargain Hunter. A Mirror's copy and items don't count.
+	var prices: Array = []
+	for slots in [[], ["oversize"], ["mirror", "oversize"], ["oversize", "penny", "oversize"]]:
+		RunData.joker_slots = slots
+		prices.append(shop.offer_price(shop._offer_from_id("oversize")))
+	_check(prices == [38, 57, 57, 86], "second copy: 38 base costs 57, a third 86", str(prices))
+	RunData.joker_slots = ["oversize"]
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER]
+	_check(shop.offer_price(shop._offer_from_id("oversize")) == 42, "second copy: Bargain Hunter first (28), then 1.5x", str(shop.offer_price(shop._offer_from_id("oversize"))))
+	RunData.purchased_vouchers = []
+	var item: Dictionary = Items.catalog()[0]
+	RunData.permanent_items = [item.id]
+	_check(shop.offer_price(item) == int(item.cost), "second copy: items keep their price")
+
+	# Negative is stored per joker id, so copies never mix with it.
+	var rolled_negative: bool = false
+	for i in range(400):
+		var offer: Dictionary = Jokers.by_id("oversize").duplicate(true)
+		shop._roll_negative_offers([offer])
+		rolled_negative = rolled_negative or offer.get("is_negative", false)
+	_check(not rolled_negative, "second copy: another copy never rolls Negative")
+	RunData.joker_modifiers = {"oversize": {"is_negative": true}}
+	_check(not offered.call().has("oversize"), "second copy: a Negative joker is not offered again")
+	RunData.joker_modifiers = {}
+
+	# Buying never opens a money loop: a copy sells for less than it cost, Pawn Shop and Bargain Hunter included.
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_BARGAIN_HUNTER, Vouchers.VOUCHER_PAWN_SHOP]
+	var loops: Array = []
+	for j in Jokers.catalog():
+		RunData.joker_slots = [j.id]
+		if RunData.can_offer_joker(j.id) and shop.offer_price(shop._offer_from_id(j.id)) <= RunData.get_joker_sell_price(j.id):
+			loops.append(j.id)
+	_check(loops.is_empty(), "second copy: never sells for what it cost", str(loops))
+	shop.free()
+
+
+# RunData.MAX_USEFUL_COPIES against the real effects (#285): fire each super joker as
+# 1 to 5 copies do, and find the last copy that ever changes the outcome.
+func _test_max_useful_copies() -> void:
+	RunData.joker_slots = []
+	RunData.purchased_vouchers = []
+	RunData.blackout_color = -1
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type((x + 2 * y) % 6)
+			b.grid[x][y] = t
+	var cell := Vector2i(3, 4)
+	for j in Jokers.catalog():
+		if not Jokers.is_shape_category(j.category) or not RunData.can_polish(j.id):
+			continue
+		var useful: int = 1
+		for s in range(12):   # some effects pick at random
+			seed(1000 + s)
+			RunData.gold = 1000
+			RunData.consumables = []
+			RunData.permanent_items = []
+			RunData.pending_bonus_moves = 0
+			RunData.moves_remaining = 10
+			b._gravity_flip_carry = 0
+			var wave: Dictionary = {"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0, "extra_destroys": {}, "void_destroys": {},
+					"moves_refunded": 0, "combo_seed_added": 0, "mult_surge_added": 0, "gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0}
+			var last: String = ""
+			for copy in range(1, 6):
+				b._dispatch_super_effect(j.id, b.grid[cell.x][cell.y], cell, wave, copy > 1)
+				var seen: Dictionary = wave.duplicate(true)
+				seen["mult_bonus"] = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)))
+				seen.erase("mult_parts")   # a note for the Last wave view, not an effect
+				var now: String = str([seen, RunData.gold, RunData.consumables, RunData.permanent_items, RunData.pending_bonus_moves,
+						RunData.pending_banked_swaps, RunData.moves_remaining, b._gravity_flip_carry])
+				if now != last:
+					useful = maxi(useful, copy)
+				last = now
+		var listed: int = int(RunData.MAX_USEFUL_COPIES.get(j.id, 5))
+		_check(useful == listed, "useful copies: %s stops at %d" % [j.id, listed], "its effect still changes at copy %d" % useful)
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).free()
+	b.free()
 
 
 # Magnet recolor animation (#320): Board._apply_magnet recolors one tile and starts
 # a visual-only flash on it; the Tile helper is a safe no-op outside the tree.
 func _test_magnet_convert_animation() -> void:
-	var saved_slots: Array = RunData.joker_slots
 	var t: Tile = Tile.new()
 	t.set_type(2)
 	t.play_convert(1, 0.4)   # not in the tree: a safe no-op
@@ -3927,7 +6682,6 @@ func _test_magnet_convert_animation() -> void:
 	_check(zeros == 4, "magnet animation: Magnet still converts one tile to the most common color")
 	_free_board_tiles(b)
 	b.free()
-	RunData.joker_slots = saved_slots
 
 
 # --- Call game state (#349) -----------------------------------------------------
@@ -4022,7 +6776,6 @@ func _test_call_link() -> void:
 	var fake9 = _call_fake()
 	overlay.use_call_link(fake9)
 	fake9.pretend_joined()
-	var saved: Array = [RunData.joker_slots.duplicate(), RunData.current_boss_id, RunData.gold]
 	RunData.joker_slots = []
 	for i in range(12):
 		RunData.joker_slots.append("j%d_%s" % [i, "y".repeat(90)])
@@ -4042,14 +6795,19 @@ func _test_call_link() -> void:
 		else:
 			hub_ok = hub_ok and (v is int or v is bool)
 	_check(hub_ok and st.item.length() == 80 and st.boss.length() == 80, "call: every queued state passes the hub's key and value rules")
-	RunData.joker_slots = saved[0]
-	RunData.current_boss_id = saved[1]
-	RunData.gold = saved[2]
 	overlay.free()
-	var kinds_ok: bool = true
-	for k in ["join", "scene", "round_start", "round_end", "boss", "buy", "snapshot", "leave"]:
-		kinds_ok = kinds_ok and kind_re.search(k) != null
-	_check(kinds_ok, "call: every event kind matches the hub's pattern")
+	# The kinds are read out of the game's scripts: what call_event and queue_event
+	# are given, and the leave event CallLink builds itself.
+	var sends := RegEx.new()
+	sends.compile("(?:call_event|queue_event)\\(\"([^\"]*)\"|\"kind\": \"([^\"]*)\", \"state\"")
+	var kinds: Dictionary = {}
+	for file in DirAccess.get_files_at("res://scripts"):
+		if file.ends_with(".gd"):
+			for found in sends.search_all(FileAccess.get_file_as_string("res://scripts/" + file)):
+				kinds[found.get_string(1) + found.get_string(2)] = true
+	var bad: Array = kinds.keys().filter(func(k: String) -> bool: return kind_re.search(k) == null)
+	_check(kinds.has_all(["join", "scene", "round_start", "round_end", "boss", "buy", "snapshot", "leave"]) and bad.is_empty(),
+		"call: every event kind the game sends matches the hub's pattern", "found %s, bad %s" % [str(kinds.keys()), str(bad)])
 
 
 func _call_fake() -> Node:
@@ -4744,6 +7502,18 @@ func _test_call_screen_ui() -> void:
 	o._open_modal()
 	_check(OV.RECORD_TYPED_NOTE in o._call_record_text.text, "screen ui: while recording, the box text says typing is recorded too")
 	o._close_modal()
+	# The desktop app has no page to record: the option is hidden, joining a call is not (#398).
+	var native = _screen_fake()
+	native.page_flag = false
+	native.supported_flag = false
+	var desk = OV.new()
+	desk.use_call_link(_call_fake())
+	desk.use_call_screen(native)
+	desk._open_modal()
+	_check(not desk._call_record_box.visible and not desk._call_record_text.visible, "screen ui: the desktop app hides the record option")
+	_check(desk._call_join_button.visible, "screen ui: the desktop app can still join a call")
+	desk._close_modal()
+	desk.free()
 	o.set_record_wanted(false)
 	_check(not o.pointer_layer.visible and not o.rec_indicator.visible, "screen ui: the ring and REC are gone after Stop")
 	o.free()
@@ -4787,7 +7557,7 @@ func _test_call_screen_ui() -> void:
 		var cr := Rect2(OV.call_pos_for(scene_name), Vector2(OV.CALL_IND_W, OV.CALL_IND_H))
 		var fr := Rect2(OV.button_pos_for(scene_name), Vector2(OV.BUTTON_W, OV.BUTTON_H))
 		rec_ok = rec_ok and screen_rect.encloses(rr) and not rr.intersects(cr) and not rr.intersects(fr) and rr.end.y <= 24.0 and rr.position.x >= 940.0
-		var tr := Rect2(OV.toast_pos_for(OV.button_pos_for(scene_name), true), Vector2(OV.TOAST_W, OV.TOAST_H))
+		var tr := Rect2(OV.toast_pos_for(scene_name, true), Vector2(OV.TOAST_W, OV.TOAST_H))
 		toast_ok = toast_ok and screen_rect.encloses(tr) and not tr.intersects(rr) and not tr.intersects(cr) and not tr.intersects(fr)
 		if scene_name == "Main":
 			var debug_menu := Rect2(940, 740, 316, 42)
@@ -4797,7 +7567,7 @@ func _test_call_screen_ui() -> void:
 			rec_ok = rec_ok and not rr.intersects(Rect2(940, 24, 316, 40)) and not rr.intersects(Rect2(0, 24, 1280, 56))   # Gold and the title
 	_check(rec_ok, "screen layout: the REC indicator is in the top-right corner, on screen and clear of the call indicator, the Feedback button, Gold and the title")
 	_check(toast_ok, "screen layout: the call toast is clear of the REC row, the call indicator and the Feedback button in every scene")
-	_check(OV.toast_pos_for(Vector2(100, 600), false) == Vector2(100.0 + OV.BUTTON_W - OV.TOAST_W, 574.0), "screen layout: the toast does not move when no call is on")
+	_check(OV.toast_pos_for("Main", false) == OV.button_pos_for("Main") + Vector2(OV.BUTTON_W - OV.TOAST_W, -26.0), "screen layout: the toast does not move when no call is on")
 	var latin: bool = true
 	for t in [OV.RECORD_TEXT, CallScreen.TEXT_ENDED, CallScreen.TEXT_FULL, CallScreen.TEXT_UNAVAILABLE, "REC", "Stop"]:
 		for i in range(str(t).length()):
@@ -4813,3 +7583,1228 @@ func _test_call_screen_ui() -> void:
 	_check(cfg.get("record", false) == true and cfg.get("seg", 0) == 10 and cfg.get("call", "") == "ABC234", "playtest web: parse reads record= and seg=")
 	_check(PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=2"])).seg == 5 and PlaytestBoot.parse(PackedStringArray(["--playtest", "seg=500"])).seg == 60, "playtest: seg= is clamped to 5..60")
 	_check(not PlaytestBoot.parse(PackedStringArray(["--playtest"])).has("record"), "playtest: record is off by default")
+
+
+# --- Desktop call recording (#409): the adapter over the recorder add-on -------
+
+# A joined, not yet confirmed overlay with the adapter over a fake recorder.
+func _desk_overlay() -> Dictionary:
+	var rec = load("res://tests/fake_call_recorder.gd").new()
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec}
+
+
+func _desk_join(d: Dictionary, code: String = "abc234") -> void:
+	d.link.join(code, "Sam", "0.409", _call_small_state())
+	_call_reply(d.link, 200)
+
+
+func _test_desktop_call_screen() -> void:
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var web_screen = load("res://scripts/CallScreen.gd")
+	# Which recorder on which build.
+	_check(DS.choose(true, true) == web_screen and DS.choose(true, false) == web_screen, "desktop rec: the web build keeps the browser recorder, with or without the add-on")
+	_check(DS.choose(false, true) == DS, "desktop rec: a desktop build with the add-on uses the desktop recorder")
+	_check(DS.choose(false, false) == web_screen, "desktop rec: a desktop build without the add-on keeps CallScreen, which hides the option")
+	var without: Node = web_screen.new()
+	_check(not without.has_page(), "desktop rec: ...and it has no page to record")
+	without.free()
+	# The box, REC and Stop.
+	var d: Dictionary = _desk_overlay()
+	var o = d.o
+	_check(d.rec.get_parent() == d.screen and not d.rec.show_badge, "desktop rec: the recorder is the screen's child, its own badge off")
+	_check(d.screen.get_child_count() == 1, "desktop rec: the adapter has no HTTPRequest or Timer of its own")
+	o._open_modal()
+	_check(not o._call_record_box.button_pressed and d.rec.calls.is_empty(), "desktop rec: the box starts unticked and nothing is asked of the recorder")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.calls.is_empty(), "desktop rec: ticked before the join is confirmed, nothing starts")
+	_desk_join(d)
+	_check(d.rec.calls == ["call_confirmed(ABC234,Sam)", "set_consent(true)"], "desktop rec: on confirmation the recorder gets the code once, then the consent", str(d.rec.calls))
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: REC shows and the box stays ticked")
+	_check(o._call_record_box.visible and not o._call_record_box.disabled and o._call_record_box.button_pressed, "desktop rec: the box is shown, enabled and ticked")
+	_check(not o.pointer_layer.visible, "desktop rec: no ring from the game, the recorder draws its own")
+	_check(not d.screen.is_draining(), "desktop rec: never draining")
+	for child in o.rec_indicator.get_children():
+		if child is Button:
+			child.pressed.emit()   # the REC strip's Stop button
+	_check(d.rec.calls.has("stop") and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: Stop stops the recorder and takes REC away", str(d.rec.calls))
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec: ticking again records again")
+	o._close_modal()
+	o.free()
+	# A call that ends.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.link.leave(_call_small_state())
+	_check(d.rec.calls.count("call_ended") == 1 and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: leaving the call ends the recorder's call and unticks", str(d.rec.calls))
+	_desk_join(d, "XYZ789")
+	_check(not d.screen.is_recording() and not o.record_wanted(), "desktop rec: the next call starts unticked")
+	o.set_record_wanted(true)
+	_check(d.screen.is_recording() and d.rec.code == "XYZ789", "desktop rec: ...and records when ticked")
+	o.free()
+	# The hub closed the call (404/410).
+	d = _desk_overlay()
+	o = d.o
+	var statuses: Array = []
+	d.screen.status_changed.connect(func(t: String) -> void: statuses.append(t))
+	_desk_join(d)
+	o.set_record_wanted(true)
+	o._open_modal()
+	d.rec.hub_closed_call()
+	_check(statuses == [CallScreen.TEXT_ENDED] and o.last_call_status == CallScreen.TEXT_ENDED, "desktop rec: the recorder's status text is passed on", str(statuses))
+	_check(d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a closed call stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec: ...the box is disabled and says why")
+	var asked: int = d.rec.calls.size()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and d.rec.calls.size() == asked, "desktop rec: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_check(not d.screen.is_blocked(), "desktop rec: the call ending lifts the block")
+	# A late 404/410 upload of the call that already ended says the same text.
+	d.rec.hub_closed_an_old_call()
+	_check(not d.screen.is_blocked(), "desktop rec: a late ENDED after end_call does not block")
+	_desk_join(d, "XYZ789")
+	_check(d.rec.code == "XYZ789" and not d.screen.is_recording(), "desktop rec: a confirmed join gives the recorder the code with the box unticked, so an old call's late answer says nothing", str(d.rec.calls))
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.screen.is_recording() and o.rec_indicator.visible, "desktop rec: ...and a new call records")
+	o.free()
+	# A full hub (507): only unticks.
+	d = _desk_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	d.rec.hub_full()
+	_check(not d.screen.is_blocked() and not d.screen.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec: a full call stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec: ...says the limit was reached, and the call goes on")
+	o.free()
+	# A computer that cannot record: the box is shown, disabled, in desktop words.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.usable = false
+	const HERE := "screen recording isn't available on this computer"
+	o._open_modal()
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == HERE, "desktop rec: an unusable computer shows the box disabled with the desktop wording", o._call_record_text.text)
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and o.last_call_status == HERE and d.rec.calls.is_empty(), "desktop rec: ...and a tick is refused with the same words")
+	o._close_modal()
+	o.free()
+	var browser: Node = web_screen.new()
+	_check(browser.unavailable_text() == web_screen.TEXT_UNAVAILABLE, "desktop rec: the browser keeps its own wording")
+	browser.free()
+	# "uploading, N left" after a call: the recorder's own is off with its badge.
+	d = _desk_overlay()
+	o = d.o
+	d.rec.pending = 3
+	_desk_join(d)
+	o._process(0.0)
+	_check(o.upload_note != null and not o.upload_note.visible, "desktop rec: no upload count during a call")
+	d.link.leave(_call_small_state())
+	o._process(0.0)
+	_check(o.upload_note.visible and o.upload_note_label.text == "uploading, 3 left", "desktop rec: after the call it says what is left to upload", o.upload_note_label.text)
+	d.rec.pending = 1
+	o._process(0.0)
+	_check(o.upload_note_label.text == "uploading, 1 left", "desktop rec: ...and counts down")
+	_check(o.upload_note.theme_type_variation == &"StripPanel" and o.upload_note_label.theme_type_variation == &"GlassLabel", "desktop rec: ...in the Aero strip look (#378)")
+	var note := Rect2(o.upload_note.position, o.upload_note.size)
+	_check(note.position.x >= 940.0 and note.end.x <= 1280.0 and note.position.y >= 0.0 and note.end.y <= 24.0, "desktop rec: the count sits in the top-right corner, above every HUD", str(note))
+	_check(o.upload_note.mouse_filter == Control.MOUSE_FILTER_IGNORE and o.upload_note_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "desktop rec: ...and never takes the mouse")
+	d.rec.pending = 0
+	o._process(0.0)
+	_check(not o.upload_note.visible, "desktop rec: nothing left, nothing shown")
+	o.free()
+	var web: Node = web_screen.new()
+	_check(web.pending_uploads() == 0, "desktop rec: the browser build counts nothing")
+	web.free()
+
+
+# --- The adapter over the REAL add-on (#409), its outside parts faked ----------
+
+const RECORDER_ADDON: String = "res://addons/call_recorder/call_recorder.gd"
+const RECORDER_TEST_FOLDER: String = "user://test_call_recorder"
+
+
+func _addon_overlay() -> Dictionary:
+	var parts = load("res://tests/fake_recorder_parts.gd")
+	var rec = load(RECORDER_ADDON).new()
+	var clock = parts.Clock.new()
+	var native = parts.Native.new(clock)
+	var transport = parts.Transport.new()
+	rec.auto_drive = false
+	rec.clock = clock
+	rec.native = native
+	rec.transport = transport
+	rec.folder_root = RECORDER_TEST_FOLDER
+	rec.log_sink = func(_line: String) -> void: pass
+	var screen = load("res://scripts/DesktopCallScreen.gd").new(rec)
+	rec._ready()   # the suite runs before the tree is live, so nothing else calls it
+	var o = load("res://scripts/FeedbackOverlay.gd").new()
+	var link = _call_fake()
+	o.use_call_link(link)
+	o.use_call_screen(screen)
+	return {"o": o, "link": link, "screen": screen, "rec": rec, "native": native, "transport": transport}
+
+
+func _addon_free(d: Dictionary) -> void:
+	d.rec._exit_tree()   # deletes its run folder
+	d.o.free()
+	DirAccess.remove_absolute(RECORDER_TEST_FOLDER)
+
+
+# Drawn frames until the warm-up is over (or a few more while recording).
+func _addon_frames(d: Dictionary) -> void:
+	for i in range(6):
+		d.rec.frame()
+		d.rec.tick()
+
+
+# A finished segment goes into the upload that is then in flight.
+func _addon_segment(d: Dictionary) -> void:
+	d.native.made.back().segment()
+	d.rec.frame()
+	d.rec.tick()
+
+
+func _test_desktop_call_screen_addon() -> void:
+	if not ResourceLoader.exists(RECORDER_ADDON):
+		if OS.get_environment("CI") != "":
+			_check(false, "desktop rec add-on: installed under CI", "run tools/fetch_call_recorder.sh before the import")
+		else:
+			print("SKIP  desktop rec add-on: addons/call_recorder is not installed (bash tools/fetch_call_recorder.sh)")
+		return
+	var DS = load("res://scripts/DesktopCallScreen.gd")
+	var made = DS.make()
+	_check(made.get_script() == DS and made.recorder.get_script() == load(RECORDER_ADDON) and not made.recorder.show_badge, "desktop rec add-on: the factory builds the adapter over the add-on, its badge off")
+	_check(made.recorder.hub_url == CallScreen.HUB_URL, "desktop rec add-on: it uploads to the same hub as the browser", made.recorder.hub_url)
+	made.recorder.folder_root = RECORDER_TEST_FOLDER
+	made.recorder._ready()   # the add-on parents its own nodes there; unready, they would leak
+	made.recorder._exit_tree()
+	made.free()
+	# Record, through the warm-up, to a 410.
+	var d: Dictionary = _addon_overlay()
+	var o = d.o
+	_check(d.rec.TEXT_ENDED == CallScreen.TEXT_ENDED and d.rec.TEXT_FULL == CallScreen.TEXT_FULL and d.rec.TEXT_UNAVAILABLE == d.screen.unavailable_text(), "desktop rec add-on: its texts are the ones the adapter reads and shows")
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and o.rec_indicator.visible and not d.rec.is_recording(), "desktop rec add-on: REC and Stop are there from the tick, during the warm-up")
+	o.set_record_wanted(false)
+	_addon_frames(d)
+	_check(not d.rec.is_recording() and not d.rec.consented() and not o.rec_indicator.visible, "desktop rec add-on: Stop during the warm-up means nothing is recorded")
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_check(d.rec.is_recording() and o.record_wanted() and o.rec_indicator.visible, "desktop rec add-on: after the warm-up the game is recorded")
+	_addon_segment(d)
+	_check(d.transport.sent.size() == 1 and d.transport.sent[0].url.begins_with(CallScreen.HUB_URL + "/calls/screen/ABC234?player=Sam&"), "desktop rec add-on: the segment goes to the confirmed call's code")
+	o._open_modal()
+	d.transport.respond(410)
+	d.rec.tick()
+	_check(d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 410 stops, unticks and blocks")
+	_check(o._call_record_box.disabled and o._call_record_text.text == CallScreen.TEXT_ENDED, "desktop rec add-on: ...the box says the call ended")
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not d.rec.consented(), "desktop rec add-on: ...and cannot be ticked again in that call")
+	o._close_modal()
+	d.link.leave(_call_small_state())
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_check(not d.screen.is_blocked() and d.rec.is_recording(), "desktop rec add-on: a new call records")
+	# The call ends with an upload in flight, which is then answered 410.
+	_addon_segment(d)
+	d.link.leave(_call_small_state())
+	d.rec.tick()   # the stopped video has no last segment to add to the count
+	o._process(0.0)
+	_check(not d.rec.consented() and o.upload_note.visible and o.upload_note_label.text == "uploading, 1 left", "desktop rec add-on: leaving stops the video and counts what is left", o.upload_note_label.text)
+	o.last_call_status = ""
+	d.transport.respond(410)
+	d.rec.tick()
+	o._process(0.0)
+	_check(o.last_call_status == CallScreen.TEXT_ENDED and not d.screen.is_blocked() and not o.upload_note.visible, "desktop rec add-on: a late 410 for the ended call is said but does not block", o.last_call_status)
+	_desk_join(d, "XYZ789")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the next call records")
+	_addon_free(d)
+	# Record to a 507.
+	d = _addon_overlay()
+	o = d.o
+	_desk_join(d)
+	o.set_record_wanted(true)
+	_addon_frames(d)
+	_addon_segment(d)
+	d.transport.respond(507)
+	d.rec.tick()
+	_check(not d.screen.is_blocked() and not d.rec.is_recording() and not o.record_wanted() and not o.rec_indicator.visible, "desktop rec add-on: a 507 stops and unticks without blocking")
+	_check(o.last_call_status == CallScreen.TEXT_FULL and d.link.is_confirmed(), "desktop rec add-on: ...says the limit was reached, and the call goes on")
+	o.set_record_wanted(true)
+	_check(o.record_wanted() and d.rec.is_recording(), "desktop rec add-on: ...and the box can still be ticked")
+	_addon_free(d)
+	# The library refuses inside the very call that ticks the box.
+	d = _addon_overlay()
+	o = d.o
+	d.native.start_ok = false
+	_desk_join(d)
+	o._open_modal()
+	o.set_record_wanted(true)
+	_check(not o.record_wanted() and not o.rec_indicator.visible and d.native.made.size() == 1, "desktop rec add-on: a refusing library unticks once, with no retry", str(d.native.made.size()))
+	_check(o._call_record_box.visible and o._call_record_box.disabled and o._call_record_text.text == d.screen.unavailable_text(), "desktop rec add-on: ...the box is left disabled with the desktop wording")
+	o._close_modal()
+	_addon_free(d)
+
+
+# --- Geode (#120): a broken stone may leave a glass candy or a common seed ------
+
+# A Board.new() grid with `cell` empty, as it is right after a stone breaks.
+func _geode_board(cell: Vector2i) -> Board:
+	var b: Board = _stone_board()
+	_empty_cell(b, cell)
+	return b
+
+
+func _empty_cell(b: Board, cell: Vector2i) -> void:
+	if b.grid[cell.x][cell.y] != null:
+		b.grid[cell.x][cell.y].free()
+		b.grid[cell.x][cell.y] = null
+
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so
+# the geode_* scenarios cover it on the real board.
+func _test_geode() -> void:
+	RunData.blackout_color = -1
+	RunData.permanent_items = []
+	RunData.round_stats = {}
+	var c := Vector2i(3, 3)
+
+	var item: Dictionary = Items.by_id("geode")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "geode"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"geode: an uncommon 45g permanent item, not a joker", str(item))
+	_check(RunData.geode_chance() == 0.0, "geode: no chance without the item")
+	_check(not item.is_empty() and RunData.apply_purchase(item) and RunData.count_permanent("geode") == 1
+		and is_equal_approx(RunData.geode_chance(), 0.30), "geode: one copy drops at 30%")
+	RunData.permanent_items = ["geode", "geode"]
+	_check(is_equal_approx(RunData.geode_chance(), 0.60), "geode: copies add up")
+	RunData.permanent_items = ["geode", "geode", "geode", "geode"]
+	_check(is_equal_approx(RunData.geode_chance(), 0.90), "geode: the chance caps at 90%")
+
+	# Without the item nothing drops, even with the test hook forcing the chance.
+	RunData.permanent_items = []
+	var b: Board = _geode_board(c)
+	b.geode_chance_override = 1.0
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] == null and b.seeds.is_empty(), "geode: without the item nothing drops")
+
+	RunData.permanent_items = ["geode"]
+	b.geode_kind_override = "glass"
+	b._geode_drop(c)
+	var t = b.grid[c.x][c.y]
+	_check(t != null and (t as Tile).is_glass and not (t as Tile).is_stone and not (t as Tile).is_super
+		and b.seeds.is_empty(), "geode: a glass drop puts a glass candy in the cell")
+	_check(t != null and (t as Tile).position == b._grid_to_pos(c.x, c.y), "geode: the glass candy sits in the stone's cell")
+	_check(int(RunData._stats_cur().get("geode_glass", 0)) == 1, "geode: glass drops are counted")
+	_empty_cell(b, c)
+
+	b.geode_kind_override = "seed"
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] == null and b.seeds.has(c) and str(b.seeds[c].rarity) == SeedData.COMMON
+		and int(b.seeds[c].timer) == SeedData.timer_for(SeedData.COMMON),
+		"geode: a seed drop plants a fresh common seed and leaves the cell to gravity")
+	_check(int(RunData._stats_cur().get("geode_seeds", 0)) == 1, "geode: seed drops are counted")
+	b.seeds[c] = {"rarity": SeedData.RARE, "timer": 4}
+	b._geode_drop(c)
+	_check(b.grid[c.x][c.y] != null and (b.grid[c.x][c.y] as Tile).is_glass
+		and str(b.seeds[c].rarity) == SeedData.RARE and int(b.seeds[c].timer) == 4,
+		"geode: a cell that already holds a seed gets glass and keeps its seed")
+
+	# Mid-round save: the drop is ordinary board state; the test hooks are never saved.
+	var other := Vector2i(5, 5)
+	_empty_cell(b, other)
+	b._geode_drop(other)
+	for x in range(Board.GRID_WIDTH):   # a Board.new() grid has no jelly layer yet
+		var jelly_col: Array = []
+		jelly_col.resize(Board.GRID_HEIGHT)
+		jelly_col.fill(0)
+		b.jelly_grid.append(jelly_col)
+	var data: Dictionary = b.serialize()
+	_check(not data.has("geode_chance") and not data.has("geode_kind"), "geode save: the test hooks are never written")
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	rb.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb.grid[c.x][c.y] as Tile).is_glass and rb.seeds.has(c) and rb.seeds.has(other),
+		"geode save: the glass candy and the seeds round-trip")
+	_check(rb.geode_chance_override < 0.0 and rb.geode_kind_override == "", "geode save: a real save leaves the hooks off")
+	rb.deserialize({"grid": [], "jelly": [], "geode_chance": 1.0, "geode_kind": "seed"})
+	_check(rb.geode_chance_override == 1.0 and rb.geode_kind_override == "seed", "geode: scenarios set the hooks through board_state")
+	_free_board_tiles(b)
+	_free_board_tiles(rb)
+	rb.free()
+
+	# The deadlock crumble turns stones into candy. That is not a break: no drop.
+	b.grid = _grid([])
+	b.seeds.clear()
+	b.geode_chance_override = 1.0
+	b.geode_kind_override = ""
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	b._crumble_all_stones()
+	_check(b.count_stones() == 0 and b.count_glass() == 0 and b.seeds.is_empty(), "geode: a deadlock crumble drops nothing")
+
+	# Blackout candy takes no effects, so a dropped glass candy is never that color.
+	b.geode_kind_override = "glass"
+	seed(120)
+	var clean: bool = true
+	for color in range(Board.NUM_TYPES):
+		RunData.blackout_color = color
+		for _i in range(40):
+			_empty_cell(b, c)
+			b._geode_drop(c)
+			var g: Tile = b.grid[c.x][c.y] as Tile
+			clean = clean and g != null and g.is_glass and g.type != color
+	_check(clean, "geode: a glass drop is never the Blackout color")
+	RunData.blackout_color = -1
+
+	# The real rolls: about 30% of breaks drop with one copy, both kinds happen.
+	b.geode_chance_override = -1.0
+	b.geode_kind_override = ""
+	seed(121)
+	var glass_n: int = 0
+	var seed_n: int = 0
+	for _i in range(1000):
+		_empty_cell(b, c)
+		b.seeds.clear()
+		b._geode_drop(c)
+		if b.grid[c.x][c.y] != null:
+			glass_n += 1
+		elif b.seeds.has(c):
+			seed_n += 1
+	_check(glass_n + seed_n > 240 and glass_n + seed_n < 360, "geode: one copy drops about 30% of the time", "%d drops" % (glass_n + seed_n))
+	_check(glass_n > 100 and seed_n > 100, "geode: glass and seeds are picked about evenly", "%d glass, %d seeds" % [glass_n, seed_n])
+
+	# Scenario runner keys exist and name the item.
+	for n in ["geode_glass_drop", "geode_seed_drop"]:
+		_check(Scenarios.by_name(n).get("items", []).has("geode"), "geode: scenario %s owns the item" % n)
+
+	_free_board_tiles(b)
+	b.free()
+
+
+# --- Gold Seam (#119): broken stones may pay gold ---------------------------------
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so
+# the gold_seam_* scenario covers it on the real board.
+func _test_gold_seam() -> void:
+	RunData.permanent_items = []
+	RunData.round_stats = {}
+	RunData.gold = 0
+
+	var item: Dictionary = Items.by_id("gold_seam")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "gold_seam"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"gold seam: an uncommon 45g permanent item, not a joker", str(item))
+	_check(RunData.GOLD_SEAM_CHANCE == 0.25 and RunData.GOLD_SEAM_GOLD == 2, "gold seam: 1 in 4 for 2 gold")
+
+	_check(not item.is_empty() and RunData.apply_purchase(item) and RunData.count_permanent("gold_seam") == 1, "gold seam: buying it adds a copy")
+	RunData.permanent_items = []
+	var b: Board = _stone_board()
+	b.stone_gold_chance_override = 1.0
+	b._stone_gold(3)
+	_check(RunData.gold == 0 and int(RunData._stats_cur().get("stone_gold", 0)) == 0, "gold seam: without the item nothing pays")
+
+	RunData.permanent_items = ["gold_seam"]
+	b._stone_gold(3)
+	_check(RunData.gold == 6 and int(RunData._stats_cur().get("stone_gold", 0)) == 6, "gold seam: a sure roll pays 2 gold per stone, counted")
+	RunData.permanent_items = ["gold_seam", "gold_seam"]
+	RunData.gold = 0
+	b._stone_gold(3)
+	_check(RunData.gold == 12, "gold seam: every copy rolls again, so copies stack")
+	RunData.gold = 0
+	b.stone_gold_chance_override = 0.0
+	b._stone_gold(5)
+	_check(RunData.gold == 0, "gold seam: a roll that misses pays nothing")
+	b._stone_gold(0)
+	_check(RunData.gold == 0, "gold seam: no stones, no roll")
+
+	# The pay site multiplies by the gold gain multiplier (Greed Token: x1.25 per copy).
+	RunData.permanent_items = ["gold_seam", "greed_token"]
+	b.stone_gold_chance_override = 1.0
+	b._stone_gold(2)
+	_check(RunData.gold == 5, "gold seam: the pay is multiplied by the gold gain multiplier", str(RunData.gold))
+	RunData.gold = 0
+	b._stone_gold(1)
+	_check(RunData.gold == 2, "gold seam: the multiplied pay rounds down (2 x 1.25 = 2)", str(RunData.gold))
+
+	# The real roll: about 1 in 4 per stone per copy.
+	RunData.permanent_items = ["gold_seam"]
+	RunData.gold = 0
+	b.stone_gold_chance_override = -1.0
+	seed(119)
+	for _i in range(1000):
+		b._stone_gold(1)
+	var hits: int = RunData.gold / RunData.GOLD_SEAM_GOLD
+	_check(hits > 200 and hits < 300, "gold seam: one copy pays on about 25% of stones", "%d hits" % hits)
+
+	# The deadlock crumble turns stones into candy. That is not a break: no roll.
+	b.grid = _grid([])
+	b.stone_gold_chance_override = 1.0
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	RunData.gold = 0
+	b._crumble_all_stones()
+	_check(RunData.gold == 0, "gold seam: a deadlock crumble pays nothing")
+
+	# Save: the test hook is never written, and scenarios set it through board_state.
+	for x in range(Board.GRID_WIDTH):   # a Board.new() grid has no jelly layer yet
+		var jelly_col: Array = []
+		jelly_col.resize(Board.GRID_HEIGHT)
+		jelly_col.fill(0)
+		b.jelly_grid.append(jelly_col)
+	_check(not b.serialize().has("stone_gold_chance"), "gold seam save: the test hook is never written")
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	rb.deserialize({"grid": [], "jelly": [], "stone_gold_chance": 1.0})
+	_check(rb.stone_gold_chance_override == 1.0, "gold seam: scenarios set the hook through board_state")
+	rb.deserialize({"grid": [], "jelly": []})
+	_check(rb.stone_gold_chance_override < 0.0, "gold seam save: a real save leaves the hook off")
+	_check(Scenarios.by_name("gold_seam_pay").get("items", []).has("gold_seam"), "gold seam: the scenario owns the item")
+	rb.free()
+
+	_free_board_tiles(b)
+	b.free()
+
+
+# --- Glass (#122) ------------------------------------------------------------
+
+func _all_neighbours_plain(c: Vector2i) -> bool:
+	return c.x >= 0 and c.x < 8 and c.y >= 0 and c.y < 8
+
+
+func _is_neighbour8(a: Vector2i, b: Vector2i) -> bool:
+	return a != b and absi(a.x - b.x) <= 1 and absi(a.y - b.y) <= 1
+
+
+func _test_glass() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	_test_glass_tile()
+	_test_glass_resolve()
+	_test_glass_board()
+	_test_glass_save()
+
+
+# The shell on a Tile: a candy still matches and swaps; anything that stops being a
+# plain candy drops the shell.
+func _test_glass_tile() -> void:
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	_check(not t.is_glass, "glass: tiles start without a shell")
+	t.set_glass(true)
+	_check(t.is_glass and not Board._is_unswappable(t), "glass: a glass candy can still be swapped")
+	var g: Array = _grid(["000"])
+	(g[1][0] as Tile).set_glass(true)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "glass: a glass candy matches like the candy inside")
+	var drops: Dictionary = {
+		"stone": func(x: Tile) -> void: x.set_stone(true, 1),
+		"bomb": func(x: Tile) -> void: x.set_bomb(true, 5),
+		"cotton candy": func(x: Tile) -> void: x.set_cotton_candy(true),
+		"super": func(x: Tile) -> void: x.mark_super("4", []),
+		"wildcard": func(x: Tile) -> void: x.set_wildcard(true),
+	}
+	for kind in drops.keys():
+		var d: Tile = Tile.new()
+		_tiles.append(d)
+		d.set_glass(true)
+		(drops[kind] as Callable).call(d)
+		_check(not d.is_glass, "glass: becoming a %s drops the shell" % kind)
+
+
+# The pure shard and chain resolver.
+func _test_glass_resolve() -> void:
+	_check(Glass.SHATTERS_PER_MOVE == 10 and Glass.SHARDS_MIN == 1 and Glass.SHARDS_MAX == 3 and Glass.SCORE_MULT == 2.0,
+		"glass: 10 shatters per move, 1 to 3 shards, x2 score")
+	var rolls_ok: bool = true
+	var seen_rolls: Dictionary = {}
+	seed(5)
+	for _i in range(200):
+		var n: int = Glass.roll_shards()
+		seen_rolls[n] = true
+		rolls_ok = rolls_ok and n >= 1 and n <= 3
+	_check(rolls_ok and seen_rolls.size() == 3, "glass: the shard roll covers 1, 2 and 3 and nothing else")
+	var never: Callable = func(_c: Vector2i) -> bool: return false
+	var three: Callable = func() -> int: return 3
+	var origin := Vector2i(3, 3)
+	var res: Dictionary = Glass.resolve([origin], _all_neighbours_plain, never, 10, three)
+	var ok: bool = res.shattered == [origin] and res.hits.size() == 3 and res.paths.size() == 3
+	var distinct: Dictionary = {}
+	for h in res.hits:
+		distinct[h] = true
+		ok = ok and _is_neighbour8(origin, h)
+	_check(ok and distinct.size() == 3, "glass: one shatter throws its shards at distinct neighbours", str(res))
+	# Diagonals are neighbours: over many seeds a shard reaches one.
+	var diagonal: bool = false
+	for sd in range(1, 21):
+		seed(sd)
+		for h in Glass.resolve([origin], _all_neighbours_plain, never, 10, three).hits:
+			diagonal = diagonal or (h.x != origin.x and h.y != origin.y)
+	_check(diagonal, "glass: shards reach diagonal neighbours")
+	_check(Glass.resolve([Vector2i(0, 0)], _all_neighbours_plain, never, 10, func() -> int: return 9).hits.size() == 3,
+		"glass: a corner shatter has only its 3 neighbours to hit")
+	var none: Dictionary = Glass.resolve([origin], never, never, 10, three)
+	_check(none.shattered == [origin] and none.hits.is_empty(), "glass: a shell with no target still shatters")
+	# Chains: every candy glass stops at the cap, whatever the seed.
+	var capped: bool = true
+	for sd in range(1, 31):
+		seed(sd)
+		var all_glass: Dictionary = Glass.resolve([origin], _all_neighbours_plain, _all_neighbours_plain, 10, three)
+		var shells: Dictionary = {origin: true}
+		for h in all_glass.hits:
+			shells[h] = true
+		# Every shell a shard breaks is one of the 10: none is broken past the cap.
+		capped = capped and all_glass.shattered.size() == 10 and shells.size() == 10
+	_check(capped, "glass: a chain stops at 10 shatters and no shard breaks an 11th shell")
+	var line: Array = []
+	for x in range(8):
+		line.append(Vector2i(x, 0))
+		line.append(Vector2i(x, 7))
+	var over: Dictionary = Glass.resolve(line, _all_neighbours_plain, _all_neighbours_plain, 10,
+		func() -> int: return 1)
+	var over_glass: int = 0
+	for h in over.hits:
+		if not line.has(h):
+			over_glass += 1
+	_check(over.shattered.size() == 10 and over.shattered == line.slice(0, 10) and over_glass == 0,
+		"glass: with more matched shells than the cap, only the first 10 throw shards and no new shell is targeted")
+	var spent: Dictionary = Glass.resolve([origin], _all_neighbours_plain, never, 0, three)
+	_check(spent.shattered.is_empty() and spent.hits.is_empty(), "glass: nothing is thrown once the cap is spent")
+
+
+# Board side on a Board.new() grid: placement, targets, the wave step, scoring.
+func _test_glass_board() -> void:
+	var b: Board = _stone_board()
+	(b.grid[0][0] as Tile).mark_super("4", [])
+	(b.grid[1][0] as Tile).set_bomb(true, 5)
+	(b.grid[2][0] as Tile).set_cotton_candy(true)
+	(b.grid[3][0] as Tile).set_wildcard(true)
+	b.spawn_stone(Vector2i(4, 0), 2)
+	_check(b.spawn_glass(Vector2i(4, 4)) and (b.grid[4][4] as Tile).is_glass, "glass: spawn_glass wraps a plain candy")
+	var refused: bool = true
+	for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0), Vector2i(4, 4), Vector2i(-1, 0)]:
+		refused = refused and not b.spawn_glass(c)
+	_check(refused and b.count_glass() == 1, "glass: spawn_glass refuses supers, bombs, cotton candy, wildcards, stones, glass and off board")
+	# Shard targets.
+	var blocked: Dictionary = {Vector2i(6, 6): true}
+	_check(b._is_shard_target(Vector2i(5, 5), blocked) and b._is_shard_target(Vector2i(4, 4), blocked)
+		and b._is_shard_target(Vector2i(4, 0), blocked) and b._is_shard_target(Vector2i(0, 0), blocked)
+		and b._is_shard_target(Vector2i(3, 0), blocked), "shard target: candy, glass, stone, super and wildcard")
+	_check(not b._is_shard_target(Vector2i(1, 0), blocked) and not b._is_shard_target(Vector2i(2, 0), blocked)
+		and not b._is_shard_target(Vector2i(6, 6), blocked) and not b._is_shard_target(Vector2i(8, 0), blocked),
+		"shard target: not a bomb, cotton candy, a popping cell or off board")
+	_check(not b._is_bolt_target(Vector2i(4, 4), {}), "glass: chain lightning skips a glass candy (Q41)")
+	# Blackout candy takes no effects.
+	RunData.blackout_color = (b.grid[5][2] as Tile).type
+	_check(not b.spawn_glass(Vector2i(5, 2)) and not b._is_shard_target(Vector2i(5, 2), {}),
+		"glass: Blackout candy takes no shell and is immune to shards above the zone")
+	(b.grid[4][4] as Tile).type = RunData.blackout_color
+	b.strip_blackout_effects()
+	_check(not (b.grid[4][4] as Tile).is_glass, "glass: a fresh Blackout round strips shells from the blacked-out color")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
+	# A deadlock shuffle re-rolls colors, never to Blackout (#385), so every shell stays.
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+			(b.grid[x][y] as Tile).set_glass(true)
+	_check(not BoardMatcher.has_valid_move(b.grid), "glass: the shuffle test board starts deadlocked")
+	RunData.blackout_color = 5
+	seed(122)
+	b._resolve_deadlock()
+	var blacked: int = 0
+	var shells: int = 0
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var shuffled: Tile = b.grid[x][y] as Tile
+			if shuffled.type == RunData.blackout_color:
+				blacked += 1
+			shells += 1 if shuffled.is_glass else 0
+	_check(blacked == 0 and shells == 64, "glass: a deadlock shuffle keeps every shell and makes no Blackout candy",
+		"%d blacked, %d shells" % [blacked, shells])
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
+	# x2 per tile, stacking with Sweet Spot.
+	b.grid = _grid([])
+	var plain: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	b.spawn_glass(Vector2i(0, 0))
+	_check(plain == 10 and b._score_wave([Vector2i(0, 0)], _lightning_wave()) == 20, "glass: a glass candy scores x2")
+	_check(b._score_wave([Vector2i(0, 0), Vector2i(1, 0)], _lightning_wave()) == 30, "glass: only the glass tile is doubled")
+	_free_board_tiles(b)
+
+	# The wave step: a matched shell throws shards into extra_destroys.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(3, 3))
+	var matches: Array = [Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 3)]
+	var wave: Dictionary = _lightning_wave()
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	RunData.round_stats = {}
+	seed(3)
+	var hits: Array = b._shatter_glass(matches, wave)
+	var ok: bool = hits.size() >= 1 and hits.size() <= 3
+	for h in hits:
+		ok = ok and wave.extra_destroys.has(h) and not matches.has(h) and _is_neighbour8(Vector2i(3, 3), h)
+	_check(ok and wave.extra_destroys.size() == hits.size(), "glass wave: shard pops join extra_destroys and skip matched cells", str(hits))
+	_check(b._glass_budget == 9 and int(RunData._stats_cur().get("shatters", 0)) == 1
+		and int(RunData._stats_cur().get("shard_pops", 0)) == hits.size(), "glass wave: spends one of the 10 and counts the stats")
+	_check(wave.get("shard_paths", []).size() == hits.size(), "glass wave: records one path per shard for the overlay")
+	_check(b._shatter_glass(matches, wave).is_empty() and b._glass_budget == 9, "glass wave: a shell shatters once")
+	_free_board_tiles(b)
+	# A recolor can turn a glass candy into Blackout candy: the shell goes.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(1, 1))
+	b.spawn_glass(Vector2i(2, 2))
+	(b.grid[1][1] as Tile).set_type(0)
+	RunData.blackout_color = 0
+	b._strip_blackout_glass()
+	_check(not (b.grid[1][1] as Tile).is_glass and (b.grid[2][2] as Tile).is_glass,
+		"glass: a candy recolored to the Blackout color loses its shell")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+	# A blast or super clear breaks a shell; an unscored (Void) destroy throws nothing.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(1, 1))
+	b.spawn_glass(Vector2i(6, 6))
+	wave = _lightning_wave()
+	wave.extra_destroys[Vector2i(1, 1)] = true
+	wave.void_destroys[Vector2i(6, 6)] = true
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	b._shatter_glass([], wave)
+	_check(b._glass_budget == 9 and wave.shattered.has(Vector2i(1, 1)) and not wave.shattered.has(Vector2i(6, 6)),
+		"glass wave: a blasted shell shatters, a Voided one does not")
+	_free_board_tiles(b)
+	# A shard on a stone is one hit; shard cells peel jelly like matched ones.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(0, 0))
+	for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		b.spawn_stone(c, 3)
+	wave = _lightning_wave()
+	b._glass_budget = Glass.SHATTERS_PER_MOVE
+	var shard_pops_before: int = int(RunData._stats_cur().get("shard_pops", 0))
+	hits = b._shatter_glass([Vector2i(0, 0)], wave)
+	_check(int(RunData._stats_cur().get("shard_pops", 0)) == shard_pops_before, "glass wave: a shard on a stone is not counted as a shard pop")
+	var cells: Array = hits.duplicate()
+	var direct: Array = b._extract_stones(cells)
+	_check(cells.is_empty() and direct.size() == hits.size(), "glass wave: a shard on a stone is a hit, not a pop")
+	b._hit_stone_cells([Vector2i(0, 0)], direct)
+	_check((b.grid[1][0] as Tile).stone_hp == 2, "glass wave: shatter plus shard is still one hit per stone per wave")
+	_check(b._layer_cells(hits, wave) == hits, "glass wave: shard cells peel jelly, water seeds and clear cotton candy")
+	_free_board_tiles(b)
+
+	# Consumables: shells among the destroyed cells shatter; a fresh budget per use; supers are left alone.
+	b.grid = _grid([])
+	b.spawn_glass(Vector2i(3, 3))
+	for d in Lightning.DIRS8:
+		(b.grid[3 + d.x][3 + d.y] as Tile).mark_super("4", [])
+	(b.grid[4][4] as Tile).clear_super()
+	b._glass_budget = 0
+	var used: Dictionary = b._shatter_for_consumable([Vector2i(3, 3)])
+	_check(used.cells == [Vector2i(3, 3), Vector2i(4, 4)] and used.stones.is_empty() and b._glass_budget == 9,
+		"glass consumable: starts a fresh 10 and shards skip supers it could not set off", str(used))
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	used = b._shatter_for_consumable([Vector2i(3, 3)])
+	_check(used.cells == [Vector2i(3, 3)], "glass consumable: no shell, no shards")
+	_free_board_tiles(b)
+	b.free()
+
+
+# The shell survives the mid-round save; old saves load as plain candy.
+func _test_glass_save() -> void:
+	var rb: Board = Board.new()
+	rb.grid = _empty_board_grid()
+	var cols: Array = []
+	for _x in range(Board.GRID_WIDTH):
+		var col: Array = []
+		for _y in range(Board.GRID_HEIGHT):
+			col.append(null)
+		cols.append(col)
+	cols[0][0] = {"t": 1}
+	cols[0][1] = {"t": 2, "gl": true, "ch": true, "sh": true}
+	rb.deserialize({"grid": cols, "jelly": []})
+	_check((rb.grid[0][1] as Tile).is_glass and (rb.grid[0][1] as Tile).is_charged and (rb.grid[0][1] as Tile).is_shiny
+		and not (rb.grid[0][0] as Tile).is_glass, "glass save: the shell loads with the candy; a save without the key has none")
+	var data: Dictionary = rb.serialize()
+	_check(data.grid[0][1].get("gl", false) == true and not data.grid[0][0].has("gl"), "glass save: gl is written only for glass candies")
+	var rb2: Board = Board.new()
+	rb2.grid = _empty_board_grid()
+	rb2.deserialize(JSON.parse_string(JSON.stringify(data)))
+	_check((rb2.grid[0][1] as Tile).is_glass and (rb2.grid[0][1] as Tile).type == 2 and not (rb2.grid[0][0] as Tile).is_glass,
+		"glass save: round-trips through JSON")
+	# Scenario boards place shells with the `glass` key.
+	var sd: Dictionary = Scenarios.board_data({"glass": [Vector2i(2, 3)]})
+	_check(sd.grid[2][3].get("gl", false) == true and not sd.grid[0][0].has("gl"), "glass: the scenario `glass` key places shells")
+	_free_board_tiles(rb)
+	_free_board_tiles(rb2)
+	rb.free()
+	rb2.free()
+
+
+# --- Shard Seeker (#125): shards prefer glass, each copy adds a shard ----------------
+func _test_shard_seeker() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+
+	var item: Dictionary = Items.by_id("shard_seeker")
+	_check(item.get("category", "") == "permanent" and item.get("effect", "") == "shard_seeker"
+		and item.get("rarity", "") == "uncommon" and int(item.get("cost", 0)) == 45,
+		"shard seeker: an uncommon 45g permanent item", str(item))
+
+	# Pure core: extra shards come on top of the roll, and may pass SHARDS_MAX.
+	var origin := Vector2i(3, 3)
+	var never: Callable = func(_c: Vector2i) -> bool: return false
+	var one: Callable = func() -> int: return 1
+	var three: Callable = func() -> int: return 3
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, one, 2).hits.size() == 3,
+		"shard seeker: 2 extra shards turn a 1-shard roll into 3 hits")
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, three, 2).hits.size() == 5,
+		"shard seeker: extra shards pass the usual maximum of 3")
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, three, 0).hits.size() == 3
+		and Glass.resolve([origin], _all_neighbours_plain, never, 10, three, -4).hits.size() == 3,
+		"shard seeker: no extra shards without copies, and a negative count adds none")
+	_check(Glass.resolve([Vector2i(0, 0)], _all_neighbours_plain, never, 10, three, 5).hits.size() == 3,
+		"shard seeker: extra shards still need distinct cells (a corner has 3 neighbours)")
+
+	# Glass preference: with one glass neighbour a single shard always finds it.
+	var glass_cell := Vector2i(4, 4)
+	var is_glass: Callable = func(c: Vector2i) -> bool: return c == glass_cell
+	var found: bool = true
+	var plain_misses: bool = false
+	for sd in range(1, 31):
+		seed(sd)
+		var seeking: Dictionary = Glass.resolve([origin], _all_neighbours_plain, is_glass, 10, one, 0, true)
+		found = found and seeking.hits.has(glass_cell)
+		seed(sd)
+		plain_misses = plain_misses or not Glass.resolve([origin], _all_neighbours_plain, is_glass, 10, one).hits.has(glass_cell)
+	_check(found, "shard seeker: a shard always picks the neighbouring glass first")
+	_check(plain_misses, "shard seeker: without the item the same shard is random and misses the glass")
+	# No glass neighbour (or the cap is spent so glass is no target): any target.
+	_check(Glass.resolve([origin], _all_neighbours_plain, never, 10, one, 0, true).hits.size() == 1,
+		"shard seeker: with no glass around a shard hits any target")
+	# The 10 shatters per move cap holds with extra shards and the preference: every
+	# cell is glass, the budget is small, and nothing past it breaks.
+	var capped: bool = true
+	for sd in range(1, 21):
+		seed(sd)
+		var all_glass: Dictionary = Glass.resolve([origin], _all_neighbours_plain, _all_neighbours_plain, 3, three, 2, true)
+		var broken: Dictionary = {origin: true}
+		for h in all_glass.hits:
+			broken[h] = true
+		var glass_hits: int = all_glass.hits.size()
+		capped = capped and all_glass.shattered.size() == 3 and glass_hits >= 2
+		# Once the budget is spent a shard may only hit a cell that is not glass: with
+		# every cell glass, hits are exactly the shells that were broken (budget 3, so 2
+		# beyond the origin) and nothing more.
+		capped = capped and glass_hits == 2 and broken.size() == 3
+	_check(capped, "shard seeker: extra shards and the preference still stop at the shatter cap")
+	var wide: Dictionary = Glass.resolve([origin], _all_neighbours_plain,
+		func(c: Vector2i) -> bool: return c.x == 4 and c.y == 4, 1, three, 2, true)
+	_check(wide.shattered == [origin] and not wide.hits.has(Vector2i(4, 4)) and wide.hits.size() == 5,
+		"shard seeker: with the cap spent shards skip glass and hit other cells")
+
+	# Board wiring: the item's copies feed _shatter_glass.
+	var b: Board = _stone_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if (b.grid[x][y] as Tile).is_glass:
+				(b.grid[x][y] as Tile).set_glass(false)
+	b.spawn_glass(Vector2i(3, 3))
+	b.spawn_glass(Vector2i(4, 4))
+	var board_ok: bool = true
+	for sd in range(1, 11):
+		seed(sd)
+		RunData.permanent_items = ["shard_seeker"]
+		var wave: Dictionary = _lightning_wave()
+		b._glass_budget = Glass.SHATTERS_PER_MOVE
+		var hits: Array = b._shatter_glass([Vector2i(3, 3)], wave)
+		# The shell next door breaks; the first shatter threw 2 to 4 shards (roll + 1).
+		board_ok = board_ok and hits.has(Vector2i(4, 4)) and b._glass_budget == 8
+		for c in [Vector2i(3, 3), Vector2i(4, 4)]:
+			if not (b.grid[c.x][c.y] as Tile).is_glass:
+				b.spawn_glass(c)
+	_check(board_ok, "shard seeker: on the board a shard from an owned item breaks the neighbouring shell")
+	# Each copy adds a shard: a lone shell next to plain candies throws 1 + copies at least.
+	var min_hits: Array = []
+	for copies in [0, 1, 2]:
+		RunData.permanent_items = []
+		for _i in range(copies):
+			RunData.permanent_items.append("shard_seeker")
+		var least: int = 99
+		for sd in range(1, 21):
+			seed(sd)
+			(b.grid[4][4] as Tile).set_glass(false)
+			var lone: Dictionary = _lightning_wave()
+			b._glass_budget = Glass.SHATTERS_PER_MOVE
+			least = mini(least, b._shatter_glass([Vector2i(3, 3)], lone).size())
+		min_hits.append(least)
+	_check(min_hits == [1, 2, 3], "shard seeker: each copy adds one shard to a shatter", str(min_hits))
+	_free_board_tiles(b)
+
+
+# --- Quarry (#118): broken stones permanently raise every scored tile -------------
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so the
+# quarry_break scenario covers it on the real board.
+func _test_quarry() -> void:
+	RunData.round_stats = {"cur": RunData.stats_new(), "hist": []}
+	RunData.joker_slots = []
+	RunData.quarry_stones = 0
+
+	var j: Dictionary = Jokers.by_id("quarry")
+	_check(not j.is_empty() and j.name == "Quarry" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65,
+		"quarry: an uncommon 65g passive joker", str(j))
+	var ascii_ok: bool = true
+	for i in range(String(j.description).length()):
+		if String(j.description).unicode_at(i) > 0xFF:
+			ascii_ok = false
+	_check(ascii_ok and String(j.description).contains("no cap"), "quarry: web-safe description naming the no cap rule")
+	_check(RunData.SAVED_FIELDS.has("quarry_stones"), "quarry: the counter is a saved field")
+	_check(RunData.stats_new().has("quarry_stones"), "quarry: stat key")
+	_check(RunData.QUARRY_POINTS_PER_STONE == 1, "quarry: 1 point per stone (settled D50)")
+
+	# The pure formula: per stone, per copy, no cap.
+	_check(RunData.quarry_bonus(0, 1) == 0 and RunData.quarry_bonus(5, 0) == 0, "quarry bonus: nothing without stones or copies")
+	_check(RunData.quarry_bonus(5, 1) == 5 and RunData.quarry_bonus(5, 2) == 10, "quarry bonus: 1 per stone per copy")
+	_check(RunData.quarry_bonus(100000, 1) == 100000, "quarry bonus: no cap")
+
+	# Counting: only while owned, only real breaks, one count per stone whatever the copies.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b._quarry_count(3)
+	_check(RunData.quarry_stones == 0, "quarry: stones broken without the joker are not counted")
+	RunData.joker_slots = ["quarry"]
+	b._quarry_count(3)
+	_check(RunData.quarry_stones == 3 and int(RunData.round_stats["cur"].get("quarry_stones", 0)) == 3, "quarry: each broken stone is counted, and in the round stat")
+	b._quarry_count(0)
+	_check(RunData.quarry_stones == 3, "quarry: no stones, no change")
+	RunData.joker_slots = ["mirror", "quarry"]
+	_check(RunData.count_joker_copies("quarry") == 2, "quarry: a Mirror counts as a second copy")
+	b._quarry_count(1)
+	_check(RunData.quarry_stones == 4, "quarry: a stone counts once however many copies")
+	# The deadlock crumble turns stones into candy. That is not a break: nothing counts.
+	RunData.quarry_stones = 0
+	b.spawn_stone(Vector2i(2, 2), 1)
+	b.spawn_stone(Vector2i(6, 1), 3)
+	b._crumble_all_stones()
+	_check(RunData.quarry_stones == 0, "quarry: a deadlock crumble counts nothing")
+	_free_board_tiles(b)
+
+	# Scoring: every scored tile is worth 10 + stones x copies before the multipliers.
+	b.grid = _grid([])
+	RunData.joker_slots = []
+	RunData.quarry_stones = 7
+	_check(BoardScorer.tile_base_points() == 10, "quarry scoring: without the joker the base stays 10")
+	var plain: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(plain == 10, "quarry scoring: stones counted but no joker owned scores 10 (got %d)" % plain)
+	RunData.joker_slots = ["quarry"]
+	_check(BoardScorer.tile_base_points() == 17, "quarry scoring: 7 stones, one copy = 17 base points")
+	var one: int = b._score_wave([Vector2i(0, 0)], _lightning_wave())
+	_check(one == 17, "quarry scoring: a scored tile is worth 17 (got %d)" % one)
+	var two_tiles: int = b._score_wave([Vector2i(0, 0), Vector2i(1, 0)], _lightning_wave())
+	_check(two_tiles == 34, "quarry scoring: every scored tile gets it (got %d)" % two_tiles)
+	RunData.joker_slots = ["mirror", "quarry"]
+	_check(BoardScorer.tile_base_points() == 24, "quarry scoring: two copies make each stone worth 2 (10 + 14)")
+	RunData.quarry_stones = 100000
+	RunData.joker_slots = ["quarry"]
+	_check(BoardScorer.tile_base_points() == 100010, "quarry scoring: no cap")
+	_free_board_tiles(b)
+	b.free()
+
+	# A new run starts at 0. The save/load round trip is covered by the generic
+	# test over every RunData field.
+	RunData.quarry_stones = 42
+	RunData.start_new_run()
+	_check(RunData.quarry_stones == 0, "quarry: a new run resets the counter")
+	_check(Scenarios.by_name("quarry_break").get("jokers", []).has("quarry"), "quarry: the scenario owns the joker")
+
+
+# --- Hover texts wrap (#396) ---------------------------------------------------
+
+func _test_tooltip_wrap() -> void:
+	var font: Font = ThemeDB.fallback_font
+	var long: String = "Each match has a chance to also explode a 3x3 around one of its tiles."
+	var lines: PackedStringArray = AeroTheme.wrap_text("Blast\r\n" + long + "\nOwned: 0", font, 16, 200.0).split("\n")
+	var widest: float = 0.0
+	for line in lines:
+		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+	_check(widest <= 200.0 and lines.size() > 4, "tooltip: no line is wider than the limit", str(lines))
+	_check(lines[0] == "Blast" and lines[-1] == "Owned: 0" and " ".join(lines.slice(1, -1)) == long, "tooltip: wrapping keeps every word and its own line breaks", str(lines))
+	_check(AeroTheme.wrap_text("", font, 16, 200.0) == "" and AeroTheme.wrap_text("Unbreakableunbreakable", font, 16, 20.0) == "Unbreakableunbreakable", "tooltip: empty text and one long word stay as they are")
+
+
+# --- A shuffle never leaves a finished match on the board (#382) ---------------
+
+# A Board that counts how often it works out the Spawn Tilt weights (#466).
+class CountingBoard extends Board:
+	var weighings: int = 0
+
+	func _spawn_weights() -> Array:
+		weighings += 1
+		return super()
+
+
+# A board with no valid move and no match (2x2 squares included).
+func _dead_board(b: Board = Board.new()) -> Board:
+	b.grid = _grid([])
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(b.grid[x][y] as Tile).type = x % 2 + 2 * (y % 2)
+	return b
+
+
+func _test_shuffle_no_ready_match() -> void:
+	var saved_items: Array = RunData.permanent_items.duplicate()
+	RunData.win_condition_type = RunData.WIN_SCORE
+	for case in ["plain", "blackout", "tilt", "heavy tilt", "blockers", "walled", "seed", "seed supers", "seed walled super", "seed walled blackout", "cotton start", "reshuffle", "reshuffle blackout"]:
+		RunData.joker_slots = []
+		RunData.blackout_color = 5 if case.contains("blackout") else -1
+		RunData.permanent_items.assign(saved_items)
+		for n in range({"tilt": 40, "heavy tilt": 1000}.get(case, 0)):
+			RunData.permanent_items.append("tilt_circle")
+		var ready_left: int = 0
+		var stuck: int = 0
+		var moved: int = 0
+		var blacked: int = 0
+		var circles: int = 0
+		var weighings: int = 0
+		for i in range(40):
+			var b: CountingBoard = _dead_board(CountingBoard.new())
+			if case == "blockers":   # a walled-in super, a stone, a bomb and cotton candy
+				(b.grid[0][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+				for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(5, 5)]:
+					(b.grid[c.x][c.y] as Tile).set_stone(true, 2)
+				(b.grid[3][4] as Tile).set_cotton_candy(true)
+				(b.grid[6][2] as Tile).set_bomb(5)
+			if case == "seed supers":   # on the first two seed windows and in the open
+				for c in [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 4)]:
+					(b.grid[c.x][c.y] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			if case.contains("walled"):   # stones leave one window ("walled": every re-roll fails, so it is seeded)
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
+							(b.grid[x][y] as Tile).set_stone(true, 2)
+			if case == "seed walled super":
+				(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+			seed(1000 + i)
+			match case:
+				"seed", "seed supers":
+					for x in range(Board.GRID_WIDTH):
+						for y in range(Board.GRID_HEIGHT):
+							(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
+					b._seed_or_crumble()
+				"seed walled blackout":
+					b._seed_or_crumble()
+				"cotton start":
+					RunData.win_condition_type = RunData.WIN_COTTON_CANDY
+					RunData.set_win_target(RunData.WIN_COTTON_CANDY, 6)
+					b.spawn_cotton_candy_tiles()
+					RunData.win_condition_type = RunData.WIN_SCORE
+				"reshuffle", "reshuffle blackout":
+					BoardConsumables.new(b)._reshuffle_types()
+				_:
+					if i == 0:
+						_check(not BoardMatcher.has_valid_move(b.grid), "shuffle (%s): the test board starts with no move" % case)
+					b._resolve_deadlock()
+			ready_left += 0 if BoardMatcher.find_all_matches(b.grid).is_empty() else 1
+			stuck += 0 if BoardMatcher.has_valid_move(b.grid) else 1
+			if case == "blockers":
+				var kept: bool = (b.grid[0][0] as Tile).is_super and (b.grid[5][5] as Tile).stone_hp == 2 and (b.grid[3][4] as Tile).is_cotton_candy and (b.grid[6][2] as Tile).is_bomb
+				moved += 0 if kept else 1
+			weighings += b.weighings
+			for x in range(Board.GRID_WIDTH):
+				for y in range(Board.GRID_HEIGHT):
+					blacked += 1 if (b.grid[x][y] as Tile).type == RunData.blackout_color else 0
+					circles += 1 if (b.grid[x][y] as Tile).type == 0 else 0
+			_free_board_tiles(b)
+			b.free()
+		if case.contains("blackout"):
+			_check(blacked == 0, "shuffle (%s): never the Blackout color (#385)" % case, "%d candies" % blacked)
+		if case == "tilt":   # 40 copies: weight 3 of 8, against 1 of 6 without
+			_check(circles > 40 * 64 * 0.25, "shuffle (tilt): Spawn Tilt counts (#385)", "%d of %d are circles" % [circles, 40 * 64])
+		_check(weighings == 40, "shuffle (%s): the candy weights are worked out once per shuffle (#466)" % case, "%d times for 40" % weighings)
+		_check(ready_left == 0, "shuffle (%s): no ready match is left" % case, "%d of 40 boards" % ready_left)
+		_check(stuck == 0, "shuffle (%s): there is a valid move" % case, "%d of 40 boards" % stuck)
+		if case == "blockers":
+			_check(moved == 0, "shuffle (%s): special candies stay as they were" % case)
+
+
+# Weights handed down are rolled against as they are, not counted again (#466).
+func _test_shuffle_weights_passed_down() -> void:
+	RunData.permanent_items = []
+	RunData.blackout_color = -1
+	var b: CountingBoard = CountingBoard.new()
+	var other: int = 0
+	for i in range(40):
+		other += 0 if b._shuffle_type([0.0, 0.0, 1.5, 0.0, 0.0, 0.0]) == 2 else 1
+	_check(other == 0 and b.weighings == 0, "shuffle: the weights handed down are the ones rolled (#466)",
+		"%d other colors, counted %d times" % [other, b.weighings])
+	b.free()
+
+
+# The boards a fixed seed shuffles to, and the next random number after, recorded
+# from the shuffle that worked the weights out for every candy (#466): the same
+# rolls, in the same order.
+func _test_shuffle_same_rolls() -> void:
+	var tilted: Array = []
+	for pair in [["tilt_circle", 3], ["tilt_diamond", 7], ["tilt_square", 1], ["tilt_star", 11], ["tilt_triangle", 2]]:
+		for n in range(pair[1]):
+			tilted.append(pair[0])
+	for row in [
+		["plain", [], -1, "15225151/23200305/31401532/10412133/04155014/20523231/51431102/02252235", 1719873245],
+		["deadlock", tilted, -1, "23404413/30414042/04012031/05350143/53002253/02104424/23524013/00245321", 1601378581],
+		["deadlock", tilted, 5, "23412033/30410143/12034224/44214413/00442021/42030334/23134123/40320410", 2273851271],
+		["reshuffle", tilted, 5, "23412033/30410143/12034224/44214413/00442021/42030334/23134123/40320410", 2273851271],
+		["seed", tilted, 5, "44325151/23400305/31001532/10010023/04155214/20520131/51430402/04034235", 4269536192],
+		["walled", tilted, 5, "10134043/14023424/31131133/02213422/03420103/34313341/04130331/00402443", 1185364630],
+	]:
+		RunData.joker_slots = []
+		RunData.permanent_items = row[1].duplicate()
+		RunData.blackout_color = row[2]
+		RunData.win_condition_type = RunData.WIN_SCORE
+		var b: Board = _dead_board()
+		if row[0] == "walled":
+			for x in range(Board.GRID_WIDTH):
+				for y in range(Board.GRID_HEIGHT):
+					if not Vector2i(x, y) in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1)]:
+						(b.grid[x][y] as Tile).set_stone(true, 2)
+			(b.grid[2][0] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
+		seed(1007)
+		match row[0]:
+			"reshuffle":
+				BoardConsumables.new(b)._reshuffle_types()
+			"seed":
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						(b.grid[x][y] as Tile).type = randi() % Board.NUM_TYPES
+				b._seed_or_crumble()
+			_:
+				b._resolve_deadlock()
+		var next: int = randi()
+		var got: PackedStringArray = []
+		for y in range(Board.GRID_HEIGHT):
+			var line: String = ""
+			for x in range(Board.GRID_WIDTH):
+				line += str((b.grid[x][y] as Tile).type)
+			got.append(line)
+		_check("/".join(got) == row[3] and next == row[4], "shuffle: %s, %d tilt copies, blackout %d: seed 1007 rolls the same board" % [row[0], row[1].size(), row[2]],
+			"%s next %d" % ["/".join(got), next])
+		_free_board_tiles(b)
+		b.free()
+	randomize()
+
+
+# Devotion (#137): candies of a copy's printed color score x1.25, every other color x0.9.
+# Expected scores are worked by hand: a candy is worth 10 before the multiplier.
+func _test_devotion() -> void:
+	RunData.permanent_items.clear()
+	RunData.sugar_rush_charges = 0
+	RunData.polished_joker_id = ""
+	RunData.blackout_color = -1
+
+	var j: Dictionary = Jokers.by_id("devotion")
+	_check(not j.is_empty() and j.name == "Devotion" and j.category == "passive" and j.rarity == "uncommon" and int(j.cost) == 65, "devotion: catalog entry (passive, uncommon, 65g)")
+	var desc: String = str(j.get("description", ""))
+	var ascii_ok: bool = true
+	for ch in desc:
+		if ch.unicode_at(0) > 126:
+			ascii_ok = false
+	_check(ascii_ok and desc.contains("printed color") and desc.contains("x1.25") and desc.contains("x0.9") and desc.contains("Each copy"), "devotion: ASCII description with both multipliers", desc)
+
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [2], -1), 1.25), "devotion: its color x1.25")
+	_check(is_equal_approx(BoardScorer.devotion_mult(3, [2], -1), 0.9), "devotion: another color x0.9")
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [], -1), 1.0), "devotion: no copies, no change")
+	_check(is_equal_approx(BoardScorer.devotion_mult(-1, [2, 3], -1), 1.0), "devotion: no resolved color is neutral")
+	_check(is_equal_approx(BoardScorer.devotion_mult(2, [-1], -1), 1.0), "devotion: a copy without a color does nothing")
+
+	# Through _score_wave, on the top row (outside Sweet Spot's inner 4x4): four color-0 candies.
+	var b: Board = Board.new()
+	b.grid = _grid(["0000"])
+	var row: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]
+	RunData.joker_slots = []
+	RunData.joker_colors = []
+	_devotion_case(b, row, 40, "no joker scores 40")
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	_devotion_case(b, row, 50, "on color: 40 x 1.25")
+	RunData.joker_colors = [1]
+	_devotion_case(b, row, 36, "off color: 40 x 0.9")
+	RunData.joker_slots = ["devotion", "devotion"]
+	RunData.joker_colors = [0, 1]
+	_devotion_case(b, row, 45, "two copies of two colors: 40 x 1.25 x 0.9")
+	RunData.joker_slots = ["mirror", "devotion"]
+	RunData.joker_colors = [3, 0]
+	_devotion_case(b, row, 62, "Mirror is a second copy in Devotion's color: 40 x 1.25 x 1.25")
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	RunData.polished_joker_id = "devotion"
+	_devotion_case(b, row, 62, "Polish is a second copy: 40 x 1.25 x 1.25")
+	RunData.polished_joker_id = ""
+
+	# Flat bonus points are not multiplied.
+	var bonus_wave: Dictionary = _cascade_wave()
+	bonus_wave.bonus_chips = 100
+	var with_bonus: int = b._score_wave(row, bonus_wave)
+	_check(with_bonus == 150, "devotion: flat bonus points are unchanged", "got %d" % with_bonus)
+
+	# Item pops and the Blackout sweep build their own waves: not matches, no change.
+	var item_score: int = b._score_wave(row, _lightning_wave())
+	_check(item_score == 40, "devotion: a wave outside the cascade takes neither bonus nor penalty", "got %d" % item_score)
+
+	# Stacks with the candy's own multipliers.
+	(b.grid[0][0] as Tile).is_glass = true
+	_devotion_case(b, [Vector2i(0, 0)], 25, "glass x2 and Devotion x1.25 stack")
+	(b.grid[0][0] as Tile).is_glass = false
+
+	# Blackout: a copy printed in that color does nothing, the other copy still works.
+	for x in range(4):
+		(b.grid[x][0] as Tile).type = 1
+	RunData.blackout_color = 0
+	_devotion_case(b, row, 40, "Blackout-colored copy: no penalty on other colors")
+	RunData.joker_slots = ["devotion", "devotion"]
+	RunData.joker_colors = [0, 1]
+	_devotion_case(b, row, 50, "Blackout: only the other copy counts")
+	RunData.blackout_color = -1
+
+	# Wildcards: a grouped one follows its group's color, an ungrouped one is neutral.
+	for x in range(4):
+		(b.grid[x][0] as Tile).is_wildcard = true
+	RunData.joker_slots = ["devotion"]
+	RunData.joker_colors = [0]
+	_devotion_case(b, row, 40, "ungrouped wildcards are neutral")
+	var grouped: Dictionary = {}
+	for c in row:
+		grouped[c] = 0
+	var on_group: int = b._score_wave(row, _cascade_wave(), grouped)
+	for c in row:
+		grouped[c] = 2
+	var off_group: int = b._score_wave(row, _cascade_wave(), grouped)
+	_check(on_group == 50 and off_group == 36, "devotion: grouped wildcards follow the group color", "got %d and %d" % [on_group, off_group])
+
+	_free_board_tiles(b)
+	b.free()
+
+
+# A wave as _resolve_cascade builds it, as far as _score_wave reads it.
+func _cascade_wave() -> Dictionary:
+	var wave: Dictionary = _lightning_wave()
+	wave["from_cascade"] = true
+	return wave
+
+
+func _devotion_case(b: Board, cells: Array, want: int, label: String) -> void:
+	var got: int = b._score_wave(cells, _cascade_wave())
+	_check(got == want, "devotion: " + label, "got %d, want %d" % [got, want])

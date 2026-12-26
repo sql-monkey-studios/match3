@@ -29,6 +29,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 	layer.add_child(catcher)
 
 	var panel := Panel.new()
+	panel.theme_type_variation = "SheetPanel"
 	panel.size = Vector2(PANEL_W, PANEL_H)
 	# Center on the 1280×800 viewport.
 	panel.position = Vector2((1280 - PANEL_W) * 0.5, (800 - PANEL_H) * 0.5)
@@ -36,6 +37,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 	layer.add_child(panel)
 
 	var header := Label.new()
+	header.theme_type_variation = "HudValue"
 	header.text = title
 	header.add_theme_font_size_override("font_size", 16)
 	header.position = Vector2(12, 8)
@@ -50,7 +52,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 		card.position = Vector2(pad + i * (CARD_W + spacing), 40)
 		card.mouse_filter = Control.MOUSE_FILTER_STOP
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.10, 0.10, 0.14)
+		sb.bg_color = Color(AeroTheme.color("well_bottom"), 1.0)
 		sb.border_width_left = 2
 		sb.border_width_right = 2
 		sb.border_width_top = 2
@@ -71,7 +73,7 @@ static func show_modal(parent: Node, on_pick: Callable, on_cancel: Callable = Ca
 
 		# Hover: brighten border.
 		card.mouse_entered.connect(func() -> void:
-			sb.border_color = Color.WHITE
+			sb.border_color = AeroTheme.color("well_hover")
 			sb.border_width_left = 3
 			sb.border_width_right = 3
 			sb.border_width_top = 3

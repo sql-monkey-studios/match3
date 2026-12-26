@@ -24,6 +24,8 @@ config/icon="res://icon.svg"
 RunData="*res://scripts/RunData.gd"
 FeedbackOverlay="*res://scripts/FeedbackOverlay.gd"
 Music="*res://scripts/Music.gd"
+Sfx="*res://scripts/Sfx.gd"
+AeroTheme="*res://scripts/AeroTheme.gd"
 
 [display]
 
@@ -33,8 +35,13 @@ window/size/window_width_override=1280
 window/size/window_height_override=800
 window/stretch/mode="canvas_items"
 
+[gui]
+
+theme/custom="res://assets/theme/aero_theme.tres"
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.12, 0.13, 0.18, 1)

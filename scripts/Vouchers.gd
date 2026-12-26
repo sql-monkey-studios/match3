@@ -36,7 +36,6 @@ const VOUCHER_NEGATIVE_MIRROR:   String = "negative_mirror"
 const VOUCHER_GENEROUS_PENSION:  String = "generous_pension"
 const VOUCHER_PAWN_SHOP:         String = "pawn_shop"
 const VOUCHER_BRANCHING_PATH:    String = "branching_path"
-const VOUCHER_STEADY_HAND:       String = "steady_hand"
 const VOUCHER_MODEST_GOALS:      String = "modest_goals"
 const VOUCHER_CASCADE_BOOST:     String = "cascade_boost"
 const VOUCHER_SHAPE_LIBRARY:     String = "shape_library"
@@ -93,7 +92,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_RAISED_INTEREST_CAP,
 		"name": "Raised Interest Cap",
-		"description": "Gold interest cap raised from 50g to 100g per round.",
+		"description": "Gold interest cap raised from 50" + CoinGlyph.CHAR + " to 100" + CoinGlyph.CHAR + " per round.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_RAISED_INTEREST_CAP,
@@ -130,7 +129,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_GENEROUS_PENSION,
 		"name": "Generous Pension",
-		"description": "Each leftover swap at round end pays +2 bonus gold.",
+		"description": "Each leftover swap at round end pays +2" + CoinGlyph.CHAR + " bonus.",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_GENEROUS_PENSION,
@@ -152,15 +151,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_BRANCHING_PATH,
-		"is_voucher": true,
-	})
-	list.append({
-		"id": VOUCHER_STEADY_HAND,
-		"name": "Steady Hand",
-		"description": "Win condition targets no longer scale up the more you pick the same type.",
-		"cost": 175,
-		"category": "voucher",
-		"effect": VOUCHER_STEADY_HAND,
 		"is_voucher": true,
 	})
 	list.append({
@@ -218,8 +208,15 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_CRYSTAL_BALL,
 		"is_voucher": true,
 	})
-	# Foresight Permit deferred — needs RoundIntro reroll-alt button (Branching
-	# Path's 3-card layout makes the integration tricky). Tracked in #142.
+	list.append({
+		"id": VOUCHER_FORESIGHT_PERMIT,
+		"name": "Foresight Permit",
+		"description": "Once per round, swap the optional challenge you are offered for a different one.",
+		"cost": 100,  # @balance
+		"category": "voucher",
+		"effect": VOUCHER_FORESIGHT_PERMIT,
+		"is_voucher": true,
+	})
 	list.append({
 		"id": VOUCHER_BARGAIN_HUNTER,
 		"name": "Bargain Hunter",
@@ -232,7 +229,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_COMPOUND_INTEREST,
 		"name": "Compound Interest",
-		"description": "Interest pays 1g per 4g held instead of 1g per 5g.",
+		"description": "Interest pays 1" + CoinGlyph.CHAR + " per 4" + CoinGlyph.CHAR + " held instead of 1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + ".",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_COMPOUND_INTEREST,
@@ -241,14 +238,12 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_ENDOWMENT,
 		"name": "Endowment",
-		"description": "Gain 20 gold at the start of every round.",
+		"description": "Gain 20" + CoinGlyph.CHAR + " at the start of every round.",
 		"cost": 325,
 		"category": "voucher",
 		"effect": VOUCHER_ENDOWMENT,
 		"is_voucher": true,
 	})
-	# Wider Selection deferred — Shop.tscn only has 3 Card panels. Needs a
-	# runtime Card4 duplicate + layout pass. Tracked in #143.
 	list.append({
 		"id": VOUCHER_FREE_REROLL,
 		"name": "Free Reroll",
@@ -283,6 +278,15 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_SKIP_TOKEN,
+		"is_voucher": true,
+	})
+	list.append({
+		"id": VOUCHER_WIDER_SELECTION,
+		"name": "Wider Selection",
+		"description": "Shops offer 4 items instead of 3.",
+		"cost": 150,
+		"category": "voucher",
+		"effect": VOUCHER_WIDER_SELECTION,
 		"is_voucher": true,
 	})
 	return list

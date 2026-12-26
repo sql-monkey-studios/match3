@@ -126,6 +126,16 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	list.append({
+		"id": "tile_freeze",
+		"name": "Tile Freeze",
+		"description": "Arm it, then click a candy to hold it in place for your next 3 swaps. It still matches. Costs no swaps.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "tile_freeze",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
 		"id": "chromatic_bomb",
 		"name": "Chromatic Bomb",
 		"description": "Pick a color. Every tile of that color is destroyed and scored. Costs no swaps.",
@@ -158,7 +168,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "joker_polish",
 		"name": "Joker Polish",
-		"description": "Pick a joker. For this round only it counts as two copies: its effect doubles, or for area jokers is strengthened (bigger area, extra row or column, second target, extra use). Wears off at round end. Some jokers cannot be polished.",
+		"description": "Pick a joker. This round it counts as two copies: double effect, or a bigger area or extra target for area jokers.",
 		"cost": 60,
 		"category": "consumable",
 		"effect": "joker_polish",
@@ -180,8 +190,6 @@ static func _build_catalog() -> Array:
 	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
 	# --- Austin's content pack: items ---
 	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI (#155).
-	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
-	# logic (#156).
 	list.append({
 		"id": "detonator",
 		"name": "Detonator",
@@ -225,7 +233,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "easy_money",
 		"name": "Easy Money",
-		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1 extra. Stacks.",
+		"description": "Each gold-paying joker trigger (Penny, Gold Vein, Jackpot, Gold Cube, Interest Spike) pays +1" + CoinGlyph.CHAR + " extra. Stacks.",
 		"cost": 55,
 		"category": "permanent",
 		"effect": "easy_money",
@@ -315,6 +323,19 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Super Converter (#152). Name and price are placeholders. needs_super_joker: only on
+	# offer, and only usable, with a joker that makes super candies (RunData.can_use_item).
+	list.append({
+		"id": "super_converter",
+		"name": "Super Converter",
+		"description": "Arm it, then click a plain candy: it becomes a super candy with the power of your rightmost joker that makes super candies. Costs no swap.",
+		"cost": 75,
+		"category": "consumable",
+		"effect": "super_converter",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+		"needs_super_joker": true,
+	})
 	# Seed Packets (#112): click-armed, plant a seed of the packet's rarity.
 	for sp in [["common", 12, WEIGHT_COMMON], ["uncommon", 30, WEIGHT_UNCOMMON], ["rare", 65, WEIGHT_RARE]]:
 		list.append({
@@ -331,7 +352,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "cash_cascade",
 		"name": "Cash Cascade",
-		"description": "End of round: +1 gold per copy for each cascade depth ≥2 reached during the round.",
+		"description": "End of round: +1" + CoinGlyph.CHAR + " per copy for each cascade depth ≥2 reached during the round.",
 		"cost": 75,
 		"category": "permanent",
 		"effect": "cash_cascade",
@@ -400,6 +421,45 @@ static func _build_catalog() -> Array:
 		"effect": "echo",
 		"rarity": "rare",
 		"weight": WEIGHT_RARE,
+	})
+	# Geode (#120): a broken stone may leave a glass candy or a common seed
+	# (Board._geode_drop). Name, cost and odds are placeholders; the odds live in
+	# RunData.GEODE_*.
+	list.append({
+		"id": "geode",
+		"name": "Geode",
+		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "geode",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Shard Seeker (#125): glass shards prefer neighbouring glass, and each copy adds
+	# one shard to every shatter (Glass.resolve extra_shards / prefer_glass, fed from
+	# Board._shatter_glass). Name, cost and rarity are placeholders.
+	list.append({
+		"id": "shard_seeker",
+		"name": "Shard Seeker",
+		"description": "Glass shards prefer neighbouring glass, so chains grow. Each copy adds one more shard to every shatter. Glass comes from Glassblower and Geode.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "shard_seeker",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	# Gold Seam (#119): each broken stone pays 2 gold with a 1 in 4 chance, once per
+	# copy (Board._stone_gold). Name, cost and odds are placeholders; the numbers live
+	# in RunData.GOLD_SEAM_*.
+	list.append({
+		"id": "gold_seam",
+		"name": "Gold Seam",
+		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason.",
+		"cost": 45,
+		"category": "permanent",
+		"effect": "gold_seam",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
 	})
 	return list
 

@@ -1,12 +1,45 @@
+# Every push to main publishes the browser, Windows and macOS builds to itch.io,
+# except a push that changes only docs (tools/ci_build_needed.sh).
+# A PR that changes how the game is exported builds all three without publishing.
 name: Deploy to itch.io
 
 on:
   push:
     branches:
       - main
+  pull_request:
+    paths:
+      - export_presets.cfg
+      - project.godot
+      - tools/fetch_call_recorder.sh
+      - tools/ci_build_needed.sh
+      - tools/stamp_version.sh
+      - .github/workflows/deploy-web.yml
+      - .github/actions/**
 
 jobs:
+  # A push of docs only builds nothing. The build jobs run unless this job says
+  # build=false, so a pull request, or a failure here, still builds.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Did anything buildable change?
+        id: diff
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bash tools/ci_build_needed.sh "$BEFORE" "$GITHUB_SHA" | tee -a "$GITHUB_OUTPUT"
+
   export-and-deploy:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.6.2
@@ -17,25 +50,13 @@ jobs:
         with:
           lfs: true
 
-      # The barichello/godot-ci image bundles templates under /root, but
-      # GitHub Actions runs the container with HOME=/github/home — Godot
-      # then looks under /github/home/.local/share/godot/... and finds
-      # nothing. So we download templates into that expected path. wget
-      # is in the container; curl is not.
-      - name: Cache export templates
-        uses: actions/cache@v4
-        with:
-          path: /github/home/.local/share/godot/export_templates
-          key: godot-templates-4.6.2
+      # The version players see is <series>.<run number> (#435). Renaming this
+      # workflow restarts the count.
+      - name: Stamp the version number
+        run: bash tools/stamp_version.sh "${{ github.run_number }}"
 
-      - name: Install export templates
-        run: |
-          mkdir -p /github/home/.local/share/godot/export_templates/4.6.2.stable
-          if [ ! -f /github/home/.local/share/godot/export_templates/4.6.2.stable/version.txt ]; then
-            wget -O /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/4.6.2-stable/Godot_v4.6.2-stable_export_templates.tpz"
-            cd /tmp && unzip -o templates.tpz
-            mv /tmp/templates/* /github/home/.local/share/godot/export_templates/4.6.2.stable/
-          fi
+      - name: Export templates
+        uses: ./.github/actions/godot-templates
 
       - name: Build web export
         run: |
@@ -43,10 +64,85 @@ jobs:
           godot --headless --export-release "Web" build/web/index.html
 
       - name: Deploy to itch.io
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        if: github.event_name == 'push'
+        uses: ./.github/actions/butler-push
+        with:
+          path: build/web
+          channel: web
+          api-key: ${{ secrets.BUTLER_API_KEY }}
+
+  # Downloadable apps (#398). Separate jobs, so a desktop failure shows as a
+  # failed run but never holds back the web build or the other platform.
+  # itch.io tags an upload's platform from its channel name.
+  desktop:
+    name: desktop (${{ matrix.channel }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.6.2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Windows
+            channel: windows
+            output: build/windows/Match 3.exe
+            push: build/windows
+          # Butler publishes what is inside the zip, which keeps the .app's
+          # executable permission.
+          - preset: macOS
+            channel: mac
+            output: build/mac/Match 3.zip
+            push: build/mac/Match 3.zip
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      # The version players see is <series>.<run number> (#435). Renaming this
+      # workflow restarts the count.
+      - name: Stamp the version number
+        run: bash tools/stamp_version.sh "${{ github.run_number }}"
+
+      - name: Export templates
+        uses: ./.github/actions/godot-templates
+
+      # The desktop call recorder (#409) is not committed. The web job does not
+      # fetch it: the browser version records with the browser's own recorder.
+      - name: Fetch the call recorder
+        run: bash tools/fetch_call_recorder.sh
+
+      - name: Build ${{ matrix.preset }} export
         run: |
-          wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip butler.zip
-          chmod +x butler
-          ./butler push build/web pookman4/match3:web --userversion "${{ github.sha }}"
+          mkdir -p "$(dirname "${{ matrix.output }}")"
+          godot --headless --export-release "${{ matrix.preset }}" "${{ matrix.output }}"
+          test -s "${{ matrix.output }}"
+          ls -l "${{ matrix.output }}"
+
+      # An export without the library still starts, with screen recording gone.
+      - name: Check the call recorder is in the build
+        run: |
+          if [ "${{ matrix.channel }}" = windows ]; then
+            test -s build/windows/call_recorder.windows.x86_64.dll
+          else
+            unzip -l "${{ matrix.output }}" | grep -F libcall_recorder.macos.universal.dylib
+          fi
+
+      - name: Upload the build of a pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: match3-${{ matrix.channel }}
+          path: ${{ matrix.push }}
+          if-no-files-found: error
+
+      - name: Deploy to itch.io
+        if: github.event_name == 'push'
+        uses: ./.github/actions/butler-push
+        with:
+          path: ${{ matrix.push }}
+          channel: ${{ matrix.channel }}
+          api-key: ${{ secrets.BUTLER_API_KEY }}

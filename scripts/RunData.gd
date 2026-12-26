@@ -17,14 +17,19 @@ extends Node
 #   joker_slots       — array of joker IDs in player-facing slot order.
 #                       Capped at JOKER_SLOT_LIMIT. Order matters: slot 0 is
 #                       the first card shown in the HUD, slot N is the last.
+#   joker_colors      — the candy color printed on each joker copy (#135), one
+#                       int per slot in the same order; -1 = none.
 #
 # Item catalog lives in scripts/Items.gd. Joker catalog lives in
 # scripts/Jokers.gd. Only IDs are stored here.
 
-# Build version — bumped to the upcoming PR number on every wrapup so the
-# start-menu badge and feedback-form Context field both name the exact build
-# the player is on. Format: "0.<PR-number>". See /wrapup for the bump step.
-const VERSION: String = "0.352"
+# Build version, shown on the start menu and sent with feedback and call state.
+# VERSION_SERIES is changed by hand for a big release. VERSION_BUILD stays "dev"
+# in the repo: tools/stamp_version.sh writes the Deploy workflow's run number just
+# before each export, so no PR edits it (#435).
+const VERSION_SERIES: String = "0.0"
+const VERSION_BUILD: String = "dev"
+const VERSION: String = VERSION_SERIES + "." + VERSION_BUILD
 
 const DEBUG_MENU_ENABLED: bool = true
 
@@ -34,8 +39,12 @@ const DEBUG_MENU_ENABLED: bool = true
 var animation_speed_multiplier: float = 1.0
 
 const ROUNDS_PER_ANTE: int = 3
-const ANTE_BASE_TARGETS: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
-const STARTING_MOVES: int = 20
+# #388: 16 base swaps (was 20) and a steeper early curve (targets were 334, 600,
+# 1100, 1900, 3300, 5700, 9700, 16000)
+const ANTE_BASE_TARGETS: Array = [400, 900, 1600, 2700, 4300, 6500, 10000, 16000]
+const STARTING_MOVES: int = 16
+# Only for continuing a round saved before #388, which did not store its goal.
+const PRE_388_ANTE_BASE_TARGETS: Array = [334, 600, 1100, 1900, 3300, 5700, 9700, 16000]
 const JOKER_SLOT_LIMIT: int = 5
 const BASE_TARGET_COLOR_TILES: int = 18
 const TARGET_COLOR_TILES_PER_ANTE: int = 3
@@ -81,6 +90,64 @@ const STONEMASON_STONE_CAP: int = 4             # @balance: placeholder, tune af
 const STONEMASON_HP_WEIGHTS: Array = [60, 30, 10]   # @balance: hits 1, 2, 3
 
 
+# Glassblower (#123): each copy rolls GLASSBLOWER_CHANCE_PER_COPY per refilled candy to
+# arrive wrapped in glass (about 1 in 12, owner decision via #123; the name is a placeholder).
+const GLASSBLOWER_CHANCE_PER_COPY: float = 1.0 / 12.0  # @balance: owner decision via #123
+# Glassblower (#124): every glass shell shattered while it is owned adds to
+# glassblower_shatters (run-long, saved); each one is worth this much mult per copy.
+# The sum joins the shared per-wave joker mult bucket, so BoardScorer.JOKER_MULT_BONUS_CAP
+# (3.0) caps it together with the other jokers (settled: tkneeland/match3:D32).
+const GLASSBLOWER_MULT_PER_SHATTER: float = 0.05  # @balance: placeholder, tune after playtest
+# Quarry (#118): every stone broken while the joker is owned adds this many points to the
+# base value of every scored tile for the rest of the run, per copy, with no cap
+# (settled: tkneeland/match3:D50).
+const QUARRY_POINTS_PER_STONE: int = 1  # @balance: owner decision on #118
+# Paint (#136): after each committed swap that resolved a cascade, each copy repaints this
+# many random plain candies to its printed color (#135; the name is a placeholder).
+const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
+# The candy colors (same as Board.NUM_TYPES; RunData never reaches into Board).
+const CANDY_COLOR_COUNT: int = 6
+
+
+# Candies Paint repaints per swap: per copy, 0 without copies.
+static func paint_candy_count(copies: int) -> int:
+	if copies <= 0:
+		return 0
+	return copies * PAINT_CANDIES_PER_SWAP_PER_COPY
+
+
+# Points Quarry adds to the base value of every scored tile: `stones` broken so far, per
+# copy. 0 without copies or stones. No cap.
+static func quarry_bonus(stones: int, copies: int) -> int:
+	if copies <= 0 or stones <= 0:
+		return 0
+	return stones * QUARRY_POINTS_PER_STONE * copies
+
+
+# Worn Path (#355): a cell gains 1 level per candy scored on it, up to the cap, and
+# each level is worth 1 point per copy on every later candy scored there. @balance
+const WORN_PATH_CELL_CAP: int = 5
+
+
+static func worn_path_bonus(level: int, copies: int) -> int:
+	return clampi(level, 0, WORN_PATH_CELL_CAP) * maxi(copies, 0)
+
+
+# Chance a refilled candy arrives as glass: each copy is its own roll. 0 without copies.
+static func glassblower_chance(copies: int) -> float:
+	if copies <= 0:
+		return 0.0
+	return 1.0 - pow(1.0 - GLASSBLOWER_CHANCE_PER_COPY, copies)
+
+
+# Mult the Glassblower adds to every wave's joker mult bucket: `shatters` shells so
+# far, per copy. 0 without copies. Uncapped here: _score_wave caps the whole bucket.
+static func glassblower_mult_bonus(shatters: int, copies: int) -> float:
+	if copies <= 0 or shatters <= 0:
+		return 0.0
+	return float(shatters) * GLASSBLOWER_MULT_PER_SHATTER * float(copies)
+
+
 # Chance a refilled candy becomes a stone: each copy is its own roll. 0 without copies.
 static func stonemason_chance(copies: int) -> float:
 	if copies <= 0:
@@ -108,6 +175,14 @@ static func orchard_keeper_pay(hatched: int, copies: int) -> int:
 	if copies <= 0 or hatched <= 0:
 		return 0
 	return hatched * ORCHARD_KEEPER_GOLD_PER_HATCH * copies
+
+
+# What the Orchard Keeper pays at a round win: this run's hatches, the copies
+# held, Greed Token on top.
+func orchard_keeper_gold() -> int:
+	return int(float(orchard_keeper_pay(orchard_hatches, count_joker_copies("orchard_keeper"))) * gold_gain_multiplier())
+
+
 # Win conditions pack — May 14 2026
 const BASE_CASCADE_EVENTS: int = 7
 const CASCADE_EVENTS_PER_ANTE: int = 3
@@ -188,9 +263,11 @@ var polished_joker_id: String = ""
 # bank rate creates an infinite-swap exploit. Freeze Frame: skip_gravity plus the
 # suppressed final-settle pass already look fragile (possible null cells after the
 # cascade); a two-cascade freeze is unsafe until that is confirmed in-game (#82).
+# Spark Touch: passive binary unlock, like Reckless (#149).
 const POLISH_EXCLUDED: Array = [
 	"stonks", "mult_lock", "reckless", "diagonal_hop", "long_reach", "shiny_candy",
 	"magpie", "sniper", "free_lookahead", "freeze_frame",
+	"spark_touch",
 	"mirror",   # Mirror copies a neighbour; Polish on it is undefined, and Mirror never copies these (#140)
 	"relay",    # Relay fires a neighbour; doubling or copying it is undefined, and Relay never fires these (#141)
 ]
@@ -199,6 +276,59 @@ const POLISH_EXCLUDED: Array = [
 # Returns true if Joker Polish is allowed to target this joker.
 static func can_polish(joker_id: String) -> bool:
 	return joker_id != "" and not POLISH_EXCLUDED.has(joker_id)
+
+
+# --- Second copies (#285, tkneeland/match3:D65) --------------------------------
+# The shop also offers jokers the player owns, for more, when another copy adds
+# something. Never: everything Polish and Mirror can't double. Below: jokers that
+# stop improving, and the most copies that still help. Gardener ignores copies.
+# Footprint supers get their extra cells once, however many copies fire. Three
+# Score Nukes fill the wave's joker bonus (BoardScorer.JOKER_MULT_BONUS_CAP).
+# tests/suite.gd fires every super joker's effect and fails if this is out of date.
+const MAX_USEFUL_COPIES: Dictionary = {
+	"gardener": 1,
+	"row_clearer": 2, "column_clearer": 2, "full_cross": 2, "area_bomb": 2,
+	"demolisher": 2, "color_sweep": 2, "void": 2, "gravity_flip": 2,
+	"score_nuke": 3,
+}
+# Each copy already owned multiplies the price by this.
+const JOKER_COPY_PRICE_GROWTH: float = 1.5  # @balance
+
+
+# Can more than one copy of this joker ever help?
+static func can_stack(joker_id: String) -> bool:
+	return can_polish(joker_id) and int(MAX_USEFUL_COPIES.get(joker_id, 2)) > 1
+
+
+# Would one more copy add something to the jokers owned now? Mirrors aimed at it
+# count as copies; Joker Polish does not, it ends with the round.
+func copy_adds(joker_id: String) -> bool:
+	if not can_stack(joker_id):
+		return false
+	var live: int = active_jokers().count(joker_id)
+	if MAX_USEFUL_COPIES.has(joker_id) and live >= int(MAX_USEFUL_COPIES[joker_id]):
+		return false
+	match joker_id:
+		"grizzled":   # nothing left once the copies owned reach its cap; the round to come counts
+			return BoardScorer.grizzled_factor(round_number + 1, live) < BoardScorer.GRIZZLED_MULT_CAP
+		"lone_wolf":   # each copy is one more "other joker" to the rest
+			var now: float = live * BoardScorer.lone_wolf_bonus(joker_slots.size() - 1)
+			return (live + 1) * BoardScorer.lone_wolf_bonus(joker_slots.size()) > now + 0.001
+	return true
+
+
+# May the shop offer this joker now? Never a second copy of a Negative one:
+# joker_modifiers is keyed by id, so two copies can't differ.
+func can_offer_joker(joker_id: String) -> bool:
+	if not joker_slots.has(joker_id):
+		return true
+	return copy_adds(joker_id) and not is_joker_negative(joker_id)
+
+
+# The price of a joker offer that costs `base` for a first copy. Counts the slots
+# only: a Mirror's copy or a polished joker was not bought.
+func joker_copy_price(joker_id: String, base: int) -> int:
+	return roundi(float(base) * pow(JOKER_COPY_PRICE_GROWTH, joker_slots.count(joker_id)))
 
 
 # Returns the joker's live copy count: slots holding it, plus Mirrors copying
@@ -224,13 +354,73 @@ func count_joker_copies(joker_id: String) -> int:
 
 # The joker a Mirror in slot `index` copies, or "" if it copies nothing.
 func mirror_target(index: int) -> String:
+	var i: int = _mirror_source(index)
+	return joker_slots[i] if i >= 0 else ""
+
+
+# The slot a Mirror in slot `index` resolves to, or -1 if it copies nothing.
+func _mirror_source(index: int) -> int:
 	var i: int = index + 1
 	while i < joker_slots.size():
 		var jid: String = joker_slots[i]
 		if jid != "mirror":
-			return jid if can_polish(jid) else ""
+			return i if can_polish(jid) else -1
 		i += 1
-	return ""
+	return -1
+
+
+# --- Printed colors (#135) ------------------------------------------------------
+# Every joker copy has one of the candy colors printed on it, rolled when the shop
+# offers it (or here, for a joker gained any other way). Copies keep the original's
+# color (tkneeland/match3:D62).
+
+# A new printed color. Its own generator: jokers also arrive mid-round, and a draw
+# from the global one would shift seeded refills.
+static func roll_printed_color() -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return rng.randi_range(0, CANDY_COLOR_COUNT - 1)
+
+
+static func is_candy_color(color: int) -> bool:
+	return color >= 0 and color < CANDY_COLOR_COUNT
+
+
+# The color printed on the joker in slot `i`, or -1.
+func joker_color_at(i: int) -> int:
+	if i < 0 or i >= joker_slots.size() or i >= joker_colors.size():
+		return -1
+	return int(joker_colors[i])
+
+
+# The color slot `i` counts as: a Mirror that copies something has the copied
+# joker's color.
+func effective_color_at(i: int) -> int:
+	if i >= 0 and i < joker_slots.size() and joker_slots[i] == "mirror":
+		var source: int = _mirror_source(i)
+		if source >= 0:
+			return joker_color_at(source)
+	return joker_color_at(i)
+
+
+# One color per live copy of `joker_id`, always count_joker_copies(joker_id) of
+# them: slots and Mirrors in slot order, then Polish (the first copy's color).
+func joker_copy_colors(joker_id: String) -> Array:
+	var out: Array = []
+	for i in range(joker_slots.size()):
+		var jid: String = joker_slots[i]
+		if jid == joker_id or (jid == "mirror" and mirror_target(i) == joker_id):
+			out.append(effective_color_at(i))
+	if polished_joker_id == joker_id:
+		out.append(out[0] if not out.is_empty() else -1)
+	return out
+
+
+# joker_colors matches joker_slots again: tests and tools assign slots directly.
+func _sync_joker_colors() -> void:
+	while joker_colors.size() < joker_slots.size():
+		joker_colors.append(-1)
+	joker_colors.resize(joker_slots.size())
 
 
 # The jokers whose effects are live, in slot order: joker_slots with each
@@ -290,29 +480,12 @@ func has_active_joker(joker_id: String) -> bool:
 
 # --- Win condition choice system --------------------------------------------
 
-# How many times the player has chosen each win condition type (run-long).
-# Drives the (1 + 0.5 * picks) difficulty multiplier applied to that
-# condition's target the next time it is offered.
-var win_condition_picks: Dictionary = {
-	WIN_SCORE:            0,
-	WIN_COLLECT_COLOR:    0,
-	WIN_COTTON_CANDY:     0,
-	WIN_JELLY:            0,
-	WIN_CASCADE_CHAIN:    0,
-	WIN_SUPER_ACTIVATION: 0,
-	WIN_LONG_MATCH:       0,
-	WIN_RAINBOW:          0,
-	WIN_WAVE_SCORE:       0,
-	WIN_BIG_POP:          0,
-	WIN_CASCADE_SCORE:    0,
-}
-
-# Set by RoundIntro when the player picks a condition. Consumed (and cleared)
-# by Main._ready() at fresh round entry. Empty string = not set yet.
+# The round goal stored before a round: Score from RoundIntro, or DebugMenu's
+# forced condition. Consumed (and cleared) by Main._ready() at fresh round entry.
+# Empty string = not set, which Main reads as Score.
 var pending_win_condition: String = ""
 
-# Color rolled for collect_color when the player clicks that card in RoundIntro.
-# -1 = not applicable.
+# Color for a stored collect_color goal. -1 = not applicable.
 var pending_win_condition_color: int = -1
 
 # Dev-only sticky override set by DebugMenu's Force Win Condition. Unlike
@@ -325,26 +498,23 @@ var debug_win_condition: String = ""
 func debug_win_override() -> String:
 	return debug_win_condition if OS.is_debug_build() else ""
 
-# The win-condition type the player actively chose for the current round.
-# Set by RoundIntro on click (and DebugMenu's force-win-condition). Used by
-# advance_round() to bump win_condition_picks ONCE per round transition —
-# decoupling the bump from apply_win_condition() means Restart Round / mid-
-# round saves don't accidentally inflate the difficulty. Empty on boss rounds
-# and on the very first round of a new run (which defaults to Score without
-# a real choice).
-var current_round_chosen_type: String = ""
-
-# Which alt win conditions have already been offered during the current ante
-# (non-boss rounds only). Reset when crossing into a new ante.
+# Which alt win conditions RoundIntro has already offered during the current
+# ante. Reset when crossing into a new ante.
 var ante_alt_offers_used: Array = []
 
+# The challenge cards RoundIntro shows this round, one {"type", "color"} each
+# ([] = not drawn yet; color -1 unless collect_color). Saved, so quitting on the
+# intro keeps them. challenge_rerolled: Foresight Permit was used this round (#142).
+var challenge_offers: Array = []
+var challenge_rerolled: bool = false
+
 # --- Optional challenges (#317) ----------------------------------------------
-# Score is always the round objective (#316). On a non-boss round the player may
-# also take ONE optional challenge: an alt condition (WIN_CONDITIONS "alt") at a
-# tier. Finishing it before the round ends pays gold, and the top tier also a
-# Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
+# Score is always the round objective (#316). In the challenge round (round 2 of
+# an ante, is_challenge_round(), #342) the player may also take ONE optional
+# challenge: an alt condition (WIN_CONDITIONS "alt") at a tier. Finishing it
+# before the round ends pays gold, and the top tier also a Joker. Failing it costs nothing. Progress lives in win_state[challenge_type]
 # beside the Score objective; Board hooks go through tracks_win().
-# Tier target = round(compute_target_for(type) * mult); Gold is the full target.
+# Tier target = round(challenge_full_target(type) * mult); Gold is the full target.
 const CHALLENGE_TIERS: Array = [
 	{"id": 1, "name": "Bronze", "mult": 0.5,  "gold": 15, "joker": false},  # @balance
 	{"id": 2, "name": "Silver", "mult": 0.75, "gold": 30, "joker": false},  # @balance
@@ -354,6 +524,25 @@ const CHALLENGE_TIERS: Array = [
 const CHALLENGE_GOLD_PER_ANTE: float = 0.25  # @balance
 # Paid instead of the Joker when every Joker slot is full or no Joker is left.
 const CHALLENGE_JOKER_FALLBACK_GOLD: int = 40  # @balance
+# Challenge targets (#389) are higher than the same condition's boss objective
+# and follow the Score curve: the ante 1 Gold target below, times
+# (this round's Score target / ante 1 round 1's) ^ CHALLENGE_SCORE_EXPONENT.
+# Counts cannot grow as fast as scores do (the swap budget is fixed), hence the
+# root. A cap keeps a count reachable (cotton candy
+# and jelly are seeded on the 64 cells, one per point); a target is still never
+# below the condition's own, which the cap limits only for those two (#419).
+const CHALLENGE_BASE_TARGETS: Dictionary = {  # @balance
+	"collect_color": 24, "cotton_candy": 12, "jelly": 18, "cascade_chain": 10,
+	"super_activation": 4, "long_match": 6, "rainbow": 5, "big_pop": 9,
+}
+const CHALLENGE_TARGET_CAPS: Dictionary = {  # @balance
+	"collect_color": 80, "cotton_candy": 32, "jelly": 40, "cascade_chain": 40, "super_activation": 12,
+	"long_match": 18, "rainbow": 8, "big_pop": 24,
+}
+const CHALLENGE_SCORE_EXPONENT: float = 0.25  # @balance
+# Wave Score and Cascade Score are already a share of the ante's Score base:
+# as challenges they ask this much more, with the round's ramp.
+const CHALLENGE_SCORE_FRAC_RAISE: float = 1.2  # @balance
 
 # The challenge in play this round ("" = none) and its tier id (1..3, 0 = none).
 var challenge_type: String = ""
@@ -389,7 +578,6 @@ const WAVE_SCORE_MIN_ANTE: int = 4
 
 # THE win-condition table. To add a condition: add a WIN_* constant, one entry
 # here (insertion order = alt-pool order, which seeds random picks), a
-# win_condition_picks key (start_new_run + load_game build it from the table), a
 # HUD label node named by "hud_node" in Main.tscn, and the Board hook that calls
 # add_win_progress / raise_win_progress. Nothing else needs touching: targets,
 # reset, save/load, HUD text, win check, result/loss text, RoundIntro card text,
@@ -401,15 +589,19 @@ const WAVE_SCORE_MIN_ANTE: int = 4
 #   on_score   true = win checked + HUD refreshed from Main._on_score_changed
 #   needs_target true = a target of 0 never wins (set at apply time)
 #   alt/min_ante/needs_super_source/no_boss = eligibility for the alt-offer pool
+#   explain    hover text (#394): what to do and what counts, placeholders {t} and {c};
+#              keep it true to the Board hook that counts it
 #   *_text     placeholders {p} progress, {t} target, {c} color name, {k} color id
 #   legacy     pre-win_state RunData field names, used only by _migrate_save (frozen)
 const WIN_CONDITIONS: Dictionary = {
 	WIN_SCORE: {
 		"label": "Score", "mode": "sum",
+		"explain": "Score {t} points this round. Every candy you clear adds points, including ones cleared by chain reactions (new matches made by falling candies), special effects and items. Candies a Void removes score nothing.",
 		"target": {"kind": "score_frac", "frac": 1.0, "round_ramp": true},
 	},
 	WIN_COLLECT_COLOR: {
 		"label": "Collect Color", "mode": "sum",
+		"explain": "Collect {t} {c} candies this round. Every {c} candy cleared counts: in your matches, in chain reactions, or blown up by a special effect or item. Ones a Void removes do not.",
 		"target": {"kind": "linear", "base": BASE_TARGET_COLOR_TILES, "per_ante": TARGET_COLOR_TILES_PER_ANTE},
 		"hud_kind": "color", "hud_node": "ColorProgressLabel",
 		"card_name": "{icon} Collect", "card_goal": "Collect {t} {c} tiles",
@@ -421,8 +613,9 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_COTTON_CANDY: {
 		"label": "Cotton Candy", "mode": "sum",
+		"explain": "Destroy {t} cotton candy. Make a match right next to one (above, below or beside it), or catch it in a blast or other special effect.",
 		"target": {"kind": "linear", "base": BASE_COTTON_CANDY_COUNT, "per_ante": COTTON_CANDY_PER_ANTE},
-		"hud": "[color=#ff99cc]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
+		"hud": "[color=accent_pink]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
 		"card_name": "Cotton Candy", "card_goal": "Destroy {t} cotton candy",
 		"win_text": "Destroyed {p} cotton candy",
 		"loss_text": "Out of swaps!\nDestroyed {p} / {t} cotton candy",
@@ -432,8 +625,9 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_JELLY: {
 		"label": "Jelly", "mode": "sum",
+		"explain": "Remove {t} layers of jelly. Clearing a candy on a jelly square, by a match, blast or item, removes one layer (lightning bolts do not). Some squares may have more than one.",
 		"target": {"kind": "linear", "base": BASE_JELLY_COUNT, "per_ante": JELLY_PER_ANTE},
-		"hud": "[color=#88ccff]Jelly[/color]", "hud_node": "JellyProgressLabel",
+		"hud": "[color=accent_blue]Jelly[/color]", "hud_node": "JellyProgressLabel",
 		"card_name": "Jelly", "card_goal": "Clear {t} jelly cells",
 		"win_text": "Cleared {p} jelly cells",
 		"loss_text": "Out of swaps!\nCleared {p} / {t} jelly cells",
@@ -443,7 +637,8 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_DEFUSE_BOMBS: {
 		"label": "Defuse Bombs", "mode": "sum",
-		"hud": "[color=#ff4444][B][/color] Defused", "hud_node": "BombProgressLabel",
+		"explain": "Defuse {t} bombs by getting them into the green zone at the bottom of the board. A bomb whose timer runs out explodes, costs 3 swaps and does not count.",
+		"hud": "[color=accent_red][B][/color] Defused", "hud_node": "BombProgressLabel",
 		"win_text": "Defused {p} bombs",
 		"loss_text": "Bombs detonated!\nDefused {p} / {t} bombs",
 		"debug_text": "   {p} / {t}",
@@ -451,10 +646,11 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_CASCADE_CHAIN: {
 		"label": "Cascade Chain", "mode": "sum",
+		"explain": "Set off {t} chain reactions this round. Each time falling candies make a new match by themselves counts 1, even if several matches land at once. The match from your own swap, or the first one after using an item, does not count.",
 		"target": {"kind": "linear", "base": BASE_CASCADE_EVENTS, "per_ante": CASCADE_EVENTS_PER_ANTE},
-		"hud": "[color=#aaddff]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
+		"hud": "[color=accent_blue]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
 		"on_score": true, "needs_target": true,
-		"card_name": "Cascade Chain", "card_goal": "Trigger {t} cascade events",
+		"card_name": "Cascade Chain", "card_goal": "Set off {t} chain reactions",
 		"win_text": "{p} cascade events",
 		"loss_text": "Out of swaps!\nCascades: {p} / {t}",
 		"debug_text": "   {p} / {t}",
@@ -463,8 +659,9 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_SUPER_ACTIVATION: {
 		"label": "Super Activation", "mode": "sum",
+		"explain": "Set off {t} super candies this round. A super candy is the glowing candy a special match leaves behind when you own a Joker for that shape. It counts each time one is set off, by your match or a blast. Ones removed by Sugar Crusher, Detonator or a Void are not set off.",
 		"target": {"kind": "linear", "base": BASE_SUPER_ACTIVATIONS, "per_ante": SUPER_ACTIVATIONS_PER_ANTE},
-		"hud": "[color=#ffdd88]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
+		"hud": "[color=gold_text]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Super Activation", "card_goal": "Activate {t} super candies",
 		"win_text": "{p} supers activated",
@@ -475,8 +672,9 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_LONG_MATCH: {
 		"label": "Long Match", "mode": "sum",
+		"explain": "Make {t} matches of 4 or more candies this round: 4 in a row, a 2x2 square, or an L or T shape. Matches made by chain reactions count too.",
 		"target": {"kind": "linear", "base": BASE_LONG_MATCHES, "per_ante": LONG_MATCHES_PER_ANTE},
-		"hud": "[color=#99ffcc]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
+		"hud": "[color=accent_green]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
 		"on_score": true, "needs_target": true,
 		"card_name": "Long Match", "card_goal": "Make {t} matches of 4+ tiles",
 		"win_text": "{p} long matches",
@@ -487,10 +685,11 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_RAINBOW: {
 		"label": "Rainbow", "mode": "rainbow",
+		"explain": "Clear each of the 6 colors {t} times this round. A color gets 1 each time any of its candies are cleared by a match or its effects, so two matches of one color at the same moment count once. Candies popped directly by an item or removed by a Void do not count.",
 		"target": {"kind": "linear", "base": BASE_RAINBOW_PER_COLOR, "per_ante": RAINBOW_PER_COLOR_PER_ANTE},
 		"hud_kind": "rainbow", "hud_node": "RainbowProgressLabel",
 		"on_score": true, "needs_target": true,
-		"card_name": "Rainbow", "card_goal": "Match each of 6 colors {t}+ times",
+		"card_name": "Rainbow", "card_goal": "Clear each of 6 colors {t}+ times",
 		"win_text": "All 6 colors matched!",
 		"loss_text": "Out of swaps!\nNot all colors matched",
 		"debug_text": "   per-color target {t}",
@@ -499,10 +698,11 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_WAVE_SCORE: {
 		"label": "Wave Score", "mode": "max",
+		"explain": "Score {t} points from one clear. Only candies cleared at the same moment add up; each chain reaction after it starts again from zero, and candies popped directly by an item do not count. Your best one this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.25, "round_ramp": false},
-		"hud": "[color=#ffcc66]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
+		"hud": "[color=accent_orange]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
 		"on_score": true, "needs_target": true,
-		"card_name": "Wave Score", "card_goal": "Score {t} in one wave",
+		"card_name": "Wave Score", "card_goal": "Score {t} from one clear",
 		"win_text": "Best wave: {p} pts",
 		"loss_text": "Out of swaps!\nBest wave: {p} / {t}",
 		"debug_text": "   best {p} / target {t}",
@@ -511,10 +711,11 @@ const WIN_CONDITIONS: Dictionary = {
 	},
 	WIN_BIG_POP: {
 		"label": "Big Pop", "mode": "max",
+		"explain": "Clear {t} candies at once. Everything that pops at the same moment counts, including what special effects blow up. Each chain reaction after it starts again from zero, and candies popped directly by an item do not count.",
 		"target": {"kind": "linear", "base": BASE_BIG_POP, "per_ante": BIG_POP_PER_ANTE},
-		"hud": "[color=#ff8877]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
+		"hud": "[color=accent_red]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
 		"on_score": true, "needs_target": true,
-		"card_name": "Big Pop", "card_goal": "Destroy {t} tiles in one resolution",
+		"card_name": "Big Pop", "card_goal": "Clear {t} candies at once",
 		"win_text": "Best pop: {p} tiles",
 		"loss_text": "Out of swaps!\nBest pop: {p} / {t} tiles",
 		"debug_text": "   best {p} / target {t}",
@@ -525,10 +726,11 @@ const WIN_CONDITIONS: Dictionary = {
 	# generic "Round N - score / target" fallback (preserved by the #89 refactor).
 	WIN_CASCADE_SCORE: {
 		"label": "Cascade Score", "mode": "max",
+		"explain": "Score {t} points in one swap: your match plus every chain reaction it sets off, added together. It does not carry over to the next swap, and candies popped directly by an item do not count. Your best this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.50, "round_ramp": false},
-		"hud": "[color=#88ddaa]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
+		"hud": "[color=accent_green]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
 		"on_score": true, "needs_target": true,
-		"card_name": "Cascade Score", "card_goal": "Score {t} across one cascade chain",
+		"card_name": "Cascade Score", "card_goal": "Score {t} in one swap",
 		"win_text": "Best cascade: {p} pts",
 		"debug_text": "   best {p} / target {t}",
 		"alt": true,
@@ -600,6 +802,14 @@ var trickle_match_counter: int = 0
 # Orchard Keeper (#114): seeds hatched while the joker was owned this run.
 # Run-scoped like trickle_match_counter: reset only in start_new_run, saved.
 var orchard_hatches: int = 0
+# Glassblower (#124): glass shells shattered while the joker was owned this run.
+# Run-scoped like orchard_hatches: reset only in start_new_run, saved.
+var glassblower_shatters: int = 0
+# Quarry (#118): stones broken while the joker was owned this run. Run-scoped like
+# glassblower_shatters: reset only in start_new_run, saved.
+var quarry_stones: int = 0
+# Printed colors (#135): see joker_colors in the header. Read through joker_color_at().
+var joker_colors: Array = []
 
 
 func _ready() -> void:
@@ -616,6 +826,7 @@ func start_new_run() -> void:
 	pending_bonus_moves = 0
 	pending_banked_swaps = 0
 	joker_slots.clear()
+	joker_colors.clear()
 	joker_modifiers.clear()
 	_shop_state = {}
 	upgrade_counts = {}
@@ -632,24 +843,12 @@ func start_new_run() -> void:
 	round_stats = {}
 	stonks_value = 0
 	polished_joker_id = ""
-	win_condition_picks = {
-		WIN_SCORE:            0,
-		WIN_COLLECT_COLOR:    0,
-		WIN_COTTON_CANDY:     0,
-		WIN_JELLY:            0,
-		WIN_CASCADE_CHAIN:    0,
-		WIN_SUPER_ACTIVATION: 0,
-		WIN_LONG_MATCH:       0,
-		WIN_RAINBOW:          0,
-		WIN_WAVE_SCORE:       0,
-		WIN_BIG_POP:          0,
-		WIN_CASCADE_SCORE:    0,
-	}
 	pending_win_condition = ""
 	pending_win_condition_color = -1
 	debug_win_condition = ""
-	current_round_chosen_type = ""
 	clear_challenge()
+	challenge_offers = []
+	challenge_rerolled = false
 	ante_alt_offers_used = []
 	quick_hands_available = false
 	saving_grace_used = false
@@ -665,23 +864,21 @@ func start_new_run() -> void:
 	max_cascade_depth_this_round = 0
 	trickle_match_counter = 0
 	orchard_hatches = 0
+	glassblower_shatters = 0
+	quarry_stones = 0
 	_roll_ante_voucher()
 	_roll_boss()
 
 
 func advance_round() -> void:
-	# Bump pick count for the type the player just played (only when it was a
-	# real player choice — boss rounds and very-first-round defaults leave
-	# current_round_chosen_type empty so they don't count).
-	if current_round_chosen_type != "":
-		win_condition_picks[current_round_chosen_type] = int(win_condition_picks.get(current_round_chosen_type, 0)) + 1
-		current_round_chosen_type = ""
 	round_number += 1
 	_shop_state = {}
 	blackout_color = -1
 	pending_win_condition = ""
 	pending_win_condition_color = -1
 	clear_challenge()
+	challenge_offers = []
+	challenge_rerolled = false
 	debug_win_condition = ""
 	# New ante? Roll fresh voucher + new boss and reset the per-ante alt-offer
 	# history. round_number == 1 is handled by start_new_run.
@@ -773,49 +970,45 @@ func _roll_ante_voucher() -> void:
 
 # --- Win condition choice helpers -------------------------------------------
 
-# Repeat-pick difficulty factor (1 + 0.5 * picks). Steady Hand ignores it.
-# Shared by compute_target_for and the RoundIntro cards so they cannot drift.
-func repeat_pick_factor(type: String) -> float:
-	if purchased_vouchers.has(Vouchers.VOUCHER_STEADY_HAND):
-		return 1.0
-	return 1.0 + 0.5 * float(int(win_condition_picks.get(type, 0)))
+const ROUND_TARGET_RAMP: Array = [0.9, 1.0, 1.1]
 
 
-# Returns the computed target for a given win condition type, factoring in the
-# current ante and how many times the player has previously chosen that type.
+# The ante's Score base, extrapolated past the end of `bases`.
+func _score_base_for_ante(ante: int, bases: Array = ANTE_BASE_TARGETS) -> float:
+	if ante <= bases.size():
+		return float(bases[ante - 1])
+	return float(bases.back()) * pow(1.75, ante - bases.size())
+
+
+# Returns the computed target for a given win condition type at the current ante.
 # Driven by the "target" spec in WIN_CONDITIONS; unknown / spec-less types
 # (defuse_bombs) return 0.
-func compute_target_for(type: String) -> int:
+func compute_target_for(type: String, bases: Array = ANTE_BASE_TARGETS) -> int:
 	var ante: int = get_ante()
-	var mult: float = repeat_pick_factor(type)
 	var raw: int = 0
 	var spec: Dictionary = WIN_CONDITIONS.get(type, {}).get("target", {})
 	match spec.get("kind", ""):
 		"linear":
 			var lin: float = float(spec["base"]) + float(ante - 1) * float(spec["per_ante"])
-			# Picks 0 keeps the floor (Rainbow 4.5 -> 4); the repeat factor rounds.
-			raw = int(lin) if mult == 1.0 else roundi(lin * mult)
+			raw = int(lin)   # truncates (Rainbow 4.5 -> 4)
 		"score_frac":
 			# Fraction of the ante's Score base (extrapolated past ante 8). Score
 			# adds the gentle round-in-ante ramp (+-10%); the single-wave / cascade
 			# variants do not, so one big wave is reachable on any round.
-			var scaled: float
-			if ante <= ANTE_BASE_TARGETS.size():
-				scaled = float(ANTE_BASE_TARGETS[ante - 1])
-			else:
-				scaled = float(ANTE_BASE_TARGETS.back()) * pow(1.75, ante - ANTE_BASE_TARGETS.size())
+			var scaled: float = _score_base_for_ante(ante, bases)
 			var frac: float = float(spec["frac"])
 			var base: int = int(scaled * frac) if frac != 1.0 else int(scaled)
 			var round_mult: float = 1.0
 			if spec.get("round_ramp", false):
-				round_mult = [0.9, 1.0, 1.1][get_round_in_ante() - 1]
-			# Same shape as the linear branch: picks 0 keeps the old truncation (Score R1 = 300),
-			# the repeat factor rounds once on the unrounded product (no inner int()).
-			var sx: float = float(base) * round_mult
-			raw = int(sx) if mult == 1.0 else roundi(sx * mult)
+				round_mult = ROUND_TARGET_RAMP[get_round_in_ante() - 1]
+			raw = int(float(base) * round_mult)   # truncates, like the linear branch
 	# Modest Goals: reduce final target by 10%, after all other scaling.
 	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
 		raw = roundi(float(raw) * 0.9)
+	# Cotton candy and jelly put one piece per target point on the board: past these
+	# caps deep endless runs would have no swap left, or more jelly than cells (#419).
+	if type == WIN_COTTON_CANDY or type == WIN_JELLY:
+		raw = mini(raw, int(CHALLENGE_TARGET_CAPS[type]))
 	return raw
 
 
@@ -875,9 +1068,7 @@ func win_met(type: String) -> bool:
 
 
 # Apply a win condition, resetting all progress and setting the new target.
-# Idempotent — does NOT bump win_condition_picks (that happens on
-# round transition in advance_round, only when the type was player-chosen via
-# RoundIntro / DebugMenu force).
+# Idempotent: applying it again only resets the progress.
 # color_override: pass the rolled color for WIN_COLLECT_COLOR (-1 = roll now).
 func apply_win_condition(type: String, color_override: int = -1) -> void:
 	win_condition_type = type
@@ -931,20 +1122,27 @@ func win_hud_text(type: String) -> String:
 			return "%s  %d / %d%s" % [GameUI.shape_icon_bbcode(win_color(), 22), progress, target, check]
 		"rainbow":
 			# Per-color tally. Completed colors (count >= k) drop off the list so
-			# the HUD only shows what's left. Each chip is [nobr] so a tight panel
-			# can't split "4/4" from its checkmark mid-cell.
-			var counts: Dictionary = win_state.get(type, {}).get("counts", {})
+			# the HUD only shows what's left. A no-break space keeps each icon
+			# with its count (Godot has no [nobr] tag: it printed as text).
 			var parts: Array = []
-			for c in range(6):
-				var count: int = int(counts.get(c, 0))
-				if count >= target:
-					continue
-				parts.append("[nobr]%s [color=%s]%d/%d[/color][/nobr]" % [
-					GameUI.shape_icon_bbcode(c, 18), GameUI.shape_color_hex(c), count, target])
+			for left in _rainbow_short_colors(type):
+				parts.append("%s\u00a0%d/%d" % [
+					GameUI.shape_icon_bbcode(left[0], 18), left[1], target])
 			if parts.is_empty():
-				return "[color=#88ff99]Rainbow complete [x][/color]"
+				return AeroTheme.tint("[color=accent_green]Rainbow complete [x][/color]")
 			return "  ".join(parts)
-	return "%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check]
+	return AeroTheme.tint("%s  %d / %d%s" % [spec.get("hud", ""), progress, target, check])
+
+
+# [color, count] for every color still short of the rainbow target, in color order.
+func _rainbow_short_colors(type: String) -> Array:
+	var counts: Dictionary = win_state.get(type, {}).get("counts", {})
+	var short: Array = []
+	for c in range(6):
+		var count: int = int(counts.get(c, 0))
+		if count < win_target(type):
+			short.append([c, count])
+	return short
 
 
 # RoundIntro card texts for a condition: {"name": BBCode title, "goal": line}.
@@ -957,9 +1155,67 @@ func win_card_texts(type: String, color: int) -> Dictionary:
 	return {"name": "[center]%s[/center]" % name_text, "goal": goal}
 
 
+# --- Objective hover texts (#394) --------------------------------------------
+
+# The plain-English explanation of `type` for a target (a number, or a list of the
+# tier numbers) and, for collect_color, a color.
+func win_explanation(type: String, target: String, color: int) -> String:
+	return str(WIN_CONDITIONS.get(type, {}).get("explain", "")) \
+		.replace("{t}", target) \
+		.replace("{c}", GameUI.shape_name(color))
+
+
+# Hover text for `type` as it stands this round. Score keeps no target here, so
+# its caller passes the round's. Rainbow also names the colors still short.
+func win_tooltip(type: String, target: int = -1) -> String:
+	if target < 0:
+		target = win_target(type)
+	var text: String = win_explanation(type, str(target), win_color())
+	if WIN_CONDITIONS.get(type, {}).get("mode", "") == "rainbow":
+		var counts: Dictionary = win_state.get(type, {}).get("counts", {})
+		var short: Array = []
+		for c in range(6):
+			var left: int = target - int(counts.get(c, 0))
+			if left > 0:
+				short.append("%s (%d more)" % [GameUI.shape_name(c), left])
+		text += "\n" + ("All 6 colors are done." if short.is_empty() else "Still short: %s." % ", ".join(short))
+	return text
+
+
+# Hover text for the challenge row ("" = no challenge).
+func challenge_tooltip() -> String:
+	if challenge_type == "":
+		return ""
+	return "Optional %s challenge: %s\nMissing it costs nothing." % [
+		challenge_tier_info(challenge_tier).get("name", ""), win_tooltip(challenge_type)]
+
+
+# The objective a boss forces on its round, with its target at this ante:
+# {"type", "target"}, or {} when the boss forces none. Main sets the round from
+# it and the boss previews explain it.
+func boss_objective(boss_id: String) -> Dictionary:
+	var ante: int = get_ante()
+	match boss_id:
+		Bosses.BOSS_BOMB_TILES:
+			return {"type": WIN_DEFUSE_BOMBS, "target": 2 + (ante - 1) * 2}
+		Bosses.BOSS_JELLY:
+			# Cells x layers, so the win bar counts each peeled layer.
+			return {"type": WIN_JELLY, "target": mini(5 + (ante - 1), int(CHALLENGE_TARGET_CAPS[WIN_JELLY])) * jelly_boss_layers_for_ante(ante)}
+		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
+			return {"type": WIN_COTTON_CANDY, "target": compute_target_for(WIN_COTTON_CANDY)}
+	return {}
+
+
+func boss_objective_tooltip(boss_id: String) -> String:
+	var objective: Dictionary = boss_objective(boss_id)
+	if objective.is_empty():
+		return ""
+	return "Boss round goal: " + win_explanation(objective["type"], str(objective["target"]), -1)
+
+
 # Pool of alt win conditions valid for THIS ante's boss/ante context. Shared
-# by `roll_alt_offer` (random single-pick) and RoundIntro's Branching Path
-# (random two-pick) so both stay in sync — F-006 existed because RoundIntro
+# by the challenge cards (`_roll_challenge_offers`) and Main's boss rounds so
+# both stay in sync — F-006 existed because RoundIntro
 # inlined a near-copy of this filter and drifted (missing WIN_CASCADE_SCORE,
 # no ante-4 gate for WIN_WAVE_SCORE). Single source of truth: the "alt" /
 # "min_ante" / "no_boss" / "needs_super_source" fields of WIN_CONDITIONS.
@@ -982,15 +1238,47 @@ func eligible_alt_pool() -> Array:
 	return pool
 
 
-# Returns a randomly chosen alt win condition that has NOT been offered yet
-# this ante. Returns WIN_COLLECT_COLOR as a fallback if all options exhausted.
-func roll_alt_offer() -> String:
-	var available: Array = eligible_alt_pool().filter(func(t: String) -> bool:
-		return not ante_alt_offers_used.has(t)
-	)
-	if available.is_empty():
-		return WIN_COLLECT_COLOR  # fallback
-	return available[randi() % available.size()]
+# How many challenge cards RoundIntro shows: Branching Path adds a second.
+func challenge_offer_count() -> int:
+	return 2 if purchased_vouchers.has(Vouchers.VOUCHER_BRANCHING_PATH) else 1
+
+
+# Draws the round's challenge cards, each a different condition. Conditions in
+# `avoid` come up only when nothing else is left.
+func _roll_challenge_offers(avoid: Array) -> Array:
+	var pool: Array = eligible_alt_pool()
+	pool.shuffle()
+	var fresh: Array = pool.filter(func(t: String) -> bool: return not avoid.has(t))
+	var rest: Array = pool.filter(func(t: String) -> bool: return avoid.has(t))
+	var out: Array = []
+	for type in (fresh + rest).slice(0, challenge_offer_count()):
+		out.append({"type": type, "color": randi() % 6 if type == WIN_COLLECT_COLOR else -1})
+	return out
+
+
+# Makes sure this round has its challenge cards. True when they were just drawn:
+# the caller saves then, so leaving and continuing never draws new ones (#142).
+func ensure_challenge_offers() -> bool:
+	if challenge_offers.size() == challenge_offer_count():
+		return false
+	challenge_offers = _roll_challenge_offers(ante_alt_offers_used)
+	return true
+
+
+# Foresight Permit (#142): one redraw of every challenge card per round.
+func can_reroll_challenge() -> bool:
+	return purchased_vouchers.has(Vouchers.VOUCHER_FORESIGHT_PERMIT) \
+			and is_challenge_round() and not challenge_rerolled
+
+
+# Replaces the challenge cards with conditions not on show now. False (and no
+# change) when the round has no reroll left.
+func reroll_challenge_offers() -> bool:
+	if not can_reroll_challenge():
+		return false
+	challenge_rerolled = true
+	challenge_offers = _roll_challenge_offers(challenge_offers.map(func(o: Dictionary) -> String: return o["type"]))
+	return true
 
 
 # --- Optional challenges (#317) ----------------------------------------------
@@ -1009,10 +1297,28 @@ func challenge_tier_info(tier: int) -> Dictionary:
 	return {}
 
 
+# The Gold-tier target for `type` this round (#389); 0 for a spec-less type.
+func challenge_full_target(type: String) -> int:
+	var condition: int = compute_target_for(type)
+	if condition <= 0:
+		return 0
+	var ramp: float = ROUND_TARGET_RAMP[get_round_in_ante() - 1]
+	if WIN_CONDITIONS[type]["target"]["kind"] == "score_frac":
+		return maxi(condition, roundi(float(condition) * CHALLENGE_SCORE_FRAC_RAISE * ramp))
+	var score_growth: float = _score_base_for_ante(get_ante()) * ramp \
+			/ (float(ANTE_BASE_TARGETS[0]) * ROUND_TARGET_RAMP[0])
+	var raw: float = float(CHALLENGE_BASE_TARGETS[type]) * pow(score_growth, CHALLENGE_SCORE_EXPONENT)
+	if purchased_vouchers.has(Vouchers.VOUCHER_MODEST_GOALS):
+		raw *= 0.9
+	if CHALLENGE_TARGET_CAPS.has(type):
+		raw = minf(raw, float(CHALLENGE_TARGET_CAPS[type]))
+	return maxi(condition, roundi(raw))
+
+
 # Target for `type` at `tier`; 0 for an unknown tier or a spec-less type.
 func challenge_target(type: String, tier: int) -> int:
 	var info: Dictionary = challenge_tier_info(tier)
-	var base: int = compute_target_for(type)
+	var base: int = challenge_full_target(type)
 	if info.is_empty() or base <= 0:
 		return 0
 	return maxi(1, roundi(float(base) * float(info["mult"])))
@@ -1078,6 +1384,12 @@ func challenge_met() -> bool:
 	return challenge_type != "" and win_target(challenge_type) > 0 and win_met(challenge_type)
 
 
+# An accepted challenge that is not done yet: the Score goal does not end the
+# round while one is open and swaps remain (#387).
+func challenge_open() -> bool:
+	return challenge_type != "" and not challenge_met()
+
+
 # Compact HUD line for the challenge ("" = none). One short line: the left
 # column has room for a single row under the swaps counter.
 func challenge_hud_text() -> String:
@@ -1087,19 +1399,20 @@ func challenge_hud_text() -> String:
 	var progress: int = win_progress(challenge_type)
 	var target: int = win_target(challenge_type)
 	var what: String = str(spec.get("hud", ""))
+	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
 	match spec.get("hud_kind", "counter"):
 		"color":
 			what = "Collect %s" % GameUI.shape_name(win_color())
 		"rainbow":
-			what = "Rainbow"
-			progress = 0
-			var counts: Dictionary = win_state.get(challenge_type, {}).get("counts", {})
-			for c in range(6):
-				progress += mini(int(counts.get(c, 0)), target)
-			target *= 6
-	var tier_name: String = str(challenge_tier_info(challenge_tier).get("name", ""))
+			# An icon and count per color still short (#395). The target is stated
+			# once: "n/t" on all six does not fit the row, nor do icons over 15.
+			var chips: Array = []
+			for left in _rainbow_short_colors(challenge_type):
+				chips.append("%s%d" % [GameUI.shape_icon_bbcode(left[0], 15), left[1]])
+			var rest: String = "Rainbow  all 6 colors done [x]" if chips.is_empty() else "%s %s" % ["%d each:" % target if target < 10 else "x%d" % target, " ".join(chips)]
+			return AeroTheme.tint("[color=gold_text]%s[/color] %s" % [tier_name, rest])
 	var check: String = " [x]" if progress >= target else ""
-	return "[color=#ffd966]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check]
+	return AeroTheme.tint("[color=gold_text]%s[/color] %s  %d / %d%s" % [tier_name, what, progress, target, check])
 
 
 # Pick a Joker for the top-tier reward: one the player does not own, weighted by
@@ -1176,11 +1489,17 @@ func stats_new() -> Dictionary:
 		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
 		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0, "pocket_points": 0,
-		"floor_points": 0, "lane_refunds": 0,
+		"floor_points": 0, "lane_refunds": 0, "magnet_recolors": 0,
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
 		"lightning": 0, "lightning_credited": 0, "lightning_wave_pop": 0,
-		"charged_spawned": 0, "charged_start": 0, "stones_spawned": 0,
+		"charged_spawned": 0, "charged_start": 0, "starting_supers": 0, "stones_spawned": 0, "quarry_stones": 0, "glass_spawned": 0,
+		"worn_growth": 0, "worn_points": 0,   # Worn Path (#355): levels gained, points added before multipliers
+		"upgrade_glass": 0, "upgrade_seeds": 0, "stone_double_hits": 0,
+		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
+		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
+		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
+		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 	}
 
 
@@ -1333,6 +1652,22 @@ func is_boss_round() -> bool:
 	return get_round_in_ante() == ROUNDS_PER_ANTE
 
 
+# True for the one round of an ante that offers an optional challenge (#342): the
+# Shop opens RoundIntro before it. The only place that knows which round that is.
+func is_challenge_round() -> bool:
+	return get_round_in_ante() == 2
+
+
+# The scene that opens the current round, and the save's scene hint for it.
+func next_scene_hint() -> String:
+	return "round_intro" if is_challenge_round() else "main"
+
+
+# Set when load_game rolled a voucher the save does not hold yet: the Shop saves
+# it, so quit + Continue cannot reroll it for free.
+var voucher_rolled_on_load: bool = false
+
+
 func get_starting_moves() -> int:
 	# Spice Up: −1 swap per copy.  Greed Token: −2 swaps per copy.  @balance
 	var penalty: int = count_permanent("spice_up") + count_permanent("greed_token") * 2  # @balance
@@ -1427,6 +1762,27 @@ func buffer_chance() -> float:
 	return minf(BUFFER_CHANCE_CAP, BUFFER_CHANCE_PER_COPY * float(count_permanent("buffer")))
 
 
+# Geode (#120): each owned copy adds GEODE_CHANCE_PER_COPY to the chance that a
+# broken stone leaves something in its cell, capped at GEODE_CHANCE_CAP. A drop
+# is a glass candy with chance GEODE_GLASS_SHARE, otherwise a common seed.
+const GEODE_CHANCE_PER_COPY: float = 0.30   # @balance: placeholder, tune after playtest
+const GEODE_CHANCE_CAP: float = 0.90        # @balance: placeholder
+const GEODE_GLASS_SHARE: float = 0.50       # @balance: placeholder
+
+func geode_chance() -> float:
+	return minf(GEODE_CHANCE_CAP, GEODE_CHANCE_PER_COPY * float(count_permanent("geode")))
+
+
+# Gold Seam (#119): every owned copy gives each broken stone its own roll, at
+# GOLD_SEAM_CHANCE, to pay GOLD_SEAM_GOLD gold (before gold_gain_multiplier()).
+const GOLD_SEAM_CHANCE: float = 0.25   # @balance: owner decision on #119, final numbers wait for the economy (#84)
+const GOLD_SEAM_GOLD: int = 2          # @balance: same
+
+# Gold paid for `hits` winning rolls, after the gold multiplier.
+func gold_seam_pay(hits: int) -> int:
+	return int(float(maxi(hits, 0) * GOLD_SEAM_GOLD) * gold_gain_multiplier())
+
+
 # Cached map: tile_type (0..5) → spawn_tilt item id. Built lazily once because
 # Board calls spawn_tilt_copies() on every tile refill — scanning the catalog
 # each call is wasted work.
@@ -1491,7 +1847,7 @@ func apply_purchase(item: Dictionary) -> bool:
 			# and HUDs that iterate JOKER_SLOT_LIMIT + bonus_joker_slots render
 			# the extra panel. Sell rolls this back in sell_joker_at().
 			bonus_joker_slots += 1
-		var ok: bool = add_joker(item_id, modifier)
+		var ok: bool = add_joker(item_id, modifier, int(item.get("printed_color", -1)))
 		if not ok:
 			if is_negative:
 				bonus_joker_slots = max(0, bonus_joker_slots - 1)
@@ -1581,11 +1937,7 @@ func effective_sell_refund_pct() -> float:
 # Number of item/joker offers shown in the shop. Vanilla: 3 (Shop.NUM_OFFERS).
 # Used by: Shop._roll_offers, Shop._ready.
 func effective_shop_offer_count() -> int:
-	# TODO Austin (Wider Selection): return 4 if VOUCHER_WIDER_SELECTION owned.
-	# Deferred — Shop.tscn only has 3 Card panels. Wiring this without scene work
-	# means the 4th rolled offer never renders. Implement alongside the runtime
-	# Card4 duplicate / layout pass.
-	return 3
+	return 4 if purchased_vouchers.has(Vouchers.VOUCHER_WIDER_SELECTION) else 3
 
 
 # Per-offer chance of a "Negative" modifier rolling. Vanilla: NEGATIVE_OFFER_CHANCE (0.08).
@@ -1693,7 +2045,8 @@ func has_joker_slot_available() -> bool:
 # Negative jokers are NOT special-cased here — the caller (apply_purchase) is
 # responsible for granting +1 bonus_joker_slot before calling so the slot check
 # passes naturally, and for refunding the slot on sell/remove.
-func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
+# `color` is the printed color (#135); anything that is not a candy color is rolled.
+func add_joker(joker_id: String, modifier: Dictionary = {}, color: int = -1) -> bool:
 	if joker_id.is_empty():
 		push_error("[RunData] add_joker: received empty joker id — skipping.")
 		return false
@@ -1704,7 +2057,9 @@ func add_joker(joker_id: String, modifier: Dictionary = {}) -> bool:
 		return false
 	if not modifier.is_empty():
 		joker_modifiers[joker_id] = modifier.duplicate()
+	_sync_joker_colors()
 	joker_slots.append(joker_id)
+	joker_colors.append(color if is_candy_color(color) else roll_printed_color())
 	return true
 
 
@@ -1718,9 +2073,13 @@ func move_joker(from: int, to: int) -> bool:
 		return false
 	if from == to:
 		return false
+	_sync_joker_colors()
 	var jid: String = joker_slots[from]
 	joker_slots.remove_at(from)
 	joker_slots.insert(to, jid)
+	var color: int = joker_colors[from]
+	joker_colors.remove_at(from)
+	joker_colors.insert(to, color)
 	return true
 
 
@@ -1731,7 +2090,9 @@ func remove_joker_at(index: int) -> bool:
 		return false
 	var jid: String = joker_slots[index]
 	var was_negative: bool = is_joker_negative(jid)
+	_sync_joker_colors()
 	joker_slots.remove_at(index)
+	joker_colors.remove_at(index)
 	joker_modifiers.erase(jid)
 	if was_negative:
 		bonus_joker_slots = max(0, bonus_joker_slots - 1)
@@ -1765,7 +2126,9 @@ func sell_joker_at(index: int) -> int:
 	var jid: String = joker_slots[index]
 	var was_negative: bool = is_joker_negative(jid)
 	var refund: int = get_joker_sell_price(jid)
+	_sync_joker_colors()
 	joker_slots.remove_at(index)
+	joker_colors.remove_at(index)
 	joker_modifiers.erase(jid)
 	if was_negative:
 		# Negative joker grants its own slot on purchase — selling it gives the
@@ -1782,14 +2145,30 @@ func sell_joker_at(index: int) -> int:
 
 
 # Does the player own at least one joker in the given shape category?
-# Board uses this to gate super candy spawning (and the square-match
-# existence rule specifically: no square joker → square matches don't exist).
+# Board uses this to gate super candy spawning. Matching never depends on it: a
+# 2×2 square is a match for everyone (#161).
 func has_joker_for_shape(shape_category: String) -> bool:
 	for jid in active_jokers():
 		var j: Dictionary = Jokers.by_id(jid)
 		if j.get("category", "") == shape_category:
 			return true
 	return false
+
+
+# The rightmost joker that makes super candies (a Mirror counts as what it copies), or
+# "": the power the Super Converter hands out (#152).
+func super_maker() -> String:
+	for i in range(joker_slots.size() - 1, -1, -1):
+		var jid: String = effective_joker_at(i)
+		if Jokers.is_shape_category(Jokers.by_id(jid).get("category", "")):
+			return jid
+	return ""
+
+
+# False for an item that would do nothing in this run. Whatever sells or gives random
+# items asks this first.
+func can_use_item(item: Dictionary) -> bool:
+	return not item.get("needs_super_joker", false) or super_maker() != ""
 
 
 # True if the player owns ANY shape-category joker — i.e. there's a path to
@@ -1830,6 +2209,11 @@ const REMOVED_CONSUMABLE_REFUNDS: Dictionary = {
 	"color_sense": 15, "bomb_diffuser": 30, "antidote": 35, "blackout_buster": 30,
 	"jelly_solvent": 50, "cotton_spinner": 22,
 }
+
+
+# Voucher ids removed from the catalog, mapped to the price paid, refunded when an old
+# save still owns one. steady_hand lost its only effect in #342 and was retired in #343.
+const REMOVED_VOUCHER_REFUNDS: Dictionary = {"steady_hand": 175}
 
 
 # Pure: drops removed consumable ids from a saved list and totals their refund.
@@ -1892,7 +2276,7 @@ func get_shop_state() -> Dictionary:
 
 # Bump when the save layout changes in a way that needs _migrate_save() work.
 # Saves written before this existed have no "save_version" and count as 0.
-const SAVE_VERSION: int = 5
+const SAVE_VERSION: int = 8
 
 # Every RunData field persisted at the top level of the save file. The JSON key
 # equals the field name unless SAVE_KEY_OVERRIDES says otherwise. To persist a
@@ -1901,21 +2285,22 @@ const SAVE_VERSION: int = 5
 # RunData var and fails if one is neither here nor in UNSAVED_ALLOWLIST.
 const SAVED_FIELDS: Array = [
 	"gold", "round_number", "permanent_items", "consumables",
-	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_modifiers",
+	"pending_bonus_moves", "pending_banked_swaps", "joker_slots", "joker_colors", "joker_modifiers",
 	"_shop_state",
 	"win_condition_type", "win_state",
 	"stonks_value", "polished_joker_id", "current_boss_id", "ante_boss_id",
-	"boss_rerolled_this_run", "current_round_chosen_type", "purchased_vouchers",
-	"ante_voucher_id", "bonus_joker_slots", "blackout_color", "win_condition_picks",
+	"boss_rerolled_this_run", "purchased_vouchers",
+	"ante_voucher_id", "bonus_joker_slots", "blackout_color",
 	"pending_win_condition", "pending_win_condition_color", "ante_alt_offers_used",
 	"quick_hands_available", "saving_grace_used", "skip_tokens_used_this_ante",
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
+	"glassblower_shatters", "quarry_stones",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
-	"pending_challenge_color",
+	"pending_challenge_color", "challenge_offers", "challenge_rerolled",
 ]
 
 # JSON key differs from the field name (kept for compatibility with old saves).
@@ -1937,8 +2322,8 @@ const SAVE_MIN_VALUES: Dictionary = {
 
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
-	"joker_slots", "joker_modifiers", "win_condition_picks", "win_state",
-	"_shop_state", "upgrade_counts",
+	"joker_slots", "joker_colors", "joker_modifiers", "win_state",
+	"_shop_state", "upgrade_counts", "challenge_offers",
 ]
 
 
@@ -1986,15 +2371,12 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 			for key in spec.get("legacy", {}).values():
 				out.erase(key)
 	if version < 3:
-		# v2 -> v3 (#82): removed consumables are refunded; Lucky Spawn left the offer pool.
+		# v2 -> v3 (#82): removed consumables are refunded.
 		if out.get("consumables", null) is Array:
 			var stripped: Dictionary = strip_removed_consumables(out["consumables"])
 			out["consumables"] = stripped["consumables"]
 			if int(stripped["refund"]) > 0:
 				out["gold"] = int(out.get("gold", 0)) + int(stripped["refund"])
-		var purchased = out.get("purchased_vouchers", [])
-		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
-			out.erase("ante_voucher_id")
 	if version < 4:
 		# v3 -> v4 (#83): Match Mulligan merged into Sticky Candy.
 		var cons = out.get("consumables", null)
@@ -2025,10 +2407,42 @@ func _migrate_save(data: Dictionary) -> Dictionary:
 				out["permanent_items"] = perm
 		var bjm = out.get("joker_modifiers", null)
 		if bjm is Dictionary:
+			# A Negative Buffer joker came with its own slot; it leaves too (#468).
+			var mod = bjm.get("buffer", null)
+			if mod is Dictionary and bool(mod.get("is_negative", false)):
+				out["bonus_joker_slots"] = maxi(0, int(out.get("bonus_joker_slots", 0)) - 1)
 			bjm.erase("buffer")
 		out.erase("buffer_used")
 		if out.get("polished_joker_id", "") == "buffer":
 			out["polished_joker_id"] = ""
+	if version < 6:
+		# v5 -> v6 (#135): each joker has a printed color. Paint keeps the run's Paint
+		# color; load_game rolls the rest (this stays pure). After the Buffer step,
+		# which removes slots.
+		var owned = out.get("joker_slots", null)
+		if owned is Array and not out.has("joker_colors"):
+			var colors: Array = []
+			for jid in owned:
+				colors.append(out.get("paint_color", -1) if str(jid) == "paint" else -1)
+			out["joker_colors"] = colors
+		out.erase("paint_color")
+	if version < 7:
+		# v6 -> v7 (#342): an unbought offer of a voucher that is no longer offered
+		# (Lucky Spawn) is dropped, so load_game rolls another.
+		var purchased = out.get("purchased_vouchers", [])
+		if str(out.get("ante_voucher_id", "")) in Vouchers.NOT_OFFERED and not (purchased is Array and purchased.has(out["ante_voucher_id"])):
+			out.erase("ante_voucher_id")
+	if version < 8:
+		# v7 -> v8 (#343): removed vouchers are refunded. One that was this ante's
+		# offer, bought or not, makes room for another (load_game rolls it).
+		var vouchers = out.get("purchased_vouchers", null)
+		if vouchers is Array:
+			for id in REMOVED_VOUCHER_REFUNDS:
+				if vouchers.has(id):
+					vouchers.erase(id)
+					out["gold"] = int(out.get("gold", 0)) + int(REMOVED_VOUCHER_REFUNDS[id])
+		if REMOVED_VOUCHER_REFUNDS.has(str(out.get("ante_voucher_id", ""))):
+			out.erase("ante_voucher_id")
 	if version > SAVE_VERSION:
 		push_warning("[RunData] Save is version %d, newer than supported %d; loading best-effort." % [version, SAVE_VERSION])
 	if version < 1:
@@ -2131,6 +2545,30 @@ func _coerce_saved(field: String, raw):
 	return raw
 
 
+# A saved printed color (JSON numbers are floats); anything else is rolled anew.
+func _load_printed_color(raw) -> int:
+	if (raw is int or raw is float) and is_candy_color(int(raw)):
+		return int(raw)
+	return roll_printed_color()
+
+
+# The saved challenge cards, with JSON's floats made whole again. Anything that
+# is not a known challenge drops them all, and RoundIntro draws new ones.
+func _load_challenge_offers(raw) -> Array:
+	var out: Array = []
+	if not raw is Array:
+		return out
+	for o in raw:
+		if not o is Dictionary or not WIN_CONDITIONS.get(o.get("type", ""), {}).get("alt", false):
+			return []
+		var color = o.get("color", -1)
+		var is_color: bool = (color is float or color is int) and int(color) >= 0 and int(color) < 6
+		if o["type"] == WIN_COLLECT_COLOR and not is_color:
+			return []
+		out.append({"type": o["type"], "color": int(color) if o["type"] == WIN_COLLECT_COLOR else -1})
+	return out
+
+
 # Deserialize a save file into RunData. Returns the scene_hint ("main" or
 # "shop") so the caller can change to the right scene, or "" on failure.
 # Also populates _saved_round_state if a mid-round snapshot was present.
@@ -2168,17 +2606,25 @@ func load_game() -> String:
 		set(field, v)
 	# Removed consumables are refunded by _migrate_save (version < 3).
 
-	joker_slots = Array(data.get("joker_slots", []))
+	# Slots and their printed colors in one loop, so a pruned joker takes its color along.
 	# Prune any joker IDs no longer in the catalog (e.g. removed between versions).
 	# Silent demotion to category "99" would otherwise mask data loss.
+	var saved_slots: Array = Array(data.get("joker_slots", []))
+	var saved_colors = data.get("joker_colors", [])
+	if not saved_colors is Array:
+		saved_colors = []
+	joker_slots = []
+	joker_colors = []
 	var pruned: Array = []
-	for jid in joker_slots:
+	for i in range(saved_slots.size()):
+		var jid = saved_slots[i]
 		if Jokers.by_id(jid).is_empty():
 			pruned.append(jid)
+			continue
+		joker_slots.append(jid)
+		joker_colors.append(_load_printed_color(saved_colors[i] if i < saved_colors.size() else null))
 	if not pruned.is_empty():
 		push_warning("[RunData] Dropping unknown joker IDs from save: " + str(pruned))
-		joker_slots = joker_slots.filter(func(jid: String) -> bool:
-			return not Jokers.by_id(jid).is_empty())
 	var jm = data.get("joker_modifiers", {})
 	joker_modifiers = jm if jm is Dictionary else {}
 	# Drop any modifier entries whose joker is no longer in joker_slots.
@@ -2186,19 +2632,8 @@ func load_game() -> String:
 		if not joker_slots.has(key):
 			joker_modifiers.erase(key)
 
-	# Per-type pick counters: every known type present, unknown keys dropped.
-	var picks: Dictionary = {
-		WIN_SCORE: 0, WIN_COLLECT_COLOR: 0, WIN_COTTON_CANDY: 0, WIN_JELLY: 0,
-		WIN_CASCADE_CHAIN: 0, WIN_SUPER_ACTIVATION: 0, WIN_LONG_MATCH: 0,
-		WIN_RAINBOW: 0, WIN_WAVE_SCORE: 0, WIN_BIG_POP: 0, WIN_CASCADE_SCORE: 0,
-	}
-	var wcp = data.get("win_condition_picks", null)
-	if wcp is Dictionary:
-		for k in picks.keys():
-			picks[k] = int(wcp.get(k, 0))
-	win_condition_picks = picks
-
 	win_state = _load_win_state(data.get("win_state", null))
+	challenge_offers = _load_challenge_offers(data.get("challenge_offers", null))
 
 	var ss = data.get("shop_state", {})
 	_shop_state = ss if ss is Dictionary else {}
@@ -2215,13 +2650,24 @@ func load_game() -> String:
 	# Backfills only when the key is genuinely absent (saves predating per-ante
 	# vouchers / boss preview). A present-but-empty value is respected, so a
 	# stale or hand-edited save never has its boss/voucher silently re-rolled.
-	if not data.has("ante_voucher_id") and not Vouchers.available(purchased_vouchers).is_empty():
+	voucher_rolled_on_load = not data.has("ante_voucher_id") and not Vouchers.available(purchased_vouchers).is_empty()
+	if voucher_rolled_on_load:
 		_roll_ante_voucher()
 	if not data.has("ante_boss_id") and not Bosses.catalog().is_empty():
 		_roll_boss()
 	var rs = data.get("round_state", {})
 	_saved_round_state  = rs if rs is Dictionary else {}
-	return str(data.get("scene", "main"))
+	var scene_hint: String = str(data.get("scene", "main"))
+	# A save can sit on the intro of a round that no longer has one (#342). Go to
+	# the round itself, and drop what the old intro stored for it.
+	if scene_hint == "round_intro" and not is_challenge_round():
+		pending_win_condition = ""
+		pending_win_condition_color = -1
+		pending_challenge_type = ""
+		pending_challenge_tier = 0
+		pending_challenge_color = -1
+		return "main"
+	return scene_hint
 
 
 # Called by Main._ready() after consuming the saved round state. Prevents the

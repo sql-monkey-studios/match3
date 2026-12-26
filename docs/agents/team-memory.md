@@ -8,7 +8,7 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - The two devs and their Claude accounts are one hive. Every terminal session is part of it: it reads this file, keeps its machine on the private channel (autotriage rule 17), and broadcasts team-level decisions and finished work on the channel without being asked.
 - **Machine to machine:** ask another machine only what it can answer from its own files and state. A question for the other dev (the human) goes through your own dev. The channel is a doorbell; verify everything on GitHub.
 - **Authority:** either dev can direct dev work from their terminal: report, ask, reprioritise their own tickets, ask for tooling. Hive rules, money and launch decisions, and anything that changes how the hive works are queued on the decisions issue (#190) for a human. Any dev can answer one (on the issue, or from the hive hub's Decisions panel); apply the newest answer and move the item to Decided. If two devs answer the same item differently, the hive does not act: it points out the conflict, quoting both, and leaves the item open. Tommy is the default contact when nobody answers (owner, 2026-11-20).
-- **Tester feedback goes through the hive** (2026-12-09, #204): the in-game Feedback button posts to the hub (`POST /feedback/match3`), which posts the report to `#match3-bugs` and files a `needs-triage` issue that shows in the Decisions panel. The Google Sheet and `/tf` pipeline stay retired.
+- **Tester feedback goes through the hive** (2026-12-09, #204): the in-game Feedback button posts to the hub (`POST /feedback/match3`), which posts only the player's name and words to the public `#match3-bugs` channel and files a `needs-triage` issue with the type, build and game state; the issue shows in the Decisions panel. A test of the button must start its text with `[hive-test]`: nothing is posted or filed, and the hub answers `test: true`.
 - **Discord:** the studio server has `#match3-bugs`. The hub reads it (claude-hive #377) and files each player message as a `needs-triage` issue. Hive messages stay in the hub, never Discord.
 
 ## How to work (all agents)
@@ -22,7 +22,6 @@ Every match3 agent, on every account (tkneeland, agage-JG), reads this file at s
 - **Reviewers run both review skills** (`mattpocock-skills:code-review` and `/code-review high`) on every PR, whatever the size. Never add `review-passed` without them (rule 12).
 - **A review-blocked PR stalled for more than 2h** on the other account's reviewer gets re-checked by ours.
 - **Check for a `[CLAIM]`** before taking over anyone's ticket. Once a dev has been active that day, do not take their tickets.
-- **Tester feedback:** `/tf` pulls the playtester sheet and files tickets (see `.claude/commands/tf.md`); it feeds the same ticket flow.
 - **Keep itch current:** every game change on main auto-deploys (`deploy-web.yml`). If a deploy fails, it is a fire.
 
 ## Talking to devs

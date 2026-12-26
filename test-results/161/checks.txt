@@ -1,0 +1,12 @@
+boot check (godot --headless --path . --quit, grep SCRIPT ERROR / Failed to load / Parse Error): clean
+
+$ godot --headless --path . -s tests/run.gd
+2177 passed, 0 failed
+
+$ godot --headless --path . -s tools/scenario_runner.gd -- --all
+PASS  start_board  (a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161))
+PASS  square_no_joker  (score 100, big_pop 4, supers 0, swaps 1, gold_gain 0)
+90 passed, 0 failed, 90 total
+
+'a shuffle stays quick' (heavy tilt, limit 8000 ms for 40) failed some earlier runs (8155-8277 ms) while this Mac was busy with another long test.
+Timed back to back, main against this branch: 7354 / 7449 ms and 7312 / 7290 ms, so the change does not measurably slow it.

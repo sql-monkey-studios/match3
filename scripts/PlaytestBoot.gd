@@ -11,14 +11,19 @@ class_name PlaytestBoot
 # the round with its exact board and highlights the swap to make; the other
 # keys then add to it. Keys (all optional):
 #   scenario=<name>   a named Scenarios entry (unknown name: listed, then ignored)
-#   scene=main|shop   where to open (default main: a fresh round)
-#   jokers=a,b,c      joker ids, added left to right in this slot order
+#   scene=main|shop|menu|settings|intro|debug   where to open (default main: a fresh round;
+#                     intro is the round intro, which the game only shows before
+#                     round 2 of an ante (use round=2); menu the start menu)
+#   mood=day|night    show that look (default: the saved setting, which is not changed)
+#   jokers=a,b,c      joker ids, added left to right in this slot order; paint:5
+#                     prints candy color 5 on it (#135), else one is rolled
 #   items=x,y         item ids, each applied as if bought (repeat an id for copies)
 #   gold=N            starting gold (default 500)
 #   round=N           absolute round number (default 1)
 #   save=1            allow saving (default: saving is off, so the real run is safe)
 #   autoplay=1        with a scenario: make its swap automatically (self-playtest)
 #   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more)
+#   vouchers=a,b      voucher ids (Vouchers.gd) already owned, e.g. vouchers=wider_selection
 #   call=<CODE>       join that dev-call code right after boot (#349); call=env reads it
 #                     from the CALL_PROBE_CODE environment variable. Debug builds only;
 #                     the code is never printed. With shot= the screenshot waits (up to
@@ -29,7 +34,8 @@ class_name PlaytestBoot
 #   seg=<5..60>       the recording's segment length in seconds (default 60)
 #   shot=<png path>   with autoplay: once things settle (round end if the scenario
 #                     has a target), save a screenshot there and quit. With
-#                     scene=shop: screenshot the shop once it has drawn, then quit
+#                     scene=shop|menu|settings|intro: screenshot that screen once it
+#                     has drawn, then quit
 #
 # Unknown ids are skipped with a warning so a typo never blocks the launch.
 #
@@ -49,9 +55,17 @@ static var pending_scenario: Dictionary = {}
 # PNG without a human at the keyboard).
 static var autoplay: bool = false
 static var shot_path: String = ""
-# True when the playtest opened the shop (scene=shop): only then does the shop
-# take the shot= screenshot, not any shop reached later from a scenario run.
-static var shop_scene: bool = false
+# The scene= the playtest opened. Only that screen takes the shot= screenshot,
+# not, say, a shop reached later from a scenario run.
+static var open_scene: String = ""
+const SCENES: Dictionary = {
+	"main": "res://scenes/Main.tscn",
+	"shop": "res://scenes/Shop.tscn",
+	"menu": "res://scenes/StartMenu.tscn",
+	"settings": "res://scenes/SettingsScreen.tscn",
+	"intro": "res://scenes/RoundIntro.tscn",
+	"debug": "res://scenes/DebugMenu.tscn",
+}
 # True when call= asked to join a dev call: a shot= screenshot then waits for the
 # join to be confirmed first (#349).
 static var call_wanted: bool = false
@@ -75,8 +89,10 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		var val: String = a.substr(eq + 1)
 		match key:
 			"scene":
-				cfg.scene = "shop" if val == "shop" else "main"
-			"jokers", "items", "upgrades":
+				cfg.scene = val if SCENES.has(val) else "main"
+			"mood":
+				cfg.mood = val.strip_edges()
+			"jokers", "items", "upgrades", "vouchers":
 				var ids: Array = []
 				for s in val.split(",", false):
 					ids.append(s.strip_edges())
@@ -119,19 +135,22 @@ static func apply(cfg: Dictionary) -> String:
 			pending_scenario = sc
 			print("[Playtest] scenario %s: %s\n[Playtest] Try: %s" % [sc.name, sc.about, sc.try])
 			cfg.scene = "main"
-	shop_scene = false
+	if cfg.has("mood"):
+		AeroTheme.set_mood(cfg.mood)
 	if pending_scenario.is_empty():
 		RunData.start_new_run()
 		RunData.gold = int(cfg.gold)
 		Scenarios.set_round(int(cfg.round))   # also re-rolls the ante's boss and voucher
 		RunData.clear_saved_round_state()
-	for id in cfg.jokers:
+	for entry in cfg.jokers:
+		var id: String = str(entry).get_slice(":", 0)
+		var color: String = str(entry).get_slice(":", 1) if str(entry).contains(":") else ""
 		if Jokers.by_id(id).is_empty():
 			push_warning("[Playtest] unknown joker id '%s' skipped" % id)
 			continue
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1   # a playtest may ask for more than 5
-		RunData.add_joker(id)
+		RunData.add_joker(id, {}, int(color) if color.is_valid_int() else -1)
 	for id in cfg.items:
 		var item: Dictionary = Items.by_id(id)
 		if item.is_empty():
@@ -139,13 +158,17 @@ static func apply(cfg: Dictionary) -> String:
 			continue
 		if not RunData.apply_purchase(item):
 			push_warning("[Playtest] item '%s' did not apply" % id)
+	for id in cfg.get("vouchers", []):
+		var voucher: Dictionary = Vouchers.by_id(id)
+		if voucher.is_empty() or not RunData.apply_purchase(voucher):
+			push_warning("[Playtest] voucher '%s' skipped" % id)
 	for id in cfg.get("upgrades", []):
 		if Upgrades.by_id(id).is_empty():
 			push_warning("[Playtest] unknown upgrade id '%s' skipped" % id)
 			continue
 		RunData.add_upgrade(id)
-	print("[Playtest] %s · round %d · %dg · jokers %s · items %s · upgrades %s · saving %s" % [
-		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots,
+	print("[Playtest] %s · round %d · %dg · jokers %s colors %s · items %s · upgrades %s · saving %s" % [
+		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots, RunData.joker_colors,
 		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
 	call_wanted = false
 	if str(cfg.get("call", "")) != "":
@@ -156,8 +179,8 @@ static func apply(cfg: Dictionary) -> String:
 		FeedbackOverlay.record_seg_ms = int(cfg.get("seg", CallScreen.DEFAULT_SEG_MS / 1000)) * 1000
 		if bool(cfg.get("record", false)):
 			FeedbackOverlay.set_record_wanted(true)   # starts once the call is confirmed
-	shop_scene = cfg.scene == "shop"
-	return "res://scenes/Shop.tscn" if shop_scene else "res://scenes/Main.tscn"
+	open_scene = cfg.scene
+	return SCENES[open_scene]
 
 
 # Called by Main._ready once the round is set up: lay out the pending
@@ -185,11 +208,14 @@ static func place_board(board: Node) -> void:
 	note.name = "PlaytestNote"
 	note.text = "PLAYTEST: %s\nTry: %s" % [sc.about, sc.try]
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.position = Vector2(921, 544)
-	note.size = Vector2(316, 160)
+	note.position = Vector2(950, 540)
+	note.size = Vector2(316, 146)
 	note.clip_text = true
 	note.add_theme_font_size_override("font_size", 12)
-	note.add_theme_color_override("font_color", Color(1.0, 0.86, 0.35))
+	note.theme_type_variation = "StripLabel"
+	var backing: StyleBoxFlat = AeroStyle.strip_box(AeroTheme.mood)
+	backing.set_content_margin_all(6.0)
+	note.add_theme_stylebox_override("normal", backing)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# On Main itself, below the UI CanvasLayer, so tooltips draw over the note.
 	board.get_parent().add_child(note)
@@ -210,8 +236,11 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 	if swap.size() == 2:
 		await board._try_swap(swap[0], swap[1])
 	var main: Node = board.get_parent()
+	if sc.get("end_round", false):   # #387: the scenario finishes by pressing End round
+		main.end_round_button.pressed.emit()
 	var settled := func() -> bool:
-		return not board.busy and not (sc.has("target") and not main.round_over)
+		# A finished round counts even when busy: End round leaves the board disabled.
+		return main.round_over or (not board.busy and not sc.has("target"))
 	if not await _wait_until(tree, settled, 8.0):
 		push_warning("[Playtest] not settled after 8s (busy=%s); the screenshot may be mid-cascade" % board.busy)
 	await tree.create_timer(1.2).timeout   # result overlay and toasts settle
@@ -220,14 +249,19 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 		_shoot(board)
 
 
-# Called at the end of Shop._ready: with shot= set, screenshot the shop once it
-# has drawn and quit (the shop's self-playtest; no autoplay needed).
 static func shop_ready(shop: Node) -> void:
-	if shot_path == "" or not _booted or not shop_scene:
+	screen_ready(shop, "shop")
+
+
+# Called at the end of a screen's _ready: with shot= set, screenshot it once it
+# has drawn and quit (its self-playtest; no autoplay needed). The round itself
+# needs a scenario with autoplay=1 instead.
+static func screen_ready(screen: Node, scene: String) -> void:
+	if shot_path == "" or not _booted or open_scene != scene:
 		return
-	await shop.get_tree().create_timer(0.8).timeout
-	await _await_call(shop.get_tree())
-	_shoot(shop)
+	await screen.get_tree().create_timer(0.8).timeout
+	await _await_call(screen.get_tree())
+	_shoot(screen)
 
 
 # With call= set, wait up to 20 s for the join to be confirmed (or refused) so the

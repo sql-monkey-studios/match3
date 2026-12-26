@@ -1,3 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect x="4" y="4" width="56" height="56" fill="#f2991a"/>
+  <defs>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60">
+      <stop offset="0" stop-color="#f4a361"/>
+      <stop offset="0.5" stop-color="#ee7410"/>
+      <stop offset="0.5" stop-color="#c8610d"/>
+      <stop offset="1" stop-color="#f18935"/>
+    </linearGradient>
+    <linearGradient id="s" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="29.2">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.72"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.1"/>
+    </linearGradient>
+  </defs>
+  <path d="M57.28,4.98 L59.50,7.60 L60.00,10.00 L60.00,54.00 L59.02,57.28 L56.40,59.50 L54.00,60.00 L10.00,60.00 L6.72,59.02 L4.50,56.40 L4.00,54.00 L4.00,10.00 L4.98,6.72 L7.60,4.50 L10.00,4.00 L54.00,4.00 Z" fill="url(#b)" stroke="#7c3c08" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M55.00,8.47 L55.79,9.41 L56.00,10.41 L56.00,29.20 L8.00,29.20 L8.00,10.58 L8.47,9.00 L9.41,8.21 L10.41,8.00 L53.42,8.00 Z" fill="url(#s)"/>
 </svg>

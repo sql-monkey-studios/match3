@@ -8,6 +8,13 @@ class_name BoardScorer
 const BASE_SCORE_PER_TILE: int = 10
 
 
+# Base points of one scored tile: BASE_SCORE_PER_TILE plus Quarry's run-long growth
+# (#118). Every place that scores a tile reads this, so the shape, Sweet Spot and glass
+# multipliers apply to the Quarry points too.
+static func tile_base_points() -> int:
+	return BASE_SCORE_PER_TILE + RunData.quarry_bonus(RunData.quarry_stones, RunData.count_joker_copies("quarry"))
+
+
 # Shape multiplier for a given tile type:
 #   1.0 + 0.25 × (count of the type-specific shape-boost item)
 #       + 0.05 × (count of global_boost / Sweet Glaze items)
@@ -35,6 +42,29 @@ static func sweet_spot_mult(cell: Vector2i) -> float:
 	if cell.x >= 2 and cell.x <= 5 and cell.y >= 2 and cell.y <= 5:
 		return 1.0 + 0.25 * float(copies)
 	return 1.0
+
+
+# Glass candy (#122): the shell doubles its own tile, per tile like Sweet Spot.
+static func glass_mult(tile: Tile) -> float:
+	return Glass.SCORE_MULT if tile.is_glass else 1.0
+
+
+# Devotion (#137): a scored candy of a copy's printed color is worth more, any other
+# color less. Each copy (`copy_colors`, RunData.joker_copy_colors) applies on its own.
+# A scoring_color < 0 (a wildcard outside any group) is neutral; a copy without a color
+# or printed in the active Blackout color does nothing.
+const DEVOTION_ON_MULT: float = 1.25    # @balance
+const DEVOTION_OFF_MULT: float = 0.9    # @balance
+static func devotion_mult(scoring_color: int, copy_colors: Array, blackout_color: int) -> float:
+	var mult: float = 1.0
+	if scoring_color < 0:
+		return mult
+	for c in copy_colors:
+		var color: int = int(c)
+		if color < 0 or color == blackout_color:
+			continue
+		mult *= DEVOTION_ON_MULT if color == scoring_color else DEVOTION_OFF_MULT
+	return mult
 
 
 # Cascade multiplier for the given (virtual) depth:
@@ -102,9 +132,15 @@ static func risk_taker_active(moves_left: int) -> bool:
 	return moves_left <= RISK_TAKER_MOVES
 
 
-# Joker multiplier bucket (#83): Score Nuke, Dual Match, Lone Wolf and Color Hoarder
-# add into one per-wave additive bonus, capped here (at most x4.0 from the bucket).
+# Joker multiplier bucket (#83): Score Nuke, Dual Match, Lone Wolf, Color Hoarder and
+# (#124, run-long, added in Board._score_wave) Glassblower add into one per-wave additive bonus, capped here (at most x4.0 from the bucket).
 const JOKER_MULT_BONUS_CAP: float = 3.0
+# The wave's additive bucket plus `extra` (run-long growers such as the Glassblower),
+# capped at JOKER_MULT_BONUS_CAP together.
+static func joker_mult_bucket(wave_bonus: float, extra: float = 0.0) -> float:
+	return minf(wave_bonus + extra, JOKER_MULT_BONUS_CAP)
+
+
 const LONE_WOLF_MULT_BASE: float = 0.5
 const LONE_WOLF_MULT_PENALTY: float = 0.1
 static func lone_wolf_bonus(other_jokers: int) -> float:

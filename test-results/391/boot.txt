@@ -1,0 +1,2 @@
+$ godot --headless --path . --quit 2>&1 | grep -E "SCRIPT ERROR|Failed to load script|Parse Error"
+(no matches)

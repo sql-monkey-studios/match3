@@ -1,0 +1,18 @@
+Modal keyboard focus. Windows 11, Godot 4.6.2.
+
+Red before the fix (scenario_runner.gd -- --call-hooks):
+  FAIL  modal_focus ... How to Play on StartMenu: Got it does not take the focus; Escape did not close the window
+
+The review fixes, each check failing without its fix:
+  - StartMenu and Shop: Escape in the Feedback window closed the window under it
+  - StartMenu and Shop: a mouse click opens the window with a focus ring on Got it / leaves one on the opener
+  - StartMenu and Shop (focus guard removed): after Feedback closed, Tab reached 'New Game' / 'Quit to Menu'
+
+After the fixes:
+  godot --headless --path . -s tests/run.gd                  -> 2157 passed, 0 failed (no script errors)
+  godot --headless --path . -s tools/scenario_runner.gd -- --all
+      PASS  modal_focus  (How to Play and Glossary keep the keyboard, close on Escape and give the focus back)
+      83 passed, 0 failed, 83 total
+  godot --headless --path . --quit 2>&1 | grep -E "SCRIPT ERROR|Failed to load script|Parse Error" -> no output
+
+how-to-play-focused.png: How to Play opened with the Enter key on the title screen (windowed run); "Got it" holds the focus.

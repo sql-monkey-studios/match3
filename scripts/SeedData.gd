@@ -30,6 +30,9 @@ const GOLD_BY_RARITY: Dictionary = {COMMON: 5, UNCOMMON: 10, RARE: 20}
 const EXPLOSION_RADIUS_SMALL: int = 1
 const EXPLOSION_RADIUS_BIG: int = 2
 
+# Growth icons (#391): stages 0..3 show on the board, the bloom in the reward popup.
+const BLOOM_STAGE: int = 4
+
 const ORTHO: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -39,6 +42,36 @@ static func make_seed(rarity: String) -> Dictionary:
 
 static func timer_for(rarity: String) -> int:
 	return int(TIMERS.get(rarity, TIMERS[COMMON]))
+
+
+# Which growth icon a seed shows (#391): 0 seed, 1 shoot, 2 sprout, 3 bud.
+static func growth_stage(rarity: String, timer: int) -> int:
+	var total: int = timer_for(rarity)
+	return clampi(BLOOM_STAGE * (total - timer) / total, 0, BLOOM_STAGE - 1)
+
+
+# What a finished hatch gave, for the player (#391). ASCII, the coin and catalog names only.
+static func hatch_text(result: Dictionary) -> String:
+	var id: String = str(result.get("id", ""))
+	match str(result.get("kind", "")):
+		"gold":
+			var paid: String = "+" + CoinGlyph.amount(int(result.get("gold", 0)))
+			return paid + " instead of a joker" if result.get("from_joker", false) else paid
+		"consumable":
+			return "+1 %s" % Items.by_id(id).get("name", "consumable")
+		"item":
+			return "New item: %s" % Items.by_id(id).get("name", "?")
+		"joker":
+			return "New joker: %s" % Jokers.by_id(id).get("name", "?")
+		"explosion_small":
+			return "Explosion!"
+		"explosion_big":
+			return "Big explosion!"
+		"super":
+			if not result.has("cell"):
+				return "No candy to upgrade"
+			return "Wildcard candy!" if result.get("wildcard", false) else "Super candy!"
+	return ""
 
 
 # True when `cell` or one of its 4 neighbours is in the cleared set.
@@ -158,7 +191,7 @@ static func _pick_item(rng: RandomNumberGenerator, category: String, rarity: Str
 		if category != "" and item.get("category", "") != category:
 			continue
 		# Instant items are a shop purchase for the next round; skip them.
-		if item.get("category", "") == "instant":
+		if item.get("category", "") == "instant" or not RunData.can_use_item(item):
 			continue
 		pool.append(item)
 	if pool.is_empty():

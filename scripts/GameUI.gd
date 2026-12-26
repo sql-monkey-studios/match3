@@ -58,85 +58,9 @@ static func shape_icon_bbcode(tile_type: int, size: int = 24) -> String:
 
 
 static func shape_color_hex(tile_type: int) -> String:
-	match tile_type:
-		0: return "#3387e6"  # blue   — circle
-		1: return "#f2991a"  # orange — square
-		2: return "#e13399"  # magenta — triangle
-		3: return "#33e0e0"  # cyan   — diamond
-		4: return "#f2e633"  # yellow — cross
-		5: return "#e0e0e0"  # grey   — hexagon
-	return "#ffffff"
-
-
-static func rarity_color(rarity: String) -> Color:
-	match rarity:
-		"uncommon": return Color(0.26, 0.60, 0.90, 1)
-		"rare":     return Color(0.87, 0.70, 0.15, 1)
-		"sold":     return Color(0.25, 0.27, 0.33, 1)
-	return Color(0.55, 0.57, 0.65, 1)
-
-
-# Hex form of rarity_color() — used inline in BBCode strings (shop card name
-# label) where Color() can't go directly. Keep in sync with rarity_color().
-static func rarity_hex(rarity: String) -> String:
-	match rarity:
-		"uncommon": return "#429ae0"
-		"rare":     return "#deb020"
-	return "#8a8fa0"
-
-
-# Stamp a rarity-colored border onto a panel by duplicating its current
-# stylebox (so neighboring panels keep the theme's default look). If the
-# inherited stylebox isn't a StyleBoxFlat, fall back to a freshly-built one
-# matching the shop card defaults — prevents silent no-ops if a future scene
-# tweak ships a different base stylebox.
-# Give a panel (tooltips, the round-result overlay) a solid background. The
-# default theme's panel is semi-transparent, so text over the board or the
-# joker row was hard to read (Austin's playtests, 2026-12-08).
-const TOOLTIP_BG: Color = Color(0.11, 0.12, 0.16, 1.0)
-const TOOLTIP_BORDER: Color = Color(0.36, 0.39, 0.5, 1.0)
-
-static func make_panel_opaque(panel: Panel) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = TOOLTIP_BG
-	style.border_color = TOOLTIP_BORDER
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(6)
-	style.shadow_color = Color(0, 0, 0, 0.45)
-	style.shadow_size = 6
-	panel.add_theme_stylebox_override("panel", style)
-
-
-static func apply_rarity_border(panel: Panel, rarity: String, border_width: int = 2) -> void:
-	var base = panel.get_theme_stylebox("panel")
-	var style: StyleBoxFlat
-	if base is StyleBoxFlat:
-		style = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	else:
-		style = StyleBoxFlat.new()
-		style.bg_color = Color(0.17, 0.19, 0.25, 1)
-		style.corner_radius_top_left     = 4
-		style.corner_radius_top_right    = 4
-		style.corner_radius_bottom_left  = 4
-		style.corner_radius_bottom_right = 4
-	style.border_width_left   = border_width
-	style.border_width_right  = border_width
-	style.border_width_top    = border_width
-	style.border_width_bottom = border_width
-	style.border_color = rarity_color(rarity)
-	panel.add_theme_stylebox_override("panel", style)
-
-
-# Override an existing rarity border with the negative-magenta hue. Run AFTER
-# apply_rarity_border so it wins. No-ops if the panel doesn't already have a
-# StyleBoxFlat — caller should always set the rarity border first.
-static func paint_negative_border(panel: Panel) -> void:
-	var base = panel.get_theme_stylebox("panel")
-	if not (base is StyleBoxFlat):
-		return
-	var style: StyleBoxFlat = (base as StyleBoxFlat).duplicate() as StyleBoxFlat
-	style.border_color = Color(NEGATIVE_HEX)
-	panel.add_theme_stylebox_override("panel", style)
+	if tile_type < 0 or tile_type >= Tile.COLORS.size():
+		return "#ffffff"
+	return "#" + Tile.COLORS[tile_type].to_html(false)
 
 
 # Builds sorted-descending shape-multiplier display lines for the given
@@ -173,6 +97,12 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 	return lines
 
 
+# `body` with a hover text, as BBCode. The quotes matter: without them one
+# apostrophe in the text ("candy's") makes Godot print the tag instead.
+static func hint(text: String, body: String) -> String:
+	return "[hint=\"%s\"]%s[/hint]" % [text.replace("\"", "'"), body]
+
+
 # --- Text modal -------------------------------------------------------------
 # Builds a centered scrollable text panel on its own CanvasLayer, dim-to-close
 # background, "Got it" button at the bottom. Used by the Glossary buttons on
@@ -181,18 +111,27 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 # Returns the CanvasLayer so the caller can guard against double-open by
 # nulling its own tracker on close — pass a Callable via `on_closed` to be
 # notified. ASCII / Latin-1 only in the body to dodge the itch.io web build's
-# tofu-on-U+00FF+ font issue.
+# tofu-on-U+00FF+ font issue. `aero`: the new look, for hosts already converted.
+# "Got it" holds the keyboard while the window is open (Escape presses it), and
+# closing gives the focus back to where it was (#375). A mouse player, whose focus
+# is hidden, gets no focus ring from this.
 static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 		on_closed: Callable = Callable()) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 10
 	host.add_child(layer)
+	var had: Control = host.get_viewport().gui_get_focus_owner() if host.is_inside_tree() else null
+	var ring: bool = had == null or had.has_focus(true)   # false: the mouse put it there
+	var opener: WeakRef = weakref(had)
 
 	var close_fn := func():
 		if is_instance_valid(layer):
 			layer.queue_free()
 		if on_closed.is_valid():
 			on_closed.call()
+		var back: Control = opener.get_ref() if opener != null else null
+		if back != null and back.is_visible_in_tree():
+			back.grab_focus(not ring)
 
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -206,6 +145,7 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.theme_type_variation = "SheetPanelContainer"
 	panel.custom_minimum_size = Vector2(760, 620)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.offset_left   = -380.0
@@ -227,12 +167,13 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 
 	var title := Label.new()
 	title.text = title_text
-	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55, 1))
+	title.theme_type_variation = "ScreenTitle"
 	title.add_theme_font_size_override("font_size", 34)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
 	var body := RichTextLabel.new()
+	body.theme_type_variation = "GlassText"
 	body.bbcode_enabled = true
 	body.fit_content = false
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -243,13 +184,110 @@ static func open_text_modal(host: Node, title_text: String, body_bbcode: String,
 	vbox.add_child(body)
 
 	var close_btn := Button.new()
+	close_btn.theme_type_variation = "PrimaryButton"
 	close_btn.text = "Got it"
 	close_btn.custom_minimum_size = Vector2(0, 48)
 	close_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	close_btn.add_theme_font_size_override("font_size", 20)
+	close_btn.shortcut = Shortcut.new()
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	close_btn.shortcut.events = [escape]
+	close_btn.shortcut_in_tooltip = false
 	close_btn.pressed.connect(close_fn)
 	vbox.add_child(close_btn)
+	if close_btn.is_inside_tree():
+		close_btn.grab_focus(not ring)
+		_hold_focus(host, layer, close_btn)
 
+	return layer
+
+
+# The screen under a text window never gets the keyboard back while the window is
+# up, also not after a window on top of it (Feedback) closed and left nothing
+# focused (#375).
+static func _hold_focus(host: Node, layer: CanvasLayer, button: Button) -> void:
+	var viewport := host.get_viewport()
+	var pull := func(node: Control):
+		if layer.is_queued_for_deletion() or not host.is_ancestor_of(node):
+			return
+		var top: Node = node
+		while top.get_parent() != host:
+			top = top.get_parent()
+		if top is CanvasLayer and top.layer >= layer.layer:
+			return   # this window, or another one on top of it
+		button.grab_focus()
+	viewport.gui_focus_changed.connect(pull)
+	layer.tree_exiting.connect(func(): viewport.gui_focus_changed.disconnect(pull))
+
+
+# A yes / no question in the new look (#366). "No" has the focus, so Enter never
+# does the thing being asked about; Escape also means no. Frees itself.
+static func open_confirm(host: Node, title_text: String, body_text: String,
+		yes_text: String, no_text: String, on_yes: Callable) -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.name = "ConfirmModal"
+	layer.layer = 10
+	host.add_child(layer)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = AeroTheme.color("modal_dim")
+	layer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "SheetPanelContainer"
+	center.add_child(panel)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	panel.add_child(margin)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 20)
+	margin.add_child(vbox)
+
+	var title := Label.new()
+	title.text = title_text
+	title.theme_type_variation = "ScreenTitle"
+	title.add_theme_font_size_override("font_size", 30)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(title)
+	var body := Label.new()
+	body.text = body_text
+	body.theme_type_variation = "GlassLabel"
+	body.add_theme_font_size_override("font_size", 18)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(body)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	vbox.add_child(row)
+	var no := Button.new()
+	no.name = "No"
+	no.text = no_text
+	no.theme_type_variation = "PrimaryButton"
+	no.shortcut = Shortcut.new()
+	var escape := InputEventAction.new()
+	escape.action = "ui_cancel"
+	no.shortcut.events = [escape]
+	no.shortcut_in_tooltip = false
+	no.pressed.connect(layer.queue_free)
+	var yes := Button.new()
+	yes.name = "Yes"
+	yes.text = yes_text
+	yes.theme_type_variation = "QuietButton"
+	yes.pressed.connect(func():
+		layer.queue_free()
+		on_yes.call())
+	for b in [yes, no]:
+		b.custom_minimum_size = Vector2(210, 50)
+		b.add_theme_font_size_override("font_size", 18)
+		row.add_child(b)
+	if no.is_inside_tree():
+		no.grab_focus()
 	return layer
 
 
@@ -276,7 +314,7 @@ static func glossary_text() -> String:
 		+ "[b]Bomb[/b] — Counts down each swap. Reach the bottom row to defuse; hitting 0 detonates.\n\n"
 		+ "[b]== Match shapes ==[/b]\n"
 		+ "[b]3-in-a-row[/b] — Standard match. Scores normally; no super.\n"
-		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b] — Special shapes; each spawns a super candy if you own the corresponding joker.\n"
+		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b] — Special shapes; each spawns a super candy if you own the corresponding joker. A 2x2 square is a match with or without one.\n"
 		+ "[b]Long match[/b] — A match of 4 or more tiles. Some win conditions and jokers count these.\n\n"
 		+ "[b]== Round structure ==[/b]\n"
 		+ "[b]Ante[/b] — A group of 3 rounds (2 normal + 1 boss). 8 antes to win.\n"
@@ -285,7 +323,7 @@ static func glossary_text() -> String:
 		+ "[b]Banked swap[/b] — A stored swap from effects like Reckless or Free Lookahead. Spent automatically to absorb a matchless swap.\n\n"
 		+ "[b]== Economy ==[/b]\n"
 		+ "[b]Gold[/b] — Currency. Earn from leftover swaps at round end plus interest.\n"
-		+ "[b]Interest[/b] — End-of-round bonus: +1 per 5 gold held, capped (raisable by vouchers).\n"
+		+ "[b]Interest[/b] — End-of-round bonus: +1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + " held, capped (raisable by vouchers).\n"
 		+ "[b]Reroll[/b] — Refresh the shop's offers for a cost. The cost climbs with each reroll in the same shop visit.\n"
 		+ "[b]Voucher[/b] — One offered per ante. If bought, the effect persists for the rest of the run.\n\n"
 		+ "[b]== Common joker mechanics ==[/b]\n"
@@ -296,3 +334,22 @@ static func glossary_text() -> String:
 		+ "[b]First Strike[/b] — Boosts the first scored wave of the round, once per round.\n"
 		+ "[b]Compound Sweetness[/b] — Adds a small bonus per cascade wave index, up to wave 5.\n"
 	)
+
+
+# True while the mouse is on a control of a canvas layer above `c`'s, such as a pop-up
+# over it. Every pop-up has its own layer. Hover code that compares rectangles instead
+# of using mouse signals must ask this first (#431).
+static func is_covered(c: Control) -> bool:
+	return c.is_inside_tree() and is_layer_covered(c.get_viewport(), _layer_of(c))
+
+
+# The same for something that is no Control, such as the board: is the mouse on a control
+# of a canvas layer above `layer`?
+static func is_layer_covered(viewport: Viewport, layer: int) -> bool:
+	var hovered: Control = viewport.gui_get_hovered_control()
+	return hovered != null and _layer_of(hovered) > layer
+
+
+static func _layer_of(c: Control) -> int:
+	var layer: CanvasLayer = c.get_canvas_layer_node()
+	return layer.layer if layer != null else 0

@@ -13,6 +13,7 @@ class_name Scenarios
 #   about        one line: what it shows
 #   try          one line for a human: what to do and what to see
 #   jokers       joker ids, left to right
+#   joker_colors optional printed color 0-5 per joker (#135); left out, each is rolled
 #   items        item ids applied as purchases (optional)
 #   polish       joker id to polish for the round (optional)
 #   gold, round  optional (defaults 500 and 1)
@@ -24,12 +25,19 @@ class_name Scenarios
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
 #   challenge    optional {"type": WIN_*, "tier": 1..3}: the round's optional challenge (#317),
 #                handed to Main as RoundIntro would; read its payout in gold_gain
+#   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
-#   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
+#   round_start  optional bool: run Board.charge_round_start() (#189) and
+#                place_starting_supers() (#157) on the laid-out board
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
+#   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
+#   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
+#   frozen       optional {Vector2i: swaps left}: cells frozen by Tile Freeze (#156)
 #   swap         [Vector2i, Vector2i]: the move under test
+#   end_round    optional bool: press End round after the swap (an open challenge
+#                holds the round past its target, #387)
 #   target       optional round score target (e.g. so one swap wins the round);
 #                with it, the runner and autoplay play to round end and read that
 #                round's stats from history. Only a Score round (WIN_SCORE) ends
@@ -38,12 +46,27 @@ class_name Scenarios
 #                {"<stat>_min": n, "<stat>_max": n} for any stats_new() key,
 #                plus gold_gain: the total change in RunData.gold over the
 #                scenario (swap effects, Cash Cascade and, with `target`, the
-#                whole round-end payout including interest)
+#                whole round-end payout including interest). swaps_spent: the
+#                net swaps the move cost, refunds netted (`swaps` counts commits)
 #   expect_stones  optional {Vector2i: hit points}: after the swap settles, the
 #                board must hold a stone with exactly those hit points at the
 #                cell (0 = no stone there). Stones fall with gravity, so name
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
+#   expect_super_count  optional: how many super candies the settled board holds
+#   expect_wildcard_count  optional: how many wildcards that are not supers it holds
+#   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
+#   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
+#   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
+#   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
+#   wedge_armed  optional bool: Gravity Wedge armed for the swap
+#   blackout_color optional 0-5: the round's Blackout color, set after Main is up
+#   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
+#   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
+#   wax          optional joker id put on Joker Wax after Main is up
+#   sticky_armed optional bool: Sticky Candy armed for the swap
+#   expect_run   optional {RunData field: value}: the field holds exactly that afterwards
 #   expect_no_holes  optional bool: after the swap settles, no cell of the board may be empty (#321)
 #
 # To add one: append a dict to all(), keep the board free of matches before
@@ -60,6 +83,9 @@ static func base_color(x: int, y: int) -> int:
 
 
 static func all() -> Array:
+	# Spark Touch (#149): a lone super at (3,4). Swapping it up with (3,3) makes no match.
+	var touch_board: Dictionary = {Vector2i(3, 4): "*"}
+	var touch_swap: Array = [Vector2i(3, 4), Vector2i(3, 3)]
 	# Row 4 is the test row. A super sits at (3,4) with colour 0 at (4,4); the
 	# swap brings another 0 up from (5,5) into (5,4), so "* 0 0" matches and
 	# the super activates.
@@ -73,6 +99,25 @@ static func all() -> Array:
 		Vector2i(3, 4): 0,
 		Vector2i(5, 5): 0,
 	}
+	# Paint (#136): the plain match plus a second, untouched valid move in the top left
+	# (a 1 at (2,1) next to the pair at (0,0),(1,0)), so the board is never a deadlock
+	# when the cascade ends and the deadlock shuffle cannot scramble the repaint cells.
+	var paint_board: Dictionary = plain_match_board.duplicate()
+	paint_board[Vector2i(0, 0)] = 1
+	paint_board[Vector2i(2, 1)] = 1
+	var paint_instant_board: Dictionary = paint_board.duplicate()
+	paint_instant_board[Vector2i(2, 7)] = 5
+	paint_instant_board[Vector2i(3, 7)] = 5
+	# Paint (#136): the repaint at (0,7) completes a 3-match in the bottom-left corner.
+	var paint_corner_board: Dictionary = paint_board.duplicate()
+	paint_corner_board[Vector2i(1, 7)] = 5
+	paint_corner_board[Vector2i(2, 7)] = 5
+	paint_corner_board[Vector2i(3, 7)] = 0   # its base color is 5, which would pre-match
+	# Geode (#120): a 1-hit stone under the row-4 match, so a glass candy dropped in
+	# its cell stays there; (3,5) and (4,6) keep any dropped color from matching.
+	var geode_board: Dictionary = plain_match_board.duplicate()
+	geode_board[Vector2i(3, 5)] = 2
+	geode_board[Vector2i(4, 6)] = 3
 	# Chain lightning (#185): the plain 3-match on row 4, with every candy charged
 	# (a charged super at (0,0): no jokers, so it carries no effects).
 	var lightning_cap_board: Dictionary = plain_match_board.duplicate()
@@ -81,7 +126,51 @@ static func all() -> Array:
 	for cx in range(8):
 		for cy in range(8):
 			lightning_cap_charged.append(Vector2i(cx, cy))
+	# Seeds (#391): a match on the top row, so nothing near the seeds in rows 3, 5
+	# and 7 ever clears and every growth icon stays as laid out. One row per rarity,
+	# stages 0 to 3 left to right, over all six candy colors.
+	# The 1s are a spare move, so no deadlock shuffle follows the swap.
+	var growth_board: Dictionary = {Vector2i(3, 0): 0, Vector2i(4, 0): 0, Vector2i(5, 1): 0, Vector2i(6, 0): 4,
+			Vector2i(0, 0): 1, Vector2i(1, 0): 1, Vector2i(2, 1): 1}
+	var growth_seeds: Array = []
+	var growth_cells: Array = []
+	for row in [[3, "common", [6, 4, 3, 1]], [5, "uncommon", [10, 7, 4, 2]], [7, "rare", [15, 10, 6, 2]]]:
+		for i in range(4):
+			var gx: int = [0, 2, 5, 7][i]
+			growth_seeds.append([gx, row[0], row[1], row[2][i]])
+			growth_cells.append(Vector2i(gx, row[0]))
+	# Glass (#122): every candy glass, so one swap chains to the cap.
+	var all_cells: Array = lightning_cap_charged
+	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth at (4,6), swapped up into (4,5).
+	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
+	# Four 0s in row 4, x 2..5, once the 0 at (3,5) swaps up; the seed above them
+	# explodes over (3..5, 2..4), so over both middle cells of the match (#476).
+	var seed_blast_board: Dictionary = {Vector2i(2, 4): 0, Vector2i(5, 4): 0, Vector2i(3, 5): 0}
 	return [
+		{
+			"name": "square_no_joker",
+			"about": "A 2x2 pops with no joker and leaves no super candy (#161).",
+			"try": "Swap the highlighted candies: the four of one shape in a 2x2 pop. No super candy appears.",
+			"jokers": [],
+			"cells": square_board,
+			"swap": [Vector2i(4, 5), Vector2i(4, 6)],
+			"expect": {"long_min": 1, "big_pop_min": 4, "supers_max": 0},
+			"expect_super_count": 0,
+		},
+		{
+			"name": "tile_freeze_falls_around",
+			"about": "Tile Freeze (#156): the frozen candy stays put while its column falls past it.",
+			"try": "Swap the two highlighted candies: the frozen candy stays, the one above it drops past, and 3 becomes 2. Tile Freeze (1) is in the item buttons.",
+			"jokers": [],
+			"items": ["tile_freeze"],
+			"cells": plain_match_board,
+			"frozen": {Vector2i(4, 3): 3},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_frozen": {Vector2i(4, 3): 2},
+			"expect_cells": {Vector2i(4, 3): 4},
+			"expect_no_holes": true,
+		},
 		{
 			"name": "row_clearer_baseline",
 			"about": "Row Clearer alone: activating its super clears one row.",
@@ -157,6 +246,15 @@ static func all() -> Array:
 			"expect": {"pocket_points_min": 40},
 		},
 		{
+			"name": "second_copy",
+			"about": "Two owned copies of Edge Case pay twice: +20 base points per top-edge candy (#285).",
+			"try": "Swap the highlighted candies: the 3-match lies on the top edge, so the two Edge Cases add 60 base points.",
+			"jokers": ["edge_case", "edge_case"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"edge_points_min": 60},
+		},
+		{
 			"name": "corner_pocket_swap",
 			"about": "Corner Pocket: a match that ends in the top-left corner restores 1 swap (#130).",
 			"try": "Swap the highlighted candies: the match reaches the corner, so the swap counter does not drop.",
@@ -164,6 +262,15 @@ static func all() -> Array:
 			"cells": {Vector2i(0, 0): 4, Vector2i(1, 0): 4},
 			"swap": [Vector2i(2, 0), Vector2i(2, 1)],
 			"expect": {"corner_refunds_min": 1, "corner_refunds_max": 1},
+		},
+		{
+			"name": "magnet_once_per_swap",
+			"about": "Magnet: the swap's own match recolors one candy; the cascade it drops into place recolors none (#451).",
+			"try": "Swap the highlighted candies: one candy flashes and changes color on your match, and none on the match that falls into place after it.",
+			"jokers": ["magnet"],
+			"cells": {Vector2i(3, 4): 1, Vector2i(4, 5): 1, Vector2i(3, 3): 4},
+			"swap": [Vector2i(4, 4), Vector2i(4, 5)],
+			"expect": {"cascades_min": 1, "magnet_recolors_min": 1, "magnet_recolors_max": 1},
 		},
 		{
 			"name": "ground_floor_row",
@@ -216,6 +323,181 @@ static func all() -> Array:
 			"expect_stone_count": 3,
 		},
 		{
+			"name": "glassblower_refill",
+			"about": "Glassblower: candies that fall in after a match arrive wrapped in glass (#123).",
+			"try": "Swap the highlighted candies: the 3-match clears three candies and, with the glass chance forced to 100%, the three new ones that fall into the top row are glass.",
+			"jokers": ["glassblower"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"glass_chance": 1.0},
+			"expect": {"glass_spawned_min": 3},
+		},
+		{
+			"name": "glassblower_shatter_count",
+			"about": "Glassblower: a glass candy that shatters in a match adds permanent mult to the run (#124).",
+			"try": "Make the highlighted swap: the glass candy (clear pane) shatters. With the Glassblower owned, each shell that breaks adds +0.05 mult for the rest of the run (shared joker mult cap).",
+			"jokers": ["glassblower"],
+			"glass": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1, "shatters_max": 1},
+		},
+		{
+			"name": "devotion_on_color",
+			"about": "Devotion: candies of its printed color score x1.25 (#137).",
+			"try": "Make the highlighted swap: the circle 3-match scores 37, not 30. Hover Devotion: it is printed with a circle.",
+			"jokers": ["devotion"],
+			"joker_colors": [0],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
+			"name": "devotion_off_color",
+			"about": "Devotion: candies of every other color score x0.9 (#137).",
+			"try": "Make the highlighted swap: Devotion is printed with a square, so the circle 3-match scores 27, not 30.",
+			"jokers": ["devotion"],
+			"joker_colors": [1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 27, "best_wave_max": 27},
+		},
+		{
+			"name": "devotion_two_colors",
+			"about": "Devotion: each copy applies on its own, x1.25 and x0.9 (#137).",
+			"try": "Make the highlighted swap: one Devotion matches the circles and one does not, so the 3-match scores 33.",
+			"jokers": ["devotion", "devotion"],
+			"joker_colors": [0, 1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 33, "best_wave_max": 33},
+		},
+		{
+			"name": "devotion_blackout",
+			"about": "Devotion printed in the Blackout color does nothing that round (#137).",
+			"try": "Make the highlighted swap: Devotion is printed with the blacked-out color, so the circle 3-match scores a plain 30. Hover Devotion: the tooltip says so.",
+			"jokers": ["devotion"],
+			"joker_colors": [1],
+			"blackout_color": 1,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"best_wave_min": 30, "best_wave_max": 30},
+		},
+		{
+			"name": "devotion_paint",
+			"about": "Devotion: a match made by Paint's repaint takes the multiplier too (#137).",
+			"try": "Make the highlighted swap: the repainted candy completes a 3-match in Devotion's color, which scores 37.",
+			"jokers": ["paint", "devotion"],
+			"joker_colors": [5, 5],
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"best_wave_min": 37, "best_wave_max": 37, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
+			"name": "paint_repaint",
+			"about": "Paint: after a swap that makes a match, repaints 2 random plain candies per copy to that copy's printed color (#136).",
+			"try": "Make the highlighted swap: after the match pops, 2 candies on the bottom row turn color 5 (a test color here; in a run each copy has its printed color). The test board names the two cells.",
+			"jokers": ["paint"],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7], [7, 7]]},
+			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
+		},
+		{
+			"name": "printed_color_paint",
+			"about": "Printed color: Paint repaints to the color printed on it (#135).",
+			"try": "Make the highlighted swap: the two bottom corners turn squares, the color printed on Paint (see the icon on its slot).",
+			"jokers": ["paint"],
+			"joker_colors": [1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7]]},
+			"expect": {"paint_repainted_min": 2, "paint_repainted_max": 2, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1},
+		},
+		{
+			"name": "printed_color_mirror",
+			"about": "Printed color: a Mirror copying Paint paints Paint's color, not its own (#135).",
+			"try": "Make the highlighted swap: 4 candies on the bottom row turn squares. Hover Mirror: it shows Paint's color.",
+			"jokers": ["mirror", "paint"],
+			"joker_colors": [0, 1],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7], [2, 7], [3, 7]]},
+			"expect": {"paint_repainted_min": 4, "paint_repainted_max": 4, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1, Vector2i(2, 7): 1, Vector2i(3, 7): 1},
+		},
+		{
+			"name": "printed_color_two_paints",
+			"about": "Printed color: two Paints paint two colors, on 4 different candies (#135).",
+			"try": "Make the highlighted swap: the bottom corners turn squares and two more bottom candies turn hexagons.",
+			"jokers": ["paint", "paint"],
+			"joker_colors": [1, 5],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"paint_cells": [[0, 7], [7, 7], [2, 7], [6, 7]]},
+			"expect": {"paint_repainted_min": 4, "paint_repainted_max": 4, "paint_cascades_max": 0},
+			"expect_cells": {Vector2i(0, 7): 1, Vector2i(7, 7): 1, Vector2i(2, 7): 5, Vector2i(6, 7): 5},
+		},
+		{
+			"name": "paint_instant_match",
+			"about": "Paint: a repaint that completes a match scores through one more cascade (#136, decided on the site).",
+			"try": "Make the highlighted swap. The bottom row holds two color-5 candies side by side; the repainted candy joins them and the 3-match pops and scores.",
+			"jokers": ["paint"],
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_repainted_min": 1, "paint_repainted_max": 1, "paint_cascades_min": 1, "paint_cascades_max": 1},
+		},
+		{
+			"name": "paint_keeps_shift_direction",
+			"about": "Paint on a Gravity Shift round: the repaint cascade falls the way this swap fell, not the next swap's arrow (#136).",
+			"try": "Make the highlighted swap with the arrow pointing down: the swap's match and the repaint's bottom-row match both drop the board down.",
+			"jokers": ["paint"],
+			"boss": Bosses.BOSS_GRAVITY_SHIFT,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]], "pending_gravity": "down"},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(1, 7): 1, Vector2i(2, 7): 2, Vector2i(3, 7): 3},
+		},
+		{
+			"name": "paint_keeps_wedge_direction",
+			"about": "Paint after an armed Gravity Wedge: the repaint cascade keeps the wedge's flipped gravity (#136).",
+			"try": "Arm Gravity Wedge, make the highlighted swap: gravity runs right for the swap's match and for the repaint's bottom-row match.",
+			"jokers": ["paint"],
+			"wedge_armed": true,
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1},
+			"expect_cells": {Vector2i(3, 7): 2},
+		},
+		{
+			"name": "paint_chain_total",
+			"round": 2,
+			"about": "Paint: the swap's match and the repaint's match are ONE chain for the best-chain stat and the Cascade Score goal (#136).",
+			"try": "Make the highlighted swap: the swap's match chain (60) and the repaint's 3-match (30) count as one 90-point chain.",
+			"jokers": ["paint"],
+			"challenge": {"type": RunData.WIN_CASCADE_SCORE, "tier": 1},
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "best_cascade_min": 90},
+			"expect_win_progress": {RunData.WIN_CASCADE_SCORE: 90},
+		},
+		{
+			"name": "paint_cascade_not_swap_match",
+			"about": "Paint + Corner Pocket: the swap's own match is mid-board, so no swap comes back; the repaint's corner match is a follow-up, so it earns no refund either (#136).",
+			"try": "Make the highlighted swap. The repaint completes a 3-match in the bottom-left corner and it pops, but Corner Pocket pays nothing: only the swap's own match counts.",
+			"jokers": ["paint", "corner_pocket"],
+			"cells": paint_corner_board,
+			"swap": swap_row4,
+			"board_state": {"paint_color": 5, "paint_cells": [[0, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "corner_refunds_max": 0},
+		},
+		{
 			"name": "hot_cells_pile_up",
 			"about": "Hot Cells: a match on a glowing cell pays +75 and uses it up; the swap is the 3rd, so 1 more cell glows (cap 4) (#132).",
 			"try": "Swap the highlighted candies: the 3-match covers the glowing cell at the top row (+75 base points, the glow goes out) and one new cell starts to glow.",
@@ -248,18 +530,19 @@ static func all() -> Array:
 		{
 			"name": "leftover_taper",
 			"about": "Leftover-swap pay tapers: the first 5 unused swaps pay 10g, the rest 1g (#258).",
-			"try": "Make the highlighted swap: it wins the round (target 20) with 19 swaps left. Starting from 0g, the result should show 64g from leftover swaps (5x10 + 14x1) and no interest; it used to be 190g.",
+			"try": "Make the highlighted swap: it wins the round (target 20) with 15 swaps left. Starting from 0g, the result should show 60g from leftover swaps (5x10 + 10x1) and no interest; without the taper it would be 150g.",
 			"jokers": [],
 			"gold": 0,   # so interest pays 0 and gold_gain is the taper alone
 			"target": 20,
 			"cells": plain_match_board,
 			"swap": swap_row4,
-			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
+			"expect": {"big_pop_min": 3, "gold_gain_min": 60, "gold_gain_max": 60},
 		},
 		{
 			"name": "challenge_big_pop",
+			"round": 2,
 			"about": "Optional Bronze Big Pop challenge beside Score: the Blast pop meets it and the round pays its gold (#317).",
-			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (79g in all from 0g).",
+			"try": "Make the highlighted swap: Blast pops 9+ tiles, which beats the Bronze Big Pop challenge, and the round-end result adds 15g for it (75g in all from 0g).",
 			"jokers": [],
 			"gold": 0,
 			"upgrades": {Upgrades.UPGRADE_BLAST: 1},
@@ -268,19 +551,35 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"board_state": {"upgrade_chance": 1.0},
-			"expect": {"big_pop_min": 9, "gold_gain_min": 79, "gold_gain_max": 79},
+			"expect": {"big_pop_min": 9, "gold_gain_min": 75, "gold_gain_max": 75},
 		},
 		{
 			"name": "challenge_missed",
-			"about": "Optional Gold Big Pop challenge the swap cannot meet: Score still wins and no challenge gold is paid (#317).",
-			"try": "Make the highlighted swap: a plain 3-match wins the Score target, the Gold challenge stays undone, and the round pays 64g only.",
+			"round": 2,
+			"about": "Optional Gold Big Pop challenge the swap cannot meet: the round goes on past the Score goal; End round wins and no challenge gold is paid (#317, #387).",
+			"try": "Make the highlighted swap (it meets the target), then press End round: it pays 60g, no challenge gold.",
 			"jokers": [],
 			"gold": 0,
 			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
 			"target": 20,
 			"cells": plain_match_board,
 			"swap": swap_row4,
-			"expect": {"big_pop_min": 3, "gold_gain_min": 64, "gold_gain_max": 64},
+			"end_round": true,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 60, "gold_gain_max": 60},
+		},
+		{
+			"name": "challenge_gold_reward",
+			"round": 2,
+			"about": "A finished Gold challenge: the round-end result shows its reward and the free Joker (#392).",
+			"try": "Make the highlighted swap: the Gold challenge is already done, so the round ends and the result lists its reward.",
+			"jokers": [],
+			"gold": 0,
+			"challenge": {"type": RunData.WIN_BIG_POP, "tier": 3},
+			"challenge_progress": 999,
+			"target": 20,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 105, "gold_gain_max": 105},
 		},
 		{
 			"name": "blast_upgrade",
@@ -327,6 +626,41 @@ static func all() -> Array:
 			"expect": {"lightning_min": 1, "lightning_max": 24, "lightning_credited_min": 1},
 		},
 		{
+			"name": "crystallize_upgrade",
+			"about": "Crystallize upgrade (chance forced to 100%): the match turns a candy on the board into glass (#430).",
+			"try": "Make the highlighted swap: the 3-match pops and one other candy gets a glass shell.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_CRYSTALLIZE: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"upgrade_glass_min": 1},
+		},
+		{
+			"name": "sow_upgrade",
+			"about": "Sow upgrade (chance forced to 100%): the match plants a common seed in one of its cells, not watered yet (#430).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and a seed appears in one of its cells.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SOW: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"upgrade_seeds_min": 1, "upgrade_seeds_max": 3},
+		},
+		{
+			"name": "pickaxe_upgrade",
+			"about": "Pickaxe upgrade (chance forced to 100%): one match breaks a 2-hit stone (#430).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the 2-hit stone above it breaks at once.",
+			"jokers": ["stonemason"],
+			"upgrades": {Upgrades.UPGRADE_PICKAXE: 1},
+			"cells": plain_match_board,
+			"stones": {Vector2i(4, 3): 2},
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0, "stone_chance": 0.0},
+			"expect": {"stone_double_hits_min": 1, "stone_double_hits_max": 1},
+			"expect_stone_count": 0,
+		},
+		{
 			"name": "lightning_basic",
 			"about": "A charged candy in a match fires one 3-hop bolt that pops 3 more candies (#185).",
 			"try": "Make the highlighted swap: the charged candy (zig-zag spark, top-left) sends a bolt through 3 neighbouring candies; they pop with the match (6 tiles).",
@@ -370,6 +704,49 @@ static func all() -> Array:
 			"expect": {"charged_start_min": 4, "charged_start_max": 4},
 		},
 		{
+			"name": "early_supers_start",
+			"about": "Early jokers: the round starts with one super candy per copy, a Mirror's included (#157).",
+			"try": "Look at the board before swapping: 3 super candies. Hover them: two fire Row Clearer, the square one has no power.",
+			"jokers": ["row_clearer", "mirror", "early_four", "early_square"],
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "super_converter",
+			"about": "Super Converter (#152): turns a candy into a super.",
+			"try": "Press Super Converter, click the left of the two circles in a row, then make the highlighted swap: the whole row clears.",
+			"jokers": ["row_clearer", "penny"],
+			"items": ["super_converter"],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "supers_max": 0},   # the runner makes the swap only: `super_converter` in the suite uses the item
+		},
+		{
+			"name": "echo_skips_empty_super",
+			"about": "Echo waits for a super candy with a power; one without any leaves it unused (#157).",
+			"try": "Make the highlighted swap: the super candy pops once, with no power, and Echo is still ready.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"super_shape": BoardMatcher.SHAPE_5,   # no 5-in-a-row joker, so no effects
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "supers_max": 1},
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "worn_path_grow",
+			"about": "Worn Path: a scored candy is worth its cell's bonus, then the cell gains 1, up to 5 (#355).",
+			"try": "Make the highlighted swap: the match scores 30 + 2 + 5, the cells then read +3, +5 (full, gold) and +1.",
+			"jokers": ["worn_path"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing else scores
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"worn": [[3, 4, 2], [4, 4, 5], [0, 0, 3]]},
+			"expect": {"worn_points_min": 7, "worn_points_max": 7, "worn_growth_min": 2, "worn_growth_max": 2, "best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
@@ -388,6 +765,50 @@ static func all() -> Array:
 			"cells": lightning_cap_board,
 			"swap": swap_row4,
 			"expect": {"lightning_min": 24, "lightning_max": 24},
+		},
+		{
+			"name": "glass_shatter",
+			"about": "A glass candy in a match scores x2 and shatters into 1 to 3 shards (#122).",
+			"try": "Make the highlighted swap: the glass candy (clear pane) shatters and its shards pop up to 3 of its neighbours with the match.",
+			"jokers": [],
+			"glass": [Vector2i(4, 4)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1, "shatters_max": 1, "shard_pops_min": 1, "shard_pops_max": 3, "big_pop_min": 4},
+		},
+		{
+			"name": "glass_chain_cap",
+			"about": "Every candy is glass: one swap chains shatters until the cap of 10 per move (#122).",
+			"try": "Make the highlighted swap: shards break shell after shell and stop at 10. The rest of the board keeps its glass.",
+			"jokers": [],
+			"glass": all_cells,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 10, "shatters_max": 10, "shard_pops_min": 7},
+		},
+		{
+			"name": "shard_seeker_chain",
+			"about": "Shard Seeker: a shard always breaks the neighbouring shell, so a chain starts (#125).",
+			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters and its shards go for the other glass candy diagonally next to it, so 2 shells break.",
+			"jokers": [],
+			"items": ["shard_seeker"],
+			"glass": [Vector2i(3, 4), Vector2i(2, 3)],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 2, "shatters_max": 2},
+		},
+		{
+			"name": "glass_shards_crack_stone",
+			"about": "Shards are one hit on a stone they strike, diagonals included (#122).",
+			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters. Every candy its shards can reach is a stone, so the diagonal stones at the far left can only be cracked by a shard.",
+			"jokers": [],
+			"glass": [Vector2i(3, 4)],
+			"stones": {Vector2i(2, 3): 3, Vector2i(2, 4): 3, Vector2i(2, 5): 3, Vector2i(3, 3): 3,
+				Vector2i(3, 5): 3, Vector2i(4, 3): 3, Vector2i(4, 5): 3},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1},
+			"expect_stones": {Vector2i(2, 3): 2},
 		},
 		{
 			"name": "stone_cracks_and_falls",
@@ -409,6 +830,61 @@ static func all() -> Array:
 			"stones": {Vector2i(4, 3): 1},
 			"swap": swap_row4,
 			"expect_stone_count": 0,
+		},
+		{
+			"name": "geode_glass_drop",
+			"about": "Geode: a broken stone leaves a glass candy in its cell (#120).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a glass candy appears in its place.",
+			"jokers": [],
+			"items": ["geode"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "glass"},
+			"swap": swap_row4,
+			"expect": {"geode_glass_min": 1, "geode_glass_max": 1},
+			"expect_glass": [Vector2i(4, 5)],
+			"expect_seeds": [],
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "gold_seam_pay",
+			"about": "Gold Seam: a broken stone pays 2 gold (#119).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and 2 gold is paid.",
+			"jokers": [],
+			"items": ["gold_seam"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"stone_gold_chance": 1.0},
+			"swap": swap_row4,
+			"expect": {"stone_gold_min": 2, "stone_gold_max": 2},
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "quarry_break",
+			"about": "Quarry: a broken stone is counted and raises every scored tile (#118).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks, Quarry counts it, and the points/tile line reads 11.",
+			"jokers": ["quarry"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"swap": swap_row4,
+			"expect": {"quarry_stones_min": 1, "quarry_stones_max": 1},
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "geode_seed_drop",
+			"about": "Geode: a broken stone leaves a common seed in its cell (#120).",
+			"try": "Make the highlighted swap: the stone under the row-4 match breaks and a new seed stays in that cell while candies fill it.",
+			"jokers": [],
+			"items": ["geode"],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1},
+			"expect_seeds": [Vector2i(4, 5)],
+			"expect_glass": [],
+			"expect_stone_count": 0,
+			"expect_no_holes": true,
 		},
 		{
 			"name": "stone_ignores_far_match",
@@ -441,7 +917,210 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect": {"supers_min": 1, "big_pop_min": 8, "big_pop_max": 12},
 		},
+		{
+			"name": "spark_touch_row",
+			"about": "Spark Touch: a swap with no match fires the super from its own cell and costs 1 swap (#149).",
+			"try": "Swap the super candy with the candy above it: both go back, the super clears its row, and 1 swap is spent.",
+			"jokers": ["row_clearer", "spark_touch"],
+			# The two 1s up top leave a spare move, so no deadlock shuffle moves the checked cells.
+			"cells": {Vector2i(3, 4): "*", Vector2i(0, 0): 1, Vector2i(2, 1): 1},
+			"swap": touch_swap,
+			"expect": {"supers_min": 1, "supers_max": 1, "big_pop_min": 8, "swaps_min": 1, "swaps_max": 1,
+				"swaps_spent_min": 1, "swaps_spent_max": 1},
+			# The candy above went back and fell into row 4; row 4, not row 3, cleared.
+			"expect_cells": {Vector2i(3, 4): 3, Vector2i(0, 4): 0},
+		},
+		{
+			"name": "spark_touch_without_joker",
+			"about": "The same swap without Spark Touch: Reckless keeps it at 2 swaps and the super does not fire (#149).",
+			"try": "Make the highlighted swap: the super only moves up, nothing fires, and 2 swaps are spent.",
+			"jokers": ["row_clearer", "reckless"],
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_max": 0, "big_pop_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
+		},
+		{
+			"name": "spark_touch_over_reckless",
+			"about": "Spark Touch with Reckless and an armed Sticky Candy: neither runs; 1 swap (#149).",
+			"try": "Make the highlighted swap: the super fires for 1 swap (not Reckless's 2) and Sticky Candy stays armed.",
+			"jokers": ["row_clearer", "spark_touch", "reckless"],
+			"sticky_armed": true,
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_min": 1, "big_pop_min": 8, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_run": {"sticky_candy_armed": true},
+		},
+		{
+			"name": "spark_touch_no_match_effects",
+			"about": "Spark Touch: the swap made no match, so nothing that needs one fires or is used up (#149).",
+			"try": "Make the highlighted swap: only the row clears. No Penny gold, no bolt, no repaint, and First Strike, Apprentice and Joker Wax are all still ready.",
+			"jokers": ["row_clearer", "relay", "penny", "streak", "paint", "jelly_farmer", "spark_touch"],
+			"items": ["first_strike", "apprentice"],
+			"upgrades": {Upgrades.UPGRADE_LIGHTNING: 1, Upgrades.UPGRADE_BLAST: 1},
+			"wax": "penny",
+			# Drought holds the refill back, so no later cascade (a real match) can
+			# fire these and hide what the activation wave did.
+			"boss": Bosses.BOSS_WAVE,
+			"cells": touch_board,
+			"swap": touch_swap,
+			"board_state": {"upgrade_chance": 1.0, "wave_threshold": 1000, "jelly": _jelly_flat([Vector2i(0, 4)])},
+			"expect": {"supers_min": 1, "cascades_max": 0, "gold_gain_max": 0, "lightning_max": 0, "jelly_farmer_pay_max": 0,
+				"paint_repainted_max": 0, "big_pop_min": 8, "big_pop_max": 8, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_run": {"first_strike_used": false, "apprentice_used": false, "wax_joker_id": "penny"},
+		},
+		{
+			"name": "spark_touch_echo",
+			"about": "Spark Touch with Echo: the first super activation of the round fires twice (#149).",
+			"try": "Make the highlighted swap: the row super activates twice.",
+			"jokers": ["row_clearer", "spark_touch"],
+			"items": ["echo"],
+			"cells": touch_board,
+			"swap": touch_swap,
+			"expect": {"supers_min": 2, "supers_max": 2, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_sniper",
+			"about": "Spark Touch with Sniper: the touched super also sets off the other super on the board (#149).",
+			"try": "Make the highlighted swap with the lower super: both supers fire and two rows clear.",
+			"jokers": ["row_clearer", "sniper", "spark_touch"],
+			"cells": {Vector2i(3, 4): "*", Vector2i(6, 1): "*"},
+			"swap": touch_swap,
+			"expect": {"supers_min": 2, "big_pop_min": 16, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_diagonal_two_supers",
+			"about": "Spark Touch with Diagonal Hop: a diagonal swap of two supers fires both (#149).",
+			"try": "Swap the two diagonal supers: both fire, for 1 swap.",
+			"jokers": ["row_clearer", "diagonal_hop", "spark_touch"],
+			"cells": {Vector2i(3, 4): "*", Vector2i(4, 3): "*"},
+			"swap": [Vector2i(3, 4), Vector2i(4, 3)],
+			"expect": {"supers_min": 2, "big_pop_min": 16, "swaps_spent_min": 1, "swaps_spent_max": 1},
+		},
+		{
+			"name": "spark_touch_long_reach",
+			"about": "Spark Touch ignores swaps two apart: Long Reach with Reckless keeps the old cost (#149).",
+			"try": "Make the highlighted 2-space swap: nothing fires and Reckless charges 2 swaps.",
+			"jokers": ["row_clearer", "long_reach", "reckless", "spark_touch"],
+			"cells": touch_board,
+			"swap": [Vector2i(3, 4), Vector2i(3, 2)],
+			"expect": {"supers_max": 0, "swaps_spent_min": 2, "swaps_spent_max": 2},
+		},
+		{
+			"name": "minefield_two_blasts",
+			"about": "Minefield: two bombs run out on the same swap; the first blast drops the second bomb, which still explodes where it landed (#390).",
+			"try": "Swap the highlighted candies: both bombs go off one after the other, 3 swaps lost each, and no bomb is left.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 4): 1, Vector2i(2, 1): 1},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "minefield_shared_blast",
+			"about": "Minefield: two bombs side by side run out together; one blast takes both, and each still costs 3 swaps (#390).",
+			"try": "Swap the highlighted candies: one explosion clears both bombs and 6 swaps are lost.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 2): 1, Vector2i(2, 2): 1, Vector2i(3, 0): 4},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 7, "swaps_spent_max": 7},
+			"expect_bombs": {Vector2i(3, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "minefield_blast_no_ready_match",
+			"about": "Minefield: candies dropped by a blast never settle as a finished match (#408).",
+			"try": "Swap the highlighted candies: the bomb explodes and the candies above it fall. No three in a row is left sitting on the board.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			# The blast drops the two 3s of row 1 next to the 3 at (5, 4).
+			"cells": MINEFIELD_CELLS.merged({Vector2i(3, 1): 3, Vector2i(4, 1): 3, Vector2i(5, 4): 3}),
+			"bombs": {Vector2i(3, 3): 1, Vector2i(0, 0): 4},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"swaps_spent_min": 4, "swaps_spent_max": 4, "big_pop_max": 4},
+			"expect_bombs": {Vector2i(0, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "minefield_defuse_no_ready_match",
+			"about": "Minefield: candies that fall when a bomb is pushed into the defuse zone never settle as a finished match (#458).",
+			"try": "Swap the bomb down into the green zone: it is defused and the candies above it fall. No three in a row is left sitting on the board.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			# The 3 above the bomb drops next to the two 3s of row 4.
+			"cells": MINEFIELD_CELLS.merged({Vector2i(4, 4): 3, Vector2i(5, 4): 3}),
+			"bombs": {Vector2i(3, 4): 4, Vector2i(0, 0): 4},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"swaps_spent_min": 1, "swaps_spent_max": 1, "big_pop_max": 0},
+			"expect_bombs": {Vector2i(0, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "seed_hatch_gold",
+			"about": "Seeds: a finished common seed says what it gave (#391).",
+			"try": "Make the highlighted swap: the seed above the match hatches and '+5' with the coin shows over it and in the hint.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
+			"expect_seeds": [],
+		},
+		{
+			"name": "seed_blast_keeps_new_super",
+			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
+			"jokers": ["row_clearer"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the super away
+			"cells": seed_blast_board,
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]]},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"long_min": 1, "supers_max": 0, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_super_count": 1,
+		},
+		{
+			"name": "seed_blast_keeps_spark",
+			"about": "Seeds: a seed explosion spares the wildcard Spark leaves in the same match (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new rainbow wildcard is still there.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the wildcard away
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
+			"cells": plain_match_board.merged({Vector2i(5, 1): 4}),   # its own 1 would fall into a match
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]], "spark_count": 3},
+			"swap": swap_row4,
+			"expect": {"sparks_min": 1, "sparks_max": 1, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_wildcard_count": 1,
+		},
+		{
+			"name": "seed_growth_stages",
+			"about": "Seeds: the four growth icons in all three rarities, over the candies (#391).",
+			"try": "Look at rows 4, 6 and 8 (common, uncommon, rare): seed, shoot, sprout, bud from left to right.",
+			"jokers": [],
+			"cells": growth_board,
+			"board_state": {"seeds": growth_seeds},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": growth_cells,
+		},
+		{
+			"name": "seed_hatch_joker",
+			"about": "Seeds: a rare seed hatches a joker, shown on the board and in the joker row (#391).",
+			"try": "Make the highlighted swap: the joker's name shows over the seed and in the hint, and it takes the first joker slot.",
+			"jokers": [],
+			"cells": paint_board,   # the spare move keeps a shuffle from replacing the hint
+			"board_state": {"seed_hatch": "joker", "seeds": [[4, 3, "rare", 1]]},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3},
+			"expect_seeds": [],
+			"expect_no_holes": true,
+		},
 	]
+
+
+# A match waiting in column 6, clear of the bombs in columns 0 to 3 (#390).
+const MINEFIELD_CELLS: Dictionary = {Vector2i(6, 6): 2, Vector2i(7, 5): 2}
 
 
 # Flat column-major jelly array (Board.serialize order) with 1 layer on `cells`.
@@ -473,10 +1152,12 @@ static func apply_setup(sc: Dictionary) -> void:
 	RunData.gold = int(sc.get("gold", DEFAULT_GOLD))
 	set_round(int(sc.get("round", 1)))
 	RunData.clear_saved_round_state()
-	for id in sc.get("jokers", []):
+	var jokers: Array = sc.get("jokers", [])
+	var colors: Array = sc.get("joker_colors", [])
+	for i in range(jokers.size()):
 		if not RunData.has_joker_slot_available():
 			RunData.bonus_joker_slots += 1
-		RunData.add_joker(id)
+		RunData.add_joker(jokers[i], {}, int(colors[i]) if i < colors.size() else -1)
 	for id in sc.get("items", []):
 		if not RunData.apply_purchase(Items.by_id(id)):
 			push_warning("[Scenarios] item '%s' did not apply" % id)
@@ -504,9 +1185,21 @@ static func set_round(n: int) -> void:
 
 
 # Round-scoped state, applied AFTER Main._ready (which clears round flags such
-# as Joker Polish at a fresh round's start): Polish, for now.
+# as Joker Polish at a fresh round's start): Polish, the round's boss and an armed Gravity Wedge.
 static func apply_round_state(sc: Dictionary) -> void:
 	RunData.polished_joker_id = str(sc.get("polish", ""))
+	if sc.has("boss"):
+		RunData.current_boss_id = str(sc.boss)
+	if sc.has("blackout_color"):
+		RunData.blackout_color = int(sc.blackout_color)
+	if sc.get("wedge_armed", false):
+		RunData.gravity_wedge_armed = true
+	if sc.has("wax"):
+		RunData.wax_joker_id = str(sc.wax)
+	if sc.get("sticky_armed", false):
+		RunData.sticky_candy_armed = true
+	if sc.has("challenge_progress"):
+		RunData.raise_win_progress(str(sc.challenge.type), int(sc.challenge_progress))
 
 
 # Fresh-round start hooks that Main ran before the scenario laid its own board
@@ -514,6 +1207,7 @@ static func apply_round_state(sc: Dictionary) -> void:
 static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
+		board.place_starting_supers(RunData.active_jokers())
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers
@@ -526,7 +1220,10 @@ static func board_data(sc: Dictionary) -> Dictionary:
 		effect_ids.append(j.id)
 	var cells: Dictionary = sc.get("cells", {})
 	var charged: Array = sc.get("charged", [])
+	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
+	var bombs: Dictionary = sc.get("bombs", {})
+	var frozen: Dictionary = sc.get("frozen", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -538,9 +1235,16 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				col.append({"t": int(v)})
 			if charged.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["ch"] = true
+			if glass.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["gl"] = true
 			if stones.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])
+			if bombs.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["bm"] = true
+				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
+			if frozen.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["fz"] = int(frozen[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)

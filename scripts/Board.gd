@@ -37,8 +37,8 @@ signal wildcard_candy_used
 # Wildcard Candy: emitted on every successful placement (including the last)
 # so the HUD can refresh its remaining-charges counter mid-use.
 signal wildcard_candy_placement(charges_remaining: int)
-# Emitted once per cascade wave with the count of cotton candy tiles destroyed
-# by adjacency that wave. Main listens to track "cotton_candy" win condition progress.
+# Emitted once per cotton candy tile as it leaves the grid, however it leaves
+# (_credit_cotton). Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
@@ -50,6 +50,7 @@ signal seed_hatched(cell: Vector2i, result: Dictionary)
 # Emitted when a bomb timer hits 0 and detonates. Carries how many moves the
 # player loses as a penalty. Main listens to subtract from moves_remaining.
 signal bomb_detonated(moves_lost: int)
+signal bombs_settled   # every blast of this swap is over and the board is whole again
 # Emitted when a bomb reaches the bottom row and is safely defused.
 signal bomb_defused
 # Emitted when the Spreading Cotton Candy boss converts a tile to cotton candy
@@ -79,6 +80,8 @@ signal sugar_crusher_used
 signal joker_wax_used
 signal gravity_wedge_used
 signal seed_packet_used
+signal super_converter_used
+signal tile_freeze_used
 
 const GRID_WIDTH: int = 8
 const GRID_HEIGHT: int = 8
@@ -91,6 +94,7 @@ const FALL_TIME: float = 0.20
 const REFILL_TIME: float = 0.25
 const BOLT_TIME: float = 0.25      # chain lightning bolt animation (#185), scaled by _anim
 const BLAST_TIME: float = 0.4       # Blast upgrade explosion burst (#313), scaled by _anim
+const SHARD_TIME: float = 0.3       # glass shard flight (#122), scaled by _anim
 const CONVERT_TIME: float = 0.45    # Magnet recolor flash (#320), scaled by _anim
 
 
@@ -99,7 +103,9 @@ const CONVERT_TIME: float = 0.45    # Magnet recolor flash (#320), scaled by _an
 func _anim(d: float) -> float:
 	return d * RunData.animation_speed_multiplier
 
-const BOMB_TIMER_START: int = 10      # moves before a bomb detonates
+# Swaps before a bomb detonates: each bomb rolls its own (#390, was a flat 10). @balance
+const BOMB_TIMER_MIN: int = 3
+const BOMB_TIMER_MAX: int = 5
 const BOMB_DETONATE_MOVES_LOST: int = 3
 const BOMB_SPAWN_INTERVAL: int = 4    # a new bomb drops every N moves
 const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
@@ -109,13 +115,14 @@ const BOMB_SPAWN_TOP_ROWS: int = 4    # bombs only land in the top N rows
 # dozens of iterations from a single swap; 200 leaves ample headroom for legit
 # chains while preventing a freeze if a defer-gravity edge case ever loops.
 const MAX_CASCADE_ITERATIONS: int = 200
+const SHUFFLE_ATTEMPTS: int = 100       # tries before a shuffle falls back to a seeded move
 
 const TileScene: PackedScene = preload("res://scenes/Tile.tscn")
 
 # Shape category constants live in BoardMatcher (SHAPE_3, SHAPE_4, SHAPE_5,
 # SHAPE_INTERSECTION, SHAPE_SQUARE) — this file references them as
 # BoardMatcher.SHAPE_* when needed.
-# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, shape_multiplier,
+# Scoring formulas live in BoardScorer (BASE_SCORE_PER_TILE, tile_base_points, shape_multiplier,
 # cascade_multiplier).
 
 # --- Phase 2 effect tuning --------------------------------------------------
@@ -152,7 +159,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
-const GARDENER_SEED_CAP: int = 3               # gardener: max seeds on the board at once
+const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -183,13 +190,47 @@ var charger_chance_override: float = -1.0
 # points (1-3). Read from board_state "stone_chance" and "stone_hp", never saved.
 var stone_chance_override: float = -1.0
 var stone_hp_override: int = 0
+# Test hooks (#120): >= 0 replaces the Geode drop chance (only while a Geode is
+# owned) / "glass" or "seed" picks the drop. Read from board_state "geode_chance"
+# and "geode_kind", never saved.
+var geode_chance_override: float = -1.0
+var geode_kind_override: String = ""
+# Test hook (#391): a SeedData kind that replaces every hatch roll. Read from
+# board_state "seed_hatch", never saved.
+var seed_hatch_override: String = ""
+# Gold Seam (#119): -1 = real chance; 0..1 forces each roll's chance. Read from
+# board_state "stone_gold_chance" (only with a Gold Seam owned), never saved.
+var stone_gold_chance_override: float = -1.0
+# Test hook (#123): >= 0 replaces the Glassblower chance. Read from board_state
+# "glass_chance" in deserialize, never saved.
+var glass_chance_override: float = -1.0
+# Paint (#136) test hooks. paint_color_override >= 0 replaces every copy's printed color (#135);
+# a non-empty paint_cells_override lists the exact cells to repaint (still only eligible ones).
+# Read from board_state "paint_color" and "paint_cells", never saved. board_state "pending_gravity"
+# presets pending_gravity_direction the same way.
+var paint_color_override: int = -1
+var paint_cells_override: Array = []
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
+# Minefield (#390): blasts are playing out (see tick_bomb_timers).
+var _bombs_detonating: bool = false
+# Instance ids of bombs placed since the last swap began. One that replaces a
+# defused bomb mid-swap does not lose a swap to the swap that placed it.
+var _fresh_bombs: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
-var busy: bool = false
+# The round is over (disable()): the board stays busy, whatever was still playing out (#415).
+var closed: bool = false
+var busy: bool = false:
+	set(value):
+		busy = value or closed
+		# A check asked for mid-action runs as soon as the action ends, before
+		# anything saves.
+		if not busy and _deadlock_recheck_pending:
+			recheck_deadlock()
+var _deadlock_recheck_pending: bool = false
 var score: int = 0
 
 # Gravity Shift boss: direction that the NEXT swap's cascade will use. Rolled
@@ -213,8 +254,8 @@ var _round_mult_lock: float = 0.0
 # which effects are attached to the candy. The player manually arms a swap
 # via a HUD button; the next successful swap is then free.
 #   _free_move_armed_this_swap — counts activations this swap; promoted into
-#                                _free_move_armed at end of _try_swap so
-#                                activations on the current swap don't self-consume.
+#                                _free_move_armed at end of _try_swap (or of an
+#                                item's cascade) so they don't pay for themselves.
 #   _free_move_armed           — total banked swaps ready to use.
 #   _free_swap_queued          — player has armed one; next successful swap is free.
 var _free_move_armed: int = 0
@@ -226,6 +267,8 @@ var _free_swap_queued: bool = false
 # post-swap count. False during consumable cascades (Cherry Pick, Barrel Roll),
 # which don't consume a swap and so should read moves_remaining as-is.
 var _swap_in_progress: bool = false
+# Tile Freeze (#156): true while a swap has not counted the freezes down yet.
+var _freeze_tick_due: bool = false
 # Which consumable (if any) is waiting for a board click. Mutually exclusive
 # by design — arming one clears any other. Values: "" | "cherry_pick" |
 # "super_cherry_pick" | "barrel_roll" | "wildcard_candy".
@@ -269,11 +312,27 @@ var _color_sense_overlay: ColorSenseOverlay = null
 # pops (reset to Lightning.POPS_PER_SWAP_CAP at the top of every _resolve_cascade).
 var _lightning_overlay: LightningOverlay = null
 var _blast_overlay: BlastOverlay = null
+var _fx: AeroFx = null
 var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
+var _glass_overlay: GlassOverlay = null
+# Glass shatters left in this move (#122): restored when the move's cascade ends
+# (and when a consumable use starts), never saved.
+var _glass_budget: int = Glass.SHATTERS_PER_MOVE
+# Paint (#136): true from a match swap's first cascade until _paint_after_swap ends, while Paint
+# owes the swap a repaint. It holds what the swap's end would settle for good (the glass shatter
+# cap above, the deadlock shuffle, the Gravity Shift arrow roll) until Paint has run, so the
+# repaint cascade continues the swap's chain instead of starting a new one.
+var _paint_pending: bool = false
+# Paint (#136): the swap cascade's chain state, left for the repaint cascade ("direction",
+# "spin", "score_total", "combo_seed", "mult_surge", "depth"). Written at the end of a
+# start_depth 0 cascade while _paint_pending, read and cleared by the start_depth > 0 cascade,
+# cleared again by _paint_after_swap. Never saved.
+var _paint_chain: Dictionary = {}
 
 # Tracks which super candy tile the mouse is currently over, so we only emit
 # hover signals on entry/exit rather than every frame.
 var _hovered_super_cell: Vector2i = Vector2i(-1, -1)
+const HUD_LAYER: int = 1   # Main's UI layer, which lies over the board all round; a pop-up is above it
 
 # Boss state — round-scoped, reset on scene reload (Board reloads each round).
 # Spreading Cotton Candy: every SPREAD_CC_THRESHOLD match groups, convert one
@@ -288,6 +347,10 @@ var _spark_match_count: int = 0
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
+var last_trace: ScoreTrace = null   # how the last wave or item scored (#167), for Main's Last wave view
+# Worn Path (#355): Vector2i -> level 1..RunData.WORN_PATH_CELL_CAP. Round-scoped, saved as "worn".
+var cell_levels: Dictionary = {}
+var _worn_layer: WornPathLayer = null
 var _hot_swap_count: int = 0
 # All four cardinal directions used by Gravity Shift boss. _resolve_cascade
 # rolls one of these at the start of each cascade for that boss.
@@ -328,7 +391,7 @@ func _ready() -> void:
 	jelly_badges.board = self
 	jelly_badges.z_index = 2
 	add_child(jelly_badges)
-	# Seed layer (#111): soil + sprout under the candies, timer badge above.
+	# Seed layer (#111): soil under the candies, rarity frame + growth icon above (#391).
 	var seed_under := SeedLayer.new()
 	seed_under.name = "SeedLayer"
 	seed_under.board = self
@@ -349,6 +412,11 @@ func _ready() -> void:
 	hot_overlay.board = self
 	hot_overlay.z_index = -1
 	add_child(hot_overlay)
+	_worn_layer = WornPathLayer.new()
+	_worn_layer.name = "WornPathLayer"
+	_worn_layer.board = self
+	_worn_layer.z_index = 2
+	add_child(_worn_layer)
 	var line_marks := LineMarkOverlay.new()
 	line_marks.name = "LineMarkOverlay"
 	line_marks.board = self
@@ -366,6 +434,14 @@ func _ready() -> void:
 	_blast_overlay.name = "BlastOverlay"
 	_blast_overlay.z_index = 4
 	add_child(_blast_overlay)
+	_glass_overlay = GlassOverlay.new()
+	_glass_overlay.name = "GlassOverlay"
+	_glass_overlay.z_index = 4
+	add_child(_glass_overlay)
+	_fx = AeroFx.new()
+	_fx.name = "AeroFx"
+	_fx.z_index = 5
+	add_child(_fx)
 
 
 # --- Grid setup -------------------------------------------------------------
@@ -401,45 +477,45 @@ func _random_type_avoid_match(x: int, y: int) -> int:
 	if y >= 2 and grid[x][y - 1] != null and grid[x][y - 2] != null \
 			and grid[x][y - 1].type == grid[x][y - 2].type:
 		forbidden[grid[x][y - 1].type] = true
-	# When 2×2 clusters count as matches (square joker owned, or WIN_LONG_MATCH
-	# surfaces squares for everyone), the starting board must not contain any.
+	# A 2×2 is a match (#161), so the starting board must not contain any either.
 	# Fill order is column-major (x outer, y inner), so at (x, y) the three
 	# cells that could close a 2×2 with us are (x-1, y-1), (x, y-1), (x-1, y)
-	# — all already placed. Boss rounds with long_match miss this filter
-	# (win condition is set in Main._ready after Board._ready); the player
-	# just gets a free 2×2 on their first cascade in that edge case.
+	# — all already placed.
 	if x >= 1 and y >= 1 \
-			and _effective_include_squares() \
 			and grid[x - 1][y - 1] != null \
 			and grid[x][y - 1] != null \
 			and grid[x - 1][y] != null \
 			and grid[x - 1][y - 1].type == grid[x][y - 1].type \
 			and grid[x - 1][y - 1].type == grid[x - 1][y].type:
 		forbidden[grid[x - 1][y - 1].type] = true
-	if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+	if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 		forbidden[RunData.blackout_color] = true
 	var t: int = _weighted_random_type()
-	# All 6 types could in theory be forbidden (3-in-a-row horiz, 3-in-a-row vert,
-	# 2×2 square from 3 different constraints = up to 3 forbidden); with 6 colors
-	# we always have room. The while is safe.
+	# At most 4 of the 6 types are forbidden (3-in-a-row horiz, 3-in-a-row vert,
+	# 2×2 square, Blackout in its zone), so there is always room. The while
+	# is safe.
 	while forbidden.has(t):
 		t = _weighted_random_type()
 	return t
 
 
-# Spawn-Tilt-aware tile-type picker. With no Spawn Tilt items owned, falls back
-# to uniform `randi() % NUM_TYPES`. Each Spawn Tilt copy on a color adds 0.05
-# to that color's relative weight (base 1.0). Stacks unlimited.
-# Used by initial board fill (_random_type_avoid_match) and post-cascade refill.
-func _weighted_random_type() -> int:
+# Each color's relative spawn weight: 1.0, plus 0.05 per Spawn Tilt copy on it.
+# Stacks unlimited. Counting the copies is slow with many items, so a shuffle
+# does it once and hands the result down as `weights` (#466).
+func _spawn_weights() -> Array:
 	var weights: Array = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-	var any_tilted: bool = false
 	for i in range(NUM_TYPES):
-		var copies: int = RunData.spawn_tilt_copies(i)
-		if copies > 0:
-			weights[i] += 0.05 * float(copies)
-			any_tilted = true
-	if not any_tilted:
+		weights[i] += 0.05 * float(RunData.spawn_tilt_copies(i))
+	return weights
+
+
+# Spawn-Tilt-aware tile-type picker. With no Spawn Tilt items owned, falls back
+# to uniform `randi() % NUM_TYPES`.
+# Used by initial board fill (_random_type_avoid_match) and post-cascade refill.
+func _weighted_random_type(weights: Array = []) -> int:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	if weights.max() == 1.0:
 		return randi() % NUM_TYPES
 	var total: float = 0.0
 	for w in weights:
@@ -451,6 +527,16 @@ func _weighted_random_type() -> int:
 		if roll < acc:
 			return i
 	return NUM_TYPES - 1
+
+
+# A color for a shuffled candy: respects Spawn Tilt, never the Blackout color (#385).
+func _shuffle_type(weights: Array = []) -> int:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	var t: int = _weighted_random_type(weights)
+	while t == RunData.blackout_color:
+		t = _weighted_random_type(weights)
+	return t
 
 
 func _spawn_tile_at(x: int, y: int, type: int) -> Node2D:
@@ -485,27 +571,28 @@ func _in_bounds(c: Vector2i) -> bool:
 # --- Input ------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var cell: Vector2i = _pos_to_grid(get_local_mouse_position())
-		if event.pressed:
-			_on_board_press(cell)
-		else:
-			_on_board_release(cell)
-	elif event is InputEventMouseMotion and _drag_origin != Vector2i(-1, -1):
-		_update_drag_target(_pos_to_grid(get_local_mouse_position()))
+	# Only the press: _input follows the drag and the release from there (#429).
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_on_board_press((make_input_local(event) as InputEventMouse).position)
 
 
 # Test seams (#160): when valid, replace the real swap / armed-click dispatch.
 var _swap_hook: Callable = Callable()
 var _armed_click_hook: Callable = Callable()
 
-# Drag-to-swap (#160): cell the button went down on, (-1, -1) when not dragging.
+# Drag-to-swap (#160, #429): cell the button went down on, (-1, -1) when not
+# dragging, and the exact spot, which the swipe is measured from.
 var _drag_origin: Vector2i = Vector2i(-1, -1)
+var _drag_start: Vector2 = Vector2.ZERO
+const SWIPE_MIN: float = TILE_SIZE * 0.35   # a shorter drag is a click that slipped, not a swipe
+const SWIPE_LONG: float = TILE_SIZE * 1.5   # Long Reach: from here the swipe means two cells
 
 
-func _on_board_press(cell: Vector2i) -> void:
+# `at` is in board coordinates here and in the two functions below.
+func _on_board_press(at: Vector2) -> void:
 	if busy:
 		return
+	var cell: Vector2i = _pos_to_grid(at)
 	if _armed_consumable != "":
 		# Armed consumables always resolve on click, in either input mode.
 		if _in_bounds(cell):
@@ -516,21 +603,57 @@ func _on_board_press(cell: Vector2i) -> void:
 	if Settings.drag_swap_enabled():
 		_cancel_drag()
 		_drag_origin = cell
+		_drag_start = at
 		_set_highlight(cell, true)
 		return
 	_handle_click(cell)
 
 
-func _on_board_release(cell: Vector2i) -> void:
+# The swap happens as soon as the drag is a swipe. Long Reach and Diagonal Hop wait
+# for the release, since more than one cell lies that way and the player picks one.
+func _on_board_drag(at: Vector2) -> void:
+	if _drag_origin == Vector2i(-1, -1):
+		return
+	var target: Vector2i = _swipe_target(at)
+	if target != Vector2i(-1, -1) and not _drag_picks_cell():
+		_on_board_release(at)
+		return
+	_update_drag_target(target)
+
+
+func _on_board_release(at: Vector2) -> void:
 	if _drag_origin == Vector2i(-1, -1):
 		return
 	var from: Vector2i = _drag_origin
+	var target: Vector2i = _swipe_target(at)
 	_cancel_drag()
-	if busy or _armed_consumable != "" or not _in_bounds(cell) or cell == from:
+	if busy or _armed_consumable != "" or target == Vector2i(-1, -1):
 		return
-	if not _is_legal_swap_distance(cell - from):
-		return
-	_commit_swap(from, cell)
+	_commit_swap(from, target)
+
+
+func _drag_picks_cell() -> bool:
+	return RunData.joker_slots.has("long_reach") or RunData.joker_slots.has("diagonal_hop")
+
+
+# The cell a drag from _drag_start to `at` swaps with, or (-1, -1). Only the direction
+# counts, not the cell under the mouse, except with Long Reach or Diagonal Hop: there a
+# cell the player may swap with is taken as it is.
+func _swipe_target(at: Vector2) -> Vector2i:
+	var under: Vector2i = _pos_to_grid(at)
+	if _drag_picks_cell() and _in_bounds(under) and _is_legal_swap_distance(under - _drag_origin):
+		return under
+	var moved: Vector2 = at - _drag_start
+	if moved.length() < SWIPE_MIN:
+		return Vector2i(-1, -1)
+	var step: float = PI / 4.0 if RunData.joker_slots.has("diagonal_hop") else PI / 2.0
+	var dir := Vector2i(Vector2.from_angle(snappedf(moved.angle(), step)).round())
+	var far: bool = maxf(absf(moved.x), absf(moved.y)) >= SWIPE_LONG
+	for cells in ([2, 1] if far else [1]):
+		var cell: Vector2i = _drag_origin + dir * cells
+		if _in_bounds(cell) and _is_legal_swap_distance(dir * cells):
+			return cell
+	return Vector2i(-1, -1)
 
 
 func _cancel_drag() -> void:
@@ -540,11 +663,7 @@ func _cancel_drag() -> void:
 	_update_drag_target(Vector2i(-1, -1))
 
 
-func _update_drag_target(cell: Vector2i) -> void:
-	var target: Vector2i = Vector2i(-1, -1)
-	if _drag_origin != Vector2i(-1, -1) and cell != _drag_origin and _in_bounds(cell) \
-			and _is_legal_swap_distance(cell - _drag_origin):
-		target = cell
+func _update_drag_target(target: Vector2i) -> void:
 	if _color_sense_overlay != null and _color_sense_overlay.drag_target != target:
 		_color_sense_overlay.drag_target = target
 		_color_sense_overlay.queue_redraw()
@@ -562,21 +681,24 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"detonator":         _handle_detonator_click(cell)
 		"color_convert":     _handle_color_convert_click(cell)
 		"sugar_crusher":     _handle_sugar_crusher_click(cell)
+		"super_converter":   _handle_super_converter_click(cell)
 		"joker_wax":         _handle_joker_wax_click(cell)
 		"swap_anywhere":     _handle_swap_anywhere_click(cell)
 		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
+		"tile_freeze":       _handle_tile_freeze_click(cell)
 
 
-# Cotton candy and stones never swap (#116). Takes a raw grid slot (may be null).
+# Cotton candy, stones (#116) and frozen candies (#156) never swap. Takes a raw
+# grid slot (may be null).
 static func _is_unswappable(tile) -> bool:
-	return tile != null and ((tile as Tile).is_cotton_candy or (tile as Tile).is_stone)
+	return tile != null and ((tile as Tile).is_cotton_candy or (tile as Tile).is_stone or (tile as Tile).is_frozen())
 
 
-static func _is_stone_slot(tile) -> bool:
-	return tile != null and (tile as Tile).is_stone
+static func _is_frozen_slot(tile) -> bool:
+	return tile != null and (tile as Tile).is_frozen()
 
 
-# Shared tail of a click->click or drag swap: cotton candy and stones never move.
+# Shared tail of a click->click or drag swap: an unswappable tile never moves.
 func _commit_swap(from: Vector2i, to: Vector2i) -> void:
 	var _ta = grid[from.x][from.y]
 	var _tb = grid[to.x][to.y]
@@ -593,16 +715,16 @@ func _commit_swap(from: Vector2i, to: Vector2i) -> void:
 # we stop processing when the board is disabled.
 func _process(delta: float) -> void:
 	_tick_idle_hint(delta)
-	_update_super_candy_hover()
+	_update_super_candy_hover(get_local_mouse_position())
 
 
-func _update_super_candy_hover() -> void:
-	var local: Vector2 = get_local_mouse_position()
+func _update_super_candy_hover(local: Vector2) -> void:
 	var cell: Vector2i = _pos_to_grid(local)
 	var tile: Node2D = null
 	if _in_bounds(cell):
 		tile = grid[cell.x][cell.y]
-	var is_over_super: bool = tile != null and (tile as Tile).is_super
+	var is_over_super: bool = tile != null and (tile as Tile).is_super \
+			and not GameUI.is_layer_covered(get_viewport(), HUD_LAYER)   # a pop-up is open over the board (#434)
 	if is_over_super:
 		if _hovered_super_cell != cell:
 			_hovered_super_cell = cell
@@ -671,16 +793,28 @@ func _set_highlight(cell: Vector2i, on: bool) -> void:
 # --- Swap & resolution ------------------------------------------------------
 
 func _try_swap(a: Vector2i, b: Vector2i) -> void:
-	# Stones never swap, whichever path got here (click, drag, Swap Anywhere).
-	if _is_stone_slot(grid[a.x][a.y]) or _is_stone_slot(grid[b.x][b.y]):
+	# Stones and frozen candies never swap, whichever path got here (click, drag, Swap Anywhere).
+	if _is_unswappable(grid[a.x][a.y]) or _is_unswappable(grid[b.x][b.y]):
 		_last_swap_reverted = true
 		return
 	busy = true
 	_last_swap_reverted = false
+	_freeze_tick_due = true
+	_fresh_bombs.clear()
 	# Reset per-swap compound sweetness wave index.
 	_compound_sweetness_wave_index = 0
+	# Spark Touch (#149): read the supers from their own cells, before the swap.
+	var touched: Array = _spark_touch_cells(a, b)
+	Sfx.plip()   # once per swap, not again on a revert (#426)
 	await _swap_tiles(a, b)
-	if BoardMatcher.find_all_matches(grid, _effective_include_squares()).is_empty():
+	var matchless: bool = BoardMatcher.find_all_matches(grid).is_empty()
+	if not matchless:
+		touched = []   # a match resolves as always
+	elif not touched.is_empty():
+		# Its own case, ahead of bomb defuse, Sticky Candy and Reckless: both tiles
+		# go back, then it counts as a successful swap below.
+		await _swap_tiles(a, b)
+	if matchless and touched.is_empty():
 		# If either swapped cell is a bomb now sitting in the defuse zone,
 		# defuse it and commit the move — don't revert. This lets the player
 		# deliberately push a bomb into the zone even without creating a
@@ -694,9 +828,8 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 					_swapped_bottom_bomb = true
 					break
 		if _swapped_bottom_bomb:
-			await _check_bomb_defuses()
-			await _apply_gravity("down")
-			await _refill("down")
+			await _settle_board("down", false)
+			await _settle_unscored()   # before the move is spent: Main saves the board then
 			# Matchless commit — break the streak (consistent with Reckless and
 			# the revert path). A banked swap, if armed, absorbs the cost so the
 			# defuse is free; emit refund BEFORE move_made so moves_remaining
@@ -706,7 +839,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if _free_swap_queued:
 				_free_swap_queued = false
 				move_refunded.emit(1)
-			move_made.emit()
+			await _commit_move()
 		# Sticky Candy: player-armed "free matchless swap". Fires FIRST (before
 		# Reckless) — commit the swap at 0 cost, no match needed.
 		# Does not consume a swap (move_refunded(+1) / move_made pair for 0 net).
@@ -715,7 +848,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			RunData.sticky_candy_armed = false
 			_streak_bonus = 0
 			move_refunded.emit(1)   # +1 pre-cancel
-			move_made.emit()        # −1 base → net 0
+			await _commit_move()        # −1 base → net 0
 			await _resolve_deadlock()
 			sticky_candy_used.emit()
 		# Reckless (passive joker): if owned, commit the matchless swap instead
@@ -728,12 +861,12 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			if _free_swap_queued:
 				_free_swap_queued = false
 				move_refunded.emit(1)   # +1 pre-cancel; net 0 after move_made
-				move_made.emit()
+				await _commit_move()
 			else:
 				if _buffer_saves_swap():
 					move_refunded.emit(1)   # Buffer: +1 pre-cancel, net -1 after move_made
 				move_refunded.emit(-FREE_SWAP_EXTRA_COST)  # -1 extra
-				move_made.emit()        # -1 base → net -2 (net -1 with Buffer)
+				await _commit_move()        # -1 base → net -2 (net -1 with Buffer)
 			# No cascade to resolve, but run deadlock check in case the board is
 			# now stuck. (The swap only changed positions, not types, so normally
 			# this is fine — but a shuffled board adjacent to an edge case might
@@ -757,8 +890,12 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# Idle hint: clear on any successful swap.
 		_clear_idle_hint()
 		_swap_in_progress = true
-		await _resolve_cascade()
+		_paint_pending = touched.is_empty() and RunData.count_joker_copies("paint") > 0
+		await _resolve_cascade(0, touched)
 		_swap_in_progress = false
+		# Paint (#136): only after a swap that matched, before the move is spent.
+		if touched.is_empty():
+			await _paint_after_swap()
 		# Sugar Rush: consume one charge on each successful swap.
 		if RunData.sugar_rush_charges > 0:
 			RunData.sugar_rush_charges -= 1
@@ -776,9 +913,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 			move_refunded.emit(1)
 		# Promote: activations from this cascade bank free swaps for FUTURE swaps.
 		# Done after the consume-check so fresh banks don't self-consume.
-		if _free_move_armed_this_swap > 0:
-			_free_move_armed += _free_move_armed_this_swap
-			_free_move_armed_this_swap = 0
+		_promote_free_moves()
 		# Quick Hands: only fires on the actual-cost branch (this one). Matchless
 		# commits already pay 0 via their own refund(+1)/move_made(-1) pair, so
 		# QH would be wasted there. Refund pre-emits so moves_remaining doesn't
@@ -793,8 +928,61 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		# Refund BEFORE move_made so moves_remaining never dips.
 		if _buffer_saves_swap(swap_refunded):
 			move_refunded.emit(1)
-		move_made.emit()
+		await _commit_move()
+	_freeze_tick_due = false   # a reverted swap never counted
 	busy = false
+
+
+# Swaps banked by supers become spendable. A swap does this after its own
+# banked-swap check, so it never pays itself; an item, once its cascade is done.
+func _promote_free_moves() -> void:
+	_free_move_armed += _free_move_armed_this_swap
+	_free_move_armed_this_swap = 0
+
+
+# Tell Main the swap is spent, then wait for any Minefield blasts it set off
+# (#390): the board stays busy until they are over. Every spent swap comes through
+# here, so the freezes count down here (#156), before Main saves the board.
+func _commit_move() -> void:
+	_freeze_tick_due = false
+	_tick_freezes()
+	move_made.emit()
+	if _bombs_detonating:
+		await bombs_settled
+
+
+# Tile Freeze (#156): one spent swap less on every frozen candy.
+func _tick_freezes() -> void:
+	for col in grid:
+		for tile in col:
+			if _is_frozen_slot(tile):
+				(tile as Tile).set_freeze((tile as Tile).freeze_left - 1)
+
+
+# Spark Touch (#149): the super cells a matchless swap of a and b would fire,
+# or [] when it fires none. Neighbours only: orthogonal, or diagonal when
+# Diagonal Hop allows it, so Long Reach and far Swap Anywhere swaps don't count.
+func _spark_touch_cells(a: Vector2i, b: Vector2i) -> Array:
+	var d: Vector2i = (b - a).abs()
+	if maxi(d.x, d.y) != 1 or not _is_legal_swap_distance(d) or not _player_has_joker("spark_touch"):
+		return []
+	var ta = grid[a.x][a.y]
+	var tb = grid[b.x][b.y]
+	if ta == null or tb == null or _is_unswappable(ta) or _is_unswappable(tb):
+		return []
+	return [a, b].filter(func(c: Vector2i) -> bool: return (grid[c.x][c.y] as Tile).is_super)
+
+
+# The first Spark Touch move on the board as [a, b], or []. A board with one is
+# not deadlocked.
+func _spark_touch_move() -> Array:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var a: Vector2i = Vector2i(x, y)
+			for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]:
+				if _in_bounds(a + d) and not _spark_touch_cells(a, a + d).is_empty():
+					return [a, a + d]
+	return []
 
 
 # Buffer (permanent item, #248): one roll per swap that would cost a move.
@@ -900,8 +1088,7 @@ func spawn_cotton_candy_tiles() -> void:
 	for i in range(mini(count, all_cells.size())):
 		(grid[all_cells[i].x][all_cells[i].y] as Tile).set_cotton_candy(true)
 	# Deadlock check: reshuffle only non-cotton tiles to preserve candy positions.
-	var include_squares: bool = _effective_include_squares()
-	if BoardMatcher.has_valid_move(grid, include_squares):
+	if BoardMatcher.has_valid_move(grid):
 		return
 	var normal_tiles: Array = []
 	for x in range(GRID_WIDTH):
@@ -909,13 +1096,10 @@ func spawn_cotton_candy_tiles() -> void:
 			var tile = grid[x][y]
 			if tile != null and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
 				normal_tiles.append(tile)
-	var attempts: int = 0
-	while not BoardMatcher.has_valid_move(grid, include_squares) and attempts < 100:
-		for t in normal_tiles:
-			(t as Tile).set_type(randi() % NUM_TYPES)
-		attempts += 1
-	if not BoardMatcher.has_valid_move(grid, include_squares):
-		_seed_or_crumble()
+	var weights: Array = _spawn_weights()
+	if not _shuffle_types(normal_tiles, weights):
+		_seed_or_crumble(weights)
+	_strip_blackout_glass()
 
 
 # Spreading Cotton Candy boss helper: pick a random eligible tile and convert
@@ -954,19 +1138,6 @@ func _initial_gravity_direction() -> String:
 	if RunData.current_boss_id == Bosses.BOSS_GRAVITY_SHIFT:
 		return GRAVITY_DIRECTIONS[randi() % GRAVITY_DIRECTIONS.size()]
 	return "down"
-
-
-# Whether BoardMatcher should detect 2x2 clusters as matches this cascade.
-# Owning the shape_square joker is the primary gate, but the WIN_LONG_MATCH
-# win condition also surfaces 2x2 clusters so players without the joker can
-# still chase it. No super candy spawns from the surfaced squares — that
-# gating lives in _plan_super_candy_spawns (checks actual joker ownership).
-func _effective_include_squares() -> bool:
-	if RunData.has_joker_for_shape("shape_square"):
-		return true
-	if RunData.tracks_win(RunData.WIN_LONG_MATCH):
-		return true
-	return false
 
 
 # Refresh pending_gravity_direction and notify the HUD. Called at round init
@@ -1075,8 +1246,26 @@ func _arm_consumable(kind: String) -> bool:
 	if selected != Vector2i(-1, -1):
 		_set_highlight(selected, false)
 		selected = Vector2i(-1, -1)
+	# A half-made Swap Anywhere pick too: its tile may be frozen next (#156).
+	if _swap_anywhere_first_cell != Vector2i(-1, -1):
+		_set_highlight(_swap_anywhere_first_cell, false)
+		_swap_anywhere_first_cell = Vector2i(-1, -1)
 	_armed_consumable = kind
 	return true
+
+
+# Tile Freeze (#156).
+func is_tile_freeze_armed() -> bool:
+	return _armed_consumable == "tile_freeze"
+
+
+func arm_tile_freeze() -> bool:
+	return _arm_consumable("tile_freeze")
+
+
+# Delegates to BoardConsumables._handle_tile_freeze_click.
+func _handle_tile_freeze_click(cell: Vector2i) -> void:
+	_consumables._handle_tile_freeze_click(cell)
 
 
 # Delegates to BoardConsumables._handle_cherry_pick_click.
@@ -1126,7 +1315,11 @@ func is_barrel_roll_armed() -> bool:
 	return _armed_consumable == "barrel_roll"
 
 
+# A second press puts it away, unspent: frozen candies can leave it no legal target (#156).
 func arm_barrel_roll() -> bool:
+	if _armed_consumable == "barrel_roll":
+		_armed_consumable = ""
+		return false
 	return _arm_consumable("barrel_roll")
 
 
@@ -1187,6 +1380,19 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 
 
 # --- Tommy's items pack — May 14 2026 ----------------------------------------
+
+func is_super_converter_armed() -> bool:
+	return _armed_consumable == "super_converter"
+
+
+# Delegates to BoardConsumables (#152).
+func arm_super_converter() -> bool:
+	return _consumables.arm_super_converter()
+
+
+func _handle_super_converter_click(cell: Vector2i) -> void:
+	await _consumables._handle_super_converter_click(cell)
+
 
 # --- Sugar Crusher ------------------------------------------------------------
 # Click a tile: if click is in the left half of the board (x <= 3) destroy the
@@ -1282,8 +1488,9 @@ func _tick_idle_hint(delta: float) -> void:
 		return
 	if not _single_hint_checked:
 		_single_hint_checked = true
-		var only: Dictionary = BoardMatcher.find_only_swap(grid, _effective_include_squares())
-		if not only.is_empty():
+		var only: Dictionary = BoardMatcher.find_only_swap(grid)
+		# A Spark Touch move is also legal, so the lone matching swap is not the only move.
+		if not only.is_empty() and _spark_touch_move().is_empty():
 			_single_hint_active = true
 			_apply_hint_cells(only["cells"])
 	if not _color_sense_cells.is_empty():
@@ -1294,9 +1501,13 @@ func _tick_idle_hint(delta: float) -> void:
 
 
 func _show_idle_hint() -> void:
-	var best: Dictionary = BoardMatcher.find_best_swap(grid, _effective_include_squares())
+	var best: Dictionary = BoardMatcher.find_best_swap(grid)
 	if best.is_empty():
-		_idle_seconds = 0.0
+		var touch: Array = _spark_touch_move()   # no match left: point at a Spark Touch move
+		if touch.is_empty():
+			_idle_seconds = 0.0
+		else:
+			_apply_hint_cells({touch[0]: true, touch[1]: true})
 		return
 	_apply_hint_cells(best["cells"])
 
@@ -1321,6 +1532,17 @@ func _clear_idle_hint() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# A drag is followed here, not in _unhandled_input: a swipe may end over a panel
+	# beside the board, which would swallow the release (#429).
+	if _drag_origin != Vector2i(-1, -1) and event is InputEventMouse:
+		var at: Vector2 = (make_input_local(event) as InputEventMouse).position
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_on_board_release(at)
+		elif event is InputEventMouseMotion:
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_on_board_drag(at)
+			else:
+				_cancel_drag()   # let go outside the window
 	if _single_hint_active:
 		return  # only-available-match highlight stays until the board changes (#147)
 	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
@@ -1344,7 +1566,9 @@ func is_gravity_wedge_armed() -> bool:
 
 # Called by Main to freeze the board at round end.
 func disable() -> void:
+	closed = true
 	busy = true
+	_armed_consumable = ""   # End round (#387) can come while one waits for its click
 	set_process(false)
 	_clear_idle_hint()
 	if _hovered_super_cell != Vector2i(-1, -1):
@@ -1354,9 +1578,12 @@ func disable() -> void:
 
 # Awards an arbitrary amount of score without triggering any match logic.
 # Used by consumables like Score Burst.
-func add_score(amount: int) -> void:
+# `popup` shows it over the board.
+func add_score(amount: int, popup: bool = false) -> void:
 	score += amount
 	score_changed.emit(score)
+	if popup and _fx != null:
+		_fx.score_popup(Vector2.ONE * AeroFx.AREA * 0.5, amount)
 
 
 func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
@@ -1374,7 +1601,8 @@ func _swap_tiles(a: Vector2i, b: Vector2i) -> void:
 
 # --- Cascade resolution -----------------------------------------------------
 
-func _resolve_cascade() -> void:
+# `touched` (Spark Touch, #149): super cells that fire in the first wave with no match.
+func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 	# cascade_depth is 0-based: depth 0 is the first match resolution after
 	# the player's swap, depth 1 is the first cascading follow-up, etc.
 	# Cascade Bonus (if owned) scales only depth >= 1 — the initial match
@@ -1396,18 +1624,29 @@ func _resolve_cascade() -> void:
 	#                        (intersection) starts a spin (gravity_spin) that
 	#                        rotates it one step after every wave; resets when
 	#                        the cascade ends (local var).
-	var cascade_depth: int = 0
-	_lightning_budget = Lightning.POPS_PER_SWAP_CAP   # chain lightning cap is per swap (#185)
-	var combo_seed_bonus: int = 0
-	var mult_surge_bonus: int = 0
+	# start_depth > 0 continues a swap's chain (Paint's repaint cascade, #136): the matches it
+	# pops are follow-ups, not the swap's own match, and the per-swap lightning budget carries on.
+	# The repaint cascade also continues the swap cascade's chain state (_paint_chain): depth
+	# (so it stays a follow-up), Combo Seed / Mult Surge bonuses, the Cascade Score total, and
+	# the gravity direction and spin the swap cascade ended with.
+	var carried: Dictionary = {}
+	if start_depth > 0:
+		carried = _paint_chain
+		_paint_chain = {}
+	var cascade_depth: int = maxi(start_depth, int(carried.get("depth", 0)))
+	if start_depth == 0:
+		_lightning_budget = Lightning.POPS_PER_SWAP_CAP   # chain lightning cap is per swap (#185)
+	var combo_seed_bonus: int = int(carried.get("combo_seed", 0))
+	var mult_surge_bonus: int = int(carried.get("mult_surge", 0))
 	var gravity_frozen: bool = false
 	# Cascade Score win condition — sum of every wave's score within this
 	# single cascade chain. Updated per-wave; we call update_best_cascade_score()
 	# once the loop exits so RunData tracks the round's best chain total.
-	var cascade_score_total: int = 0
+	var cascade_score_total: int = int(carried.get("score_total", 0))
 	# Gravity Wedge: if armed, flip gravity for this cascade only.
-	# Consumed here (cleared immediately) so only the first cascade of the swap benefits.
-	var wedge_active: bool = RunData.gravity_wedge_armed
+	# Consumed here (cleared immediately) so only the first cascade of the swap benefits;
+	# a repaint cascade never consumes it (it keeps the direction carried from the swap).
+	var wedge_active: bool = RunData.gravity_wedge_armed and start_depth == 0
 	if wedge_active:
 		RunData.gravity_wedge_armed = false
 		gravity_wedge_used.emit()
@@ -1422,12 +1661,14 @@ func _resolve_cascade() -> void:
 	# one step after EVERY wave for the rest of this cascade. Consumable waves
 	# (Cherry Pick etc.) never set it, so they do not spin.
 	var gravity_spin: bool = false
-	if _gravity_flip_carry > 0:
+	if not carried.is_empty():
+		gravity_direction = str(carried.get("direction", gravity_direction))
+		gravity_spin = bool(carried.get("spin", false))
+	if _gravity_flip_carry > 0 and start_depth == 0:   # the next swap's, not the repaint cascade's
 		# Carried over from a polished Gravity Flip: the spin starts this cascade.
 		gravity_spin = true
 		gravity_direction = next_spin_direction(gravity_direction)
 		_gravity_flip_carry -= 1
-	var include_squares: bool = _effective_include_squares()
 	# Drought boss: refills are suppressed inside the cascade. The cleared
 	# count is cumulative across the whole round — every match adds to it,
 	# every refill earned deducts the current threshold. Refills fire at the
@@ -1445,7 +1686,11 @@ func _resolve_cascade() -> void:
 		if cascade_iterations > MAX_CASCADE_ITERATIONS:
 			push_error("Cascade resolver exceeded %d iterations — breaking. Board state will be settled by the final-settle pass." % MAX_CASCADE_ITERATIONS)
 			break
-		var matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
+		# Spark Touch (#149): in its first wave the touched supers stand in for the
+		# matches, with no groups, so nothing that needs a match fires or is spent.
+		var touch_wave: bool = not touched.is_empty()
+		var matches: Array = touched if touch_wave else BoardMatcher.find_all_matches(grid)
+		touched = []
 		if matches.is_empty():
 			# Drought boss: if the cumulative bank has reached the threshold,
 			# fire a refill, deduct the threshold, bump it for next time, and
@@ -1476,7 +1721,7 @@ func _resolve_cascade() -> void:
 		if cascade_depth > 0 and RunData.tracks_win(RunData.WIN_CASCADE_CHAIN):
 			RunData.bump_cascade_events()
 		# Classify shapes BEFORE popping so super candy anchors can survive.
-		var groups: Array = BoardMatcher.classify_match_shapes(grid, include_squares)
+		var groups: Array = [] if touch_wave else BoardMatcher.classify_match_shapes(grid)
 		# Spreading Cotton Candy boss: every SPREAD_CC_THRESHOLD match groups,
 		# convert one tile to cotton candy and bump the win target proportionally.
 		# Base variant only counts swap-initiated matches (cascade_depth == 0)
@@ -1503,6 +1748,7 @@ func _resolve_cascade() -> void:
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
 		var wave: Dictionary = {
+			"from_cascade": true,              # not an item pop: Devotion applies (#137)
 			"cascade_depth": cascade_depth,
 			"gravity_direction": gravity_direction,   # the fall direction this wave scores under (#131)
 			"virtual_depth": cascade_depth + combo_seed_bonus + mult_surge_bonus,
@@ -1518,13 +1764,14 @@ func _resolve_cascade() -> void:
 			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
 			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 			"lightning_cells": {},             # Vector2i -> true, cells popped by chain lightning (#185)
+			"touch": touch_wave,               # Spark Touch activation wave: no match (#149)
 		}
 		# Apprentice: on the first match of the round, fire the FIRST on_match
 		# joker's effect again, once per Apprentice copy. Scans slots left to
 		# right for the first on_match joker that would fire; the player sets
 		# that order by dragging slots (#139).
 		var apprentice_copies: int = RunData.count_permanent("apprentice")
-		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used
+		var run_apprentice: bool = apprentice_copies > 0 and not RunData.apprentice_used and not groups.is_empty()
 		# On-match effects first — fires per group, BEFORE super candy
 		# activations so Score Mirror / Combo Seed don't clobber their flat
 		# bonus additions.
@@ -1555,7 +1802,8 @@ func _resolve_cascade() -> void:
 				# Joker Polish on a super-creating joker already doubles inside
 				# _activate_super_candy. Echo doubles on the OUTSIDE.
 				# Combined (Joker Polish + Echo): 4 dispatches total — intended.
-				if RunData.count_permanent("echo") > 0 and not RunData.echo_used:
+				# A super without effects (#157) has nothing to echo and leaves it unused.
+				if RunData.count_permanent("echo") > 0 and not RunData.echo_used and not tile.effects.is_empty():
 					RunData.echo_used = true
 					_activate_super_candy(tile, c, wave)
 		# Relay (#141): after the wave's on-match jokers and super activations,
@@ -1582,6 +1830,10 @@ func _resolve_cascade() -> void:
 					activated_cells[c] = true
 					_activate_super_candy(ct, c, wave)
 					keep_chaining = true  # new destroys may have been added
+			# Glass (#122): shells among the popping cells shatter. Their shards may
+			# hit supers or be followed by blasts over more glass, so go round again.
+			if not _shatter_glass(matches, wave).is_empty():
+				keep_chaining = true
 		# Merge activation carry-forward state into cascade-scoped vars.
 		if wave.combo_seed_added > 0:
 			combo_seed_bonus += wave.combo_seed_added
@@ -1664,11 +1916,13 @@ func _resolve_cascade() -> void:
 					RunData.bump_rainbow_color(int(_rc))
 		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
 		# cells only), before scoring; the peel itself happens below.
-		_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
+		if not touch_wave:
+			_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
 		score_changed.emit(score)
+		_show_score(score_cells, gained, cascade_depth > 0)
 		# Patience is Key (pre-EA rework): at the end of every wave that scored,
 		# pay +$1 per super candy still sitting on the board × copies. The
 		# joker also boosts cascade mult inside _score_wave; the gold trickle
@@ -1690,20 +1944,14 @@ func _resolve_cascade() -> void:
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
 		# Pop everything except super candy anchors (those are promoted below).
-		# Count cotton candies that will get directly popped this wave (via super
-		# effects: Color Bomb, area bombs, row/col clears, color sweep, void).
-		# Without this, those CC destructions never fire cotton_candy_destroyed
-		# and the player gets no win-condition credit for them.
-		var _direct_cc: int = 0
-		for cc_cell in pop_cells:
-			var cc_tile = grid[cc_cell.x][cc_cell.y]
-			if cc_tile != null and (cc_tile as Tile).is_cotton_candy:
-				_direct_cc += 1
 		if not lightning_paths.is_empty() and is_inside_tree() and _lightning_overlay != null:
 			await _lightning_overlay.play(lightning_paths, func(lc: Vector2i) -> Vector2: return _grid_to_pos(lc.x, lc.y), _anim(BOLT_TIME))
 		# Blast explosion (#313): starts as the blasted cells pop and plays over the pop.
 		if wave.has("blast_centers") and is_inside_tree() and _blast_overlay != null:
 			_blast_overlay.play(wave.blast_centers, func(bc: Vector2i) -> Vector2: return _grid_to_pos(bc.x, bc.y), float(TILE_SIZE), _anim(BLAST_TIME))
+		_play_shards(wave.get("shard_paths", []))
+		if cascade_depth > 0:
+			Sfx.chime(cascade_depth)   # climbs with each follow-on wave (#426)
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
@@ -1715,21 +1963,7 @@ func _resolve_cascade() -> void:
 		if RunData.tracks_win(RunData.WIN_BIG_POP):
 			RunData.update_best_pop_size(pop_cells.size())
 		# Cotton candy: destroy obstacle tiles adjacent to any cleared cell this wave.
-		var _adj_cc: int = await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
-		var _cc_count: int = _direct_cc + _adj_cc
-		if _cc_count > 0:
-			cotton_candy_destroyed.emit(_cc_count)
-		# Spreading Cotton Candy boss: drain queued spreads now. Gated on
-		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
-		# cleared the final cotton candy doesn't re-bump the target and rob
-		# the player of the win. Signal handler ran synchronously above, so
-		# RunData.cotton_candy_destroyed already reflects this wave's destroys.
-		if spread_active:
-			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
-				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
-				if RunData.win_progress(RunData.WIN_COTTON_CANDY) >= RunData.win_target(RunData.WIN_COTTON_CANDY):
-					break
-				_spread_one_cotton_candy(pop_cells)
+		await _destroy_adjacent_cotton_candy(_layer_cells(pop_cells, wave))
 		# Jelly: decrement layers under each popped cell this wave.
 		var _jelly_count: int = _damage_jelly_at(_layer_cells(pop_cells, wave))
 		if _jelly_count > 0:
@@ -1737,13 +1971,31 @@ func _resolve_cascade() -> void:
 			_refresh_jelly_overlay()
 		# Jelly Farmer (#127): lay after the peel so a fresh layer survives this wave.
 		_jelly_farmer_lay(wave)
-		# Seeds: one watering for this wave (#111); a hatch explosion pops here.
-		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave))
+		# Seeds: one watering for this wave (#111); a hatch explosion pops here. It
+		# spares what this match leaves behind: its super candies and Spark wildcards (#476).
+		var _seed_blast: Array = _water_seeds(_layer_cells(pop_cells, wave), spawn_plan)
 		stone_direct.append_array(_extract_stones(_seed_blast))   # a hatch blast is one hit on a stone (#116)
 		if not _seed_blast.is_empty():
-			await _pop_matches(_seed_blast, {})
+			var _blast_keep: Dictionary = spawn_plan.duplicate()
+			for sc in spark_cells:
+				_blast_keep[sc] = true
+			await _pop_matches(_seed_blast, _blast_keep)
+		# Spreading Cotton Candy boss: drain queued spreads now, after every removal
+		# of this wave (a hatch blast included). Gated on
+		# `cotton_candy_destroyed < cotton_candy_target` so a wave that just
+		# cleared the final cotton candy doesn't re-bump the target and rob
+		# the player of the win. The signal handler runs synchronously, so the
+		# win progress already reflects this wave's destroys.
+		if spread_active:
+			while _spread_cc_match_count >= SPREAD_CC_THRESHOLD:
+				_spread_cc_match_count -= SPREAD_CC_THRESHOLD
+				if RunData.win_progress(RunData.WIN_COTTON_CANDY) >= RunData.win_target(RunData.WIN_COTTON_CANDY):
+					break
+				_spread_one_cotton_candy(pop_cells)
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct)
+		if not spawn_plan.is_empty():
+			Sfx.clink()   # a super candy forms (#426)
 		for cell in spawn_plan.keys():
 			var tile = grid[cell.x][cell.y]
 			if tile != null:
@@ -1756,6 +2008,8 @@ func _resolve_cascade() -> void:
 				# is_wildcard back to true so the super is wild in detection.
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
+				st.set_freeze(0)   # the match used up the frozen candy (#156)
+		_apply_growth_upgrades(groups)   # Crystallize and Sow (#430)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -1770,7 +2024,7 @@ func _resolve_cascade() -> void:
 		# the just-popped holes and the natural cascade would be missed.
 		var defer_gravity_for_spawn: bool = false
 		if not spawn_plan.is_empty():
-			var post_spawn_matches: Array = BoardMatcher.find_all_matches(grid, include_squares)
+			var post_spawn_matches: Array = BoardMatcher.find_all_matches(grid)
 			if not post_spawn_matches.is_empty():
 				var post_spawn_set: Dictionary = {}
 				for pc in post_spawn_matches:
@@ -1814,6 +2068,9 @@ func _resolve_cascade() -> void:
 	# settles too (#321).
 	if last_iter_deferred or cascade_iterations > MAX_CASCADE_ITERATIONS or gravity_frozen:
 		await _settle_board(gravity_direction, wave_boss_active)
+	if not _paint_pending:
+		_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+	_strip_blackout_glass()
 	# Drought boss: emit the final wave state so the HUD reflects how close the
 	# player is to the next refill. Fires even on no-match swaps (cleared
 	# unchanged from previous emit but threshold may have moved).
@@ -1826,11 +2083,21 @@ func _resolve_cascade() -> void:
 	if RunData.tracks_win(RunData.WIN_CASCADE_SCORE) and cascade_score_total > 0:
 		RunData.update_best_cascade_score(cascade_score_total)
 		score_changed.emit(score)
+	# A swap cascade that owes Paint a repaint hands its chain on and leaves the deadlock check
+	# and the arrow roll to _paint_after_swap (#136).
+	if _paint_pending and start_depth == 0:
+		_paint_chain = {
+			"direction": gravity_direction, "spin": gravity_spin, "score_total": cascade_score_total,
+			"combo_seed": combo_seed_bonus, "mult_surge": mult_surge_bonus, "depth": cascade_depth,
+		}
+		return
 	# After cascade settles, check for deadlock and shuffle if needed.
 	await _resolve_deadlock()
 	# Re-roll the pending gravity direction so the HUD arrow updates before
-	# the player's next swap. No-op for non-gravity-shift rounds.
-	roll_pending_gravity_direction()
+	# the player's next swap. No-op for non-gravity-shift rounds. A repaint cascade (Paint,
+	# #136) leaves the roll to _paint_after_swap, which rolls once when Paint is done.
+	if start_depth == 0:
+		roll_pending_gravity_direction()
 
 
 # Gravity, blackout and bomb passes, then refill: the full settle that leaves the
@@ -1901,6 +2168,9 @@ func _dispatch_relays(groups: Array, wave: Dictionary) -> void:
 			continue
 		var left: String = pair[0]
 		var right: String = pair[1]
+		# No match (Spark Touch): on-match jokers neither fire a Relay nor get fired.
+		if groups.is_empty() and "on_match" in [Jokers.by_id(left).get("category", ""), Jokers.by_id(right).get("category", "")]:
+			continue
 		var anchor: Vector2i = Vector2i(-1, -1)
 		if Jokers.by_id(left).get("category", "") == "on_match":
 			if not _on_match_would_fire(left, groups, wave):
@@ -1974,7 +2244,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			else:
 				_collect_column_destroys(cell.x, wave)
 		"score_spike":
-			wave.bonus_chips += SCORE_SPIKE_BONUS
+			_add_chips(wave, SCORE_SPIKE_BONUS, "score_spike")
 		"move_refund_j":
 			wave.moves_refunded += 1
 		"gold_vein":
@@ -2039,7 +2309,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# Polished: a superset (radius +1), so the base pass stays idempotent.
 			_collect_color_sweep_destroys(cell, tile.type, COLOR_SWEEP_RADIUS + (1 if polish_pass else 0), wave)
 		"gilded":
-			wave.bonus_chips += int(float(RunData.gold) * GILDED_GOLD_FRACTION)
+			_add_chips(wave, int(float(RunData.gold) * GILDED_GOLD_FRACTION), "gilded")
 		"free_lookahead":
 			pass  # counting is handled in _activate_super_candy() so all candy
 				  # types contribute, not just the one carrying this effect.
@@ -2060,7 +2330,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 				_collect_row_destroys(cell.y, wave)
 				_collect_column_destroys(cell.x, wave)
 		"score_nuke":
-			_add_mult_bonus(wave, SCORE_NUKE_MULT)
+			_add_mult_bonus(wave, SCORE_NUKE_MULT, "score_nuke")
 		"demolisher":
 			if polish_pass:
 				_destroy_cells(EffectShapes.clipped_manhattan(cell, DEMOLISHER_RADIUS + 1, 2 * DEMOLISHER_RADIUS), wave)
@@ -2096,7 +2366,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 # Called from _dispatch_on_match_effects after the normal per-group pass when
 # wax_joker_id is set. Consumes the wax after the first wave that uses it.
 func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
-	if RunData.wax_joker_id == "":
+	if RunData.wax_joker_id == "" or groups.is_empty():
 		return
 	var wax_id: String = RunData.wax_joker_id
 	RunData.wax_joker_id = ""
@@ -2174,6 +2444,8 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 			return _groups_touch_bottom(groups, _wave_direction(wave))
 		"plumb_line":
 			return int(wave.cascade_depth) == 0 and _groups_have_lane_run(groups, _wave_direction(wave))
+		"magnet":
+			return int(wave.cascade_depth) == 0
 		"hot_cells":
 			for g in groups:
 				for c in g.cells:
@@ -2272,6 +2544,7 @@ func strip_blackout_effects() -> void:
 			if t != null and _is_blackout_tile(t as Tile):
 				(t as Tile).set_shiny(false)
 				(t as Tile).set_charged(false)
+				(t as Tile).set_glass(false)
 
 
 # Charge Rate (#189), fresh round start: charge one random plain candy per copy.
@@ -2353,10 +2626,22 @@ func _groups_have_lane_run(groups: Array, direction: String) -> bool:
 	return false
 
 
-# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf
-# and Color Hoarder. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
-func _add_mult_bonus(wave: Dictionary, amount: float) -> void:
+# Additive per-wave multiplier bucket shared by Score Nuke, Dual Match, Lone Wolf,
+# Color Hoarder and (run-long, added in _score_wave) Glassblower. Capped at BoardScorer.JOKER_MULT_BONUS_CAP in _score_wave.
+func _add_mult_bonus(wave: Dictionary, amount: float, joker_id: String) -> void:
 	wave["mult_bonus"] = float(wave.get("mult_bonus", 0.0)) + amount
+	var parts: Dictionary = wave.get_or_add("mult_parts", {})
+	var label: String = ScoreTrace.joker_name(joker_id)
+	parts[label] = float(parts.get(label, 0.0)) + amount
+
+
+# Flat points for the wave, noted under the joker that gave them (#167).
+func _add_chips(wave: Dictionary, amount: int, joker_id: String) -> void:
+	if amount == 0:
+		return
+	wave.bonus_chips += amount
+	var parts: Dictionary = wave.get_or_add("chip_parts", {})
+	parts[joker_id] = int(parts.get(joker_id, 0)) + amount
 
 
 # Effects that fire once per cascade wave regardless of group count.
@@ -2364,7 +2649,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 	# Streak: flat chips from the running bonus. Growth (already copy-aware)
 	# happens in _try_swap, so a replay adds one more _streak_bonus, not copies x.
 	if owned.has("streak"):
-		wave.bonus_chips += _streak_bonus
+		_add_chips(wave, _streak_bonus, "streak")
 	# Grizzled: multiplies cascade mult by (1 + sqrt(round)/8), capped at x2 on
 	# the TOTAL. A replay (Wax / Apprentice) compounds again below the cap.
 	if owned.has("grizzled"):
@@ -2380,12 +2665,12 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 	if owned.has("lone_wolf"):
 		var lw: float = BoardScorer.lone_wolf_bonus(RunData.joker_slots.size() - 1)
 		if lw > 0.0:
-			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")))
+			_add_mult_bonus(wave, lw * float(RunData.count_joker_copies("lone_wolf")), "lone_wolf")
 	# Dual Match: only the wave directly caused by the player's swap
 	# (cascade_depth == 0) with 2+ separate match groups.
 	if owned.has("dual_match") and BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size()):
 		var dm_copies: int = RunData.count_joker_copies("dual_match")
-		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies))
+		_add_mult_bonus(wave, DUAL_MATCH_MULT * float(dm_copies), "dual_match")
 		wave.moves_refunded += DUAL_MATCH_REFUND_MOVES * dm_copies
 	# Corner Pocket (#130): the swap's own wave only, once per wave, per copy.
 	if owned.has("corner_pocket") and int(wave.cascade_depth) == 0 and _groups_touch_corner(groups):
@@ -2397,6 +2682,11 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var pl: int = PLUMB_LINE_REFUND * RunData.count_joker_copies("plumb_line")
 		wave.moves_refunded += pl
 		RunData.stat_add("lane_refunds", pl)
+	# Magnet (#451): swap's own wave only, one recolor per copy however many groups.
+	# On cascade waves its own recolors kept the chain, and so itself, going.
+	if owned.has("magnet") and int(wave.cascade_depth) == 0:
+		for _i in range(RunData.count_joker_copies("magnet")):
+			_apply_magnet()
 	# Hot Cells (#132): +75 (+25 per Searing) base points per matched candy on a
 	# hot cell, per copy. Once per wave over the deduped cells of every group;
 	# paid cells are used up by _consume_hot_cells at the end of the wave's
@@ -2413,7 +2703,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 		var hot_pts: int = BoardScorer.hot_points(hits.size(), RunData.count_joker_copies("hot_cells"),
 				Upgrades.hot_payout(RunData.upgrade_count(Upgrades.UPGRADE_SEARING)))
 		if hot_pts > 0:
-			wave.bonus_chips += hot_pts
+			_add_chips(wave, hot_pts, "hot_cells")
 			RunData.stat_add("hot_points", hot_pts)
 			var hh: Dictionary = wave.get("hot_hits", {})
 			for c in hits:
@@ -2431,25 +2721,25 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 	if owned.has("oversize"):
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
 		if extra_tiles > 0:
-			wave.bonus_chips += extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize")
+			_add_chips(wave, extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize"), "oversize")
 	# Deep Pockets (#148) — base points scale with sqrt(current gold). Penny, which
 	# runs just above, pays first, so its gold from this match already counts.
 	if owned.has("deep_pockets"):
 		var pocket_chips: int = BoardScorer.deep_pockets_chips(RunData.gold, RunData.count_joker_copies("deep_pockets"))
 		if pocket_chips > 0:
-			wave.bonus_chips += pocket_chips
+			_add_chips(wave, pocket_chips, "deep_pockets")
 			RunData.stat_add("pocket_points", pocket_chips)
 	# Edge Case (#130) — +10 base points per matched edge candy, +30 per corner.
 	if owned.has("edge_case"):
 		var edge_pts: int = BoardScorer.edge_points(group.cells, RunData.count_joker_copies("edge_case"))
 		if edge_pts > 0:
-			wave.bonus_chips += edge_pts
+			_add_chips(wave, edge_pts, "edge_case")
 			RunData.stat_add("edge_points", edge_pts)
 	# Ground Floor (#131) — +15 base points per matched candy on the bottom line.
 	if owned.has("ground_floor"):
 		var floor_pts: int = BoardScorer.floor_points(group.cells, RunData.count_joker_copies("ground_floor"), _wave_direction(wave))
 		if floor_pts > 0:
-			wave.bonus_chips += floor_pts
+			_add_chips(wave, floor_pts, "ground_floor")
 			RunData.stat_add("floor_points", floor_pts)
 	# Jelly Farmer (#127): one roll per copy; a hit lays 1 layer under every cell of
 	# the group. Queued on the wave and applied after its peel (_jelly_farmer_lay).
@@ -2471,10 +2761,6 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		refund_chance += MOVE_REFUND_HIGH_ROLLER * RunData.count_joker_copies("high_roller")
 	if refund_chance > 0.0 and randf() < refund_chance:
 		wave.moves_refunded += 1
-	# Magnet — converts one random tile to the board's most common color.
-	if owned.has("magnet"):
-		for _i in range(RunData.count_joker_copies("magnet")):
-			_apply_magnet()
 	# Trickle — rolling counter on RunData. +1 swap per TRICKLE_THRESHOLD groups.
 	if owned.has("trickle"):
 		wave.moves_refunded += RunData.bump_trickle(RunData.count_joker_copies("trickle"), TRICKLE_THRESHOLD)
@@ -2489,14 +2775,14 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		for jid in RunData.joker_slots:
 			if jid != "portfolio":
 				sell_total += RunData.get_joker_sell_price(jid)
-		wave.bonus_chips += (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio")
+		_add_chips(wave, (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio"), "portfolio")
 	# --- Austin content-pack on-match jokers ---
 	# Color Hoarder: after 5+ matches of a color this round, every additional
 	# match of that color adds +20 base chips. The 5th match itself counts.
 	# Reads the count stamped by _track_match_colors (read-only here, so
 	# replays from Wax / Apprentice never bump the counters).
 	if owned.has("color_hoarder") and int(group.get("color_count_after", 0)) >= 5:
-		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")))
+		_add_mult_bonus(wave, COLOR_HOARDER_MULT * float(RunData.count_joker_copies("color_hoarder")), "color_hoarder")
 
 
 # --- Super candy helpers (effect tile selection) ---------------------------
@@ -2621,8 +2907,8 @@ func _place_spark_wildcards(cells: Array) -> void:
 # --- Chain lightning (#185) -------------------------------------------------
 
 # A bolt may pop this cell: a plain candy that is not a super, wildcard, bomb, cotton
-# candy or stone, and not in `blocked` (cells already popping this wave, super
-# spawn cells). Stones are excluded; future obstacles (glass, seeds) extend this one predicate.
+# candy, stone or glass (grill Q41), and not in `blocked` (cells already popping this
+# wave, super spawn cells). Future obstacles (seeds) extend this one predicate.
 func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	if not _in_bounds(cell) or blocked.has(cell):
 		return false
@@ -2632,7 +2918,7 @@ func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	var t: Tile = tile as Tile
 	if _is_blackout_shielded(cell):   # immune to bolts until it reaches the zone (#311)
 		return false
-	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone)
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass)
 
 
 # Charged candies popping in this wave's cascade (matched, in extra_destroys or in
@@ -2657,6 +2943,38 @@ func _upgrade_chance(copies: int, size: int = 3) -> float:
 	if upgrade_chance_override >= 0.0:
 		return upgrade_chance_override
 	return Upgrades.chance_for_match(copies, size)
+
+
+# One roll of a flat-chance upgrade (#430). Draws no random number without a copy.
+func _flat_upgrade_hits(id: String) -> bool:
+	var copies: int = RunData.upgrade_count(id)
+	if copies <= 0:
+		return false
+	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
+
+
+# Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
+# Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
+# shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
+# Mirror and Relay never touch them.
+func _apply_growth_upgrades(groups: Array) -> void:
+	for g in groups:
+		if _flat_upgrade_hits(Upgrades.UPGRADE_CRYSTALLIZE):
+			var cells: Array = []
+			for x in range(GRID_WIDTH):
+				for y in range(GRID_HEIGHT):
+					cells.append(Vector2i(x, y))
+			cells.shuffle()
+			for c in cells:
+				if spawn_glass(c):   # refuses anything but a plain candy
+					RunData.stat_add("upgrade_glass", 1)
+					if _fx != null:
+						_fx.sparkle(_grid_to_pos(c.x, c.y))
+					break
+		if seeds.size() < GARDENER_SEED_CAP and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
+			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
+			if not free.is_empty() and place_seed(free[randi() % free.size()], SeedData.COMMON):
+				RunData.stat_add("upgrade_seeds", 1)
 
 
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
@@ -2716,6 +3034,129 @@ func _fire_lightning(origins: Array, wave: Dictionary, blocked: Dictionary) -> A
 	if not hits.is_empty():
 		RunData.stat_add("lightning", hits.size())
 	return res.paths
+
+
+# --- Glass (#122) -----------------------------------------------------------
+
+# A shard may hit this cell: any candy (glass, super and wildcard included) or a
+# stone. Not a bomb, cotton candy (only the adjacent clear removes it), Blackout
+# candy above its zone, or a cell in `blocked` (already popping).
+func _is_shard_target(cell: Vector2i, blocked: Dictionary) -> bool:
+	if not _in_bounds(cell) or blocked.has(cell):
+		return false
+	var tile = grid[cell.x][cell.y]
+	if tile == null:
+		return false
+	var t: Tile = tile as Tile
+	if not t.is_stone and _is_blackout_shielded(cell):
+		return false
+	return not (t.is_bomb or t.is_cotton_candy)
+
+
+# Shatter every not-yet-shattered shell among `matches` and wave.extra_destroys
+# (the scored pops; void_destroys throw nothing), as far as the move's cap goes.
+# Shard hits join wave.extra_destroys, so they score like matched tiles and reach
+# stones, jelly and seeds through the wave. skip_supers: for consumables, which
+# pop without setting supers off. Adds wave.shattered and wave.shard_paths.
+# Returns the new hits.
+func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false) -> Array:
+	if not wave.has("shattered"):
+		wave["shattered"] = {}
+		wave["shard_paths"] = []
+	var shattered: Dictionary = wave.shattered
+	var blocked: Dictionary = {}
+	var origins: Array = []
+	for pool in [matches, wave.extra_destroys.keys()]:
+		for c in pool:
+			if blocked.has(c):
+				continue
+			blocked[c] = true
+			var tile = grid[c.x][c.y]
+			if tile != null and (tile as Tile).is_glass and not shattered.has(c):
+				origins.append(c)
+	for c in wave.void_destroys.keys():
+		blocked[c] = true
+	if origins.is_empty() or _glass_budget <= 0:
+		return []
+	var is_target: Callable = func(c: Vector2i) -> bool:
+		return _is_shard_target(c, blocked) and not (skip_supers and (grid[c.x][c.y] as Tile).is_super)
+	var is_glass: Callable = func(c: Vector2i) -> bool:
+		var t = grid[c.x][c.y]
+		return t != null and (t as Tile).is_glass
+	# Shard Seeker (#125): each copy adds a shard to every shatter, and shards
+	# prefer neighbouring glass.
+	var seekers: int = RunData.count_permanent("shard_seeker")
+	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget, Callable(), seekers, seekers > 0)
+	for c in res.shattered:
+		shattered[c] = true
+	_glass_budget -= res.shattered.size()
+	if not res.shattered.is_empty():
+		Sfx.clink()   # Sfx plays one per frame, so a chain of shells clinks once (#426)
+	for h in res.hits:
+		wave.extra_destroys[h] = true
+	wave.shard_paths.append_array(res.paths)
+	RunData.stat_add("shatters", res.shattered.size())
+	if _player_has_joker("glassblower"):
+		RunData.glassblower_shatters += res.shattered.size()   # Glassblower (#124): 1 per shell, not per copy
+	var pops: int = res.hits.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
+	if pops > 0:
+		RunData.stat_add("shard_pops", pops)
+	return res.hits
+
+
+# Glass for the consumables that destroy candies themselves, outside the cascade
+# resolver. A use is a move, so it starts a fresh cap (the cascade that follows
+# shares it). Returns {"cells": `cells` plus the shard pops, "stones": stones the
+# shards hit (pass to _damage_jelly_for_consumable), "paths": for the overlay}.
+func _shatter_for_consumable(cells: Array) -> Dictionary:
+	_glass_budget = Glass.SHATTERS_PER_MOVE
+	var wave: Dictionary = {"extra_destroys": {}, "void_destroys": {}}
+	var out: Array = cells.duplicate()
+	out.append_array(_shatter_glass(cells, wave, true))
+	var stones: Array = _extract_stones(out)
+	return {"cells": out, "stones": stones, "paths": wave.shard_paths}
+
+
+func _play_shards(paths: Array) -> void:
+	if paths.is_empty() or not is_inside_tree() or _glass_overlay == null:
+		return
+	_glass_overlay.play(paths, func(c: Vector2i) -> Vector2: return _grid_to_pos(c.x, c.y), _anim(SHARD_TIME))
+
+
+# Blackout candy takes no shell, but a recolor (Magnet, Transmute, Color Convert,
+# a reshuffle) can turn a glass candy into one: drop it. Not done at the moment of
+# the recolor, so a glass candy already popping in that wave keeps its x2.
+func _strip_blackout_glass() -> void:
+	if RunData.blackout_color < 0:
+		return
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t = grid[x][y]
+			if t != null and _is_blackout_tile(t as Tile):
+				(t as Tile).set_glass(false)
+
+
+# Wrap the plain candy at `cell` in a glass shell. Producers (#123), scenarios and
+# tests call this. False when the cell is empty or holds something that takes no
+# shell (super, wildcard, bomb, cotton candy, stone, Blackout candy, glass).
+func spawn_glass(cell: Vector2i) -> bool:
+	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
+		return false
+	var t: Tile = grid[cell.x][cell.y] as Tile
+	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t):
+		return false
+	t.set_glass(true)
+	_idle_seconds = 0.0
+	return true
+
+
+func count_glass() -> int:
+	var n: int = 0
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and (grid[x][y] as Tile).is_glass:
+				n += 1
+	return n
 
 
 # The pop set without lightning-only cells: bolts don't peel jelly or clear
@@ -2800,6 +3241,7 @@ func _apply_magnet() -> void:
 	var old_type: int = converted.type
 	converted.set_type(most_common)
 	converted.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash (#320)
+	RunData.stat_add("magnet_recolors")
 
 
 # --- Phase 3 super helpers -------------------------------------------------
@@ -2913,8 +3355,7 @@ func _find_nearest_other_super(from: Vector2i) -> Vector2i:
 # Cotton candy adjacency destruction: after a match wave, any cotton candy tile
 # that is an N/S/E/W neighbor of a cleared cell is destroyed and refilled
 # normally. Deduped so a tile adjacent to multiple cleared cells only counts once.
-# Emits cotton_candy_destroyed; caller should also emit from Board if count > 0.
-func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
+func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> void:
 	var to_destroy: Dictionary = {}
 	var offsets: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
 	for c in cleared_cells:
@@ -2926,15 +3367,24 @@ func _destroy_adjacent_cotton_candy(cleared_cells: Array) -> int:
 			if tile != null and (tile as Tile).is_cotton_candy:
 				to_destroy[nc] = true
 	if to_destroy.is_empty():
-		return 0
+		return
 	var tween: Tween = create_tween().set_parallel(true)
 	for c in to_destroy.keys():
 		var tile: Node2D = grid[c.x][c.y]
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_credit_cotton(tile as Tile)
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
+	Sfx.pop()
 	await tween.finished
-	return to_destroy.size()
+
+
+# Every removal of a tile from the board that can take a cotton candy calls this
+# as the tile leaves the grid, before any await: each one counts, exactly once
+# (#456). The signal handler runs synchronously.
+func _credit_cotton(tile: Tile) -> void:
+	if tile != null and tile.is_cotton_candy:
+		cotton_candy_destroyed.emit(1)
 
 
 # --- Stones (#116) ----------------------------------------------------------
@@ -2982,7 +3432,12 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = []) -> Array:
 				touched[nc] = true
 	var broken: Array = []
 	for c in touched.keys():
-		if (_stone_at(c) as Tile).hit_stone():
+		var stone: Tile = _stone_at(c) as Tile
+		var gone: bool = stone.hit_stone()
+		if not gone and _flat_upgrade_hits(Upgrades.UPGRADE_PICKAXE):   # this hit counts twice (#430)
+			gone = stone.hit_stone()
+			RunData.stat_add("stone_double_hits", 1)
+		if gone:
 			broken.append(c)
 	return broken
 
@@ -2998,22 +3453,94 @@ func _hit_stones(cleared_cells: Array, direct_cells: Array = []) -> int:
 	return broken.size()
 
 
-# Take the stones at `cells` out of the grid now and shrink them away.
+# Take the stones at `cells` out of the grid now and shrink them away. Geode drops
+# (#120) land before the first await: the consumables don't wait for this and run
+# gravity right after, so a later drop would miss the fall or overwrite a refill.
 func _break_stones(cells: Array) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
-	var any: bool = false
+	var removed: Array = []
 	for c in cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
-		any = true
-	if any:
+		removed.append(c)
+	if not removed.is_empty():
+		Sfx.pop()
+	for c in removed:
+		_geode_drop(c)
+	_stone_gold(removed.size())
+	_quarry_count(removed.size())
+	if not removed.is_empty():
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Quarry (#118): `count` stones just broke. While the joker is owned each one adds to the
+# run-long counter that raises every scored tile's base points (1 per stone per copy,
+# see RunData.quarry_bonus). The counter counts stones, not copies, so a second copy
+# does not double it, it doubles what each stone is worth. Only real breaks come here:
+# the deadlock crumble (_crumble_all_stones) does not.
+func _quarry_count(count: int) -> void:
+	if count <= 0 or not _player_has_joker("quarry"):
+		return
+	RunData.quarry_stones += count
+	RunData.stat_add("quarry_stones", count)
+
+
+# Gold Seam (#119): `count` stones just broke. Each owned copy rolls once per stone
+# and a hit pays GOLD_SEAM_GOLD, times the gold multiplier, at this pay site. Only
+# real breaks come here; the deadlock crumble does not. No copies, no roll, so the
+# RNG stream is untouched without the item.
+func _stone_gold(count: int) -> void:
+	var copies: int = RunData.count_permanent("gold_seam")
+	if copies <= 0 or count <= 0:
+		return
+	var chance: float = stone_gold_chance_override if stone_gold_chance_override >= 0.0 else RunData.GOLD_SEAM_CHANCE
+	var hits: int = 0
+	for _i in range(count * copies):
+		if randf() < chance:
+			hits += 1
+	var pay: int = RunData.gold_seam_pay(hits)
+	if pay > 0:
+		RunData.add_gold(pay)
+		RunData.stat_add("stone_gold", pay)
+
+
+# Geode (#120): a stone just broke at `cell`, which is now empty. With the item,
+# roll to leave a glass candy (it falls like any candy) or a common seed (it stays
+# in the cell). A cell that already holds a seed gets glass instead. Only real
+# breaks come here: the deadlock crumble (_crumble_all_stones) does not.
+func _geode_drop(cell: Vector2i) -> void:
+	if RunData.count_permanent("geode") <= 0:
+		return   # no roll, so the RNG stream is untouched without the item
+	var chance: float = geode_chance_override if geode_chance_override >= 0.0 else RunData.geode_chance()
+	if randf() >= chance:
+		return
+	var glass: bool = randf() < RunData.GEODE_GLASS_SHARE
+	if geode_kind_override != "":
+		glass = geode_kind_override == "glass"
+	if not glass and place_seed(cell, SeedData.COMMON):
+		RunData.stat_add("geode_seeds", 1)
+		return
+	# Blackout candy takes no effects (#310), so the candy under the shell is never
+	# the Blackout color. It is not a refill: no shiny, charge or stone roll.
+	var type: int = _weighted_random_type()
+	while type == RunData.blackout_color:
+		type = _weighted_random_type()
+	var tile: Node2D = TileScene.instantiate()
+	add_child(tile)
+	tile.set_type(type)
+	tile.position = _grid_to_pos(cell.x, cell.y)
+	grid[cell.x][cell.y] = tile
+	spawn_glass(cell)
+	RunData.stat_add("geode_glass", 1)
+	if is_inside_tree():
+		tile.scale = Vector2.ZERO
+		create_tween().tween_property(tile, "scale", Vector2.ONE, _anim(POP_TIME))
 
 
 # Turn the plain candy at `cell` into a stone with `hp` hit points (1 to 3). Producers
@@ -3102,7 +3629,7 @@ func _apply_jelly_farmer_pay(layer_cells: Array, wave: Dictionary) -> void:
 	var pv: Dictionary = _peel_preview(layer_cells)
 	var pay: int = BoardScorer.jelly_farmer_pay(int(pv.normal), int(pv.boss), RunData.count_joker_copies("jelly_farmer"))
 	if pay > 0:
-		wave.bonus_chips += pay
+		_add_chips(wave, pay, "jelly_farmer")
 		RunData.stat_add("jelly_farmer_pay", pay)
 
 
@@ -3149,36 +3676,109 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 # Seeds (#111): water every seed touched by `cleared_cells` once (cell or
 # orthogonal neighbour), hatch those that run out, and return the cells a hatch
 # explosion clears (the caller pops them: not scored, not counted for Big Pop or
-# Collect Color). Seeds are never destroyed by blasts, only watered.
-func _water_seeds(cleared_cells: Array) -> Array:
+# Collect Color). Seeds are never destroyed by blasts, only watered. `spawn_plan` holds
+# the cells this wave is about to turn into super candies: a hatched super never lands
+# there, nor on a cell a hatch explosion of the same wave clears (#423).
+func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
 	if seeds.is_empty():
 		return []
 	var hatched: Array = SeedData.water(seeds, cleared_cells)
+	# Roll every hatch first, so a super knows which cells the explosions take.
 	var blast: Dictionary = {}
+	var rolls: Array = []
 	for h in hatched:
-		var cell: Vector2i = h.cell
-		var res: Dictionary = SeedData.grant(SeedData.roll_hatch(str(h.rarity)))
-		match str(res.kind):
-			"explosion_small", "explosion_big":
-				for c in SeedData.explosion_cells(cell, str(res.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
-					blast[c] = true
-			"super":
-				res = _hatch_super(res)
+		var roll: Dictionary = SeedData.roll_hatch(str(h.rarity))
+		if seed_hatch_override != "":
+			roll["kind"] = seed_hatch_override
+		rolls.append(roll)
+		if str(roll.kind).begins_with("explosion"):
+			for c in SeedData.explosion_cells(h.cell, str(roll.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
+				blast[c] = true
+	var taken: Dictionary = spawn_plan.merged(blast)
+	for i in range(hatched.size()):
+		var cell: Vector2i = hatched[i].cell
+		var res: Dictionary = SeedData.grant(rolls[i])
+		if str(res.kind) == "super":
+			res = _hatch_super(res, taken)
 		if RunData.has_active_joker("orchard_keeper"):
 			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
+		_show_hatch(cell, res)
 		seed_hatched.emit(cell, res)
 	_refresh_seed_overlay()
 	return blast.keys()
 
 
+# What the hatch gave, over the seed's cell (#391). Decoration only.
+func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
+	if _fx == null:
+		return
+	_fx.reward_popup(_grid_to_pos(cell.x, cell.y), SeedData.hatch_text(res),
+			SeedLayer.RARITY_COLORS.get(str(res.get("rarity", "")), SeedLayer.RARITY_COLORS["common"]))
+	if res.has("cell"):   # the candy a super hatch promoted
+		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
+
+
+# A plain candy, free to be turned into a super (a hatch, an Early joker).
+func _can_become_super(t: Tile) -> bool:
+	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t))
+
+
+# Early jokers (#157): the super candy each one puts on the board at round start.
+const STARTING_SUPERS: Dictionary = {
+	"early_four": BoardMatcher.SHAPE_4,
+	"early_square": BoardMatcher.SHAPE_SQUARE,
+	"early_cross": BoardMatcher.SHAPE_INTERSECTION,
+	"early_five": BoardMatcher.SHAPE_5,
+}
+
+
+# One super for each Early joker in `joker_ids` (repeats are copies); other ids are
+# skipped. Main calls it once per fresh round with the active jokers, after everything
+# else is on the board, and with one id when Joker Polish is used on an Early joker.
+func place_starting_supers(joker_ids: Array) -> void:
+	for id in joker_ids:
+		if STARTING_SUPERS.has(id) and _place_starting_super(STARTING_SUPERS[id]):
+			RunData.stat_add("starting_supers")
+
+
+# Turn a random plain candy into a super carrying the jokers owned for `shape`. A super
+# matches any color, so it goes where it finishes no match: nothing would pop it there.
+func _place_starting_super(shape: String) -> bool:
+	var cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
+				cells.append(Vector2i(x, y))
+	if cells.is_empty():
+		return false
+	cells.shuffle()
+	var spot: Vector2i = cells[0]
+	for c in cells:
+		var t: Tile = grid[c.x][c.y]
+		t.is_wildcard = true   # only to ask the matcher
+		var quiet: bool = BoardMatcher.find_all_matches(grid).is_empty()
+		t.is_wildcard = false
+		if quiet:
+			spot = c
+			break
+	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
+			func(j: Dictionary) -> String: return j.id)
+	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+	_break_ready_matches()   # only when no cell was quiet: re-rolls the candies it lined up
+	if _fx != null:   # a board outside the tree (tests) has no effects layer
+		_fx.sparkle(_grid_to_pos(spot.x, spot.y))
+	return true
+
+
 # Hatched super (#111): promote a random plain candy to a super carrying the
-# effects of an owned shape joker, or to a plain wildcard when there is none.
-func _hatch_super(res: Dictionary) -> Dictionary:
+# effects of an owned shape joker, or to a plain wildcard when there is none. Cells in
+# `taken` are skipped.
+func _hatch_super(res: Dictionary, taken: Dictionary = {}) -> Dictionary:
 	var plain: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t = grid[x][y]
-			if t != null and not t.is_super and not t.is_wildcard and not t.is_bomb and not t.is_cotton_candy and not t.is_stone and not _is_blackout_tile(t as Tile):
+			if t != null and not taken.has(Vector2i(x, y)) and _can_become_super(t as Tile):
 				plain.append(Vector2i(x, y))
 	if plain.is_empty():
 		return res
@@ -3195,6 +3795,7 @@ func _hatch_super(res: Dictionary) -> Dictionary:
 		for j in js:
 			ids.append(j.id)
 		tile.mark_super(sh[1], ids)
+		Sfx.clink()
 		res["cell"] = cell
 		return res
 	tile.set_wildcard(true)
@@ -3231,7 +3832,7 @@ func count_super_candies() -> int:
 
 
 # Compute the score for a single wave:
-#   base = Σ (BASE_SCORE_PER_TILE × shape_multiplier) over score_cells
+#   base = Σ ((BoardScorer.tile_base_points() + Worn Path cell bonus) × shape_multiplier) over score_cells
 #   base += wave.bonus_chips              (on-match + streak + super chip bonuses)
 #   total = base × cascade_multiplier(wave.virtual_depth)
 #
@@ -3251,46 +3852,63 @@ func _scoring_color_for(cell: Vector2i, tile, cell_colors: Dictionary) -> int:
 
 
 func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary = {}) -> int:
+	var trace := ScoreTrace.new()   # every number below goes through it (#167)
 	var base_total: float = 0.0
+	# Devotion (#137): cascade waves only; item pops and the Blackout sweep are not matches.
+	var devotion_colors: Array = RunData.joker_copy_colors("devotion") if wave.get("from_cascade", false) else []
 	for c in score_cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
-		var tile_score: float = BoardScorer.BASE_SCORE_PER_TILE * BoardScorer.shape_multiplier(scoring_color)
-		# Sweet Spot: inner 4×4 (cols 2-5, rows 2-5) scores +25% per copy.
-		tile_score *= BoardScorer.sweet_spot_mult(c)
-		base_total += tile_score
-	base_total += float(wave.bonus_chips)
+		base_total += trace.candy(BoardScorer.tile_base_points(), _score_worn_cell(c), {
+			"Candy boosts": BoardScorer.shape_multiplier(scoring_color),
+			"Sweet Spot": BoardScorer.sweet_spot_mult(c),   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
+			"Glass": BoardScorer.glass_mult(tile),
+			"Devotion": BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color),
+		})
+	base_total += trace.plus(float(wave.bonus_chips), wave.get("chip_parts", {}))
 	# First Strike: first match of the round scores ×(1 + 0.75 × copies),
 	# one-shot per round. Additive over copies (not multiplicative) so multi-
 	# copy First Strike can't drive one-wave wins.
-	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used:
+	if RunData.count_permanent("first_strike") > 0 and not RunData.first_strike_used and not wave.get("touch", false):
 		RunData.first_strike_used = true
-		base_total *= 1.0 + 0.75 * float(RunData.count_permanent("first_strike"))
+		base_total *= trace.times("First Strike", 1.0 + 0.75 * float(RunData.count_permanent("first_strike")))
 	# Score Mirror: wave-bound ×1.25 per activation in this wave.
-	base_total *= float(wave.score_mirror_mult)
+	base_total *= trace.times("Score Mirror", float(wave.score_mirror_mult))
 	# Spice Up: +25% per copy on all match base score. Multiplicative per copy.
 	if RunData.count_permanent("spice_up") > 0:
-		base_total *= RunData.spice_up_mult()
+		base_total *= trace.times("Spice Up", RunData.spice_up_mult())
 	# Sugar Rush: +40% on each charged swap's cascade waves (was 1.5× pre-EA).
 	if RunData.sugar_rush_charges > 0:
-		base_total *= 1.4
+		base_total *= trace.times("Sugar Rush", 1.4)
 	# Risk Taker: +50% per copy at <= 3 swaps, computed per wave in
 	# _apply_on_match_per_wave (so Wax / Apprentice can replay it).
-	base_total *= 1.0 + float(wave.get("risk_taker_bonus", 0.0))
+	base_total *= trace.times("Risk Taker", 1.0 + float(wave.get("risk_taker_bonus", 0.0)))
 	# Joker mult bucket (Score Nuke, Dual Match, Lone Wolf, Color Hoarder): additive
 	# inside the bucket, capped, separate from every other multiplier.
-	base_total *= 1.0 + minf(float(wave.get("mult_bonus", 0.0)), BoardScorer.JOKER_MULT_BONUS_CAP)
+	# The Glassblower's run-long mult (#124) sits inside the same bucket and cap.
+	var gb_bonus: float = RunData.glassblower_mult_bonus(RunData.glassblower_shatters, RunData.count_joker_copies("glassblower"))
+	var mult_parts: Dictionary = wave.get("mult_parts", {}).duplicate()
+	if gb_bonus > 0.0:
+		mult_parts["Glassblower"] = gb_bonus
+	var bucket: float = BoardScorer.joker_mult_bucket(float(wave.get("mult_bonus", 0.0)), gb_bonus)
+	base_total *= trace.times("Jokers", 1.0 + bucket, mult_parts, bucket >= BoardScorer.JOKER_MULT_BONUS_CAP)
 	# Shiny Candy (passive): grant +5 gold per scored shiny tile. Fires as part
 	# of scoring so it picks up both matches AND extra_destroys (e.g. a shiny
 	# tile caught in an Area Bomb pays out too).
 	if _player_has_joker("shiny_candy"):
 		_grant_shiny_gold(score_cells)
 	var mult: float = BoardScorer.cascade_multiplier(int(wave.virtual_depth), _round_mult_lock, _compound_sweetness_wave_index)
+	var cascade_parts: Dictionary = {}
+	if mult > 1.0:
+		cascade_parts["Cascade" if mult != _round_mult_lock else ScoreTrace.joker_name("mult_lock")] = mult - 1.0
 	if _player_has_joker("patience_is_key"):
-		mult += float(count_super_candies()) * PATIENCE_MULT_PER_SUPER \
+		var patience: float = float(count_super_candies()) * PATIENCE_MULT_PER_SUPER \
 				* RunData.count_joker_copies("patience_is_key")
+		mult += patience
+		if patience > 0.0:
+			cascade_parts["Patience is Key"] = patience
 	if _player_has_joker("last_stand"):
 		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
 		# rest of the round; Last Stand respects the freeze and adds nothing.
@@ -3302,8 +3920,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			var effective: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
 			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
 			if deficit > 0:
-				mult += float(deficit) * LAST_STAND_PER_MOVE \
+				cascade_parts["Last Stand"] = float(deficit) * LAST_STAND_PER_MOVE \
 						* RunData.count_joker_copies("last_stand")
+				mult += cascade_parts["Last Stand"]
 	# Connoisseur: +0.05× per unique color matched this round, per joker copy,
 	# capped at +0.30× per copy (full set of 6 colors). Mult Lock freezes the
 	# cascade multiplier — Connoisseur respects the freeze (same as Last Stand).
@@ -3312,8 +3931,53 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			var unique: int = _connoisseur_colors_seen.size()
 			var per_copy: float = min(0.3, float(unique) * 0.05)
 			mult += per_copy * float(RunData.count_joker_copies("connoisseur"))
-	mult *= wave.get("grizzled_mult", 1.0)
-	return int(base_total * mult)
+			if unique > 0:
+				cascade_parts["Connoisseur"] = per_copy * float(RunData.count_joker_copies("connoisseur"))
+	trace.times("Cascade", mult, cascade_parts)
+	mult *= trace.times("Grizzled", wave.get("grizzled_mult", 1.0))
+	trace.gained = int(base_total * mult)
+	if trace.candies > 0:
+		last_trace = trace
+	return trace.gained
+
+
+# Worn Path (#355): the points `cell` adds to the base of the candy scoring on it now;
+# then the cell gains a level for the next one. Call it once per scored candy.
+func _score_worn_cell(cell: Vector2i) -> int:
+	var copies: int = RunData.count_joker_copies("worn_path")
+	if copies == 0:
+		return 0
+	var level: int = cell_levels.get(cell, 0)
+	var bonus: int = RunData.worn_path_bonus(level, copies)
+	RunData.stat_add("worn_points", bonus)
+	if level < RunData.WORN_PATH_CELL_CAP:
+		cell_levels[cell] = level + 1
+		RunData.stat_add("worn_growth")
+		if _worn_layer != null:
+			_worn_layer.queue_redraw()
+	return bonus
+
+
+# Shrink a popped tile away inside `tween`, with its bubble (#369). The extra swell
+# is inside POP_TIME, so a cascade takes as long as it did.
+func _tween_pop(tween: Tween, tile: Node2D) -> void:
+	var shrink: PropertyTweener = tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+	if _fx == null or Settings.reduce_motion():
+		return
+	shrink.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	var t: Tile = tile as Tile
+	var plain: bool = not (t.is_wildcard or t.is_stone or t.is_bomb or t.is_cotton_candy)
+	_fx.pop(tile.position, Tile.COLORS[t.type] if plain else Color.WHITE, t.is_super)
+
+
+# "+120" over the cells that scored (#369).
+func _show_score(cells: Array, gained: int, hot: bool = false) -> void:
+	if _fx == null or cells.is_empty():
+		return
+	var sum := Vector2.ZERO
+	for c in cells:
+		sum += _grid_to_pos(c.x, c.y)
+	_fx.score_popup(sum / cells.size(), gained, hot)
 
 
 # Pop the tiles at every cell in `cells`, EXCEPT any cell in `keep_plan`
@@ -3332,10 +3996,12 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		if (tile as Tile).is_stone:
 			continue   # stones are never popped: they crack (_hit_stones) and break there (#116)
 		grid[c.x][c.y] = null
-		tween.tween_property(tile, "scale", Vector2.ZERO, _anim(POP_TIME))
+		_credit_cotton(tile as Tile)
+		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
 	if any:
+		Sfx.pop()   # one per pop event, never one per tile (#426)
 		await tween.finished
 	else:
 		tween.kill()
@@ -3345,63 +4011,50 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 # done. Direction "down" (default) is the standard match-3 behavior: tiles
 # fall to the bottom row. Direction "right" is the Gravity Flip mode (tiles
 # slide toward the right column). "up" and "left" are also supported (Gravity
-# Shift boss, Gravity Flip spin).
+# Shift boss, Gravity Flip spin). A frozen candy (#156) stays put; the others
+# pass it and fill the free cells beyond, so a settle leaves no hole behind it
+# and the refill still enters from the edge.
 func _apply_gravity(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
-	match direction:
-		"down":
-			for x in range(GRID_WIDTH):
-				var write_y: int = GRID_HEIGHT - 1
-				for y in range(GRID_HEIGHT - 1, -1, -1):
-					if grid[x][y] == null:
-						continue
-					if write_y != y:
-						grid[x][write_y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
-						any = true
-					write_y -= 1
-		"up":
-			for x in range(GRID_WIDTH):
-				var write_y: int = 0
-				for y in range(GRID_HEIGHT):
-					if grid[x][y] == null:
-						continue
-					if write_y != y:
-						grid[x][write_y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[x][write_y], "position", _grid_to_pos(x, write_y), _anim(FALL_TIME))
-						any = true
-					write_y += 1
-		"right":
-			for y in range(GRID_HEIGHT):
-				var write_x: int = GRID_WIDTH - 1
-				for x in range(GRID_WIDTH - 1, -1, -1):
-					if grid[x][y] == null:
-						continue
-					if write_x != x:
-						grid[write_x][y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
-						any = true
-					write_x -= 1
-		"left":
-			for y in range(GRID_HEIGHT):
-				var write_x: int = 0
-				for x in range(GRID_WIDTH):
-					if grid[x][y] == null:
-						continue
-					if write_x != x:
-						grid[write_x][y] = grid[x][y]
-						grid[x][y] = null
-						tween.tween_property(grid[write_x][y], "position", _grid_to_pos(write_x, y), _anim(FALL_TIME))
-						any = true
-					write_x += 1
+	for line in _gravity_lines(direction):
+		var slots: Array = line.filter(func(c: Vector2i) -> bool: return not _is_frozen_slot(grid[c.x][c.y]))
+		var write: int = 0
+		for from in slots:
+			var tile = grid[from.x][from.y]
+			if tile == null:
+				continue
+			var to: Vector2i = slots[write]
+			write += 1
+			if to == from:
+				continue
+			grid[to.x][to.y] = tile
+			grid[from.x][from.y] = null
+			tween.tween_property(tile, "position", _grid_to_pos(to.x, to.y), _anim(FALL_TIME))
+			any = true
 	if any:
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# The columns or rows gravity works on, each listed from the side tiles fall to.
+func _gravity_lines(direction: String) -> Array:
+	var lines: Array = []
+	match direction:
+		"down", "up":
+			for x in range(GRID_WIDTH):
+				var column: Array = range(GRID_HEIGHT).map(func(y: int) -> Vector2i: return Vector2i(x, y))
+				if direction == "down":
+					column.reverse()
+				lines.append(column)
+		"right", "left":
+			for y in range(GRID_HEIGHT):
+				var row: Array = range(GRID_WIDTH).map(func(x: int) -> Vector2i: return Vector2i(x, y))
+				if direction == "right":
+					row.reverse()
+				lines.append(row)
+	return lines
 
 
 # Charger (#186): a refilled candy may come in charged.
@@ -3435,6 +4088,102 @@ func _stonemason_roll(tile: Tile) -> bool:
 	return true
 
 
+# Paint (#136): cells Paint may repaint to `color`: plain candies only (not super, wildcard,
+# bomb, cotton candy, stone or glass), not already that color, never Blackout candy. Nothing
+# at all when `color` is the Blackout color (Paint never paints into it).
+func _paint_eligible_cells(color: int) -> Array:
+	var cells: Array = []
+	if color < 0 or (RunData.blackout_color >= 0 and color == RunData.blackout_color):
+		return cells
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile: Tile = grid[x][y] as Tile
+			if tile == null or tile.type == color:
+				continue
+			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_glass or _is_blackout_tile(tile):
+				continue
+			cells.append(Vector2i(x, y))
+	return cells
+
+
+# Paint (#136): up to `count` distinct eligible cells, random (or the test hook's list),
+# none of them in `skip`.
+func _paint_pick(color: int, count: int, skip: Array = []) -> Array:
+	var eligible: Array = _paint_eligible_cells(color).filter(func(c) -> bool: return not skip.has(c))
+	var picked: Array = []
+	if count <= 0 or eligible.is_empty():
+		return picked
+	if not paint_cells_override.is_empty():
+		for c in paint_cells_override:
+			if picked.size() >= count:
+				break
+			if eligible.has(c) and not picked.has(c):
+				picked.append(c)
+		return picked
+	eligible.shuffle()
+	return eligible.slice(0, mini(count, eligible.size()))
+
+
+# Paint (#136): each copy repaints candies to its printed color (#135), in slot order,
+# never a cell another copy painted on this swap. Returns how many changed. Free when
+# fewer are eligible.
+func _paint_repaint() -> int:
+	var painted: Array = []
+	for printed in RunData.joker_copy_colors("paint"):
+		var color: int = paint_color_override if paint_color_override >= 0 else int(printed)
+		for c in _paint_pick(color, RunData.paint_candy_count(1), painted):
+			var t: Tile = grid[c.x][c.y] as Tile
+			var old_type: int = t.type
+			t.set_type(color)
+			t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Magnet (#320)
+			painted.append(c)
+	if not painted.is_empty():
+		RunData.stat_add("paint_repainted", painted.size())
+	return painted.size()
+
+
+# Paint (#136): after a committed match swap. A repaint can complete a match (decided on #136):
+# those matches pop and score through one more cascade, run the way the swap path runs it.
+# One repaint per swap; the extra cascade never repaints again.
+func _paint_after_swap() -> void:
+	var held: bool = _paint_pending   # the swap cascade left its deadlock check and arrow roll to us
+	await _paint_after_swap_inner()
+	_paint_chain = {}
+	_paint_pending = false
+	_glass_budget = Glass.SHATTERS_PER_MOVE   # the move is over (#122)
+	if held:
+		roll_pending_gravity_direction()   # once, for the NEXT swap (Gravity Shift arrow)
+
+
+func _paint_after_swap_inner() -> void:
+	if _paint_repaint() == 0:
+		if _paint_pending:
+			await _resolve_deadlock()
+		return
+	if BoardMatcher.find_all_matches(grid).is_empty():
+		await _resolve_deadlock()
+		return
+	await get_tree().create_timer(_anim(CONVERT_TIME)).timeout   # let the recolor flash play
+	RunData.stat_add("paint_cascades", 1)   # the repaint set off a match
+	_swap_in_progress = true
+	await _resolve_cascade(1)   # a follow-up of the swap, so "not via cascade" jokers do not fire again
+	_swap_in_progress = false
+
+
+# Glassblower (#123): a refilled candy may arrive wrapped in glass. Returns true when it did.
+func _glassblower_roll(tile: Tile) -> bool:
+	var chance: float = glass_chance_override
+	if chance < 0.0:
+		chance = RunData.glassblower_chance(RunData.count_joker_copies("glassblower"))
+	if chance <= 0.0 or randf() >= chance:
+		return false
+	tile.set_glass(true)
+	if not tile.is_glass:
+		return false
+	RunData.stat_add("glass_spawned", 1)
+	return true
+
+
 func _refill(direction: String = "down") -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
@@ -3443,7 +4192,7 @@ func _refill(direction: String = "down") -> void:
 			if grid[x][y] != null:
 				continue
 			var t: int = _weighted_random_type()
-			if y == GRID_HEIGHT - 1 and RunData.blackout_color >= 0:
+			if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
 				while t == RunData.blackout_color:
 					t = _weighted_random_type()
 			var tile: Node2D = TileScene.instantiate()
@@ -3458,6 +4207,7 @@ func _refill(direction: String = "down") -> void:
 				if (_player_has_joker("shiny_candy") or RunData.purchased_vouchers.has(Vouchers.VOUCHER_LUCKY_SPAWN)) and randf() < SHINY_SPAWN_CHANCE:
 					(tile as Tile).set_shiny(true)
 				_roll_charge(tile as Tile)
+				_glassblower_roll(tile as Tile)
 				_gardener_roll(Vector2i(x, y))
 			# Spawn offscreen on the appropriate entry edge and slide in.
 			match direction:
@@ -3492,6 +4242,8 @@ func _refill(direction: String = "down") -> void:
 #                                      "cc": cotton_candy }
 #                (sh/su/st/ef/cc omitted when false/empty to save space)
 #   "ch": true marks a charged candy (#185, chain lightning); omitted when false
+#   "gl": true marks a glass candy (#122); omitted when false
+#   "fz": swaps left on a frozen candy (#156); omitted when not frozen
 #   "sn" / "sm": a stone's hit points left / starting hit points (#116); omitted for candies
 #   streak / mult_lock / free_move — board-scoped state vars
 func serialize() -> Dictionary:
@@ -3520,6 +4272,10 @@ func serialize() -> Dictionary:
 					cell["wc"] = true
 				if t.is_charged:
 					cell["ch"] = true
+				if t.is_glass:
+					cell["gl"] = true
+				if t.is_frozen():
+					cell["fz"] = t.freeze_left   # Tile Freeze swaps left (#156)
 				if t.is_stone:
 					cell["sn"] = t.stone_hp      # hit points left (#116)
 					cell["sm"] = t.stone_max     # starting toughness, for the crack stage
@@ -3554,6 +4310,7 @@ func serialize() -> Dictionary:
 		"spark_count":    _spark_match_count,
 		"hot":            _hot_cells_saved(),
 		"hot_swaps":      _hot_swap_count,
+		"worn":           cell_levels.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, cell_levels[c]]),
 		"wc_charges":     _wildcard_charges_remaining,
 	}
 
@@ -3620,7 +4377,7 @@ func deserialize(data: Dictionary) -> void:
 			if cell.get("cc", false):
 				(tile as Tile).set_cotton_candy(true)
 			if cell.get("bm", false):
-				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_START)))
+				(tile as Tile).set_bomb(true, int(cell.get("bt", BOMB_TIMER_MAX)))
 			if cell.get("wc", false):
 				(tile as Tile).set_wildcard(true)
 			if cell.get("ch", false):
@@ -3628,6 +4385,12 @@ func deserialize(data: Dictionary) -> void:
 			if cell.has("sn"):
 				var sn_hp: int = int(cell.get("sn", 1))
 				(tile as Tile).set_stone_state(sn_hp, int(cell.get("sm", sn_hp)))
+			# Last, so set_glass can refuse a save that puts a shell on a non-candy.
+			if cell.get("gl", false):
+				(tile as Tile).set_glass(true)
+			var fz = cell.get("fz", 0)
+			if typeof(fz) == TYPE_INT or typeof(fz) == TYPE_FLOAT:
+				(tile as Tile).set_freeze(int(fz))   # clamped, and refused on an obstacle
 			tile.position = _grid_to_pos(x, y)
 			grid[x][y] = tile
 
@@ -3657,8 +4420,20 @@ func deserialize(data: Dictionary) -> void:
 	# Farmer lay-chance hook for scenarios and tests only; serialize never writes it.
 	jelly_farmer_chance = float(data.get("farmer_chance", RunData.JELLY_FARMER_LAY_CHANCE))
 	charger_chance_override = float(data.get("charger_chance", -1.0))
+	glass_chance_override = float(data.get("glass_chance", -1.0))
+	paint_color_override = int(data.get("paint_color", -1))
+	if data.has("pending_gravity"):   # test hook (Gravity Shift scenarios), never saved
+		pending_gravity_direction = str(data["pending_gravity"])
+	paint_cells_override = []
+	for pc in data.get("paint_cells", []):
+		if pc is Array and pc.size() >= 2:
+			paint_cells_override.append(Vector2i(int(pc[0]), int(pc[1])))
 	stone_chance_override = float(data.get("stone_chance", -1.0))
 	stone_hp_override = int(data.get("stone_hp", 0))
+	geode_chance_override = float(data.get("geode_chance", -1.0))
+	geode_kind_override = str(data.get("geode_kind", ""))
+	seed_hatch_override = str(data.get("seed_hatch", ""))
+	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
@@ -3695,6 +4470,14 @@ func deserialize(data: Dictionary) -> void:
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
 	_spark_match_count = int(data.get("spark_count", 0))
 	_load_hot_cells(data)
+	# Worn Path (#355): [x, y, level] rows; saves before it have no key.
+	cell_levels.clear()
+	for row in Array(data.get("worn", [])):
+		var w: Array = Array(row)
+		if w.size() == 3 and _in_bounds(Vector2i(int(w[0]), int(w[1]))):
+			cell_levels[Vector2i(int(w[0]), int(w[1]))] = clampi(int(w[2]), 1, RunData.WORN_PATH_CELL_CAP)
+	if _worn_layer != null:
+		_worn_layer.queue_redraw()
 	# Wildcard Candy mid-use (item already consumed, placements left): re-arm so
 	# the remaining placements are not lost across save/load.
 	_wildcard_charges_remaining = int(data.get("wc_charges", 0))
@@ -3716,11 +4499,16 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 	for y in range(top_y, GRID_HEIGHT):
 		for x in range(GRID_WIDTH):
 			var tile = grid[x][y]
+			# Wildcards and supers keep an old Blackout type but are not Blackout
+			# candy: never swept here (#460; Spark does the same on purpose).
 			if tile != null and (tile as Tile).type == RunData.blackout_color \
-					and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone:
+					and not (tile as Tile).is_cotton_candy and not (tile as Tile).is_stone \
+					and not (tile as Tile).is_wildcard:
 				pop_cells.append(Vector2i(x, y))
 	if pop_cells.is_empty():
 		return false
+	for c in pop_cells:
+		(grid[c.x][c.y] as Tile).set_glass(false)   # no shell on Blackout candy (#122)
 	# Silent mode (used by the round-init sweep — see clear_blackout_bottom_row_silent)
 	# skips score + tiles_scored so the round-start cleanup of stale blackout tiles
 	# from the prior round's grid doesn't credit progress on collect-color etc.
@@ -3741,6 +4529,7 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 		}
 		var gained: int = _score_wave(pop_cells, mini_wave)
 		score += gained
+		_show_score(pop_cells, gained)
 		score_changed.emit(score)
 	await _pop_matches(pop_cells, {})
 	return true
@@ -3748,11 +4537,14 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 
 # Called from Main._ready immediately after _apply_boss_modifiers sets the
 # blackout color. Board._init_grid runs in Board._ready (before Main sets
-# blackout_color) so it can't honor the bottom-row forbid for a fresh round —
-# this catches anything seeded there and clears it without scoring.
+# blackout_color) so it can't keep the color out of the zone for a fresh round —
+# this catches anything seeded there and clears it without scoring. The refill
+# is random, so any match it leaves is re-rolled: a round never starts with one.
+# The board is busy until then, so no click lands on a half-swept board.
 func clear_blackout_bottom_row_silent() -> void:
 	if RunData.blackout_color < 0:
 		return
+	busy = true
 	# Pop → gravity → refill → repeat. Matches the in-cascade pattern at
 	# _resolve_cascade so newly-fallen blackout tiles get caught too. Direction
 	# is always "down" at round init — BOSS_GRAVITY_SHIFT and Blackout are
@@ -3760,6 +4552,8 @@ func clear_blackout_bottom_row_silent() -> void:
 	while await _pop_blackout_bottom_row(true):
 		await _apply_gravity("down")
 		await _refill("down")
+	_break_ready_matches()
+	busy = false
 
 
 # --- Bomb mechanics ---------------------------------------------------------
@@ -3787,22 +4581,85 @@ func spawn_bomb() -> void:
 		return
 	candidates.shuffle()
 	var cell: Vector2i = candidates[0]
-	(grid[cell.x][cell.y] as Tile).set_bomb(true, BOMB_TIMER_START)
+	var bomb: Tile = grid[cell.x][cell.y] as Tile
+	bomb.set_bomb(true, randi_range(BOMB_TIMER_MIN, BOMB_TIMER_MAX))
+	_fresh_bombs[bomb.get_instance_id()] = true
 
 
-# Decrement all bomb timers by 1 and immediately detonate any that hit 0.
-# Called by Main after each move_made.
+# Bombs arriving on a settled board. A bomb can't be matched, so they may take away
+# the last valid move (#454). A bomb placed during a defuse needs no check of its
+# own: the board settles afterwards.
+func spawn_bombs(count: int) -> void:
+	for _i in range(count):
+		spawn_bomb()
+	_resolve_deadlock()
+
+
+# Decrement every bomb timer by 1 and detonate those that hit 0, one after the
+# other. Main awaits this on each move_made, and _commit_move keeps the board busy
+# meanwhile. Returns without waiting when nothing explodes.
 func tick_bomb_timers() -> void:
-	var detonating: Array = []
+	var expired: int = 0
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and (tile as Tile).is_bomb:
+			if tile != null and (tile as Tile).is_bomb and not _fresh_bombs.has(tile.get_instance_id()):
 				(tile as Tile).tick_bomb()
 				if (tile as Tile).bomb_timer <= 0:
-					detonating.append(Vector2i(x, y))
-	for cell in detonating:
-		await _detonate_bomb_at(cell)
+					expired += 1
+	if expired == 0:
+		return
+	_bombs_detonating = true
+	for _i in range(expired):
+		# Look again each time: the last blast moved the tiles above it.
+		var cell: Vector2i = _expired_bomb_cell()
+		if cell.x >= 0:
+			await _detonate_bomb_at(cell)
+		else:
+			# An earlier blast took this bomb with it: no second blast, same cost.
+			bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
+	# What the blasts dropped into a zone is taken now (#468), once every expired
+	# bomb has gone off: a defuse mid-loop would read as a bomb the blast took.
+	await _settle_board("down", false)
+	await _settle_unscored()
+	_bombs_detonating = false
+	bombs_settled.emit()
+
+
+# A bomb whose timer has run out, or (-1, -1).
+func _expired_bomb_cell() -> Vector2i:
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and (tile as Tile).is_bomb and (tile as Tile).bomb_timer <= 0:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+# After a blast (#408) or a defuse without a match (#458) has refilled the board:
+# no finished match is left, and there is a move.
+func _settle_unscored() -> void:
+	_break_blast_matches()
+	await _resolve_deadlock()
+
+
+# Neither a blast nor a defuse scores, so a match the falling candies land as would sit there
+# unpopped and let the next swap through for free (#408): recolor it away. Glass,
+# charged and shiny candies keep their color unless a match has nothing else to change;
+# they keep what makes them special either way.
+func _break_blast_matches() -> void:
+	var special: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var t: Tile = grid[x][y] as Tile
+			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
+				special.append(Vector2i(x, y))
+	if _break_ready_matches(special) or _break_ready_matches():
+		return
+	# A wildcard or super fell between frozen candies (#156): thaw those in the match.
+	for cell in BoardMatcher.find_all_matches(grid):
+		(grid[cell.x][cell.y] as Tile).set_freeze(0)
+	_break_ready_matches()
 
 
 # Destroy the 3×3 area around a bomb with no score. Super candies in the blast
@@ -3883,34 +4740,84 @@ func blackout_defuse_top_row() -> int:
 	return GRID_HEIGHT - 1
 
 
+# Something other than a board action may have removed the last move (a sold
+# Spark Touch, #149): check now, or once the running action ends.
+func recheck_deadlock() -> void:
+	_deadlock_recheck_pending = busy
+	if not busy:
+		_resolve_deadlock()
+
+
 # If no valid move exists, shuffle tile types in-place until one does.
 # Emits board_shuffled so Main can show a message. No score or move change.
-func _resolve_deadlock() -> void:
-	var include_squares: bool = _effective_include_squares()
-	if BoardMatcher.has_valid_move(grid, include_squares):
+func _resolve_deadlock(weights: Array = []) -> void:
+	if _has_move_after_swap():
 		return
+	if weights.is_empty():
+		weights = _spawn_weights()
 	# Collect all tile nodes in a flat list, shuffle their types.
 	var tiles: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null and not (grid[x][y] as Tile).is_stone:
 				tiles.append(grid[x][y])
-	# Shuffle types until a valid move exists. Normally terminates within a few
-	# attempts — with 6 colors on a 64-cell board, valid swaps are common. If
-	# max_attempts is exhausted (pathological RNG), fall through to a forced
-	# seed: place three same-type tiles in a known row so a valid move is
-	# guaranteed. Prevents a soft-lock where the player can't move.
-	var max_attempts: int = 100
-	var attempt: int = 0
-	while not BoardMatcher.has_valid_move(grid, include_squares) and attempt < max_attempts:
-		tiles.shuffle()
-		for i in range(tiles.size()):
-			tiles[i].set_type(randi() % NUM_TYPES)
-		attempt += 1
-	if not BoardMatcher.has_valid_move(grid, include_squares):
-		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % max_attempts)
-		_seed_or_crumble()
+	# If every attempt fails (pathological RNG), force a seed: three same-type
+	# tiles one swap from a match. Prevents a soft-lock where the player can't move.
+	if not _shuffle_types(tiles, weights):
+		push_warning("Board deadlock resolution exhausted %d shuffles; seeding a guaranteed match." % SHUFFLE_ATTEMPTS)
+		_seed_or_crumble(weights)
+	_strip_blackout_glass()
 	board_shuffled.emit()
+
+
+# True when the player has a move. A freeze on its last swap counts as gone while
+# that swap is still resolving (#156), so it causes no needless shuffle.
+func _has_move_after_swap() -> bool:
+	var ending: Array = []
+	if _freeze_tick_due:
+		for col in grid:
+			ending.append_array(col.filter(func(t) -> bool: return t != null and (t as Tile).freeze_left == 1))
+	for t in ending:
+		(t as Tile).freeze_left = 0   # set directly: nothing to redraw, put back below
+	var found: bool = BoardMatcher.has_valid_move(grid) or not _spark_touch_move().is_empty()
+	for t in ending:
+		(t as Tile).freeze_left = 1
+	return found
+
+
+# Give `tiles` random types until the board has a valid move and no finished match
+# (#382). Normally the first attempt does. False when every attempt failed.
+func _shuffle_types(tiles: Array, weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	for attempt in range(SHUFFLE_ATTEMPTS):
+		for t in tiles:
+			if not (t as Tile).is_frozen():
+				(t as Tile).set_type(_shuffle_type(weights))
+		if _break_ready_matches([], weights) and BoardMatcher.has_valid_move(grid):
+			return true
+	return false
+
+
+# Re-roll the candies of finished matches until none is left, so a shuffled board
+# never shows a match that sits there unpopped (#382). `keep` lists cells to leave
+# alone; frozen candies (#156) are left alone too. Wildcards and supers have no type
+# of their own to change, so a match made only of those, frozen candies and `keep`
+# stays: returns false.
+func _break_ready_matches(keep: Array = [], weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	for i in range(SHUFFLE_ATTEMPTS):
+		var matched: Array = BoardMatcher.find_all_matches(grid)
+		var rolled: bool = false
+		for cell in matched:
+			var t: Tile = grid[cell.x][cell.y] as Tile
+			if not t.is_wildcard and not t.is_frozen() and not keep.has(cell):
+				t.set_type(_shuffle_type(weights))
+				rolled = true
+		if not rolled:
+			return matched.is_empty()
+	return BoardMatcher.find_all_matches(grid).is_empty()
 
 
 # Forces a valid swap by placing a specific 4-tile pattern: two same-type tiles side
@@ -3918,37 +4825,61 @@ func _resolve_deadlock() -> void:
 # so one swap forms a 3-match. Called only when randomized shuffle attempts exhaust,
 # so a seed always leaves the board solvable. Scans from the top-left (horizontal
 # pattern first, then vertical) for the first window whose four cells hold no stone,
-# cotton candy or bomb (those can't be swapped or retyped); on an ordinary board that
-# is the top-left window. Returns false when no such window exists.
+# cotton candy, bomb or frozen candy (those can't be swapped or retyped); on an ordinary board that
+# is the top-left window. A window that leaves a finished match is passed over (#382):
+# a wildcard or super in or beside it can complete one. Returns false when no window
+# is left; the last one tried stays seeded, so there is still a move if any fitted.
 # Spawns a fresh tile at any of the seed cells that happens to be null. Jory
 # 2026-05-21: defensive — the cascade safety pass should prevent sparse grids,
 # but if a future code path leaves a null at one of the seed cells, set_type
 # on null would crash.
-func _seed_guaranteed_match() -> bool:
+func _seed_guaranteed_match(weights: Array = []) -> bool:
+	if weights.is_empty():
+		weights = _spawn_weights()
 	for y in range(GRID_HEIGHT):
 		for x in range(GRID_WIDTH):
 			for vertical in [false, true]:
 				var cells: Array = _seed_window(x, y, vertical)
 				if cells.is_empty():
 					continue
-				var t: int = randi() % NUM_TYPES
+				var t: int = _shuffle_type(weights)   # the Blackout color would leave no move
 				# A different type for the odd cell so the seed doesn't create an
 				# immediate 3-in-a-row (which would resolve before the player moves).
-				var other: int = (t + 1) % NUM_TYPES
+				var other: int = _shuffle_type(weights)
+				while other == t:
+					other = _shuffle_type(weights)
 				_ensure_tile_at(cells[0]).set_type(t)
 				_ensure_tile_at(cells[1]).set_type(t)
 				_ensure_tile_at(cells[2]).set_type(other)
 				_ensure_tile_at(cells[3]).set_type(t)
-				return true
+				if _break_ready_matches(cells, weights):
+					return true
 	return false
 
 
-# Seed a guaranteed match; when stones leave no room for a 4-cell seed anywhere, crumble
-# them first so the board can never soft-lock (#116).
-func _seed_or_crumble() -> void:
-	if not _seed_guaranteed_match():
-		_crumble_all_stones()
-		_seed_guaranteed_match()
+# Seed a guaranteed match; when frozen candies or stones leave no room for a clean
+# 4-cell seed anywhere, thaw every freeze (#156) and, if that is not enough, crumble
+# the stones (#116), so the board can never soft-lock.
+func _seed_or_crumble(weights: Array = []) -> void:
+	if weights.is_empty():
+		weights = _spawn_weights()
+	if _seed_guaranteed_match(weights):
+		return
+	if _thaw_all() and _seed_guaranteed_match(weights):
+		return
+	_crumble_all_stones(weights)
+	_seed_guaranteed_match(weights)
+
+
+# Drop every freeze; true when there was one.
+func _thaw_all() -> bool:
+	var thawed: bool = false
+	for col in grid:
+		for tile in col:
+			if _is_frozen_slot(tile):
+				(tile as Tile).set_freeze(0)
+				thawed = true
+	return thawed
 
 
 # The four cells of a seed window anchored at (x, y), or [] when it does not fit or a
@@ -3966,21 +4897,21 @@ func _seed_window(x: int, y: int, vertical: bool) -> Array:
 		var tile = grid[c.x][c.y]
 		if tile != null:
 			var tt: Tile = tile as Tile
-			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb:
+			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb or tt.is_frozen():
 				return []
 	return cells
 
 
 # Last resort for a board no seed fits: turn every stone into a plain candy in place.
 # Emits stone_broken so listeners count them. Used only by _resolve_deadlock.
-func _crumble_all_stones() -> void:
+func _crumble_all_stones(weights: Array = []) -> void:
 	var n: int = 0
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
 			if tile != null and (tile as Tile).is_stone:
 				(tile as Tile).set_stone(false)
-				(tile as Tile).set_type(randi() % NUM_TYPES)
+				(tile as Tile).set_type(_shuffle_type(weights))
 				n += 1
 	if n > 0:
 		stone_broken.emit(n)

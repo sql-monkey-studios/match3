@@ -2,37 +2,32 @@ extends CanvasLayer
 
 # Playtester feedback widget. Autoloaded so a persistent bottom-right
 # "Feedback" button is visible across every scene. Click → modal with
-# Type / message / optional name → POSTs to the Match3 Feedback Google Form
-# (entry IDs below). The Form's linked Sheet is the source of truth Claude
-# reads when the user asks "what did the testers say?"
+# Type / message / optional name → POSTs a JSON report to the hive hub
+# (HIVE_FEEDBACK_URL below), which files it as a ticket.
 #
 # A run-state snapshot is auto-attached as the Context field so reports
 # stay actionable without re-asking testers what their build was.
-
-const FORM_POST_URL: String = "https://docs.google.com/forms/d/e/1FAIpQLSfUChaKNWromZdVw1rLmyrH2E02oAApk5xlWLGqJ4I_XFRskA/formResponse"
-const ENTRY_FEEDBACK: String = "entry.1686804"
-const ENTRY_TYPE: String     = "entry.1366345654"
-const ENTRY_NAME: String     = "entry.1616798117"
-const ENTRY_CONTEXT: String  = "entry.1179478470"
 
 # On since 2026-12-09 (#204): reports go to the hive hub (HIVE_FEEDBACK_URL),
 # which posts them to #match3-bugs and files a needs-triage issue. Set false to
 # hide the button.
 const FEEDBACK_ENABLED: bool = true
 
-# Hive route (#204, grill round 5): when set, Send posts a JSON report to this
-# hive-hub endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits
-# it, posts it to #match3-bugs in the studio Discord and files a needs-triage
-# issue. The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch
-# gets the real status too. The Google Form route below is only used while this
-# is empty, and is retired with /tf.
+# Hive route (#204, grill round 5): Send posts a JSON report to this hive-hub
+# endpoint (claude-hive hub, POST /feedback/<project>), which rate-limits it,
+# posts it to #match3-bugs in the studio Discord and files a needs-triage issue.
+# The hub answers CORS on every reply, so on web HTTPRequest's CORS fetch gets
+# the real status too.
 const HIVE_FEEDBACK_URL: String = "https://hive-hub.fly.dev/feedback/match3"
 # What the hub accepts (claude-hive hub/src/server/feedback.ts parseReport).
+# The hub keeps up to 8000 characters of context; 6000 keeps the body under its 16 KB.
 const HIVE_TEXT_MAX: int = 1000
-const HIVE_CONTEXT_MAX: int = 700
+const HIVE_CONTEXT_MAX: int = 6000
 const HIVE_NAME_MAX: int = 40
 # A stalled hub must not leave the modal on "Sending..." forever.
 const REQUEST_TIMEOUT_SECONDS: float = 15.0
+
+const DesktopCallScreen := preload("res://scripts/DesktopCallScreen.gd")
 
 const TYPES: Array = ["Bug", "Balance", "Confusing UI", "Idea", "Other"]
 
@@ -48,6 +43,14 @@ const BUTTON_BOTTOM_INSET: float = 36.0
 const BUTTON_POS_DEFAULT := Vector2(1280.0 - BUTTON_W - BUTTON_MARGIN, 800.0 - BUTTON_H - BUTTON_BOTTOM_INSET)
 const BUTTON_POS_BY_SCENE: Dictionary = {
 	"Main": Vector2(1256.0 - BUTTON_W, 694.0 - BUTTON_H - 8.0),
+}
+# In the Shop the space above the button is the last upgrade card and its Buy
+# button, so the call indicator and the toast sit under Glossary, above the cards.
+const CALL_POS_BY_SCENE: Dictionary = {
+	"Shop": Vector2(1256.0 - CALL_IND_W, 212.0),
+}
+const TOAST_POS_BY_SCENE: Dictionary = {
+	"Shop": Vector2(1256.0 - TOAST_W, 212.0 + CALL_IND_H + 6.0),
 }
 const MODAL_W: float = 520.0
 const MODAL_H: float = 650.0   # grown for the "Join a call" section (#349) and its record row (#350)
@@ -112,6 +115,8 @@ var call_screen: CallScreen = null   # swapped by tests via use_call_screen
 var record_seg_ms: int = CallScreen.DEFAULT_SEG_MS   # playtest seg= changes it
 var rec_indicator: Panel = null
 var pointer_layer: CanvasLayer = null
+var upload_note: Panel = null        # "uploading, N left" after a call (#409)
+var upload_note_label: Label = null
 var _pointer_ring: Control = null
 var _ring_last: Vector2 = Vector2(-1, -1)
 var _ring_held: bool = false
@@ -136,7 +141,7 @@ func _ready() -> void:
 	_request.request_completed.connect(_on_request_completed)
 	_build_call_indicator()
 	use_call_link(CallLink.new())
-	use_call_screen(CallScreen.new())
+	use_call_screen(DesktopCallScreen.make())   # the browser recorder, or the desktop one (#409)
 	var snapshot_timer := Timer.new()
 	snapshot_timer.wait_time = CALL_SNAPSHOT_SECONDS
 	snapshot_timer.autostart = true
@@ -147,16 +152,17 @@ func _ready() -> void:
 func _build_button() -> void:
 	_button = Button.new()
 	_button.text = "Feedback"
+	_button.theme_type_variation = "SmallButton"
 	_button.add_theme_font_size_override("font_size", 13)
-	_button.size = Vector2(BUTTON_W, BUTTON_H)
-	_button.position = BUTTON_POS_DEFAULT
 	_button.pressed.connect(_open_modal)
 	add_child(_button)
+	_place(_button, Rect2(BUTTON_POS_DEFAULT, Vector2(BUTTON_W, BUTTON_H)))
 
 
 # The autoload outlives scene changes: re-place the button when the scene does.
 func _process(_delta: float) -> void:
 	_update_ring()
+	_update_upload_note()
 	if _button == null:
 		return
 	var scene: Node = get_tree().current_scene
@@ -179,9 +185,10 @@ static func button_pos_for(scene_name: String) -> Vector2:
 	return BUTTON_POS_BY_SCENE.get(scene_name, BUTTON_POS_DEFAULT)
 
 
-# The call indicator sits directly above the Feedback button, right-aligned with it.
+# The call indicator sits directly above the Feedback button, right-aligned with it
+# (not in the Shop, see CALL_POS_BY_SCENE).
 static func call_pos_for(scene_name: String) -> Vector2:
-	return button_pos_for(scene_name) + Vector2(BUTTON_W - CALL_IND_W, -(CALL_IND_H + CALL_IND_GAP))
+	return CALL_POS_BY_SCENE.get(scene_name, button_pos_for(scene_name) + Vector2(BUTTON_W - CALL_IND_W, -(CALL_IND_H + CALL_IND_GAP)))
 
 
 # The REC indicator sits in the top-right corner, above every scene's HUD (the
@@ -192,9 +199,11 @@ static func rec_pos_for(_scene_name: String) -> Vector2:
 
 
 # Where the toast goes: just above the Feedback button, and above the call
-# indicator when that is showing.
-static func toast_pos_for(button_pos: Vector2, in_call: bool) -> Vector2:
-	var p: Vector2 = button_pos + Vector2(BUTTON_W - TOAST_W, -26.0)
+# indicator when that is showing (not in the Shop, see TOAST_POS_BY_SCENE).
+static func toast_pos_for(scene_name: String, in_call: bool) -> Vector2:
+	if TOAST_POS_BY_SCENE.has(scene_name):
+		return TOAST_POS_BY_SCENE[scene_name]
+	var p: Vector2 = button_pos_for(scene_name) + Vector2(BUTTON_W - TOAST_W, -26.0)
 	if in_call:
 		p.y -= CALL_IND_H + CALL_IND_GAP
 	return p
@@ -212,7 +221,7 @@ func _open_modal() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0, 0, 0, 0.55)
+	bg.color = AeroTheme.color("modal_dim")
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	_modal_layer.add_child(bg)
 
@@ -220,42 +229,49 @@ func _open_modal() -> void:
 	panel.size = Vector2(MODAL_W, MODAL_H)
 	panel.position = Vector2((1280.0 - MODAL_W) * 0.5, (800.0 - MODAL_H) * 0.5)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.theme_type_variation = "SheetPanel"
 	_modal_layer.add_child(panel)
 
 	var title := Label.new()
 	title.text = "Send Feedback"
-	title.add_theme_font_size_override("font_size", 18)
-	title.position = Vector2(16, 12)
+	title.theme_type_variation = "ScreenTitle"
+	title.add_theme_font_size_override("font_size", 20)
+	title.position = Vector2(16, 6)
 	panel.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = "Helps us fix bugs and tune balance. Auto-attaches your current run state."
 	subtitle.add_theme_font_size_override("font_size", 11)
-	subtitle.modulate = Color(1, 1, 1, 0.7)
+	subtitle.theme_type_variation = "SoftLabel"
 	subtitle.position = Vector2(16, 36)
 	panel.add_child(subtitle)
 
 	var type_label := Label.new()
 	type_label.text = "Type"
+	type_label.theme_type_variation = "GlassLabel"
 	type_label.add_theme_font_size_override("font_size", 13)
 	type_label.position = Vector2(16, 64)
 	panel.add_child(type_label)
 
 	_type_button = OptionButton.new()
-	_type_button.position = Vector2(16, 86)
-	_type_button.size = Vector2(MODAL_W - 32, 30)
+	_type_button.theme_type_variation = "AeroOption"
+	_type_button.get_popup().theme_type_variation = "AeroMenu"
 	for t in TYPES:
 		_type_button.add_item(String(t))
+		_type_button.get_popup().set_item_as_radio_checkable(_type_button.item_count - 1, false)   # the button shows the choice
 	_type_button.selected = 0
 	panel.add_child(_type_button)
+	_place(_type_button, Rect2(16, 86, MODAL_W - 32, 30))
 
 	var fb_label := Label.new()
 	fb_label.text = "What's up?"
+	fb_label.theme_type_variation = "GlassLabel"
 	fb_label.add_theme_font_size_override("font_size", 13)
 	fb_label.position = Vector2(16, 128)
 	panel.add_child(fb_label)
 
 	_feedback_input = TextEdit.new()
+	_feedback_input.theme_type_variation = "AeroTextBox"
 	_feedback_input.position = Vector2(16, 150)
 	_feedback_input.size = Vector2(MODAL_W - 32, 220)
 	_feedback_input.placeholder_text = "Describe the bug, idea, or thing that felt off..."
@@ -264,42 +280,53 @@ func _open_modal() -> void:
 
 	var name_label := Label.new()
 	name_label.text = "Your name (optional)"
+	name_label.theme_type_variation = "GlassLabel"
 	name_label.add_theme_font_size_override("font_size", 13)
 	name_label.position = Vector2(16, 380)
 	panel.add_child(name_label)
 
 	_name_input = LineEdit.new()
-	_name_input.position = Vector2(16, 402)
-	_name_input.size = Vector2(MODAL_W - 32, 28)
+	_name_input.theme_type_variation = "AeroField"
 	_name_input.placeholder_text = "(anonymous if blank)"
 	_name_input.max_length = HIVE_NAME_MAX   # the hub refuses longer names with a 400
 	panel.add_child(_name_input)
+	_place(_name_input, call_modal_rects().name_input)
 
 	_build_call_section(panel)
 
+	var rects: Dictionary = call_modal_rects()
 	_status_label = Label.new()
-	_status_label.position = Vector2(16, MODAL_H - 44)
-	_status_label.size = Vector2(MODAL_W - 240, 24)
+	_status_label.theme_type_variation = "GlassLabel"
 	_status_label.add_theme_font_size_override("font_size", 12)
-	_status_label.modulate = Color(1, 0.8, 0.6)
+	_status_label.add_theme_color_override("font_color", AeroTheme.color("accent_orange"))
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # the longest messages ran under Cancel
+	_status_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	panel.add_child(_status_label)
+	_place(_status_label, rects.status)
 
 	_cancel_button = Button.new()
 	_cancel_button.text = "Cancel"
-	_cancel_button.size = Vector2(96, 32)
-	_cancel_button.position = Vector2(MODAL_W - 216, MODAL_H - 48)
+	_cancel_button.theme_type_variation = "QuietButton"
 	_cancel_button.pressed.connect(_close_modal)
 	panel.add_child(_cancel_button)
+	_place(_cancel_button, rects.cancel)
 
 	_send_button = Button.new()
 	_send_button.text = "Send"
-	_send_button.size = Vector2(104, 32)
-	_send_button.position = Vector2(MODAL_W - 112, MODAL_H - 48)
+	_send_button.theme_type_variation = "PrimaryButton"
 	_send_button.pressed.connect(_on_send_pressed)
 	panel.add_child(_send_button)
+	_place(_send_button, rects.send)
 
 	_feedback_input.grab_focus()
 	_refresh_call_section()
+
+
+# While this window is up, Escape does nothing: How to Play, the Glossary and the
+# yes / no question under it would otherwise close on it, unseen (#375).
+func _input(event: InputEvent) -> void:
+	if _modal_open() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 
 
 func _close_modal() -> void:
@@ -313,7 +340,7 @@ func _on_send_pressed() -> void:
 	if text.is_empty():
 		_status_label.text = "Please describe the feedback first."
 		return
-	if HIVE_FEEDBACK_URL != "" and text.length() > HIVE_TEXT_MAX:
+	if text.length() > HIVE_TEXT_MAX:
 		_status_label.text = "Please keep it under %d characters (now %d)." % [HIVE_TEXT_MAX, text.length()]
 		return
 	_send_button.disabled = true
@@ -327,29 +354,9 @@ func _on_send_pressed() -> void:
 	var name_str: String = _name_input.text.strip_edges()
 	var context: String = _build_context()
 
-	if HIVE_FEEDBACK_URL != "":
-		var json_body: String = JSON.stringify(hive_payload(type_str, text, name_str, context))
-		var json_headers := PackedStringArray(["Content-Type: application/json"])
-		var hive_err: int = _request.request(HIVE_FEEDBACK_URL, json_headers, HTTPClient.METHOD_POST, json_body)
-		if hive_err != OK:
-			_status_label.text = "Couldn't send (network error %d). Try again?" % hive_err
-			_send_button.disabled = false
-			_cancel_button.disabled = false
-		return
-
-	var body_parts: PackedStringArray = PackedStringArray()
-	body_parts.append("%s=%s" % [ENTRY_FEEDBACK, text.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_TYPE, type_str.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_NAME, name_str.uri_encode()])
-	body_parts.append("%s=%s" % [ENTRY_CONTEXT, context.uri_encode()])
-	var body: String = "&".join(body_parts)
-
-	if OS.has_feature("web"):
-		_submit_via_js(body)
-		return
-
-	var headers: PackedStringArray = PackedStringArray(["Content-Type: application/x-www-form-urlencoded"])
-	var err: int = _request.request(FORM_POST_URL, headers, HTTPClient.METHOD_POST, body)
+	var body: String = JSON.stringify(hive_payload(type_str, text, name_str, context))
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var err: int = _request.request(HIVE_FEEDBACK_URL, headers, HTTPClient.METHOD_POST, body)
 	if err != OK:
 		_status_label.text = "Couldn't send (network error %d). Try again?" % err
 		_send_button.disabled = false
@@ -358,7 +365,7 @@ func _on_send_pressed() -> void:
 
 # The JSON report sent to the hive hub (#204). One flat object so the hub can
 # validate it simply; `type` is one of TYPES, `context` is the block from
-# _build_context(), `version` maps the report to a merged PR.
+# _build_context(), `version` names the build (#435).
 static func hive_payload(type_str: String, text: String, name_str: String, context: String) -> Dictionary:
 	return {
 		"game": "match3",
@@ -385,42 +392,8 @@ static func hive_result_text(result: int, code: int) -> String:
 	return "Send failed (HTTP %d). Try again?" % code
 
 
-# Web path: Godot's HTTPRequest issues fetches in CORS mode, and Google Forms'
-# formResponse endpoint doesn't return Access-Control-Allow-Origin headers, so
-# the browser blocks the response and Godot reports RESULT_CONNECTION_ERROR.
-# Bypass it by calling fetch() directly with mode:'no-cors' — the POST still
-# reaches Google (form-urlencoded is a "simple" request, no preflight), the
-# response just comes back opaque. Fire-and-forget; we optimistically show the
-# success toast since the no-cors response carries no status we could inspect.
-# Refs: https://developer.mozilla.org/en-US/docs/Web/API/Request/mode#no-cors
-func _submit_via_js(body: String) -> void:
-	if not Engine.has_singleton("JavaScriptBridge"):
-		_status_label.text = "Web bridge unavailable. Try again?"
-		_send_button.disabled = false
-		_cancel_button.disabled = false
-		return
-	var js_url: String = JSON.stringify(FORM_POST_URL)
-	var js_body: String = JSON.stringify(body)
-	var js: String = (
-		"fetch(%s,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:%s})"
-		+ ".catch(function(e){console.warn('feedback POST error',e);});"
-	) % [js_url, js_body]
-	JavaScriptBridge.eval(js, true)
-	_close_modal()
-	_show_toast("Thanks — feedback sent!")
-
-
 func _on_request_completed(result: int, code: int, _resp_headers: PackedStringArray, _resp_body: PackedByteArray) -> void:
-	# Hive route (native and web): see hive_result_text. Form route (native
-	# only; web goes through _submit_via_js): Google Forms returns 200 or a 302
-	# to "thanks", so anything in [200, 400) counts as accepted.
-	var failed: String
-	if HIVE_FEEDBACK_URL != "":
-		failed = hive_result_text(result, code)
-	elif result != HTTPRequest.RESULT_SUCCESS:
-		failed = "Couldn't reach the server (error %d). Try again?" % result
-	else:
-		failed = "" if (code >= 200 and code < 400) else "Send failed (HTTP %d). Try again?" % code
+	var failed: String = hive_result_text(result, code)
 	if failed == "":
 		_close_modal()
 		_show_toast("Thanks — feedback sent!")
@@ -441,9 +414,11 @@ func _show_toast(msg: String) -> void:
 	_toast_label = Label.new()
 	_toast_label.text = msg
 	_toast_label.add_theme_font_size_override("font_size", 13)
-	_toast_label.add_theme_color_override("font_color", Color(0.65, 1.0, 0.7))
+	_toast_label.theme_type_variation = "StripLabel"   # its own strip, readable on any screen
+	_toast_label.add_theme_color_override("font_color", AeroTheme.color("accent_green"))
 	_toast_label.size = Vector2(TOAST_W, TOAST_H)
-	_toast_label.position = toast_pos_for(_button.position, is_in_call())   # above the button and the call indicator
+	var scene: Node = get_tree().current_scene
+	_toast_label.position = toast_pos_for(String(scene.name) if scene != null else "", is_in_call())   # clear of the button and the call indicator
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_toast_label)
 	var captured: Label = _toast_label
@@ -456,7 +431,7 @@ func _show_toast(msg: String) -> void:
 
 
 # Assembles a human-readable snapshot of the current run for the Context
-# field. Plain-text multiline — easier to skim in the Sheet than JSON.
+# field. Plain-text multiline — easier to skim in a ticket than JSON.
 # Best-effort: anything that can't be read from RunData is omitted, not
 # faked. The function never throws; if any read fails the line is dropped.
 func _build_context() -> String:
@@ -514,11 +489,14 @@ func _build_context() -> String:
 		lines.append("Jokers: (none)")
 	else:
 		var jparts: PackedStringArray = PackedStringArray()
-		for jid in RunData.joker_slots:
+		for i in range(RunData.joker_slots.size()):
+			var jid: String = RunData.joker_slots[i]
 			var marker: String = ""
 			if RunData.polished_joker_id == jid:
 				marker = "*"
-			jparts.append("%s%s" % [marker, String(jid)])
+			var color: int = RunData.joker_color_at(i)   # printed color (#135)
+			var suffix: String = ":" + GameUI.shape_name(color) if color >= 0 else ""
+			jparts.append("%s%s%s" % [marker, jid, suffix])
 		lines.append("Jokers (%d): %s" % [RunData.joker_slots.size(), ", ".join(jparts)])
 		if RunData.polished_joker_id != "":
 			lines.append("Polished: %s" % RunData.polished_joker_id)
@@ -719,15 +697,15 @@ static func call_modal_rects() -> Dictionary:
 		"call_label": Rect2(16, 442, w - 32, 20),
 		"call_code": Rect2(16, 466, 130, 28),
 		"call_name": Rect2(154, 466, 240, 28),
-		"call_join": Rect2(402, 464, w - 418, 32),
+		"call_join": Rect2(402, 466, w - 418, 28),
 		"call_consent": Rect2(16, 502, w - 32, 32),
 		"call_record": Rect2(16, 542, 32, 28),
 		"call_record_text": Rect2(52, 540, w - 68, 40),
 		"call_joined": Rect2(16, 466, w - 120, 28),
-		"call_leave": Rect2(w - 100, 464, 84, 32),
-		"status": Rect2(16, MODAL_H - 44, w - 240, 24),
-		"cancel": Rect2(w - 216, MODAL_H - 48, 96, 32),
-		"send": Rect2(w - 112, MODAL_H - 48, 104, 32),
+		"call_leave": Rect2(w - 100, 466, 84, 28),
+		"status": Rect2(16, MODAL_H - 60, w - 250, 44),
+		"cancel": Rect2(w - 226, MODAL_H - 56, 100, 40),
+		"send": Rect2(w - 120, MODAL_H - 56, 104, 40),
 	}
 
 
@@ -735,65 +713,77 @@ func _build_call_section(panel: Panel) -> void:
 	var r: Dictionary = call_modal_rects()
 	_call_label = Label.new()
 	_call_label.text = "Join a call (optional)"
+	_call_label.theme_type_variation = "GlassLabel"
 	_call_label.add_theme_font_size_override("font_size", 13)
-	_place(_call_label, r.call_label)
 	panel.add_child(_call_label)
+	_place(_call_label, r.call_label)
 
 	_call_code_input = LineEdit.new()
+	_call_code_input.theme_type_variation = "AeroField"
 	_call_code_input.placeholder_text = "CODE"
 	_call_code_input.max_length = CallLink.CODE_LENGTH
 	_call_code_input.text_changed.connect(_on_call_code_changed)
-	_place(_call_code_input, r.call_code)
 	panel.add_child(_call_code_input)
+	_place(_call_code_input, r.call_code)
 
 	_call_name_input = LineEdit.new()
+	_call_name_input.theme_type_variation = "AeroField"
 	_call_name_input.placeholder_text = "player"
 	_call_name_input.max_length = CallLink.NAME_MAX
 	_call_name_input.text = _call_name_memory
-	_place(_call_name_input, r.call_name)
 	panel.add_child(_call_name_input)
+	_place(_call_name_input, r.call_name)
 
 	_call_join_button = Button.new()
+	_call_join_button.theme_type_variation = "SmallButton"
 	_call_join_button.text = "Join"
 	_call_join_button.pressed.connect(_on_join_pressed)
-	_place(_call_join_button, r.call_join)
 	panel.add_child(_call_join_button)
+	_place(_call_join_button, r.call_join)
 
 	_call_consent = Label.new()
 	_call_consent.text = CALL_CONSENT
 	_call_consent.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_call_consent.add_theme_font_size_override("font_size", 11)
-	_call_consent.modulate = Color(1, 1, 1, 0.7)
-	_place(_call_consent, r.call_consent)
+	_call_consent.theme_type_variation = "SoftLabel"
 	panel.add_child(_call_consent)
+	_place(_call_consent, r.call_consent)
 
 	_call_joined_label = Label.new()
+	_call_joined_label.theme_type_variation = "GlassLabel"
 	_call_joined_label.add_theme_font_size_override("font_size", 13)
 	_call_joined_label.clip_text = true
-	_place(_call_joined_label, r.call_joined)
 	panel.add_child(_call_joined_label)
+	_place(_call_joined_label, r.call_joined)
 
 	_call_leave_button = Button.new()
+	_call_leave_button.theme_type_variation = "SmallButton"
 	_call_leave_button.text = "Leave"
 	_call_leave_button.pressed.connect(leave_call)
-	_place(_call_leave_button, r.call_leave)
 	panel.add_child(_call_leave_button)
+	_place(_call_leave_button, r.call_leave)
 
 	_call_record_box = CheckBox.new()
+	_call_record_box.theme_type_variation = "AeroCheck"
 	_call_record_box.toggled.connect(_on_record_toggled)
-	_place(_call_record_box, r.call_record)
 	panel.add_child(_call_record_box)
+	_place(_call_record_box, r.call_record)
 
 	_call_record_text = Label.new()
+	_call_record_text.theme_type_variation = "GlassLabel"
+	_call_record_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER   # level with its box
 	_call_record_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_call_record_text.add_theme_font_size_override("font_size", 11)
-	_place(_call_record_text, r.call_record_text)
 	panel.add_child(_call_record_text)
+	_place(_call_record_text, r.call_record_text)
 
 
+# Call it after add_child: outside the tree a control measures itself with the
+# default font, grows to that and never shrinks back (Stop was 30 px in a 22 px strip).
 static func _place(c: Control, rect: Rect2) -> void:
 	c.position = rect.position
 	c.size = rect.size
+	c.set_deferred("size", rect.size)   # again for the strips: at startup the theme is not filled in yet
 
 
 # Show the join fields or the "In call" row, whichever fits the link's state.
@@ -842,14 +832,16 @@ func _build_call_indicator() -> void:
 	_call_indicator.position = call_pos_for("")
 	_call_indicator.visible = false
 	_call_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+	_call_indicator.theme_type_variation = "StripPanel"
 	add_child(_call_indicator)
 	_call_ind_dot = Control.new()
 	_call_ind_dot.position = Vector2(8, 6)
 	_call_ind_dot.size = Vector2(14, 14)
 	_call_ind_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_call_ind_dot.draw.connect(func() -> void: _call_ind_dot.draw_circle(Vector2(7, 7), 5.5, Color(0.92, 0.12, 0.12)))
+	_call_ind_dot.draw.connect(func() -> void: _call_ind_dot.draw_circle(Vector2(7, 7), 5.5, AeroTheme.color("rec_dot")))
 	_call_indicator.add_child(_call_ind_dot)
 	_call_ind_label = Label.new()
+	_call_ind_label.theme_type_variation = "GlassLabel"
 	_call_ind_label.add_theme_font_size_override("font_size", 13)
 	_call_ind_label.position = Vector2(26, 2)
 	_call_ind_label.size = Vector2(84, 22)
@@ -857,11 +849,11 @@ func _build_call_indicator() -> void:
 	_call_indicator.add_child(_call_ind_label)
 	var leave := Button.new()
 	leave.text = "Leave"
+	leave.theme_type_variation = "SmallButton"
 	leave.add_theme_font_size_override("font_size", 12)
-	leave.position = Vector2(CALL_IND_W - 58, 2)
-	leave.size = Vector2(54, CALL_IND_H - 4)
 	leave.pressed.connect(leave_call)
 	_call_indicator.add_child(leave)
+	_place(leave, Rect2(CALL_IND_W - 58, 2, 54, CALL_IND_H - 4))
 
 
 # --- Call screen recording (#350) ---------------------------------------------
@@ -909,7 +901,7 @@ func set_record_wanted(on: bool) -> void:
 	if call_screen == null or call_screen.is_blocked() or not call_screen.available():
 		_record_wanted = false
 		if call_screen != null and not call_screen.is_blocked():
-			_on_call_status(CallScreen.TEXT_UNAVAILABLE)
+			_on_call_status(call_screen.unavailable_text())
 		_refresh_record_row()
 		return
 	_record_wanted = true
@@ -936,6 +928,8 @@ func _sync_recording() -> void:
 		_rec_started = false
 		call_screen.end_call()
 		_refresh_record_row()
+	if joined and call_link.is_confirmed():
+		call_screen.set_confirmed_call(call_link.code(), call_link.player_name())
 	if not joined or not call_link.is_confirmed() or not _record_wanted:
 		return
 	if call_screen.is_recording() or call_screen.is_draining() or call_screen.is_blocked():
@@ -962,12 +956,12 @@ func _refresh_record_row() -> void:
 	if rec_indicator != null and is_instance_valid(rec_indicator):
 		rec_indicator.visible = recording
 	if pointer_layer != null and is_instance_valid(pointer_layer):
-		pointer_layer.visible = recording
+		pointer_layer.visible = recording and call_screen.needs_pointer_ring()
 		if _pointer_ring != null:
 			_pointer_ring.queue_redraw()
 	if not _modal_open() or _call_record_box == null or not is_instance_valid(_call_record_box):
 		return
-	var shown: bool = call_link != null
+	var shown: bool = call_link != null and (call_screen == null or call_screen.has_page())
 	_call_record_box.visible = shown
 	_call_record_text.visible = shown
 	if not shown:
@@ -981,7 +975,7 @@ func _refresh_record_row() -> void:
 	elif usable:
 		_call_record_text.text = RECORD_TEXT + (RECORD_TYPED_NOTE if _record_wanted else "")
 	else:
-		_call_record_text.text = CallScreen.TEXT_UNAVAILABLE
+		_call_record_text.text = call_screen.unavailable_text() if call_screen != null else CallScreen.TEXT_UNAVAILABLE
 
 
 func _ensure_rec_ui() -> void:
@@ -991,6 +985,7 @@ func _ensure_rec_ui() -> void:
 		rec_indicator.position = rec_pos_for("")
 		rec_indicator.visible = false
 		rec_indicator.mouse_filter = Control.MOUSE_FILTER_STOP
+		rec_indicator.theme_type_variation = "StripPanel"
 		var rec_layer := CanvasLayer.new()
 		rec_layer.layer = REC_LAYER
 		add_child(rec_layer)
@@ -999,10 +994,11 @@ func _ensure_rec_ui() -> void:
 		dot.position = Vector2(8, 6)
 		dot.size = Vector2(14, 14)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dot.draw.connect(func() -> void: dot.draw_circle(Vector2(7, 7), 5.5, Color(0.92, 0.12, 0.12)))
+		dot.draw.connect(func() -> void: dot.draw_circle(Vector2(7, 7), 5.5, AeroTheme.color("rec_dot")))
 		rec_indicator.add_child(dot)
 		var label := Label.new()
 		label.text = "REC"
+		label.theme_type_variation = "GlassLabel"
 		label.add_theme_font_size_override("font_size", 13)
 		label.position = Vector2(26, 2)
 		label.size = Vector2(84, 22)
@@ -1011,16 +1007,31 @@ func _ensure_rec_ui() -> void:
 		var stop := Button.new()
 		stop.text = "Stop"
 		stop.add_theme_font_size_override("font_size", 12)
-		stop.position = Vector2(REC_IND_W - 58, 2)
-		stop.size = Vector2(54, REC_IND_H - 4)
-		stop.custom_minimum_size = stop.size
-		for state in ["normal", "hover", "pressed", "focus"]:
-			var box := StyleBoxFlat.new()   # no theme padding: the button must fit the 22 px strip
-			box.bg_color = Color(0.2, 0.2, 0.26, 0.95) if state != "hover" else Color(0.3, 0.3, 0.38, 0.95)
-			box.set_content_margin_all(0.0)
-			stop.add_theme_stylebox_override(state, box)
+		stop.theme_type_variation = "SmallButton"
 		stop.pressed.connect(set_record_wanted.bind(false))
 		rec_indicator.add_child(stop)
+		_place(stop, Rect2(REC_IND_W - 58, 2, 54, REC_IND_H - 4))
+	if upload_note == null:
+		# The desktop recorder's own count is off with its badge. It takes the REC
+		# strip's corner: REC shows only in a call, this only outside one.
+		upload_note = Panel.new()
+		upload_note.size = Vector2(REC_IND_W, REC_IND_H)
+		upload_note.position = rec_pos_for("")
+		upload_note.visible = false
+		upload_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		upload_note.theme_type_variation = "StripPanel"
+		var note_layer := CanvasLayer.new()
+		note_layer.layer = REC_LAYER
+		add_child(note_layer)
+		note_layer.add_child(upload_note)
+		upload_note_label = Label.new()
+		upload_note_label.theme_type_variation = "GlassLabel"
+		upload_note_label.add_theme_font_size_override("font_size", 13)
+		upload_note_label.position = Vector2(8, 2)
+		upload_note_label.size = Vector2(REC_IND_W - 16, 18)
+		upload_note_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		upload_note_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		upload_note.add_child(upload_note_label)
 	if pointer_layer == null:
 		pointer_layer = CanvasLayer.new()
 		pointer_layer.layer = RING_LAYER
@@ -1033,13 +1044,24 @@ func _ensure_rec_ui() -> void:
 		pointer_layer.add_child(_pointer_ring)
 
 
+# Quitting loses what is not uploaded yet, so say how much is left after a call.
+func _update_upload_note() -> void:
+	if upload_note == null or not is_instance_valid(upload_note):
+		return
+	var in_call: bool = call_link != null and call_link.is_joined()
+	var left: int = 0 if in_call or call_screen == null else call_screen.pending_uploads()
+	upload_note.visible = left > 0
+	if left > 0:
+		upload_note_label.text = "uploading, %d left" % left
+
+
 # The ring is drawn by Godot, so it is part of the canvas the video records.
 func _draw_ring() -> void:
 	var p: Vector2 = _pointer_ring.get_local_mouse_position()
-	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, Color(0, 0, 0, 0.8), 4.0, true)
-	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, Color(1.0, 0.9, 0.2), 2.0, true)
+	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, AeroTheme.color("ring_edge"), 4.0, true)
+	_pointer_ring.draw_arc(p, RING_RADIUS, 0.0, TAU, 32, AeroTheme.color("ring"), 2.0, true)
 	if _ring_held:
-		_pointer_ring.draw_circle(p, RING_RADIUS - 3.0, Color(1.0, 0.9, 0.2, 0.9))
+		_pointer_ring.draw_circle(p, RING_RADIUS - 3.0, Color(AeroTheme.color("ring"), 0.9))
 
 
 func _update_ring() -> void:

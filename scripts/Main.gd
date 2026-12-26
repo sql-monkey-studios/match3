@@ -37,6 +37,7 @@ var _joker_hud: JokerHud
 @onready var score_label: Label = $UI/ScoreLabel
 @onready var moves_label: Label = $UI/MovesLabel
 @onready var gold_label: Label = $UI/GoldLabel
+var _shown_gold: int = -1   # last frame's gold, to notice income (-1: none yet)
 @onready var items_label: RichTextLabel = $UI/ItemsLabel
 @onready var jokers_header: Label = $UI/JokersHeader
 @onready var joker_slots_root: Control = $UI/JokerSlots
@@ -52,31 +53,13 @@ var _gravity_arrow_label: Label = null
 # Win-condition HUD labels: type -> RichTextLabel, resolved lazily from
 # RunData.WIN_CONDITIONS[type]["hud_node"] (see _win_label).
 var _win_labels: Dictionary = {}
-@onready var score_burst_button: Button = $UI/ConsumableButtons/ScoreBurstButton
-@onready var free_lookahead_button: Button = $UI/ConsumableButtons/FreeLookaheadButton
-@onready var cherry_pick_button: Button = $UI/ConsumableButtons/CherryPickButton
-@onready var super_cherry_pick_button: Button = $UI/ConsumableButtons/SuperCherryPickButton
-@onready var barrel_roll_button: Button = $UI/ConsumableButtons/BarrelRollButton
-@onready var chromatic_bomb_button: Button = $UI/ConsumableButtons/ChromaticBombButton
-@onready var reshuffle_button: Button = $UI/ConsumableButtons/ReshuffleButton
-@onready var wildcard_candy_button: Button = $UI/ConsumableButtons/WildcardCandyButton
-@onready var mystery_box_button: Button = $UI/ConsumableButtons/MysteryBoxButton
-@onready var detonator_button: Button = $UI/ConsumableButtons/DetonatorButton
-@onready var color_convert_button: Button = $UI/ConsumableButtons/ColorConvertButton
-# Tommy's items pack consumable buttons
-@onready var sugar_rush_button: Button = $UI/ConsumableButtons/SugarRushButton
-@onready var sticky_candy_button: Button = $UI/ConsumableButtons/StickyCandyButton
-@onready var swap_anywhere_button: Button = $UI/ConsumableButtons/SwapAnywhereButton
-@onready var sugar_crusher_button: Button = $UI/ConsumableButtons/SugarCrusherButton
-@onready var joker_wax_button: Button = $UI/ConsumableButtons/JokerWaxButton
-@onready var gravity_wedge_button: Button = $UI/ConsumableButtons/GravityWedgeButton
-@onready var seed_packet_buttons: Dictionary = {
-	"common": $UI/ConsumableButtons/SeedPacketCommonButton,
-	"uncommon": $UI/ConsumableButtons/SeedPacketUncommonButton,
-	"rare": $UI/ConsumableButtons/SeedPacketRareButton,
-}
+@onready var item_buttons_box: VBoxContainer = $UI/ConsumableButtons
+# One row per item button (#462), built by _make_item_rows; `button` holds its Button.
+var _item_rows: Array[Dictionary] = []
+var _shown_bank: Array = []   # banked-swap state the HUD shows, see _process
 @onready var joker_polish_button: Button = $UI/JokerPolishButton
 @onready var skip_token_button: Button = $UI/SkipTokenButton
+@onready var end_round_button: Button = $UI/EndRoundButton
 @onready var quit_button: Button = $UI/QuitButton
 @onready var debug_menu_button: Button = $UI/DebugMenuButton
 @onready var result_overlay: Panel = $UI/ResultOverlay
@@ -98,6 +81,7 @@ var _win_labels: Dictionary = {}
 
 
 func _ready() -> void:
+	add_child(AeroBackdrop.new())
 	# Pull round parameters from persistent run state.
 	target_score   = RunData.compute_target_for(RunData.WIN_SCORE)
 	starting_moves = RunData.get_starting_moves()
@@ -106,10 +90,16 @@ func _ready() -> void:
 	# the UI so that everything sees the restored values from the start.
 	var saved_round: Dictionary = RunData.get_saved_round_state()
 	RunData.clear_saved_round_state()
+	# A continued round keeps the goal it was saved with, so a balance change
+	# cannot take away a met goal. A save with no "target" is from before #388.
+	if not saved_round.is_empty():
+		target_score = int(saved_round.get("target",
+			RunData.compute_target_for(RunData.WIN_SCORE, RunData.PRE_388_ANTE_BASE_TARGETS)))
 
 	if saved_round.is_empty():
 		# Fresh round entry — consume the pending win condition chosen in
-		# RoundIntro (non-boss) or leave it for _apply_boss_modifiers (boss).
+		# RoundIntro (challenge round) or DebugMenu (empty means Score), or leave
+		# it for _apply_boss_modifiers (boss).
 		# The save_game() call is deferred until AFTER every fresh-entry
 		# side-effect (boss bombs, banked swaps, cotton candy, jelly tiles)
 		# has run; see the _save_mid_round() at the end of this branch.
@@ -135,7 +125,7 @@ func _ready() -> void:
 			FeedbackOverlay.call_event("boss")  # dev-call game state (#349)
 			# Board._ready ran before this — at that point RunData.blackout_color
 			# was still -1 (cleared by advance_round / start_new_run), so
-			# _random_type_avoid_match couldn't forbid blackout on the bottom row.
+			# _random_type_avoid_match couldn't keep the color out of the Blackout zone.
 			# Sweep them silently now that the color is known. No-op for non-
 			# blackout bosses (Board.clear_blackout_bottom_row_silent early-exits).
 			await board.clear_blackout_bottom_row_silent()
@@ -193,9 +183,9 @@ func _ready() -> void:
 	_on_gravity_direction_changed(board.pending_gravity_direction)
 	board.bomb_detonated.connect(_on_bomb_detonated)
 	board.bomb_defused.connect(_on_bomb_defused)
-	board.cherry_pick_used.connect(_on_cherry_pick_used)
-	board.super_cherry_pick_used.connect(_on_super_cherry_pick_used)
-	board.barrel_roll_used.connect(_on_barrel_roll_used)
+	board.cherry_pick_used.connect(_on_consumable_used)
+	board.super_cherry_pick_used.connect(_on_consumable_used)
+	board.barrel_roll_used.connect(_on_consumable_used)
 	board.chromatic_bomb_used.connect(_on_consumable_used)
 	board.reshuffle_used.connect(_on_consumable_used)
 	board.wildcard_candy_used.connect(_on_consumable_used)
@@ -207,43 +197,29 @@ func _ready() -> void:
 	board.sticky_candy_used.connect(_on_sticky_candy_used)
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
-	board.joker_wax_used.connect(_on_consumable_used)
-	board.gravity_wedge_used.connect(_on_consumable_used)
+	# These two fire from inside a cascade: only the buttons change. The swap or item
+	# that started it saves or ends the round once it is over (#468).
+	board.joker_wax_used.connect(_refresh_item_buttons)
+	board.gravity_wedge_used.connect(_refresh_item_buttons)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.super_converter_used.connect(_on_consumable_used)
+	board.tile_freeze_used.connect(_on_consumable_used)
+	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
-	score_burst_button.pressed.connect(_on_score_burst_pressed)
-	free_lookahead_button.pressed.connect(_on_free_lookahead_button_pressed)
-	cherry_pick_button.pressed.connect(_on_cherry_pick_button_pressed)
-	super_cherry_pick_button.pressed.connect(_on_super_cherry_pick_button_pressed)
-	barrel_roll_button.pressed.connect(_on_barrel_roll_button_pressed)
-	chromatic_bomb_button.pressed.connect(_on_chromatic_bomb_pressed)
-	reshuffle_button.pressed.connect(_on_reshuffle_pressed)
-	wildcard_candy_button.pressed.connect(_on_wildcard_candy_button_pressed)
-	mystery_box_button.pressed.connect(_on_mystery_box_button_pressed)
-	detonator_button.pressed.connect(_on_detonator_button_pressed)
-	color_convert_button.pressed.connect(_on_color_convert_button_pressed)
-	# Tommy's items pack buttons
-	sugar_rush_button.pressed.connect(_on_sugar_rush_pressed)
-	sticky_candy_button.pressed.connect(_on_sticky_candy_pressed)
-	swap_anywhere_button.pressed.connect(_on_swap_anywhere_pressed)
-	sugar_crusher_button.pressed.connect(_on_sugar_crusher_pressed)
-	joker_wax_button.pressed.connect(_on_joker_wax_pressed)
-	gravity_wedge_button.pressed.connect(_on_gravity_wedge_pressed)
-	for r in seed_packet_buttons:
-		seed_packet_buttons[r].pressed.connect(_on_seed_packet_pressed.bind(r))
-	joker_polish_button.pressed.connect(_on_joker_polish_pressed)
+	_build_item_buttons()
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
+	end_round_button.pressed.connect(_on_end_round_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	_build_wave_view()
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	result_overlay.hide()
 	sc_tooltip.hide()
 	boss_banner.hide()
 	boss_banner_close.pressed.connect(boss_banner.hide)
-	GameUI.make_panel_opaque(boss_banner)   # solid, not see-through (Austin, 2026-12-13, #322)
+	# The boss pop-up, tooltips and result are SheetPanels: solid, not see-through
+	# (Austin, 2026-12-08 and 2026-12-13, #322). Set in the scene file.
 	boss_banner.mouse_filter = Control.MOUSE_FILTER_STOP   # clicks on the card never reach the board behind it
-	GameUI.make_panel_opaque(sc_tooltip)   # super-candy tooltip lists joker text too
-	GameUI.make_panel_opaque(result_overlay)   # round result: solid, not see-through (Austin, 2026-12-08)
 	_joker_hud = JokerHud.new(
 		joker_slots_root, jokers_header, joker_tooltip,
 		joker_tooltip_name, joker_tooltip_category, joker_tooltip_desc,
@@ -267,11 +243,16 @@ func _ready() -> void:
 		_gold_drain_this_round = int(saved_round.get("gold_drain", 0))
 		_moves_since_bomb_spawn = int(saved_round.get("bomb_spawn_ctr", 0))
 		_refresh_ui(saved_score)
+		# add_score above re-set pending_win: a save taken while the Score
+		# goal waited on the challenge comes back still waiting (#387).
+		_refresh_end_round_button()
 	else:
 		_refresh_ui(0)
 		board.spawn_cotton_candy_tiles()
 		board.spawn_jelly_tiles()
 		board.spawn_seed_tiles()
+		# Early jokers (#157), last: the spawns above may shuffle the board.
+		board.place_starting_supers(RunData.active_jokers())
 		if RunData.is_boss_round():
 			_show_boss_banner()
 		# Snapshot the freshly-set-up round so a quit before the first swap
@@ -288,20 +269,25 @@ func _process(_delta: float) -> void:
 		return   # _ready is still awaiting the blackout sweep before building the HUD
 	_joker_hud.set_enabled(not round_over)
 	_joker_hud.update_tooltip()
+	if _shown_gold >= 0 and RunData.gold > _shown_gold:
+		AeroMotion.shine(gold_label)
+	_shown_gold = RunData.gold
 	# In-round gold can change via Penny, Gold Vein, Gold Cube, Interest Spike,
 	# Jackpot, Gilded (reads gold for chips but doesn't change it), and Shiny
 	# Candy. Rather than wire a gold_changed signal through RunData, we just
 	# poll cheaply each frame and refresh the label if it moved.
-	var current_gold_text: String = "Gold: %d" % RunData.gold
+	var current_gold_text: String = CoinGlyph.amount(RunData.gold)
 	if gold_label.text != current_gold_text:
 		gold_label.text = current_gold_text
-	_refresh_free_lookahead_button()
+	# Free Lookahead banks a swap mid-cascade without a signal.
+	if _shown_bank != [board.get_free_moves_armed(), board.is_free_swap_queued()]:
+		_refresh_item_buttons()
 	# Points formula: always visible. Shows base points/tile plus any flat bonuses
 	# from jokers that are currently active (Streak, etc.).
 	var bonus: int = 0
 	if _player_has_joker_id("streak"):
 		bonus += board.get_streak_bonus()
-	var formula: String = "%d points/tile" % BoardScorer.BASE_SCORE_PER_TILE
+	var formula: String = "%d points/tile" % BoardScorer.tile_base_points()
 	if bonus > 0:
 		formula += "  +  %d points" % bonus
 	if _player_has_joker_id("lone_wolf"):
@@ -313,6 +299,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
+	_refresh_wave_view()
 	Music.on_score(new_score, target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)
 	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [new_score, target_score]
@@ -330,7 +317,8 @@ func _on_score_changed(new_score: int) -> void:
 		_refresh_win_label(type)
 		if not pending_win and RunData.win_met(type):
 			pending_win = true
-	# The optional challenge (#317) never ends the round; it only tracks.
+	# The optional challenge (#317) only tracks here; the swap and consumable
+	# handlers end a round that was waiting on it (#387).
 	_refresh_challenge_label()
 
 
@@ -341,7 +329,8 @@ func _on_win_progress(type: String, amount: int) -> void:
 	RunData.add_win_progress(type, amount)
 	_refresh_win_label(type)
 	_refresh_challenge_label()
-	# Only the round objective ends the round; a challenge (#317) just tracks.
+	# Only the round objective wins the round; a challenge (#317) can only keep
+	# a Score round going until it is done (#387).
 	if type == RunData.win_condition_type and not pending_win and RunData.win_met(type):
 		pending_win = true
 
@@ -401,8 +390,8 @@ func _on_bomb_detonated(moves_lost: int) -> void:
 	RunData.moves_remaining = max(0, RunData.moves_remaining - moves_lost)
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	hint_label.text = "Detonation! -%d swaps" % moves_lost
-	if RunData.moves_remaining <= 0 and not pending_win:
-		_end_round(false)
+	# Out of swaps? _on_move_made checks once every blast is over (#390), so Saving
+	# Grace never saves a half-blown board.
 
 
 func _on_move_made() -> void:
@@ -413,7 +402,7 @@ func _on_move_made() -> void:
 	boss_banner.hide()
 	# Quick Hands consume lives in Board._try_swap's success branch — it emits
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
-	RunData.moves_remaining -= 1
+	RunData.moves_remaining = maxi(RunData.moves_remaining - 1, 0)   # Reckless costs 2
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
@@ -423,37 +412,77 @@ func _on_move_made() -> void:
 		if drain > 0:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
-			hint_label.text = "Gold Drain — -%dg" % drain
-	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES:
-		board.tick_bomb_timers()
+			hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
+	# Not on the swap that won the round: its bombs no longer matter.
+	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
+		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
 			_moves_since_bomb_spawn = 0
-			board.spawn_bomb()
-			board.spawn_bomb()
+			board.spawn_bombs(2)
 	# Hot Cells (#132): every committed swap counts toward the next spawn.
 	# Before the end-of-round branches so the mid-round save holds the new cells.
 	board.on_swap_committed()
-	if pending_win:
+	if pending_win and (RunData.moves_remaining <= 0 or not _holding()):
 		_end_round(true)
 	elif RunData.moves_remaining <= 0:
 		_end_round(false)
 	else:
 		# Round still in progress — snapshot board state so the player can quit
 		# and resume exactly here.
+		_refresh_end_round_button()
 		_save_mid_round()
+
+
+# The Score goal is met, the accepted challenge (#317) is not, and the round is
+# still live: it goes on until the challenge is done, the swaps run out or the
+# player presses End round (#387). Every way out is a win.
+func _holding() -> bool:
+	return pending_win and not round_over and RunData.challenge_open()
+
+
+func _refresh_end_round_button() -> void:
+	var holding: bool = _holding()
+	if holding and not end_round_button.visible:
+		hint_label.text = "Score goal met! Finish the challenge or End round"
+	elif end_round_button.visible and not holding:
+		hint_label.text = ""   # the button it names is going away
+	end_round_button.visible = holding
+	_refresh_skip_token_button()   # hidden while holding
+
+
+func _on_end_round_pressed() -> void:
+	if board.busy or not _holding():
+		return
+	_end_round(true)
 
 
 # Serialize the current board + HUD state into a mid-round save. Called after
 # every resolved swap while the round is live. Overwrites the round-start
 # checkpoint so Continue always restores the most recent board.
 func _save_mid_round() -> void:
+	RunData.save_game("main", _round_state())
+
+
+# The board and the round counters, as a mid-round save holds them.
+func _round_state() -> Dictionary:
 	var round_state: Dictionary = board.serialize()
 	round_state["score"]           = board.score
+	round_state["target"]          = target_score
 	round_state["moves_remaining"] = RunData.moves_remaining
 	round_state["gold_drain"]      = _gold_drain_this_round
 	round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
-	RunData.save_game("main", round_state)
+	return round_state
+
+
+# A seed hatched (#391): name the reward. Gold is polled every frame; a joker,
+# consumable or item needs the HUD rebuilt to show.
+func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
+	if round_over:
+		return
+	hint_label.text = "Seed hatched: %s" % SeedData.hatch_text(result)
+	if str(result.get("kind", "")) in ["consumable", "item", "joker"]:
+		_refresh_ui(board.score)
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,
@@ -474,19 +503,20 @@ func _on_move_refunded(count: int) -> void:
 		hint_label.text = "Reckless — %d extra swap%s spent" % [spent, "s" if spent > 1 else ""]
 
 
-func _on_score_burst_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("score_burst") <= 0:
-		return
+func _use_score_burst() -> void:
 	RunData.consume("score_burst")
-	board.add_score(100)
-	_refresh_score_burst_button()
-	_refresh_left_items_label()
+	board.add_score(100, true)
 	# Save immediately so the consumed burst and score change survive a quit
-	# even if the player doesn't make another swap before closing.
+	# even if the player doesn't make another swap before closing. Mid-swap it waits
+	# for the next save, so a half-resolved board is never stored (#415).
 	if not pending_win:
-		_save_mid_round()
+		if not board.busy:
+			_save_mid_round()
+	elif _holding():
+		# Shown even mid-swap: a swap that reverts has no move_made after it.
+		_refresh_end_round_button()
+		if not board.busy:   # never save a half-resolved board
+			_save_mid_round()
 
 
 func _end_round(won: bool) -> void:
@@ -506,20 +536,8 @@ func _end_round(won: bool) -> void:
 	RunData.stat_finish_round(won)  # round stats (#99)
 	FeedbackOverlay.call_event("round_end", {"result": "won" if won else "lost", "score": board.score})  # dev-call game state (#349)
 	board.disable()
-	_refresh_score_burst_button()
-	_refresh_free_lookahead_button()
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
-	_refresh_skip_token_button()
-	_refresh_tommy_consumable_buttons()
+	_refresh_item_buttons()
+	_refresh_end_round_button()
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
@@ -536,12 +554,12 @@ func _end_round(won: bool) -> void:
 		RunData.add_gold(earned)
 		# Cash Cascade: +1 gold per copy for each cascade depth ≥2 reached.
 		var cash_cascade_copies: int = RunData.count_permanent("cash_cascade")
+		var cascade_gold: int = 0
 		if cash_cascade_copies > 0 and RunData.max_cascade_depth_this_round >= 2:
-			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
-			RunData.add_gold(cc_gold)
+			cascade_gold = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
+			RunData.add_gold(cascade_gold)
 		# Orchard Keeper (#114): 3 gold per seed hatched this run, per copy.
-		var orchard_copies: int = RunData.count_joker_copies("orchard_keeper")
-		var orchard_gold: int = int(float(RunData.orchard_keeper_pay(RunData.orchard_hatches, orchard_copies)) * RunData.gold_gain_multiplier())
+		var orchard_gold: int = RunData.orchard_keeper_gold()
 		if orchard_gold > 0:
 			RunData.add_gold(orchard_gold)
 		var interest_cap: int = RunData.effective_interest_cap()
@@ -552,7 +570,7 @@ func _end_round(won: bool) -> void:
 		RunData.add_gold(interest)
 		# Optional challenge (#317): paid after interest so it never earns interest itself.
 		challenge_result = RunData.settle_challenge()
-		gold_label.text = "Gold: %d" % RunData.gold
+		gold_label.text = CoinGlyph.amount(RunData.gold)
 		# Carry unused banked swaps into the next round. The queued flag means
 		# one was armed but not used — include it in the carry-over count.
 		var leftover_banked: int = board.get_free_moves_armed()
@@ -561,18 +579,20 @@ func _end_round(won: bool) -> void:
 		if leftover_banked > 0:
 			RunData.pending_banked_swaps += leftover_banked
 		RunData.save_game("shop")
-		var result_text: String = "Round %d cleared!\n+%d gold (%d swaps left)" % [
-			RunData.round_number, earned, RunData.moves_remaining,
+		var result_text: String = "Round %d cleared!\n+%s (%d swaps left)" % [
+			RunData.round_number, CoinGlyph.amount(earned), RunData.moves_remaining,
 		]
+		if cascade_gold > 0:
+			result_text += "\n+%s (Cash Cascade, cascade depth %d)" % [CoinGlyph.amount(cascade_gold), RunData.max_cascade_depth_this_round]
 		if orchard_gold > 0:
-			result_text += "\n+%d gold (Orchard Keeper, %d hatched)" % [orchard_gold, RunData.orchard_hatches]
+			result_text += "\n+%s (Orchard Keeper, %d hatched)" % [CoinGlyph.amount(orchard_gold), RunData.orchard_hatches]
 		if interest > 0:
-			result_text += "\n+%d gold (interest on %dg)" % [interest, gold_before]
+			result_text += "\n+%s (interest on %s)" % [CoinGlyph.amount(interest), CoinGlyph.amount(gold_before)]
 		if challenge_result.get("met", false):
-			result_text += "\n%s challenge done: +%d gold" % [challenge_result["tier"], challenge_result["gold"]]
+			result_text += "\n%s challenge done: +%s" % [challenge_result["tier"], CoinGlyph.amount(challenge_result["gold"])]
 			if challenge_result["joker"] != "":
-				result_text += " + Joker: %s" % challenge_result["joker_name"]
-		result_text += "\nTotal: %d gold" % RunData.gold
+				result_text += "\n+ Joker: %s" % challenge_result["joker_name"]
+		result_text += "\nTotal: %s" % CoinGlyph.amount(RunData.gold)
 		var win_line: String = RunData.win_result_line(RunData.win_condition_type)
 		if win_line != "":
 			result_text = "Round %d cleared!\n%s\n" % [RunData.round_number, win_line] \
@@ -581,44 +601,10 @@ func _end_round(won: bool) -> void:
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
-			# Pre-EA fix (Jory 2026-05-19) — beat ante 8, dumped to main menu
-			# without seeing the win prompt. Root cause: the Keep Going button
-			# was positioned at x=316..516 inside a 400-wide overlay, so it
-			# rendered ~116px past the panel's right edge and was easy to miss.
-			# Widen the overlay to 640x360, recenter, and rebuild both buttons
-			# as a clean side-by-side row with distinct styling.
-			const WIN_OVERLAY_W: float = 640.0
-			const WIN_OVERLAY_H: float = 360.0
-			var vp: Vector2 = get_viewport_rect().size
-			result_overlay.offset_left = (vp.x - WIN_OVERLAY_W) / 2.0
-			result_overlay.offset_top = (vp.y - WIN_OVERLAY_H) / 2.0
-			result_overlay.offset_right = result_overlay.offset_left + WIN_OVERLAY_W
-			result_overlay.offset_bottom = result_overlay.offset_top + WIN_OVERLAY_H
-			# Celebratory title styling — bigger font, gold color.
-			result_label.add_theme_font_size_override("font_size", 28)
-			result_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25, 1))
-			# Secondary CTA: "End Run" — muted gray, stays on the left where
-			# the default primary_button anchor places it.
-			primary_button.text = "End Run"
-			primary_button.add_theme_color_override("font_color", Color(0.75, 0.75, 0.75, 1))
-			# Primary CTA: "Continue (Endless)" — larger, green, sits to the
-			# right of End Run. Both buttons now fit cleanly inside the wider
-			# overlay (button right edge ~636 < panel right edge 640).
-			if _keep_going_button == null:
-				_keep_going_button = Button.new()
-				_keep_going_button.pressed.connect(_on_keep_going_pressed)
-				result_overlay.add_child(_keep_going_button)
-			_keep_going_button.text = "Continue (Endless)"
-			_keep_going_button.add_theme_font_size_override("font_size", 22)
-			_keep_going_button.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55, 1))
-			_keep_going_button.size = Vector2(220, 56)
-			_keep_going_button.position = Vector2(
-				primary_button.position.x + primary_button.size.x + 16,
-				primary_button.position.y - 4,
-			)
-			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   Gold: %d\n\n" % [
-				RunData.joker_slots.size(), RunData.gold,
+			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   %s\n\n" % [
+				RunData.joker_slots.size(), CoinGlyph.amount(RunData.gold),
 			] + result_text
+			_layout_win_overlay()   # after the text: the box grows to hold it
 	else:
 		RunData.delete_save()
 		var loss_text: String = RunData.loss_result_text(RunData.win_condition_type)
@@ -629,7 +615,58 @@ func _end_round(won: bool) -> void:
 				RunData.round_number, board.score, target_score,
 			]
 		primary_button.text = "Return to Menu"
+	if not _is_run_win:
+		_fit_result_overlay()
 	result_overlay.show()
+
+
+# Grow the result panel to hold its text, around the same centre, with the button
+# under the text (#393: a challenge reward ran over the edge of the fixed box).
+func _fit_result_overlay() -> void:
+	const PAD: float = 28.0
+	const BUTTON := Vector2(200, 52)
+	var center: Vector2 = result_overlay.position + result_overlay.size / 2.0
+	var text: Vector2 = result_label.get_minimum_size()
+	var box := Vector2(maxf(400.0, text.x + PAD * 2.0), maxf(300.0, text.y + BUTTON.y + PAD * 3.0))
+	result_overlay.size = box
+	result_overlay.position = center - box / 2.0
+	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_label.position = Vector2(PAD, PAD)
+	result_label.size = Vector2(box.x - PAD * 2.0, box.y - BUTTON.y - PAD * 3.0)
+	primary_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	primary_button.size = BUTTON
+	primary_button.position = Vector2((box.x - BUTTON.x) / 2.0, box.y - BUTTON.y - PAD)
+
+
+# Beating ante 8: a wider result panel with "End Run" and "Continue (Endless)"
+# side by side inside it. Continue is the bright one: the first winner (Jory,
+# 2026-05-19) missed it and ended the run by habit.
+func _layout_win_overlay() -> void:
+	const BUTTON := Vector2(230, 56)
+	result_label.theme_type_variation = "HudGold"
+	result_label.add_theme_font_size_override("font_size", 24)
+	var box := Vector2(640, maxf(470.0, result_label.get_minimum_size().y + BUTTON.y + 60.0))
+	result_overlay.position = (get_viewport_rect().size - box) / 2.0
+	result_overlay.size = box
+	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_label.position = Vector2(20, 18)
+	result_label.size = Vector2(box.x - 40.0, box.y - BUTTON.y - 60.0)
+	if _keep_going_button == null:
+		_keep_going_button = Button.new()
+		_keep_going_button.pressed.connect(_on_keep_going_pressed)
+		result_overlay.add_child(_keep_going_button)
+	_keep_going_button.text = "Continue (Endless)"
+	_keep_going_button.theme_type_variation = "PrimaryButton"
+	_keep_going_button.add_theme_font_size_override("font_size", 20)
+	primary_button.text = "End Run"
+	primary_button.theme_type_variation = "QuietButton"
+	var y: float = box.y - BUTTON.y - 24.0
+	var x: float = (box.x - BUTTON.x * 2.0 - 20.0) / 2.0
+	for b in [primary_button, _keep_going_button]:
+		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		b.position = Vector2(x, y)
+		b.size = BUTTON
+		x += BUTTON.x + 20.0
 
 
 func _on_primary_pressed() -> void:
@@ -650,16 +687,13 @@ func _on_keep_going_pressed() -> void:
 
 func _on_debug_menu_pressed() -> void:
 	# Mid-swap/cascade the grid has null cells and the move isn't deducted yet;
-	# serializing then would save a corrupt snapshot. Ignore the click.
-	if board.busy:
+	# serializing then would save a corrupt snapshot. Ignore the click. After the
+	# round nothing is saved, and the board stays busy for good (#415).
+	if board.busy and not round_over:
 		return
 	DebugMenu.caller = "main"
 	if not round_over:
-		var round_state: Dictionary = board.serialize()
-		round_state["score"]           = board.score
-		round_state["moves_remaining"] = RunData.moves_remaining
-		round_state["gold_drain"]      = _gold_drain_this_round
-		round_state["bomb_spawn_ctr"]  = _moves_since_bomb_spawn
+		var round_state: Dictionary = _round_state()
 		RunData.set_saved_round_state(round_state)
 		RunData.save_game("main", round_state)
 	get_tree().change_scene_to_file("res://scenes/DebugMenu.tscn")
@@ -669,7 +703,7 @@ func _on_quit_pressed() -> void:
 	# Save mid-round state (if the round is still live) then return to the
 	# start menu. The start menu is a safer landing spot than quitting outright
 	# since the player might want to start a new run immediately.
-	if board.busy:
+	if board.busy and not round_over:
 		return   # don't snapshot a half-resolved board; player can click again
 	if not round_over:
 		_save_mid_round()
@@ -690,28 +724,17 @@ func _refresh_ui(current_score: int) -> void:
 		score_label.text = "Score: %d / %d" % [current_score, target_score]
 	else:
 		score_label.text = "Score: %d" % current_score
+	_set_hover(score_label, RunData.win_tooltip(RunData.WIN_SCORE, target_score)
+			if RunData.win_condition_type == RunData.WIN_SCORE else "")
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
-	gold_label.text = "Gold: %d" % RunData.gold
+	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_refresh_all_win_labels()
 	_refresh_wave_label()
 	_refresh_items_label()
-	_refresh_left_items_label()
 	_joker_hud.refresh_slots()
-	_refresh_score_burst_button()
-	_refresh_free_lookahead_button()
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
+	_fit_joker_panel()
+	_refresh_item_buttons()
 	_refresh_skip_token_button()
-	# Tommy's items pack
-	_refresh_tommy_consumable_buttons()
 
 
 func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
@@ -725,7 +748,7 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 		threshold = board.get_wave_threshold()
 	if cleared < 0:
 		cleared = board.get_wave_cleared()
-	wave_progress_label.text = "[color=#aaccff]Wave[/color]  %d / %d" % [cleared, threshold]
+	wave_progress_label.text = AeroTheme.tint("[color=accent_blue]Wave[/color]  %d / %d" % [cleared, threshold])
 	wave_progress_label.show()
 
 
@@ -752,6 +775,7 @@ func _refresh_win_label(type: String) -> void:
 			score_label.show()
 		return
 	label.text = RunData.win_hud_text(type)
+	_set_hover(label, RunData.win_tooltip(type))
 	score_label.hide()
 	label.show()
 
@@ -760,6 +784,13 @@ func _refresh_all_win_labels() -> void:
 	for type in RunData.WIN_CONDITIONS.keys():
 		_refresh_win_label(type)
 	_refresh_challenge_label()
+
+
+# An objective's hover text (#394). The HUD labels ignore the mouse in the scene;
+# PASS lets them show it without taking clicks.
+func _set_hover(label: Control, text: String) -> void:
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.tooltip_text = text
 
 
 # Optional challenge row (#317): tier + progress beside the Score line.
@@ -771,7 +802,50 @@ func _refresh_challenge_label() -> void:
 		challenge_label.hide()
 		return
 	challenge_label.text = text
+	_set_hover(challenge_label, RunData.challenge_tooltip())
 	challenge_label.show()
+
+
+# The Last wave view (#167): how the last score was built, in the Match Stats box in
+# place of the owned items. Static, so it stays open from round to round.
+static var _wave_view_open: bool = false
+var _wave_button: Button = null
+var _wave_label: RichTextLabel = null
+
+
+func _build_wave_view() -> void:
+	_wave_label = RichTextLabel.new()
+	_wave_label.name = "LastWaveLabel"
+	_wave_label.theme_type_variation = "GlassText"
+	_wave_label.bbcode_enabled = true
+	_wave_label.add_theme_font_size_override("normal_font_size", 15)
+	_wave_label.add_theme_font_size_override("bold_font_size", 15)
+	items_label.add_sibling(_wave_label)
+	_wave_label.position = items_label.position
+	_wave_label.size = Vector2(items_label.size.x, 240)
+	_wave_button = Button.new()
+	_wave_button.name = "LastWaveButton"
+	_wave_button.theme_type_variation = "SmallButton"
+	_wave_button.add_theme_font_size_override("font_size", 13)
+	items_label.add_sibling(_wave_button)
+	_wave_button.position = Vector2(1158, 68)   # right of the "Match Stats" title
+	_wave_button.size = Vector2(100, 26)
+	_wave_button.pressed.connect(func() -> void:
+		_wave_view_open = not _wave_view_open
+		_refresh_wave_view())
+	_refresh_wave_view()
+
+
+func _refresh_wave_view() -> void:
+	if _wave_label == null:
+		return
+	_wave_label.visible = _wave_view_open
+	items_label.visible = not _wave_view_open
+	_wave_button.text = "Show items" if _wave_view_open else "Last wave"
+	_wave_button.tooltip_text = "" if _wave_view_open else "See how your last wave's score was built."
+	if _wave_view_open:
+		_wave_label.text = AeroTheme.tint(board.last_trace.bbcode() if board.last_trace != null
+				else "[color=ink_soft]Make a match to see how its score is built.[/color]")
 
 
 func _refresh_items_label() -> void:
@@ -813,7 +887,7 @@ func _refresh_items_label() -> void:
 		# Godot's [hint=...] attribute is single-line — joining hint_parts with
 		# a literal "\n" breaks BBCode parsing on the Sweet-Glaze + shape-boost
 		# combo and the raw [hint=...]...[/hint] markup renders as visible text.
-		lines.append("[hint=%s]%s[/hint]" % [" · ".join(hint_parts), line_body])
+		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
 
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
@@ -822,7 +896,7 @@ func _refresh_items_label() -> void:
 			"shape_multiplier", "global_shape_multiplier":
 				continue  # already rendered in the shape rows above
 			"cascade_multiplier":
-				line = "[color=#aaddff]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
+				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
 			"spawn_tilt":
 				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
 				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
@@ -837,15 +911,15 @@ func _refresh_items_label() -> void:
 		if note != "":
 			desc += " · " + note   # [hint=] must stay single-line
 		if desc != "":
-			lines.append("[hint=%s]%s[/hint]" % [desc, line])
+			lines.append(GameUI.hint(desc, line))
 		else:
 			lines.append(line)
 	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
 
 	if lines.is_empty():
-		items_label.text = "[color=#6677aa](none yet)[/color]"
+		items_label.text = AeroTheme.tint("[color=ink_soft](none yet)[/color]")
 	else:
-		items_label.text = "\n".join(lines)
+		items_label.text = AeroTheme.tint("\n".join(lines))
 
 
 func _refresh_left_items_label() -> void:
@@ -854,53 +928,40 @@ func _refresh_left_items_label() -> void:
 	# item's catalog description. Items.by_id(id).description for catalogued
 	# items; inline descriptions for cross-system statuses (Polished / Banked
 	# Swaps / Wax).
-	var consumable_items: Array = [
-		["score_burst",       "#ffdd55", "Score Burst"],
-		["cherry_pick",       "#ff9977", "Cherry Pick"],
-		["super_cherry_pick", "#ff5533", "Super Cherry Pick"],
-		["barrel_roll",       "#88ddbb", "Barrel Roll"],
-		["chromatic_bomb",    "#ff77dd", "Chromatic Bomb"],
-		["reshuffle",         "#aaaaff", "Re-shuffle"],
-		["wildcard_candy",    "#ffaadd", "Wildcard Candy"],
-		["joker_polish",      "#ffd070", "Joker Polish"],
-	]
-	for entry in consumable_items:
-		var id: String = entry[0]
-		var color: String = entry[1]
-		var nm: String = entry[2]
-		var count: int = RunData.count_consumable(id)
-		if count <= 0:
+	for row in _item_rows:
+		var count: int = RunData.count_consumable(row.id)
+		if count <= 0 or not row.has("color"):
 			continue
-		var body: String = "[color=%s]%s ×%d[/color]" % [color, nm, count]
-		lines.append(_wrap_hint(body, Items.by_id(id).get("description", "")))
+		var item: Dictionary = Items.by_id(row.id)
+		lines.append(_wrap_hint("[color=%s]%s ×%d[/color]" % [row.color, item.name, count], item.description))
 	if RunData.polished_joker_id != "":
 		var jname: String = Jokers.by_id(RunData.polished_joker_id).get("name", RunData.polished_joker_id)
-		var body_p: String = "[color=#ffd070]Polished:[/color] %s" % jname
+		var body_p: String = "[color=gold_text]Polished:[/color] %s" % jname
 		var polish_hint: String = str(Jokers.by_id(RunData.polished_joker_id).get("polish_text", ""))
 		if polish_hint == "":
 			polish_hint = "Joker Polish is active — %s's effect fires twice this round." % jname
 		lines.append(_wrap_hint(body_p, polish_hint))
 	var banked: int = board.get_free_moves_armed()
 	if banked > 0:
-		var body_b: String = "[color=#aaddff]Banked Swaps: %d[/color]" % banked
+		var body_b: String = "[color=accent_blue]Banked Swaps: %d[/color]" % banked
 		lines.append(_wrap_hint(body_b, "Free Lookahead bank — these swaps don't draw from your pool."))
 	if RunData.sugar_rush_charges > 0:
-		var body_s: String = "[color=#ffee44]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges
+		var body_s: String = "[color=gold_text]Sugar Rush ×%d[/color]" % RunData.sugar_rush_charges
 		lines.append(_wrap_hint(body_s, Items.by_id("sugar_rush").get("description", "")))
 	if RunData.sticky_candy_armed:
-		var body_st: String = "[color=#ffbb88]Sticky: ARMED[/color]"
+		var body_st: String = "[color=accent_orange]Sticky: ARMED[/color]"
 		lines.append(_wrap_hint(body_st, Items.by_id("sticky_candy").get("description", "")))
 	if RunData.gravity_wedge_armed:
-		var body_gw: String = "[color=#88aaff]Gravity Wedge: ARMED[/color]"
+		var body_gw: String = "[color=accent_blue]Gravity Wedge: ARMED[/color]"
 		lines.append(_wrap_hint(body_gw, Items.by_id("gravity_wedge").get("description", "")))
 	if RunData.wax_joker_id != "":
 		var wax_name: String = Jokers.by_id(RunData.wax_joker_id).get("name", RunData.wax_joker_id)
-		var body_w: String = "[color=#ffcc88]Wax: %s[/color]" % wax_name
+		var body_w: String = "[color=accent_orange]Wax: %s[/color]" % wax_name
 		lines.append(_wrap_hint(body_w, "Joker Wax armed — %s's on-match effect fires twice on the next match." % wax_name))
 	if lines.is_empty():
-		left_items_label.text = "[color=#445566](none yet)[/color]"
+		left_items_label.text = AeroTheme.tint("[color=ink_soft](none yet)[/color]")
 	else:
-		left_items_label.text = "\n".join(lines)
+		left_items_label.text = AeroTheme.tint("\n".join(lines))
 
 
 # Wrap a rendered line in [hint=...]...[/hint] BBCode when a description is
@@ -909,13 +970,19 @@ func _refresh_left_items_label() -> void:
 func _wrap_hint(body: String, desc: String) -> String:
 	if desc == "":
 		return body
-	return "[hint=%s]%s[/hint]" % [desc, body]
+	return GameUI.hint(desc, body)
 
 
 # Live tooltip suffix for jokers whose effect depends on current game state.
 # Sampled when the player hovers a slot — the tooltip doesn't refresh
 # continuously while shown.
-func _joker_desc_suffix(jid: String, _joker: Dictionary) -> String:
+func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> String:
+	# A Paint or Devotion (or a Mirror copying one) printed in the Blackout color does
+	# nothing (#135, #137).
+	var effective_id: String = RunData.effective_joker_at(slot_index)
+	if RunData.blackout_color >= 0 and (effective_id == "paint" or effective_id == "devotion") \
+			and RunData.effective_color_at(slot_index) == RunData.blackout_color:
+		return "\n\n[color=accent_red]Blacked out this round: this %s does nothing.[/color]" % Jokers.by_id(effective_id).name
 	if jid == "patience_is_key":
 		var supers: int = board.count_super_candies()
 		var bonus: float = float(supers) * Board.PATIENCE_MULT_PER_SUPER
@@ -926,6 +993,11 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary) -> String:
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "worn_path":
+		var best: int = 0
+		for level in board.cell_levels.values():
+			best = maxi(best, RunData.worn_path_bonus(level, RunData.count_joker_copies("worn_path")))
+		return "\n\nNow: %d of %d cells raised, best +%d." % [board.cell_levels.size(), Board.GRID_WIDTH * Board.GRID_HEIGHT, best]
 	if jid == "hot_cells":
 		var hotter: int = RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)
 		var every: int = Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER))
@@ -937,197 +1009,186 @@ Now: every %s, %d cells, up to %d, +%d each. Glowing: %d." % [
 	return ""
 
 
+# The panel grows with the second row of slots (Negative jokers, extra slot).
+func _fit_joker_panel() -> void:
+	var slots: int = RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots
+	($UI/JokersPanel as Panel).offset_bottom = joker_slots_root.offset_top + 124.0 + JokerHud.ROW_STEP * ((slots - 1) / RunData.JOKER_SLOT_LIMIT)
+
+
 # JokerHud refreshes slots itself after a sell — Main only needs to update the
 # round HUD bits that aren't owned by the HUD (hint label, gold display).
 func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
-	hint_label.text = "Sold joker — +%d gold." % refund
-	gold_label.text = "Gold: %d" % RunData.gold
+	hint_label.text = "Sold joker — +%s." % CoinGlyph.amount(refund)
+	gold_label.text = CoinGlyph.amount(RunData.gold)
+	_fit_joker_panel()   # a sold Negative joker takes its slot with it
+	if board.is_super_converter_armed() and RunData.super_maker() == "":
+		board.arm_super_converter()   # its power is gone: put it away (#152)
+	_refresh_item_buttons()   # it may have been the polished one
+	# The sold joker may have been the only way to move (Spark Touch, #149).
+	if not round_over:
+		board.recheck_deadlock()
 
 
 func _on_board_shuffled() -> void:
-	hint_label.text = "No swaps available — board shuffled!"
+	var notice: String = "No swaps available — board shuffled!"
+	hint_label.text = notice
 	await get_tree().create_timer(2.5).timeout
-	hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
+	if hint_label.text == notice:   # a newer message (a hatched seed, #391) stays
+		hint_label.text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 
 
-func _refresh_score_burst_button() -> void:
-	var count: int = RunData.count_consumable("score_burst")
-	if count > 0 and not round_over:
-		score_burst_button.visible = true
-		score_burst_button.disabled = false
-		score_burst_button.text = "Use Score Burst (×%d)" % count
-	else:
-		score_burst_button.visible = false
+# --- Item buttons (#462) --------------------------------------------------------
+# One row per button, in the order they stack on screen. To add a usable item,
+# add its row here: the button, its refresh and its press check come from it.
+#   id         item id; the button's node is named after it (cherry_pick -> CherryPickButton)
+#   label      text while it can be used; %d is how many you own
+#   press      what a press does; _press_item has already checked it can be used
+#   armed      optional, true while a use is waiting for its click, swap or match
+#   armed_text text while armed
+#   armed_on   optional, true keeps the button enabled while armed
+#   mid_swap   optional, true takes presses while candies are still moving. Leave it
+#              out when the press saves or changes the board.
+#   count      optional, how many can be used now; default is how many you own
+#   color      optional, its colour in the Consumables list; without one it isn't listed
+# label and armed_text can be a function of the count instead of a string.
+func _make_item_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = [
+		{"id": "score_burst", "label": "Use Score Burst (×%d)", "press": _use_score_burst,
+			"mid_swap": true, "color": "gold_text"},
+		{"id": "free_lookahead", "label": "Use Banked Swap (%d)", "press": board.arm_free_swap,
+			"mid_swap": true, "count": board.get_free_moves_armed,
+			"armed": board.is_free_swap_queued, "armed_text": "Swap Armed!"},
+		{"id": "cherry_pick", "label": "Cherry Pick (%d)", "press": board.arm_cherry_pick,
+			"mid_swap": true, "color": "accent_orange",
+			"armed": board.is_cherry_pick_armed, "armed_text": "Cherry Pick Armed!"},
+		{"id": "super_cherry_pick", "label": "Super Cherry Pick (%d)", "press": board.arm_super_cherry_pick,
+			"mid_swap": true, "color": "accent_red",
+			"armed": board.is_super_cherry_pick_armed, "armed_text": "Super Cherry Pick Armed!"},
+		{"id": "barrel_roll", "label": "Barrel Roll (%d)", "press": board.arm_barrel_roll,
+			"mid_swap": true, "color": "accent_green",
+			"armed": board.is_barrel_roll_armed, "armed_on": true, "armed_text": "Barrel Roll Armed!"},
+		{"id": "tile_freeze", "label": "Tile Freeze (%d)", "press": board.arm_tile_freeze,
+			"mid_swap": true, "color": "accent_blue",
+			"armed": board.is_tile_freeze_armed, "armed_text": "Tile Freeze Armed!"},
+		{"id": "chromatic_bomb", "label": "Chromatic Bomb (%d)", "press": _use_chromatic_bomb, "color": "accent_pink"},
+		{"id": "reshuffle", "label": "Re-shuffle (%d)", "press": board.use_reshuffle, "color": "accent_violet"},
+		# A second press before the first placement puts it away again.
+		{"id": "wildcard_candy", "label": "Wildcard Candy (%d)", "press": board.arm_wildcard_candy,
+			"color": "accent_pink", "armed": board.is_wildcard_candy_armed, "armed_on": true,
+			"armed_text": func(_n: int) -> String:
+				var left: int = board.wildcard_charges_remaining()
+				return "Place %d %s" % [left, "candy" if left == 1 else "candies"]},
+		{"id": "joker_polish", "label": "Joker Polish (%d)", "press": _use_joker_polish, "color": "gold_text",
+			"armed": func() -> bool: return RunData.polished_joker_id != "" and RunData.count_consumable("joker_polish") > 0,
+			"armed_text": "Polish: active (×%d left)"},
+		{"id": "mystery_box", "label": "Mystery Box (%d)", "press": _use_mystery_box},
+		{"id": "detonator", "label": "Detonator (%d)", "press": board.arm_detonator, "mid_swap": true,
+			"armed": board.is_detonator_armed, "armed_on": true, "armed_text": "Detonator: click target"},
+		{"id": "color_convert", "label": "Color Convert (%d)", "press": _use_color_convert,
+			"armed": board.is_color_convert_armed, "armed_on": true, "armed_text": "Color Convert: click a tile"},
+		# Hidden while its charges last; the Consumables list shows those.
+		{"id": "sugar_rush", "press": _use_sugar_rush,
+			"label": func(n: int) -> String: return "Use Sugar Rush" if n == 1 else "Use Sugar Rush (×%d)" % n,
+			"count": func() -> int: return 0 if RunData.sugar_rush_charges > 0 else RunData.count_consumable("sugar_rush")},
+		{"id": "sticky_candy", "label": "Sticky Candy (%d)", "press": _use_sticky_candy,
+			"armed": board.is_sticky_candy_armed, "armed_text": "Sticky: ARMED"},
+		{"id": "swap_anywhere", "label": "Swap Anywhere (%d)", "press": board.arm_swap_anywhere, "mid_swap": true,
+			"armed": board.is_swap_anywhere_armed, "armed_text": "Swap Anywhere Armed!"},
+		{"id": "sugar_crusher", "label": "Sugar Crusher (%d)", "press": board.arm_sugar_crusher, "mid_swap": true,
+			"armed": board.is_sugar_crusher_armed, "armed_text": "Sugar Crusher Armed!"},
+		{"id": "super_converter", "label": "Super Converter (%d)", "press": _use_super_converter, "color": "gold_text",
+			"armed": board.is_super_converter_armed, "armed_on": true, "armed_text": "Super Converter: click a candy"},
+		{"id": "joker_wax", "label": "Joker Wax (%d)", "press": _use_joker_wax,
+			"armed": board.is_joker_wax_armed, "armed_text": "Wax: armed"},
+		{"id": "gravity_wedge", "label": "Gravity Wedge (%d)", "press": _use_gravity_wedge,
+			"armed": func() -> bool: return RunData.gravity_wedge_armed, "armed_text": "Gravity Wedge: ARMED"},
+	]
+	for r in ["common", "uncommon", "rare"]:
+		rows.append({"id": "seed_packet_" + r, "label": "Seed Packet (%s) (%%d)" % r, "press": _use_seed_packet.bind(r),
+			"mid_swap": true, "armed": board.is_seed_packet_armed.bind(r), "armed_text": "Seed Packet (%s) Armed!" % r})
+	return rows
 
 
-func _refresh_free_lookahead_button() -> void:
-	if round_over:
-		free_lookahead_button.visible = false
-		return
-	var banked: int = board.get_free_moves_armed()
-	var queued: bool = board.is_free_swap_queued()
-	if banked <= 0 and not queued:
-		free_lookahead_button.visible = false
-		return
-	free_lookahead_button.visible = true
-	if queued:
-		free_lookahead_button.text = "Swap Armed!"
-		free_lookahead_button.disabled = true
-	else:
-		free_lookahead_button.text = "Use Banked Swap (%d)" % banked
-		free_lookahead_button.disabled = false
-
-
-func _on_free_lookahead_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_free_swap()
-	_refresh_left_items_label()
-
-
-# Generic refresh for any "arm then click" consumable button.
-# is_armed_check: a Callable returning bool (e.g. board.is_cherry_pick_armed).
-func _refresh_armed_consumable_button(
-	button: Button,
-	item_id: String,
-	display_name: String,
-	is_armed_check: Callable,
-) -> void:
-	var count: int = RunData.count_consumable(item_id)
-	if count > 0 and not round_over:
-		button.visible = true
-		if is_armed_check.call():
-			button.text = display_name + " Armed!"
-			button.disabled = true
-		else:
-			button.text = "%s (%d)" % [display_name, count]
-			button.disabled = false
-	else:
+func _build_item_buttons() -> void:
+	_item_rows = _make_item_rows()
+	for row in _item_rows:
+		# Joker Polish has its own place under the board; the rest stack in the box.
+		var button: Button = joker_polish_button if row.id == "joker_polish" else Button.new()
+		row["button"] = button
+		button.pressed.connect(_press_item.bind(row))
+		if button == joker_polish_button:
+			continue
+		button.name = str(row.id).to_pascal_case() + "Button"
+		button.theme_type_variation = "HudButton"
 		button.visible = false
+		button.custom_minimum_size = Vector2(0, 40)
+		button.add_theme_font_size_override("font_size", 16)
+		item_buttons_box.add_child(button)
 
 
-func _refresh_cherry_pick_button() -> void:
-	_refresh_armed_consumable_button(
-		cherry_pick_button, "cherry_pick", "Cherry Pick", board.is_cherry_pick_armed)
+# The button that uses item `id`; null when there is none.
+func item_button(id: String) -> Button:
+	for row in _item_rows:
+		if row.id == id:
+			return row.button
+	return null
 
 
-func _refresh_super_cherry_pick_button() -> void:
-	_refresh_armed_consumable_button(
-		super_cherry_pick_button, "super_cherry_pick", "Super Cherry Pick", board.is_super_cherry_pick_armed)
+func _item_count(row: Dictionary) -> int:
+	return row.count.call() if row.has("count") else RunData.count_consumable(row.id)
 
 
-func _refresh_barrel_roll_button() -> void:
-	_refresh_armed_consumable_button(
-		barrel_roll_button, "barrel_roll", "Barrel Roll", board.is_barrel_roll_armed)
+# The one "can this be used now" check, for every item button.
+func _can_use_item(row: Dictionary) -> bool:
+	return not round_over and _item_count(row) > 0 and (row.get("mid_swap", false) or not board.busy)
 
 
-# Wildcard Candy displays a placement countdown while armed (e.g. "Place 2
-# more") instead of the generic "Armed!" since the player needs to track
-# how many clicks remain in the multi-placement sequence.
-func _refresh_wildcard_candy_button() -> void:
-	var count: int = RunData.count_consumable("wildcard_candy")
-	if board.is_wildcard_candy_armed():
-		wildcard_candy_button.visible = true
-		var left: int = board.wildcard_charges_remaining()
-		var noun: String = "candy" if left == 1 else "candies"
-		wildcard_candy_button.text = "Place %d %s" % [left, noun]
-		wildcard_candy_button.disabled = false
+func _press_item(row: Dictionary) -> void:
+	if not _can_use_item(row):
 		return
-	if count > 0 and not round_over:
-		wildcard_candy_button.visible = true
-		wildcard_candy_button.text = "Wildcard Candy (%d)" % count
-		wildcard_candy_button.disabled = false
-	else:
-		wildcard_candy_button.visible = false
+	row.press.call()
+	_refresh_item_buttons()
 
 
-func _on_cherry_pick_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_cherry_pick()
-	_refresh_cherry_pick_button()
-
-
-func _on_super_cherry_pick_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_super_cherry_pick()
-	_refresh_super_cherry_pick_button()
-	_refresh_cherry_pick_button()
-
-
-func _on_barrel_roll_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_barrel_roll()
-	_refresh_barrel_roll_button()
+# Every item button and the Consumables list, from the current state. Cheap enough
+# to call after any change; never refresh a single button by hand.
+func _refresh_item_buttons() -> void:
+	for row in _item_rows:
+		var count: int = _item_count(row)
+		var armed: bool = row.has("armed") and row.armed.call()
+		var button: Button = row.button
+		button.visible = not round_over and (count > 0 or armed)
+		button.disabled = armed and not row.get("armed_on", false)
+		var text: Variant = row.armed_text if armed else row.label
+		if text is Callable:
+			button.text = text.call(count)
+		else:
+			button.text = text % count if "%d" in text else text
+	_shown_bank = [board.get_free_moves_armed(), board.is_free_swap_queued()]
+	_refresh_left_items_label()
 
 
 # Chromatic Bomb: opens a color-picker overlay. The board is set busy via
 # board.use_chromatic_bomb() once the player picks; cancelling closes the
 # picker without consuming the item.
-func _on_chromatic_bomb_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("chromatic_bomb") <= 0:
-		return
-	if board.busy:
-		return
+func _use_chromatic_bomb() -> void:
 	ShapeColorPicker.show_modal(self,
 		func(color: int) -> void:
 			board.use_chromatic_bomb(color))
 
 
-# Wildcard Candy: arms the next 3 board clicks to convert tiles to wildcards.
-# Toggle off (refund) only while no placements have been made; once the player
-# clicks the first tile, the item is consumed by Board (see Board.arm_wildcard
-# _candy / _handle_wildcard_candy_click for the consume-on-first-placement
-# rule). Per-placement HUD refresh comes through `wildcard_candy_placement`.
-func _on_wildcard_candy_button_pressed() -> void:
-	if round_over:
-		return
-	if board.busy:
-		return
-	if not board.is_wildcard_candy_armed():
-		if RunData.count_consumable("wildcard_candy") <= 0:
-			return
-		board.arm_wildcard_candy()
-	else:
-		# Toggle attempt — Board honors only if no placements have been made.
-		board.arm_wildcard_candy()
-	_refresh_wildcard_candy_button()
-
-
 # Each successful wildcard placement fires this with the charges left. The
 # button label shows the countdown so the player knows how many tiles remain.
 func _on_wildcard_candy_placement(_charges_left: int) -> void:
-	_refresh_wildcard_candy_button()
+	_refresh_item_buttons()
 	_save_mid_round()
-
-
-# Re-shuffle: randomizes every non-special tile's color. Consumed immediately
-# on press (no targeting step).
-func _on_reshuffle_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("reshuffle") <= 0:
-		return
-	if board.busy:
-		return
-	board.use_reshuffle()
 
 
 # Joker Polish: opens a modal listing every owned non-excluded joker. Picking
 # one sets RunData.polished_joker_id for the rest of the round. Cancelling
 # (click-outside) does NOT consume the item. If no jokers are polishable
 # (all excluded or none owned), shows a hint and skips.
-func _on_joker_polish_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("joker_polish") <= 0:
-		return
-	if board.busy:
-		return
+func _use_joker_polish() -> void:
 	if RunData.polished_joker_id != "":
 		hint_label.text = "A joker is already polished this round"
 		return
@@ -1135,70 +1196,16 @@ func _on_joker_polish_pressed() -> void:
 		func(joker_id: String) -> void:
 			if RunData.consume("joker_polish"):
 				RunData.polished_joker_id = joker_id
+				board.place_starting_supers([joker_id])   # an Early joker's round start is over (#157)
 				var jname: String = Jokers.by_id(joker_id).get("name", joker_id)
 				hint_label.text = "%s polished — effect doubled this round" % jname
-				_refresh_joker_polish_button()
-				_refresh_left_items_label()
+				_refresh_item_buttons()
 				_save_mid_round(),
-		func() -> void:
-			hint_label.text = "No polishable jokers owned" if RunData.joker_slots.is_empty() else "")
+		func() -> void:   # no list at all, or the list closed without a pick
+			hint_label.text = "" if RunData.joker_slots.any(RunData.can_polish) else "No polishable jokers owned")
 
 
-func _refresh_chromatic_bomb_button() -> void:
-	var count: int = RunData.count_consumable("chromatic_bomb")
-	if count > 0 and not round_over:
-		chromatic_bomb_button.visible = true
-		chromatic_bomb_button.disabled = false
-		chromatic_bomb_button.text = "Chromatic Bomb (%d)" % count
-	else:
-		chromatic_bomb_button.visible = false
-
-
-func _refresh_reshuffle_button() -> void:
-	var count: int = RunData.count_consumable("reshuffle")
-	if count > 0 and not round_over:
-		reshuffle_button.visible = true
-		reshuffle_button.disabled = false
-		reshuffle_button.text = "Re-shuffle (%d)" % count
-	else:
-		reshuffle_button.visible = false
-
-
-func _refresh_joker_polish_button() -> void:
-	var count: int = RunData.count_consumable("joker_polish")
-	if count > 0 and not round_over:
-		joker_polish_button.visible = true
-		# Disable the button once a joker is polished this round, since only
-		# one polish is active at a time.
-		joker_polish_button.disabled = RunData.polished_joker_id != ""
-		if RunData.polished_joker_id != "":
-			joker_polish_button.text = "Polish: active (×%d left)" % count
-		else:
-			joker_polish_button.text = "Joker Polish (%d)" % count
-	else:
-		joker_polish_button.visible = false
-
-
-# --- Austin content-pack consumable buttons -----------------------------------
-# All follow the same shape: refresh tracks (count > 0 OR armed flag); handler
-# consumes inventory + arms/applies effect; Board hook (where needed) revokes
-# the armed state on a click or matchless-swap event.
-
-func _refresh_mystery_box_button() -> void:
-	var n: int = RunData.count_consumable("mystery_box")
-	if n > 0 and not round_over:
-		mystery_box_button.visible = true
-		mystery_box_button.text = "Mystery Box (%d)" % n
-		mystery_box_button.disabled = false
-	else:
-		mystery_box_button.visible = false
-
-
-func _on_mystery_box_button_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("mystery_box") <= 0:
-		return
+func _use_mystery_box() -> void:
 	# Roll a random reward from the uncommon pool by default; 5% chance to roll
 	# from the rare pool instead. Vouchers and shape-tilt items are excluded
 	# (vouchers aren't items; tilt/shape multipliers feel underwhelming as a
@@ -1212,7 +1219,7 @@ func _on_mystery_box_button_pressed() -> void:
 		if eff == "spawn_tilt" or eff == "shape_multiplier":
 			continue
 		# Mystery Box can't yield another Mystery Box — would deadlock the joke.
-		if it.get("id", "") == "mystery_box":
+		if it.get("id", "") == "mystery_box" or not RunData.can_use_item(it):
 			continue
 		pool.append(it)
 	if pool.is_empty():
@@ -1221,64 +1228,22 @@ func _on_mystery_box_button_pressed() -> void:
 	var reward: Dictionary = pool[randi() % pool.size()]
 	RunData.consume("mystery_box")
 	RunData.apply_purchase(reward)
+	_refresh_ui(board.score)   # the reward may be an item, swaps or gold
 	hint_label.text = "Mystery Box → %s!" % reward.get("name", "?")
 	_on_consumable_used()
 
 
-func _refresh_detonator_button() -> void:
-	if board.is_detonator_armed():
-		detonator_button.visible = true
-		detonator_button.text = "Detonator: click target"
-		detonator_button.disabled = false
-		return
-	var n: int = RunData.count_consumable("detonator")
-	if n > 0 and not round_over:
-		detonator_button.visible = true
-		detonator_button.text = "Detonator (%d)" % n
-		detonator_button.disabled = false
-	else:
-		detonator_button.visible = false
-
-
-func _on_detonator_button_pressed() -> void:
-	if round_over:
-		return
-	board.arm_detonator()
-	_refresh_detonator_button()
-
-
-func _refresh_color_convert_button() -> void:
-	if board.is_color_convert_armed():
-		color_convert_button.visible = true
-		color_convert_button.text = "Color Convert: click a tile"
-		color_convert_button.disabled = false
-		return
-	var n: int = RunData.count_consumable("color_convert")
-	if n > 0 and not round_over:
-		color_convert_button.visible = true
-		color_convert_button.text = "Color Convert (%d)" % n
-		color_convert_button.disabled = false
-	else:
-		color_convert_button.visible = false
-
-
-func _on_color_convert_button_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("color_convert") <= 0:
-		return
-	if board.busy:
-		return
+func _use_color_convert() -> void:
 	# Pick the TO color first, then click the tile to convert.
 	ShapeColorPicker.show_modal(self,
 		func(to_color: int) -> void:
 			board.arm_color_convert(to_color)
-			_refresh_color_convert_button(),
+			_refresh_item_buttons(),
 		Callable(), "Convert TO color")
 
 
 func _refresh_skip_token_button() -> void:
-	if round_over \
+	if round_over or _holding() \
 			or not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN) \
 			or RunData.is_boss_round() \
 			or RunData.skip_tokens_used_this_ante >= 1:
@@ -1289,7 +1254,7 @@ func _refresh_skip_token_button() -> void:
 
 
 func _on_skip_token_pressed() -> void:
-	if round_over:
+	if round_over or _holding():   # skipping would waste the token and the gold
 		return
 	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SKIP_TOKEN):
 		return
@@ -1308,180 +1273,43 @@ func _on_skip_token_pressed() -> void:
 	_end_round(true)
 
 
-# All consumable-used signals share identical post-use logic: refresh every
-# consumable button, refresh the items label, then save or end the round.
+# After any item is used: refresh the buttons and the list, then save or end the round.
 func _on_consumable_used() -> void:
-	_refresh_cherry_pick_button()
-	_refresh_super_cherry_pick_button()
-	_refresh_barrel_roll_button()
-	_refresh_chromatic_bomb_button()
-	_refresh_reshuffle_button()
-	_refresh_wildcard_candy_button()
-	_refresh_mystery_box_button()
-	_refresh_detonator_button()
-	_refresh_color_convert_button()
-	_refresh_joker_polish_button()
+	_refresh_item_buttons()
 	_refresh_skip_token_button()
-	_refresh_tommy_consumable_buttons()
-	_refresh_left_items_label()
 	if round_over:
 		return
-	if pending_win:
+	if pending_win and (RunData.moves_remaining <= 0 or not _holding()):
 		_end_round(true)
 	else:
+		_refresh_end_round_button()
 		_save_mid_round()
 
 
-func _on_cherry_pick_used() -> void:
-	_on_consumable_used()
-
-
-func _on_super_cherry_pick_used() -> void:
-	_on_consumable_used()
-
-
-func _on_barrel_roll_used() -> void:
-	_on_consumable_used()
-
-
-# --- Tommy's items pack — May 14 2026 -----------------------------------------
-
-# Single call refreshes all Tommy consumable buttons. Called from _refresh_ui,
-# _end_round, and _on_consumable_used.
-func _refresh_tommy_consumable_buttons() -> void:
-	_refresh_sugar_rush_button()
-	_refresh_sticky_candy_button()
-	_refresh_swap_anywhere_button()
-	_refresh_sugar_crusher_button()
-	_refresh_joker_wax_button()
-	_refresh_gravity_wedge_button()
-	_refresh_seed_packet_buttons()
-
-
-func _refresh_seed_packet_buttons() -> void:
-	for r in seed_packet_buttons:
-		_refresh_armed_consumable_button(
-			seed_packet_buttons[r], "seed_packet_" + r, "Seed Packet (%s)" % r, board.is_seed_packet_armed.bind(r))
-
-
-func _on_seed_packet_pressed(rarity: String) -> void:
-	if round_over:
-		return
+func _use_seed_packet(rarity: String) -> void:
 	board.arm_seed_packet(rarity)
 	hint_label.text = "Seed Packet armed: click an empty cell (no seed, no jelly) to plant a %s seed" % rarity
-	_refresh_seed_packet_buttons()
 
 
-func _refresh_sugar_rush_button() -> void:
-	# Visible + enabled when there's an unused Sugar Rush in inventory and no
-	# charges are currently active. Hidden when charges > 0 (LeftItemsLabel
-	# already shows "Sugar Rush ×N" status) or when there's nothing to activate.
-	# Pre-fix: this button was a disabled info-badge (charges count); post-#65
-	# the button was hidden entirely, which removed the activation path. Now
-	# it's a real USE button consistent with Cherry Pick / Barrel Roll / etc.
-	var inv_count: int = RunData.count_consumable("sugar_rush")
-	if inv_count > 0 and RunData.sugar_rush_charges == 0 and not round_over:
-		sugar_rush_button.visible = true
-		sugar_rush_button.disabled = false
-		var label: String = "Use Sugar Rush"
-		if inv_count > 1:
-			label = "Use Sugar Rush (×%d)" % inv_count
-		sugar_rush_button.text = label
-	else:
-		sugar_rush_button.visible = false
-
-
-func _on_sugar_rush_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("sugar_rush") <= 0:
-		return
-	if RunData.sugar_rush_charges > 0:
-		return  # already active; let the existing charges finish first
+func _use_sugar_rush() -> void:
 	RunData.consumables.erase("sugar_rush")
 	RunData.sugar_rush_charges += 3
 	_on_consumable_used()
 
 
-func _refresh_sticky_candy_button() -> void:
-	if RunData.sticky_candy_armed:
-		sticky_candy_button.visible = true
-		sticky_candy_button.text = "Sticky: ARMED"
-		sticky_candy_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("sticky_candy")
-	if n > 0 and not round_over:
-		sticky_candy_button.visible = true
-		sticky_candy_button.text = "Sticky Candy (%d)" % n
-		sticky_candy_button.disabled = false
-	else:
-		sticky_candy_button.visible = false
-
-
-func _on_sticky_candy_pressed() -> void:
-	if round_over or RunData.sticky_candy_armed:
-		return
-	if RunData.count_consumable("sticky_candy") <= 0:
-		return
+func _use_sticky_candy() -> void:
 	if board.arm_sticky_candy():
 		hint_label.text = "Sticky Candy armed — next swap forgiven regardless of match"
-		_refresh_tommy_consumable_buttons()
 		_save_mid_round()
 
 
 func _on_sticky_candy_used() -> void:
-	_refresh_tommy_consumable_buttons()
-	_refresh_left_items_label()
+	_refresh_item_buttons()
 	if not round_over:
 		_save_mid_round()
 
 
-func _refresh_swap_anywhere_button() -> void:
-	_refresh_armed_consumable_button(
-		swap_anywhere_button, "swap_anywhere", "Swap Anywhere", board.is_swap_anywhere_armed)
-
-
-func _on_swap_anywhere_pressed() -> void:
-	if round_over:
-		return
-	board.arm_swap_anywhere()
-	_refresh_swap_anywhere_button()
-
-
-func _refresh_sugar_crusher_button() -> void:
-	_refresh_armed_consumable_button(
-		sugar_crusher_button, "sugar_crusher", "Sugar Crusher", board.is_sugar_crusher_armed)
-
-
-func _on_sugar_crusher_pressed() -> void:
-	if round_over:
-		return
-	board.arm_sugar_crusher()
-	_refresh_sugar_crusher_button()
-
-
-func _refresh_joker_wax_button() -> void:
-	if board.is_joker_wax_armed():
-		joker_wax_button.visible = true
-		joker_wax_button.text = "Wax: armed"
-		joker_wax_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("joker_wax")
-	if n > 0 and not round_over:
-		joker_wax_button.visible = true
-		joker_wax_button.text = "Joker Wax (%d)" % n
-		joker_wax_button.disabled = false
-	else:
-		joker_wax_button.visible = false
-
-
-func _on_joker_wax_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("joker_wax") <= 0:
-		return
-	if board.busy:
-		return
+func _use_joker_wax() -> void:
 	if RunData.wax_joker_id != "":
 		hint_label.text = "Joker Wax already armed for this match"
 		return
@@ -1493,77 +1321,27 @@ func _on_joker_wax_pressed() -> void:
 	if on_match_jokers.is_empty():
 		hint_label.text = "No on-match jokers owned to wax"
 		return
-	# Reuse JokerPicker's show_modal flow but feed on_match jokers only.
-	# JokerPicker filters by can_polish; we need a different filter, so build
-	# our own inline modal using the same CanvasLayer approach.
 	_show_joker_wax_picker(on_match_jokers)
 
 
 func _show_joker_wax_picker(jokers: Array) -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	add_child(layer)
-	var catcher := Control.new()
-	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(catcher)
-	var panel_w: float = 520.0
-	var row_h: float = 48.0
-	var header_h: float = 36.0
-	var panel_h: float = header_h + 12.0 + (row_h + 6.0) * jokers.size()
-	var panel := Panel.new()
-	panel.size = Vector2(panel_w, panel_h)
-	panel.position = Vector2((1280 - panel_w) * 0.5, (800 - panel_h) * 0.5)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(panel)
-	var title := Label.new()
-	title.text = "Wax a joker (doubles next match)"
-	title.add_theme_font_size_override("font_size", 16)
-	title.position = Vector2(12, 8)
-	panel.add_child(title)
-	for i in range(jokers.size()):
-		var jid: String = jokers[i]
-		var btn := Button.new()
-		btn.size = Vector2(panel_w - 24, row_h)
-		btn.position = Vector2(12, header_h + i * (row_h + 6.0))
-		btn.text = Jokers.by_id(jid).get("name", jid)
-		btn.add_theme_font_size_override("font_size", 15)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var picked_id: String = jid
-		btn.pressed.connect(func() -> void:
-			layer.queue_free()
-			if board.arm_joker_wax(picked_id):
-				var jname: String = Jokers.by_id(picked_id).get("name", picked_id)
+	JokerPicker.show_list(self, "Wax a joker (doubles next match)", jokers,
+		func(jid: String) -> void:
+			if board.arm_joker_wax(jid):
+				var jname: String = Jokers.by_id(jid).get("name", jid)
 				hint_label.text = "%s waxed — effect doubles for the next match" % jname
-				_refresh_tommy_consumable_buttons()
-				_refresh_left_items_label()
+				_refresh_item_buttons()
 				_save_mid_round())
-		panel.add_child(btn)
-	catcher.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			layer.queue_free())
 
 
-func _refresh_gravity_wedge_button() -> void:
-	if RunData.gravity_wedge_armed:
-		gravity_wedge_button.visible = true
-		gravity_wedge_button.text = "Gravity Wedge: ARMED"
-		gravity_wedge_button.disabled = true
-		return
-	var n: int = RunData.count_consumable("gravity_wedge")
-	if n > 0 and not round_over:
-		gravity_wedge_button.visible = true
-		gravity_wedge_button.text = "Gravity Wedge (%d)" % n
-		gravity_wedge_button.disabled = false
+func _use_super_converter() -> void:
+	if board.arm_super_converter():
+		hint_label.text = "Click a plain candy: it becomes a %s super candy." % Jokers.by_id(RunData.super_maker()).name
 	else:
-		gravity_wedge_button.visible = false
+		hint_label.text = "" if RunData.super_maker() != "" else "Super Converter needs a joker that makes super candies."
 
 
-func _on_gravity_wedge_pressed() -> void:
-	if round_over:
-		return
-	if RunData.count_consumable("gravity_wedge") <= 0:
-		return
+func _use_gravity_wedge() -> void:
 	if board.arm_gravity_wedge():
 		hint_label.text = "Gravity Wedge armed — next cascade gravity flipped"
 		_on_consumable_used()
@@ -1576,10 +1354,10 @@ func _player_has_joker_id(id: String) -> bool:
 
 # --- Win condition consumption ----------------------------------------------
 
-# Called at fresh round entry. Reads RunData.pending_win_condition (set by
-# RoundIntro or DebugMenu) and applies it via apply_win_condition(). Clears
-# pending afterward. For boss rounds, the condition is set by
-# _apply_boss_modifiers() so we only act on non-boss rounds here.
+# Called at fresh round entry. A boss round rolls its own condition here (and
+# _apply_boss_modifiers() may override it). Any other round applies and clears
+# RunData.pending_win_condition (RoundIntro or DebugMenu); only the challenge
+# round has a RoundIntro (#342), so empty means Score.
 func _consume_pending_win_condition() -> void:
 	# Debug-picked condition is sticky across Restart Round (#173).
 	var forced: String = RunData.debug_win_override()
@@ -1595,7 +1373,7 @@ func _consume_pending_win_condition() -> void:
 		# overrides for Minefield / Jelly / Spreading CC. Without this, last round's
 		# win_condition_type + progress carries into the boss round (instant win).
 		# Win conditions pack — May 14 2026: include the new alts, but exclude
-		# Rainbow when a Blackout-type boss is active (same rule as roll_alt_offer).
+		# Rainbow when a Blackout-type boss is active (same rule as eligible_alt_pool).
 		# Post-PR: Cascade Score added as the friendlier always-available alt;
 		# Wave Score gated to ante 4+ to keep boss rounds achievable early.
 		# Pool = Score + the shared eligible alt pool (RunData.eligible_alt_pool
@@ -1625,7 +1403,7 @@ func _consume_pending_win_condition() -> void:
 	var color: int = RunData.pending_win_condition_color
 	RunData.pending_win_condition = ""
 	RunData.pending_win_condition_color = -1
-	# Empty pending = old save or direct scene jump; default to Score.
+	# Empty pending = a round without a RoundIntro, or a direct scene jump.
 	RunData.apply_win_condition(pending if pending != "" else RunData.WIN_SCORE, color)
 	# After apply_win_condition (it wipes win_state): start the optional challenge (#317).
 	RunData.consume_pending_challenge()
@@ -1647,14 +1425,14 @@ func _apply_boss_modifiers() -> void:
 			# Pre-EA tuning (May 17 feedback): lowered base 3 → 2. Tommy ran out
 			# of swaps at 1/3 on ante 1; the boss is too punishing with the per-
 			# ante slope of 2 starting from 3. Now ante 1 = 2 / ante 2 = 4 / 3+ = 6.
-			RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 2 + (ante - 1) * 2)
+			RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS,
+				RunData.boss_objective(RunData.current_boss_id)["target"])
 			RunData.set_win_progress(RunData.WIN_DEFUSE_BOMBS, 0)
 			# Initial bombs scale with ante: max(1, ante). 1 at ante 1, 2 at ante 2,
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
 			# choke at start. Was a flat 3 — overwhelming at ante 1.
 			var initial_bombs: int = clamp(ante, 1, 3)
-			for _i in range(initial_bombs):
-				board.spawn_bomb()
+			board.spawn_bombs(initial_bombs)
 		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
 			# runs later in _ready and reads win_condition_type, so the initial
@@ -1674,14 +1452,13 @@ func _apply_boss_modifiers() -> void:
 		Bosses.BOSS_JELLY:
 			# Force the jelly win condition with multi-layer cells. spawn_jelly_tiles
 			# runs later in _ready and adapts its layer count based on this boss id.
-			# Target = cells * layers so the win bar still counts each peeled layer.
+			# The target counts layers (RunData.boss_objective).
 			# Layers ramp by ante (2 at ante 1, 3 at ante 2+) so the boss isn't
 			# crushing in the first run.
 			var ante: int = RunData.get_ante()
-			var cells: int = 5 + (ante - 1)
-			var layers_per_cell: int = RunData.jelly_boss_layers_for_ante(ante)
 			RunData.apply_win_condition(RunData.WIN_JELLY)
-			RunData.set_win_target(RunData.WIN_JELLY, cells * layers_per_cell)
+			RunData.set_win_target(RunData.WIN_JELLY,
+				RunData.boss_objective(RunData.current_boss_id)["target"])
 		Bosses.BOSS_WAVE:
 			# Board reads current_boss_id during cascade and suppresses in-cascade
 			# refills, then refills once per cleared threshold. Set the starting
@@ -1704,10 +1481,14 @@ func _show_boss_banner() -> void:
 	if RunData.blackout_color >= 0:
 		var icon: String = GameUI.shape_icon_bbcode(RunData.blackout_color, 18)
 		color_note = "\n%s cannot be matched this round." % icon
-	boss_banner_label.text = "[center][color=#ff6655][!] BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
+	boss_banner_label.text = AeroTheme.tint("[center][color=accent_red][!] BOSS[/color]  [b]%s[/b]\n%s%s[/center]" % [
 		boss.get("name", ""), boss.get("description", ""), color_note,
-	]
+	])
 	boss_banner.show()
+	# As tall as its text: the longer boss descriptions used to be cut off.
+	var text_h: float = maxf(boss_banner_label.get_content_height(), 60.0)
+	boss_banner_label.size.y = text_h
+	boss_banner.size.y = text_h + 28.0
 	# Auto-dismiss (#322): besides the first swap, it now hides on a timer; it used to hang over
 	# the board. The token stops an old timer hiding a newer banner.
 	_boss_banner_token += 1
@@ -1730,9 +1511,9 @@ func _on_super_candy_hovered(tile: Tile, tile_global_position: Vector2) -> void:
 		var j: Dictionary = Jokers.by_id(id)
 		var name: String = str(j.get("name", id))
 		var desc: String = str(j.get("description", ""))
-		lines.append("[color=#ffe499]%s[/color] — %s" % [name, desc])
+		lines.append(AeroTheme.tint("[color=gold_text]%s[/color] — %s" % [name, desc]))
 	if lines.is_empty():
-		sc_tooltip_desc.text = "[i]No effects assigned.[/i]"
+		sc_tooltip_desc.text = "Matches any color. It has no power: you owned no joker for this shape when it was made."
 	else:
 		sc_tooltip_desc.text = "\n\n".join(lines)
 	_resize_super_candy_tooltip()
@@ -1803,11 +1584,11 @@ func _build_gravity_arrow_label() -> void:
 	_gravity_arrow_label.anchor_right = 0.0
 	_gravity_arrow_label.anchor_bottom = 0.0
 	_gravity_arrow_label.offset_left = 352.0
-	_gravity_arrow_label.offset_top = 84.0
+	_gravity_arrow_label.offset_top = 70.0
 	_gravity_arrow_label.offset_right = 928.0
-	_gravity_arrow_label.offset_bottom = 110.0
+	_gravity_arrow_label.offset_bottom = 96.0
 	_gravity_arrow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gravity_arrow_label.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45, 1))
+	_gravity_arrow_label.theme_type_variation = "HudValue"
 	_gravity_arrow_label.add_theme_font_size_override("font_size", 18)
 	_gravity_arrow_label.text = ""
 	_gravity_arrow_label.visible = false

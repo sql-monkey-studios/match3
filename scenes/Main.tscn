@@ -6,6 +6,16 @@
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
 
+; Dark well behind the board. z -2: the board's own underlays are at -1.
+[node name="BoardWell" type="Panel" parent="."]
+theme_type_variation = &"WellPanel"
+z_index = -2
+offset_left = 342.0
+offset_top = 102.0
+offset_right = 938.0
+offset_bottom = 698.0
+mouse_filter = 2
+
 [node name="Board" parent="." instance=ExtResource("2_board")]
 position = Vector2(352, 112)
 
@@ -13,37 +23,71 @@ position = Vector2(352, 112)
 
 ; --- Left panel: Round, Score, Moves ---
 
+; Glass panels behind the HUD columns (#367)
+[node name="GoalPanel" type="Panel" parent="UI"]
+theme_type_variation = &"HudPanel"
+offset_left = 8.0
+offset_top = 14.0
+offset_right = 336.0
+offset_bottom = 180.0
+mouse_filter = 2
+
+[node name="ItemsPanel" type="Panel" parent="UI"]
+theme_type_variation = &"HudPanel"
+offset_left = 8.0
+offset_top = 186.0
+offset_right = 336.0
+offset_bottom = 398.0
+mouse_filter = 2
+
+[node name="StatsPanel" type="Panel" parent="UI"]
+theme_type_variation = &"HudPanel"
+offset_left = 942.0
+offset_top = 14.0
+offset_right = 1274.0
+offset_bottom = 372.0
+mouse_filter = 2
+
+[node name="JokersPanel" type="Panel" parent="UI"]
+theme_type_variation = &"HudPanel"
+offset_left = 942.0
+offset_top = 377.0
+offset_right = 1274.0
+offset_bottom = 532.0
+mouse_filter = 2
+
 [node name="RoundLabel" type="Label" parent="UI"]
+theme_type_variation = &"HudValue"
 offset_left = 24.0
 offset_top = 24.0
 offset_right = 340.0
 offset_bottom = 64.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.85, 0.55, 1)
 theme_override_font_sizes/font_size = 28
 text = "Round 1"
 
 [node name="ScoreLabel" type="Label" parent="UI"]
+theme_type_variation = &"HudValue"
 offset_left = 24.0
 offset_top = 68.0
 offset_right = 340.0
 offset_bottom = 116.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 28
 text = "Score: 0 / 500"
 
 [node name="MovesLabel" type="Label" parent="UI"]
+theme_type_variation = &"HudValue"
 offset_left = 24.0
 offset_top = 116.0
 offset_right = 340.0
 offset_bottom = 160.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.75, 0.9, 0.75, 1)
 theme_override_font_sizes/font_size = 24
-text = "Swaps: 20"
+text = "Swaps: 16"
 
 [node name="ColorProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -55,6 +99,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="CottonCandyProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -66,6 +111,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="JellyProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -77,6 +123,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="BombProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -88,6 +135,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="ChallengeLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GlassText"
 visible = false
 offset_left = 24.0
 offset_top = 152.0
@@ -99,6 +147,7 @@ theme_override_font_sizes/normal_font_size = 16
 text = ""
 
 [node name="WaveProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 152.0
@@ -111,6 +160,7 @@ text = ""
 
 ; Win conditions pack — May 14 2026
 [node name="CascadeChainProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -122,6 +172,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="SuperActivationProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -133,6 +184,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="LongMatchProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -144,6 +196,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="RainbowProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -155,6 +208,7 @@ theme_override_font_sizes/normal_font_size = 16
 text = ""
 
 [node name="WaveScoreProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -166,6 +220,7 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="BigPopProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -176,6 +231,7 @@ bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 28
 
 [node name="CascadeScoreProgressLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
 offset_top = 68.0
@@ -187,20 +243,21 @@ theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="LeftItemsHeaderLabel" type="Label" parent="UI"]
+theme_type_variation = &"HudTitle"
 offset_left = 24.0
-offset_top = 178.0
+offset_top = 192.0
 offset_right = 340.0
-offset_bottom = 202.0
+offset_bottom = 214.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 16
 text = "Consumables"
 
 [node name="LeftItemsLabel" type="RichTextLabel" parent="UI"]
+theme_type_variation = &"GlassText"
 offset_left = 24.0
-offset_top = 206.0
+offset_top = 216.0
 offset_right = 340.0
-offset_bottom = 396.0
+offset_bottom = 392.0
 mouse_filter = 0
 bbcode_enabled = true
 hint_underlined = false
@@ -210,40 +267,41 @@ text = "(none yet)"
 ; --- Right panel: Gold, Items, Jokers, Score Burst ---
 
 [node name="GoldLabel" type="Label" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"HudGold"
+offset_left = 958.0
 offset_top = 24.0
-offset_right = 1256.0
+offset_right = 1258.0
 offset_bottom = 64.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.80, 0.20, 1)
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 2
-text = "Gold: 0"
+text = "0"
 
 [node name="EffectsHeaderLabel" type="Label" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"HudTitle"
+offset_left = 958.0
 offset_top = 70.0
-offset_right = 1256.0
+offset_right = 1262.0
 offset_bottom = 94.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 16
 text = "Match Stats"
 
 [node name="ChipsFormulaLabel" type="Label" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"GlassLabel"
+offset_left = 958.0
 offset_top = 96.0
-offset_right = 1256.0
+offset_right = 1262.0
 offset_bottom = 118.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.90, 0.75, 1)
 theme_override_font_sizes/font_size = 13
 text = ""
 
 [node name="ItemsLabel" type="RichTextLabel" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"GlassText"
+offset_left = 958.0
 offset_top = 122.0
-offset_right = 1256.0
+offset_right = 1262.0
 offset_bottom = 372.0
 mouse_filter = 0
 bbcode_enabled = true
@@ -253,20 +311,20 @@ text = "Items:
 (none yet)"
 
 [node name="JokersHeader" type="Label" parent="UI"]
-offset_left = 940.0
-offset_top = 380.0
-offset_right = 1256.0
-offset_bottom = 404.0
+theme_type_variation = &"HudTitle"
+offset_left = 958.0
+offset_top = 383.0
+offset_right = 1262.0
+offset_bottom = 405.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 16
 text = "Jokers (0/5)"
 
 [node name="JokerSlots" type="Control" parent="UI"]
 mouse_filter = 2
-offset_left = 940.0
+offset_left = 950.0
 offset_top = 408.0
-offset_right = 1256.0
+offset_right = 1266.0
 offset_bottom = 524.0
 
 [node name="Slot1" type="Panel" parent="UI/JokerSlots"]
@@ -276,12 +334,12 @@ offset_right = 60.0
 offset_bottom = 110.0
 
 [node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot1"]
+theme_type_variation = &"GlassLabel"
 offset_left = 2.0
 offset_top = 4.0
 offset_right = 58.0
 offset_bottom = 68.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -289,12 +347,12 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot1"]
+theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
 offset_right = 58.0
 offset_bottom = 104.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 9
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -308,12 +366,12 @@ offset_right = 124.0
 offset_bottom = 110.0
 
 [node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot2"]
+theme_type_variation = &"GlassLabel"
 offset_left = 2.0
 offset_top = 4.0
 offset_right = 58.0
 offset_bottom = 68.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -321,12 +379,12 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot2"]
+theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
 offset_right = 58.0
 offset_bottom = 104.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 9
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -340,12 +398,12 @@ offset_right = 188.0
 offset_bottom = 110.0
 
 [node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot3"]
+theme_type_variation = &"GlassLabel"
 offset_left = 2.0
 offset_top = 4.0
 offset_right = 58.0
 offset_bottom = 68.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -353,12 +411,12 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot3"]
+theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
 offset_right = 58.0
 offset_bottom = 104.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 9
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -372,12 +430,12 @@ offset_right = 252.0
 offset_bottom = 110.0
 
 [node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot4"]
+theme_type_variation = &"GlassLabel"
 offset_left = 2.0
 offset_top = 4.0
 offset_right = 58.0
 offset_bottom = 68.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -385,12 +443,12 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot4"]
+theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
 offset_right = 58.0
 offset_bottom = 104.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 9
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -404,12 +462,12 @@ offset_right = 316.0
 offset_bottom = 110.0
 
 [node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot5"]
+theme_type_variation = &"GlassLabel"
 offset_left = 2.0
 offset_top = 4.0
 offset_right = 58.0
 offset_bottom = 68.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 11
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -417,12 +475,12 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot5"]
+theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
 offset_right = 58.0
 offset_bottom = 104.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 9
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -437,172 +495,51 @@ offset_bottom = 800.0
 theme_override_constants/separation = 4
 mouse_filter = 2
 
-[node name="ScoreBurstButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Use Score Burst"
-
-[node name="FreeLookaheadButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Use Banked Swap"
-
-[node name="CherryPickButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Cherry Pick"
-
-[node name="SuperCherryPickButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Super Cherry Pick"
-
-[node name="BarrelRollButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Barrel Roll"
-
-[node name="ChromaticBombButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Chromatic Bomb"
-
-[node name="ReshuffleButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Re-shuffle"
-
 [node name="JokerPolishButton" type="Button" parent="UI"]
+theme_type_variation = &"HudButton"
 visible = false
-offset_left = 312.0
-offset_top = 692.0
-offset_right = 592.0
-offset_bottom = 732.0
+offset_left = 352.0
+offset_top = 704.0
+offset_right = 632.0
+offset_bottom = 744.0
 theme_override_font_sizes/font_size = 16
 text = "Joker Polish"
 
 [node name="SkipTokenButton" type="Button" parent="UI"]
+theme_type_variation = &"HudButton"
 visible = false
-offset_left = 312.0
-offset_top = 738.0
-offset_right = 592.0
-offset_bottom = 778.0
-theme_override_colors/font_color = Color(0.85, 0.75, 0.55, 1)
+offset_left = 648.0
+offset_top = 704.0
+offset_right = 928.0
+offset_bottom = 744.0
 theme_override_font_sizes/font_size = 16
 text = "Skip Round"
 
-[node name="WildcardCandyButton" type="Button" parent="UI/ConsumableButtons"]
+[node name="EndRoundButton" type="Button" parent="UI"]
+theme_type_variation = &"PrimaryButton"
 visible = false
-custom_minimum_size = Vector2(0, 40)
+offset_left = 648.0
+offset_top = 702.0
+offset_right = 928.0
+offset_bottom = 748.0
 theme_override_font_sizes/font_size = 16
-text = "Wildcard Candy"
-
-[node name="MysteryBoxButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Mystery Box"
-
-[node name="DetonatorButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Detonator"
-
-[node name="ColorConvertButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Color Convert"
-
-[node name="TileFreezeButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Tile Freeze"
-
-[node name="ForesightButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Foresight"
-
-[node name="SugarRushButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Sugar Rush"
-
-[node name="StickyCandyButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Sticky Candy"
-
-[node name="SwapAnywhereButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Swap Anywhere"
-
-[node name="SugarCrusherButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Sugar Crusher"
-
-[node name="JokerWaxButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Joker Wax"
-
-[node name="GravityWedgeButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Gravity Wedge"
-
-[node name="SeedPacketCommonButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Seed Packet (common)"
-
-[node name="SeedPacketUncommonButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Seed Packet (uncommon)"
-
-[node name="SeedPacketRareButton" type="Button" parent="UI/ConsumableButtons"]
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_override_font_sizes/font_size = 16
-text = "Seed Packet (rare)"
+text = "End round"
 
 [node name="QuitButton" type="Button" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"HudButton"
+offset_left = 950.0
 offset_top = 694.0
-offset_right = 1256.0
+offset_right = 1266.0
 offset_bottom = 736.0
-theme_override_colors/font_color = Color(0.70, 0.60, 0.60, 1)
 theme_override_font_sizes/font_size = 16
 text = "Save & Quit to Menu"
 
 [node name="DebugMenuButton" type="Button" parent="UI"]
-offset_left = 940.0
+theme_type_variation = &"HudButton"
+offset_left = 950.0
 offset_top = 740.0
-offset_right = 1256.0
+offset_right = 1266.0
 offset_bottom = 782.0
-theme_override_colors/font_color = Color(0.55, 0.80, 0.65, 1)
 theme_override_font_sizes/font_size = 16
 text = "Debug Menu"
 
@@ -610,12 +547,12 @@ text = "Debug Menu"
 ; --- Bottom hint ---
 
 [node name="HintLabel" type="Label" parent="UI"]
+theme_type_variation = &"GlassLabel"
 offset_left = 352.0
-offset_top = 712.0
+offset_top = 750.0
 offset_right = 928.0
-offset_bottom = 776.0
+offset_bottom = 786.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.65, 0.7, 0.85, 1)
 theme_override_font_sizes/font_size = 18
 horizontal_alignment = 1
 text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
@@ -623,6 +560,7 @@ text = "Click a tile, then click an adjacent tile to swap. Match 3+ to score."
 ; --- Joker tooltip (hover over a filled joker slot) ---
 
 [node name="JokerTooltip" type="Panel" parent="UI"]
+theme_type_variation = &"SheetPanel"
 visible = false
 offset_left = 600.0
 offset_top = 540.0
@@ -630,26 +568,27 @@ offset_right = 920.0
 offset_bottom = 700.0
 
 [node name="TooltipName" type="Label" parent="UI/JokerTooltip"]
+theme_type_variation = &"HudValue"
 offset_left = 12.0
 offset_top = 8.0
 offset_right = 308.0
 offset_bottom = 34.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.85, 0.55, 1)
 theme_override_font_sizes/font_size = 18
 text = ""
 
 [node name="TooltipCategory" type="Label" parent="UI/JokerTooltip"]
+theme_type_variation = &"HudTitle"
 offset_left = 12.0
 offset_top = 34.0
 offset_right = 308.0
 offset_bottom = 54.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.70, 0.75, 0.90, 1)
 theme_override_font_sizes/font_size = 12
 text = ""
 
 [node name="TooltipDesc" type="RichTextLabel" parent="UI/JokerTooltip"]
+theme_type_variation = &"GlassText"
 offset_left = 12.0
 offset_top = 56.0
 offset_right = 308.0
@@ -660,6 +599,7 @@ theme_override_font_sizes/font_size = 13
 text = ""
 
 [node name="SellButton" type="Button" parent="UI/JokerTooltip"]
+theme_type_variation = &"HudButton"
 offset_left = 90.0
 offset_top = 120.0
 offset_right = 230.0
@@ -670,6 +610,7 @@ text = "Sell"
 ; --- Super candy tooltip (hover over a super candy tile) ---
 
 [node name="SuperCandyTooltip" type="Panel" parent="UI"]
+theme_type_variation = &"SheetPanel"
 visible = false
 offset_left = 0.0
 offset_top = 0.0
@@ -678,16 +619,17 @@ offset_bottom = 120.0
 mouse_filter = 2
 
 [node name="TooltipName" type="Label" parent="UI/SuperCandyTooltip"]
+theme_type_variation = &"HudValue"
 offset_left = 10.0
 offset_top = 6.0
 offset_right = 270.0
 offset_bottom = 28.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.95, 0.85, 0.55, 1)
 theme_override_font_sizes/font_size = 15
 text = ""
 
 [node name="TooltipDesc" type="RichTextLabel" parent="UI/SuperCandyTooltip"]
+theme_type_variation = &"GlassText"
 offset_left = 10.0
 offset_top = 30.0
 offset_right = 270.0
@@ -700,6 +642,7 @@ text = ""
 ; --- Boss banner (shown at boss round start, dismissed on first swap) ---
 
 [node name="BossBanner" type="Panel" parent="UI"]
+theme_type_variation = &"SheetPanel"
 visible = false
 offset_left = 400.0
 offset_top = 220.0
@@ -707,6 +650,7 @@ offset_right = 880.0
 offset_bottom = 380.0
 
 [node name="BossBannerLabel" type="RichTextLabel" parent="UI/BossBanner"]
+theme_type_variation = &"GlassText"
 offset_left = 16.0
 offset_top = 12.0
 offset_right = 436.0
@@ -714,20 +658,23 @@ offset_bottom = 148.0
 mouse_filter = 2
 bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+scroll_active = false
 text = ""
 
 [node name="CloseButton" type="Button" parent="UI/BossBanner"]
+theme_type_variation = &"BareButton"
 offset_left = 444.0
 offset_top = 6.0
 offset_right = 472.0
 offset_bottom = 34.0
-theme_override_colors/font_color = Color(0.75, 0.65, 0.65, 1)
 theme_override_font_sizes/font_size = 16
 text = "×"
 
 ; --- Result overlay (centered on board) ---
 
 [node name="ResultOverlay" type="Panel" parent="UI"]
+theme_type_variation = &"SheetPanel"
 visible = false
 offset_left = 440.0
 offset_top = 240.0
@@ -735,6 +682,7 @@ offset_right = 840.0
 offset_bottom = 540.0
 
 [node name="ResultLabel" type="Label" parent="UI/ResultOverlay"]
+theme_type_variation = &"GlassLabel"
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -745,13 +693,13 @@ offset_left = -180.0
 offset_top = -60.0
 offset_right = 180.0
 offset_bottom = 80.0
-theme_override_colors/font_color = Color(0.95, 0.95, 1, 1)
 theme_override_font_sizes/font_size = 22
 horizontal_alignment = 1
 vertical_alignment = 1
 text = ""
 
 [node name="PrimaryButton" type="Button" parent="UI/ResultOverlay"]
+theme_type_variation = &"PrimaryButton"
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5

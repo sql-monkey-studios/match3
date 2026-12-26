@@ -13,9 +13,9 @@ class_name Jokers
 #   category    — "on_match" | "shape_4" | "shape_5" | "shape_intersection"
 #                 | "shape_square" | "passive"
 #   effect      — string dispatch key for Board/RunData hooks. Matches id.
-#   rarity      — "common" | "uncommon" | "rare"
+#   rarity      — "common" | "uncommon" | "rare" | "legendary"
 #   weight      — shop roll frequency, derived from rarity (NOT cost).
-#                 common=100, uncommon=30, rare=10.
+#                 common=100, uncommon=30, rare=10, legendary=3.
 #   is_joker    — always true; lets Shop/UI code distinguish jokers from items.
 #
 # Rarity and cost are intentionally decoupled: a cheap joker can be rare, an
@@ -24,6 +24,7 @@ class_name Jokers
 const WEIGHT_COMMON:   int = 100
 const WEIGHT_UNCOMMON: int = 30
 const WEIGHT_RARE:     int = 10
+const WEIGHT_LEGENDARY: int = 3   # placeholder (#149)
 
 # Memoization. The catalog is immutable static data; we build it once and
 # return the same array (and dicts) on every call. Hot-path joker dispatch
@@ -44,16 +45,21 @@ const POLISH_TEXT: Dictionary = {
 	"color_bomb": "Polished: also destroys every tile of one random other color.",
 	"void": "Polished: removes the 2 least common colors.",
 	"gravity_flip": "Polished: the spin also starts on your next swap.",
+	"early_four": "Polished: puts one more on the board right away.",
+	"early_square": "Polished: puts one more on the board right away.",
+	"early_cross": "Polished: puts one more on the board right away.",
+	"early_five": "Polished: puts one more on the board right away.",
 }
 static var _cached_catalog: Array = []
 
 
 # Names of the jokers Joker Polish can't double and Mirror can't copy, from
 # RunData.POLISH_EXCLUDED (Mirror itself left out), in catalog order.
-static func uncopyable_names() -> String:
+# skip_passives: for Relay, whose note already rules every passive out.
+static func uncopyable_names(skip_passives: bool = false) -> String:
 	var names: Array = []
 	for j in catalog():
-		if j.id != "mirror" and RunData.POLISH_EXCLUDED.has(j.id):
+		if j.id != "mirror" and RunData.POLISH_EXCLUDED.has(j.id) and not (skip_passives and j.category == "passive"):
 			names.append(str(j.name))
 	return ", ".join(names)
 
@@ -69,7 +75,7 @@ static func copy_note(id: String) -> String:
 		"joker_polish":
 			return "Can't polish: %s, Mirror." % uncopyable_names()
 		"relay":
-			return "Can't fire passive jokers or: %s. Joker Polish can't double Relay, and Mirror can't copy it." % uncopyable_names()
+			return "Can't fire passive jokers or: %s. Joker Polish and Mirror don't work on Relay." % uncopyable_names(true)
 	if RunData.POLISH_EXCLUDED.has(id):
 		return "Joker Polish can't double this joker, and Mirror can't copy it."
 	return ""
@@ -98,7 +104,7 @@ static func _build_catalog() -> Array:
 	var list: Array = []
 
 	# --- On every match -----------------------------------------------------
-	list.append(_make("penny",          "Penny",            "Every match earns +1 gold.",
+	list.append(_make("penny",          "Penny",            "Every match earns +1" + CoinGlyph.CHAR + ".",
 			20,  "on_match", "common"))
 	list.append(_make("lucky_refund",   "Lucky Refund",     "10% chance to refund the swap spent on each match.",
 			28,  "on_match", "common"))
@@ -108,20 +114,18 @@ static func _build_catalog() -> Array:
 			38,  "on_match", "common"))
 	list.append(_make("trickle",        "Trickle",          "Every 10 matches restores +1 swap.",
 			38,  "on_match", "uncommon"))
-	list.append(_make("magnet",         "Magnet",           "After every match, converts one random tile to the most common color currently on the board.",
+	list.append(_make("magnet",         "Magnet",           "When your swap makes a match, one candy of another color turns into the board's most common color. Each copy does this; cascades do not set it off.",
 			55,  "on_match", "uncommon"))
 	list.append(_make("high_roller",    "High Roller",      "20% chance to refund the swap spent on each match.",
 			70,  "on_match", "uncommon"))
-	list.append(_make("lone_wolf",      "Lone Wolf",        "Once per wave, adds +0.5x to the wave multiplier, minus 0.1x for each other joker you own (min 0). Solo: +0.5x. At full 5-joker capacity: +0.1x. Shares one capped bonus pool with Dual Match, Score Nuke and Color Hoarder (max +3.0x total).",
+	list.append(_make("lone_wolf",      "Lone Wolf",        "Once per wave, adds +0.5x to the wave multiplier, minus 0.1x for each other joker you own (min 0). Solo: +0.5x. At full 5-joker capacity: +0.1x. Shares one capped bonus pool with Dual Match, Score Nuke, Color Hoarder and Glassblower (max +3.0x total).",
 			45,  "on_match", "uncommon"))
 
 	list.append(_make("portfolio",      "Portfolio",        "Every match earns base points equal to 1/10th of the total sell value of your other owned jokers.",
 			75,  "on_match", "rare"))
-	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 2x the square root of your current gold (rounded down). 100 gold: +20, 400 gold: +40.",
-			100, "on_match", "rare"))
 	list.append(_make("grizzled",       "Grizzled",         "After every match, multiplies the cascade multiplier by (1.0 + sqrt(round) / 8), rounded to the nearest 0.1. Capped at x2.0.",
 			120, "on_match", "rare"))
-	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke and Color Hoarder (max +3.0x total).",
+	list.append(_make("dual_match",     "Dual Match",       "When a single swap creates 2 or more separate match groups simultaneously (not via cascade), adds +1.5x to the wave multiplier and refunds 1 swap. Shares one capped bonus pool with Lone Wolf, Score Nuke, Color Hoarder and Glassblower (max +3.0x total).",
 			120, "on_match", "rare"))
 
 	# --- 4-in-a-row (super candy effects) ----------------------------------
@@ -135,7 +139,7 @@ static func _build_catalog() -> Array:
 			45,  "shape_4", "common"))
 	list.append(_make("move_refund_j",  "Swap Refund",      "When the super candy activates, restores 1 swap.",
 			70,  "shape_4", "uncommon"))
-	list.append(_make("gold_vein",      "Gold Vein",        "When the super candy activates, grants +50 gold.",
+	list.append(_make("gold_vein",      "Gold Vein",        "When the super candy activates, grants +50" + CoinGlyph.CHAR + ".",
 			95,  "shape_4", "uncommon"))
 
 	# --- Intersection (T/L/+) super candy effects --------------------------
@@ -160,11 +164,11 @@ static func _build_catalog() -> Array:
 	# --- 5-in-a-row super candy effects ------------------------------------
 	list.append(_make("move_surge",     "Swap Surge",       "When the super candy activates, restores 3 swaps.",
 			100, "shape_5", "uncommon"))
-	list.append(_make("jackpot",        "Jackpot",          "When the super candy activates, grants +20 gold per on-board tile matching the super candy's color.",
+	list.append(_make("jackpot",        "Jackpot",          "When the super candy activates, grants +20" + CoinGlyph.CHAR + " per on-board tile matching the super candy's color.",
 			110, "shape_5", "uncommon"))
 	list.append(_make("full_cross",     "Full Cross",       "When the super candy activates, clears the entire row AND column of the super candy.",
 			115, "shape_5", "uncommon"))
-	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +1.0x to the wave multiplier (the wave scores double). Shares one capped bonus pool with Dual Match, Lone Wolf and Color Hoarder (max +3.0x total).",
+	list.append(_make("score_nuke",     "Score Nuke",       "When the super candy activates, adds +1.0x to the wave multiplier (the wave scores double). Shares one capped bonus pool with Dual Match, Lone Wolf, Color Hoarder and Glassblower (max +3.0x total).",
 			115, "shape_5", "uncommon"))
 	list.append(_make("demolisher",     "Demolisher",       "When the super candy activates, destroys all tiles in a 5×5 area centered on it.",
 			125, "shape_5", "rare"))
@@ -191,7 +195,7 @@ static func _build_catalog() -> Array:
 			135, "shape_square", "rare"))
 
 	# --- Passive (non-powerup) ---------------------------------------------
-	list.append(_make("shiny_candy",    "Shiny Candy",      "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5 gold.",
+	list.append(_make("shiny_candy",    "Shiny Candy",      "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5" + CoinGlyph.CHAR + ".",
 			50,  "passive", "common"))
 	list.append(_make("gardener",       "Gardener",
 			"About 1 in 10 newly refilled candies plants a common seed in its cell. At most 3 seeds on the board at once.",
@@ -200,7 +204,7 @@ static func _build_catalog() -> Array:
 			100, "passive", "uncommon"))
 
 	list.append(_make("patience_is_key", "Patience is Key",
-			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +$1 per scored wave (per copy).",
+			"Each unactivated super candy on the board adds +0.25× to the cascade multiplier AND pays +1" + CoinGlyph.CHAR + " per scored wave (per copy).",
 			100, "passive", "rare"))
 
 	list.append(_make("last_stand",      "Last Stand",
@@ -208,7 +212,7 @@ static func _build_catalog() -> Array:
 			110, "passive", "uncommon"))
 
 	list.append(_make("diagonal_hop",    "Diagonal Hop",
-			"You may swap diagonally adjacent tiles. The diagonal swap must result in a match, unless you also own Reckless.",
+			"You may swap diagonally adjacent tiles. The diagonal swap must result in a match, unless you own Reckless, or Spark Touch and swap a super.",
 			140, "passive", "rare"))
 	list.append(_make("long_reach",      "Long Reach",
 			"You may swap two tiles that are exactly 2 spaces apart in a straight line (horizontal or vertical). Must result in a match, unless you also own Reckless. Combos with Diagonal Hop to also unlock 2-space diagonal swaps.",
@@ -219,7 +223,7 @@ static func _build_catalog() -> Array:
 	# (= 5). The catalog `sell_price` field below is informational only — the
 	# real sell math lives in `RunData.get_joker_sell_price`.
 	var stonks: Dictionary = _make("stonks", "Stonks",
-			"Gains +1 sell value after every match group. Carries over between rounds. Starts at $5 sell value.",
+			"Gains +1" + CoinGlyph.CHAR + " sell value after every match group. Carries over between rounds. Starts at 5" + CoinGlyph.CHAR + " sell value.",
 			50, "on_match", "common")
 	stonks.sell_price = 5
 	list.append(stonks)
@@ -229,13 +233,13 @@ static func _build_catalog() -> Array:
 			"While you have 3 or fewer swaps remaining, every match earns +50% base points.",
 			80, "on_match", "uncommon"))
 	list.append(_make("color_hoarder",  "Color Hoarder",
-			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +0.35x to that wave multiplier (shared capped pool, max +3.0x total).",
+			"After you've matched a color 5+ times this round, every match of that color from the 5th on (the 5th included) adds +0.35x to that wave multiplier (shared capped pool with Glassblower and the other mult jokers, max +3.0x total).",
 			35,  "on_match", "common"))
 	list.append(_make("sniper",         "Sniper",
 			"When the super candy activates, also detonates the nearest unactivated super candy on the board.",
 			60,  "shape_4", "common"))
 	list.append(_make("magpie",         "Magpie",
-			"When the super candy activates, +2 gold for every tile on the board that matches the super's color.",
+			"When the super candy activates, +2" + CoinGlyph.CHAR + " for every tile on the board that matches the super's color.",
 			90,  "shape_4", "uncommon"))
 	list.append(_make("connoisseur",     "Connoisseur",
 			"Each unique candy color matched this round adds +0.05× to the cascade multiplier, max +0.30× per copy.",
@@ -256,12 +260,12 @@ static func _build_catalog() -> Array:
 	# Neighbour jokers (#138). Mirror counts as one more copy of the joker in the
 	# slot to its right (RunData.active_jokers); drag slots to aim it (#139).
 	list.append(_make("mirror",          "Mirror",
-			"Copies the joker to its right, as if you owned another copy of it. Drag your jokers to choose what it copies. Can't copy jokers that Joker Polish can't double.",
+			"Counts as one more copy of the joker to its right, color too. Drag your jokers to aim it.",
 			120, "passive", "rare"))
 	# Relay fires its right neighbour once per wave when its left neighbour
 	# fires (Board._dispatch_relays, RunData.relay_pair).
 	list.append(_make("relay",           "Relay",
-			"Once per wave, when the joker to its left fires, the joker to its right fires too. A super joker can set off an on-match joker, or the other way round. Drag your jokers to wire it up.",
+			"Once per wave, when the joker to its left fires, the one to its right fires too, even between super and on-match jokers. Drag your jokers to wire it up.",
 			110, "passive", "rare"))
 
 	# Jelly Farmer (#127): lays jelly under matches, pays for every layer peeled.
@@ -276,13 +280,66 @@ static func _build_catalog() -> Array:
 
 	# Orchard Keeper (#114): remembers every seed hatched; pays gold at round win.
 	list.append(_make("orchard_keeper",  "Orchard Keeper",
-			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3 gold for every seed hatched, times the copies you own.",
+			"Every seed that hatches while you own it is remembered for the rest of the run. At the end of each round you earn 3" + CoinGlyph.CHAR + " for every seed hatched, times the copies you own.",
 			70,  "passive", "uncommon"))
 
 	# Stonemason (#117): refilled candies may arrive as stones (Board._stonemason_roll).
 	list.append(_make("stonemason",      "Stonemason",
 			"Each new candy that falls onto the board has a 10% chance per copy to arrive as a stone, up to 4 stones on the board. Most stones take 1 hit to break, some take 2 or 3.",
 			60,  "passive", "uncommon"))
+
+	# Glassblower (#123): refilled candies may arrive wrapped in glass (Board._glassblower_roll).
+	list.append(_make("glassblower",     "Glassblower",
+			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
+			65,  "passive", "uncommon"))
+
+	# Paint (#136): repaints candies to its printed color (#135) after each match swap (Board._paint_repaint).
+	list.append(_make("paint",           "Paint",
+			"After every swap that makes a match, each copy repaints 2 random plain candies to its printed color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies; a copy printed in the Blackout color does nothing.",
+			65,  "passive", "uncommon"))
+
+	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run
+	# (Board._quarry_count, BoardScorer.tile_base_points). Name, cost and rarity are placeholders.
+	list.append(_make("quarry",          "Quarry",
+			"Each stone that breaks while you own this adds +1 point to the base value of every candy you score, per copy, with no cap. The bonus applies only while you own it; the count is kept for the run. Stones come from the Stonemason joker.",
+			65,  "passive", "uncommon"))
+
+	# Spark Touch (#149): a matchless swap with a super fires it (Board._spark_touch_cells).
+	# Cost and rarity are placeholders.
+	list.append(_make("spark_touch",     "Spark Touch",
+			"Swap a super candy with a neighbour, no match needed, and it fires from where it sat. Costs 1 swap; two supers both fire. Reckless and on-match jokers sit out the activation. Works with Echo and Sniper; Diagonal Hop adds diagonals.",
+			200, "passive", "legendary"))
+
+	# Devotion (#137): a color payoff for its printed color (BoardScorer.devotion_mult).
+	# Name, cost and rarity are placeholders; the numbers are the site decision.
+	list.append(_make("devotion",        "Devotion",
+			"Matched candies of its printed color score x1.25, matched candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
+			65,  "passive", "uncommon"))
+
+	# Worn Path (#355): cells gain points as candies score on them, for the round
+	# (Board._score_worn_cell). Name, cost and rarity are placeholders.
+	list.append(_make("worn_path",       "Worn Path",
+			"Every candy you score makes its cell worth +1 point more for the rest of the round, up to +5 per cell. Each copy adds the cell's bonus again. The number on a cell is its bonus now.",
+			60,  "passive", "uncommon"))
+
+	# Early jokers (#157): a super candy on the board at round start, one joker per
+	# match shape (Board.STARTING_SUPERS). Names, costs and rarities are placeholders.
+	list.append(_make("early_four", "Early Four",
+			"Puts a 4-in-a-row super candy on the board at the start of each round, one per copy. It fires your 4-in-a-row jokers; without any, it just matches any color.",
+			60, "passive", "uncommon"))
+	list.append(_make("early_square", "Early Square",
+			"Puts a 2x2 square super candy on the board at the start of each round, one per copy. It fires your 2x2 square jokers; without any, it just matches any color.",
+			70, "passive", "uncommon"))
+	list.append(_make("early_cross", "Early Cross",
+			"Puts an intersection super candy on the board at the start of each round, one per copy. It fires your intersection jokers; without any, it just matches any color.",
+			80, "passive", "uncommon"))
+	list.append(_make("early_five", "Early Five",
+			"Puts a 5-in-a-row super candy on the board at the start of each round, one per copy. It fires your 5-in-a-row jokers; without any, it just matches any color.",
+			90, "passive", "rare"))
+
+	# Deep Pockets (#148): base points that scale with current gold (BoardScorer.deep_pockets_chips).
+	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 2x the square root of your current gold (rounded down). 100" + CoinGlyph.CHAR + ": +20, 400" + CoinGlyph.CHAR + ": +40.",
+			100, "on_match", "rare"))
 
 	return list
 
@@ -306,6 +363,7 @@ static func _rarity_weight(rarity: String) -> int:
 	match rarity:
 		"uncommon": return WEIGHT_UNCOMMON
 		"rare":     return WEIGHT_RARE
+		"legendary": return WEIGHT_LEGENDARY
 	return WEIGHT_COMMON
 
 
@@ -365,6 +423,7 @@ static func rarity_label(rarity: String) -> String:
 	match rarity:
 		"uncommon": return "Uncommon"
 		"rare":     return "Rare"
+		"legendary": return "Legendary"
 	return "Common"
 
 

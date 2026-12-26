@@ -24,6 +24,7 @@ Source: a full game review, then a grilling session. Tickets #82 to #93 (all shi
 - **Q10 Flat-chip jokers:** convert some of them to multipliers; which ones and the numbers to be settled in the plan. (#83)
 - **Q11 Redundant content:** merge Match Mulligan into Sticky Candy; make Gravity Flip clearly different from Gravity Wedge; make the Cascade Boost voucher stack differently from the Cascade Bonus item; fix the Reckless and Buffer anti-synergy. (#83)
 - **Q12 Repeat-pick penalty:** show the `1 + 0.5 × picks` factor on the RoundIntro card with a tooltip, ASCII or Latin-1 text only. (#91)
+  - *Amended by #342: there is no repeat-pick penalty any more, so nothing to show.*
 - **Q13 Color Sense:** replace the consumable with a passive hint that highlights the best swap after about 10 seconds idle, on by default with a setting to turn it off. (#92)
 - **Q14 Boss preview and Crystal Ball:** show the ante's boss for free at the start of each ante; Crystal Ball becomes a boss reroll. (#93; shipped as once per run in #105)
 
@@ -40,6 +41,7 @@ Source: Austin's answers to the open questions in the agent-drafted plans, recor
 - **Q21 Buffer and Cascade Boost:** Buffer makes the first matchless Reckless swap per round cost 0; Cascade Boost gives a flat +0.5x per cascade wave without needing Cascade Bonus. (#83)
 - **Q22 Gravity Flip:** rotates gravity 90 degrees after every wave. (#83)
 - **Q23 Rounding:** Modest Goals and the repeat-pick factor switch from `int()` to `roundi`. (#83)
+  - *Amended by #342: the repeat-pick factor is gone; Modest Goals still uses `roundi`.*
 
 ## Grill round 3: 2026-11-18, build identity (Austin)
 
@@ -132,7 +134,85 @@ Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#3).
 
 - **Q73 Score stays primary (#316):** every non-boss round is a Score round. Rainbow-style goals (the alt win conditions) stop being the round goal; they become optional challenges that pay gold.
 - **Q74 Tiers (#317):** the round intro offers one challenge (two with Branching Path) at three tiers: Bronze, Silver, Gold. Target = the condition's usual target x 0.5 / 0.75 / 1.0 (the full target is the top tier). Placeholders to tune from round stats (#99): the multipliers and the gold.
+  - *Amended 2026-12-23 by #389 (approved by agage-JG via the hive hub: raise challenge targets and scale them with the round's score target):* the full (Gold) target is no longer the condition's usual target. The exact numbers are the hive's choice: an ante 1 target per condition (`CHALLENGE_BASE_TARGETS`) times (this round's Score target / ante 1 round 1's) ^ 0.25, capped where a count would stop being reachable, and never below the condition's usual target. Wave and Cascade Score ask 1.2x their usual target times the round ramp. Boss objectives are unchanged. Repeat picks and Modest Goals still apply. Tight Deadline is a boss with a Score goal, not a challenge, so this does not change it (#388 measured it; it is left to its own ticket). Bot figures for the challenges: `test-results/389/sim/results.txt` (no evidence for Super Activation: no simulated build could make supers).
+  - *Amended by #342: the round intro, and so the challenge, appears in round 2 of each ante only.*
 - **Q75 Rewards:** Bronze 15g, Silver 30g, Gold 45g plus a free Joker (one the player does not own, rarity-weighted like the shop). Gold grows 25% per ante past the first and goes through Greed Token. A full Joker bar, or no Joker left, pays 40g instead. Paid at round end after interest, so reward gold never earns interest.
 - **Q76 Optional means free to fail:** the challenge must be done before the round ends (the Score win ends it). A missed challenge costs nothing. Boss rounds have no challenge; their forced objectives are unchanged.
+  - *Amended 2026-12-23 by #387 (approved by agage-JG via the hive hub):* "the Score win ends it" no longer holds. The round continues after the Score goal while an accepted challenge is unfinished. The End round button and play-until-swaps-run-out are the hive's implementation choices.
 - **Q77 Repeat factor:** picking a challenge type still raises its later targets by 50% per pick (Steady Hand cancels it); Score is never "picked", so its target no longer climbs with repeats.
+  - *Amended by #342: targets no longer rise with repeat picks, and Steady Hand is no longer offered.*
 - **Saves:** `challenge_type`, `challenge_tier` and the `pending_challenge_*` hand-off are saved fields; progress lives in `win_state`, so no save version bump.
+
+## 2026-12-21, Glass candy (#122)
+
+Owner answer (decision on the ticket, via the site):
+
+- **Q78 Chain cap:** at most 10 glass shatters per move (one swap or one consumable use, cascades included).
+
+Choices made in the build plan for the ticket's other open questions (not owner-answered; change them on review):
+
+- **Q79 Shards:** 1 to 3 per shatter, rolled evenly, at distinct cells among the 8 neighbours.
+- **Q80 Credit:** shard pops score and count for Big Pop, Collect Color and Rainbow; supers they pop activate. Shards from a consumable that cannot set supers off (Cherry Pick, Detonator, Chromatic Bomb, Sugar Crusher) skip supers.
+- **Q81 Cascades:** shards resolve inside the wave that broke the glass, adding no depth and no loop iterations.
+- **Q82 x2:** per tile in the wave base, like Sweet Spot.
+
+## 2026-12-21, Stone candy drop (#120)
+
+Owner answer (decision on the ticket, via the site):
+
+- **Q83 Joker or item:** a permanent item, not a joker, even though it puts tiles on the board.
+
+Choices made by the hive for the ticket's other open questions (not owner-answered; change them on review). The item is called Geode, a placeholder name.
+
+- **Q84 Drop chance:** 30% per broken stone per copy.
+- **Q85 Which candy:** 50/50 glass candy or common seed. A cell that already holds a seed gets glass. A shiny candy as a third drop waits on the shiny decision (Q33). Under the Drought boss a glass drop still adds the candy, though refills are suppressed.
+- **Q86 Stacking:** copies add up, capped at 90%. No separate limit on how many glass candies or seeds it leaves on the board; the 10 shatters per move (Q78) still applies.
+- **Q87 Cost:** 45g, uncommon.
+- **Q88 Which breaks count:** every break from hits (adjacent matches, blasts, shards, hatch explosions, consumables, bomb blasts). The deadlock crumble is not a break.
+
+## 2026-12-23, Fewer swaps and a steeper score curve (#388)
+
+Source: Austin in #dev-voice (call notes: sql-monkey-studios/sqlmonkey-hive#6); ticket #388, approved by agage-JG via the hive hub. This **supersedes "keep 20 swaps"**: the M1 row of `BALANCE_PLAN_AUSTIN.md`, `BALANCE_PROPOSAL_TOMMY.md` and the #164 answer of 2026-12-21.
+
+The approval covers the direction: fewer base swaps and a steeper score curve. The triage comment on the ticket adds that the curve is checked against a lightning build as well as a plain one (#318's score half).
+
+The exact numbers are the hive's choice (not owner-answered; change them on review):
+
+- **Base swaps:** 16 (was 20), the number first proposed in `BALANCE_PASS_AUSTIN.md` M1.
+- **Ante base targets:** 400, 900, 1600, 2700, 4300, 6500, 10000, 16000 (was 334, 600, 1100, 1900, 3300, 5700, 9700, 16000).
+- **Unchanged:** the 0.9 / 1.0 / 1.1 round ramp, the x1.75 endless growth, prices and jokers.
+
+Evidence and risks: `docs/plans/388-rebalance-rounds.md`; bot simulation in `test-results/388/balance-sim/`.
+
+## 2026-12-23, Ante rounds: challenge in round 2 only (#342)
+
+Source: decision D67 on #342 (agage-JG). It replaces the ticket body where they differ.
+
+- **D67 Tiers in round 2 only:** keep the optional tiers but offer them only in round 2 of an ante, and make the same target and Steady Hand changes. Round 1 is a Score round with no round intro, round 3 is the boss.
+- **Targets:** no condition's target rises with repeat picks.
+- **Steady Hand:** no longer offered. Retiring it and refunding saves that own it is #343.
+- **Unchanged (#317, #387, #389):** tiers, rewards and targets stay; a missed challenge costs nothing, and the round plays on past the Score goal while a challenge is open.
+
+Plan and risks: `docs/plans/342-ante-rounds.md`.
+
+## Grill round 7: 2026-12-24, upgrade builds (Austin)
+
+Source: grill session with Austin, after #430 added Crystallize, Sow and Pickaxe. Tickets, in build order: #482 stones, #483 seeds, #484 glass, #485 starters, #486 later boosters.
+
+- **Q89 Goal:** the Upgrades row should give runs something to build toward. Austin: "we need to get identities in the game so that there is something to build towards. Lightning I think is pretty fleshed out. I wish we could get more things similar to that."
+- **Q90 Defaults:** 8 was the target; the four starters picked in Q92 make it 9 (Blast, Spark, Lightning, Crystallize, Sow, stones, jelly, color, super).
+- **Q91 Row:** stays at 3 cards and fully random (keeps Q60). No reserved card for starters or boosters.
+- **Q92 Build shape:** each build has a default starter upgrade that opens its boosters. New starters: stones, jelly, color, super candies. Boosters first for stones, seeds and glass.
+- **Q93 Unlock rule:** the starter or a joker that makes that tile opens the boosters. Pickaxe follows this too, so it no longer needs Stonemason specifically.
+- **Q94 Seed boosters:** Harvest (hatches score, growing over the run), Rich Soil (chance of rarer seeds), Rainfall (1 less watering), Bigger Garden (1 more seed on the board).
+- **Q95 Jokers from seeds:** "should be extremely rare": 5% of rare seeds, down from 30%, Seed Packets included.
+- **Q96 Stone impact:** every stone that falls 2 or more cells slams down and breaks random pieces around it, 1 per cell fallen. At most 6 impacts per swap. Austin's idea, instead of shrapnel, which was too close to glass.
+- **Q97 Stone starter and boosters:** the starter turns a candy into a stone every 8th match. Boosters: Heavy Stones (1 more break per impact), Dense Ore (broken stones score, tougher ones more), Rockslide (more stones), Bedrock (start each round with stones).
+- **Q98 Glass boosters:** Fine Crystal (+0.5x glass score), Refraction (a shard can turn a candy into glass), Chain Limit (2 more shatters per move per copy, on top of Q78's 10). Shard Seeker stays an item.
+- **Q99 Jelly starter:** a weaker Jelly Farmer: 10% chance per match to lay jelly, +5% per copy.
+- **Q100 Color starter:** the color is printed on the card. Once a copy is owned that color shows up more often, "but other colors can still show up to lean into multiple candies if wanted."
+- **Q101 Super starter:** start each round with a super on the board, or a wildcard while no super joker is owned.
+- **Q102 Prices:** starters 30g, boosters 45g, build multipliers (Heavy Stones, Refraction, Chain Limit) 90g; still +50% per copy owned.
+- **Q103 Order:** stones, seeds, glass, then the jelly, color and super starters, one ticket and PR each, so each can be played before the next. Boosters for jelly, color and super get their own grill after that.
+
+Names are placeholders. Every number not listed here is the hive's starting value, marked as such on its ticket.

@@ -1,0 +1,16 @@
+# Done-when 1: red on real CI, from two throwaway draft PRs (closed, branches deleted), head bee216b plus one edit each
+deliberate failing test (PR 492, job 159696647843):
+  FAIL  deliberate failure: CI must go red
+  2268 passed, 1 failed
+  ci check failed: the command exited 1
+deliberate script error (PR 493, job 159696690062):
+  SCRIPT ERROR: Invalid call. Nonexistent function 'boom' in base 'Nil'.
+  2268 passed, 0 failed
+  FAILED: 1 script error(s); the tests they stopped did not finish
+  ci check failed: the command exited 1
+
+# Done-when 2: the docs-only check on real history of main
+bash tools/ci_build_needed.sh c0d812d^1 c0d812d  (Merge pull request #487 from sql-monkey-studios/docs/grill-round-7-upgrade-builds)  ->  build=false
+bash tools/ci_build_needed.sh c59b75c^1 c59b75c  (Merge pull request #474 from sql-monkey-studios/docs/issue-453-game-wide-code-review-dupli)  ->  build=false
+bash tools/ci_build_needed.sh 7dbad63^1 7dbad63  (Merge pull request #489 from sql-monkey-studios/fix/issue-458-minefield-pushing-a-bomb-int)  ->  build=true
+unknown commit before -> build=true
