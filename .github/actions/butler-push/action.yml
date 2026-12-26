@@ -25,4 +25,4 @@ runs:
         wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
         unzip butler.zip
         chmod +x butler
-        ./butler push "$BUILD_PATH" "pookman4/match3:$CHANNEL" --userversion "${{ github.sha }}"
+        bash tools/butler_push.sh ./butler push "$BUILD_PATH" "pookman4/match3:$CHANNEL" --userversion "${{ github.sha }}"

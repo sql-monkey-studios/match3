@@ -14,6 +14,7 @@ on:
       - tools/fetch_call_recorder.sh
       - tools/ci_build_needed.sh
       - tools/stamp_version.sh
+      - tools/butler_push.sh
       - .github/workflows/deploy-web.yml
       - .github/actions/**
 
@@ -41,6 +42,12 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
+    # A push can wait while itch.io is busy (#527), so publishing runs one at a
+    # time, in order: an older build must not land on top of a newer one.
+    # Pull request runs publish nothing and get a group of their own.
+    concurrency:
+      group: itch-web-${{ github.event_name == 'push' && 'push' || github.run_id }}
+      queue: max
     container:
       image: barichello/godot-ci:4.6.2
 
@@ -79,6 +86,10 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
+    # One publisher per itch.io channel at a time, as in export-and-deploy.
+    concurrency:
+      group: itch-${{ matrix.channel }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
+      queue: max
     container:
       image: barichello/godot-ci:4.6.2
     strategy:

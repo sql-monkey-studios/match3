@@ -30,6 +30,10 @@ jobs:
         with:
           lfs: true
 
+      # The retry around the itch.io publish (#527), against a fake butler.
+      - name: Butler push retry test
+        run: bash tools/butler_push_test.sh
+
       # The desktop call recorder (#409), so that the suite runs against the real
       # add-on. Before the import: the script also lists its extension, without
       # which Godot 4.6 crashes on a first headless import.
