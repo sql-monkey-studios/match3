@@ -26,6 +26,7 @@ PASS  deep pockets: Penny pays before it reads gold
 PASS  would_fire: deep_pockets with gold
 PASS  would_fire: deep_pockets without gold does not
 2564 passed, 0 failed
+after merging main (#521): 2575 passed, 0 failed; scenarios 127 passed, 0 failed
 
 scenarios (godot --headless --path . -s tools/scenario_runner.gd -- --all), exit 0
 PASS  deep_pockets_match  (score 120, big_pop 3, supers 0, swaps 1, gold_gain 0)
