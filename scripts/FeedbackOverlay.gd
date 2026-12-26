@@ -534,7 +534,7 @@ func _build_context() -> String:
 			int(cur_st.get("supers", 0)), int(cur_st.get("big_pop", 0)),
 			int(cur_st.get("best_wave", 0)), int(cur_st.get("best_cascade", 0)),
 			int(cur_st.get("swaps", 0)),
-		])
+		] + RunData.slam_note(cur_st))
 
 	# Boss
 	var boss_line: String = "Boss: "

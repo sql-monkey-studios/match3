@@ -140,7 +140,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	# Net swaps the move cost, refunds netted (the `swaps` stat counts commits).
 	stats["swaps_spent"] = swaps_before - RunData.moves_remaining
 	last_detail = "score %d, big_pop %d, supers %d, swaps %d, gold_gain %d" % [board.score, int(stats.get("big_pop", 0)),
-			int(stats.get("supers", 0)), int(stats.get("swaps", 0)), int(stats.gold_gain)]
+			int(stats.get("supers", 0)), int(stats.get("swaps", 0)), int(stats.gold_gain)] + RunData.slam_note(stats)
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
 		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})
@@ -288,6 +288,7 @@ func run() -> int:
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
+		_report("stone_slams", "stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482)", await _run_stone_slams())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
@@ -859,6 +860,127 @@ func _cotton_case(label: String, cotton: Vector2i, act: Callable, cells: Diction
 		fails.append("%s: the goal grew to %d" % [label, RunData.win_target(RunData.WIN_COTTON_CANDY)])
 	main.queue_free()
 	await tree.process_frame
+	return fails
+
+
+# --- stone_slams (#482) --------------------------------------------------------
+# What one scenario swap can't show: the limit of 6 per move, a board full of stones,
+# a consumable's slam, and what a slam wave leaves alone.
+
+func _slam_round(setup: Dictionary, data: Dictionary) -> Node:
+	seed(SEED)
+	Scenarios.apply_setup(setup)
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = await _round_screen()
+	await _play_on_idle(main.board)
+	main.target_score = 1 << 30
+	RunData.moves_remaining = 999
+	main.board.deserialize(data)
+	await tree.process_frame
+	RunData.round_stats["cur"] = RunData.stats_new()
+	seed(SEED)
+	return main
+
+
+func _slam_board_problems(board: Board, label: String) -> Array[String]:
+	var fails: Array[String] = []
+	if board.busy:
+		fails.append("%s: the board never settled" % label)
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if board.grid[x][y] == null:
+				fails.append("%s: empty cell at (%d, %d)" % [label, x, y])
+	if not BoardMatcher.find_all_matches(board.grid).is_empty():
+		fails.append("%s: a finished match is left" % label)
+	if RunData.max_cascade_depth_this_round >= Board.MAX_CASCADE_ITERATIONS:
+		fails.append("%s: the cascade ran into its safety cap" % label)
+	return fails
+
+
+func _run_stone_slams() -> Array[String]:
+	var fails: Array[String] = []
+	var log: PackedStringArray = []
+
+	# Storm: 20 swaps, each on a board topped up to 40 stones around the best swap.
+	var main: Node = await _slam_round({}, Scenarios.board_data({}))
+	var board: Board = main.board
+	var most: int = 0
+	for i in range(20):
+		var best: Dictionary = BoardMatcher.find_best_swap(board.grid)
+		if best.is_empty():
+			fails.append("storm swap %d: no swap to make" % i)
+			break
+		var free: Array = []
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				if not best.cells.has(Vector2i(x, y)):
+					free.append(Vector2i(x, y))
+		free.shuffle()
+		for c in free:
+			if board.count_stones() < 40:
+				board.spawn_stone(c, 3)
+		if board.count_stones() != 40:
+			fails.append("storm swap %d: %d stones, want 40" % [i, board.count_stones()])
+		var before: int = int(RunData.round_stats.cur.impacts)
+		await board._try_swap(best.a, best.b)
+		await _play_on_idle(board)
+		var slams: int = int(RunData.round_stats.cur.impacts) - before
+		most = maxi(most, slams)
+		if slams > Board.IMPACTS_PER_MOVE:
+			fails.append("storm swap %d: %d slams" % [i, slams])
+		fails.append_array(_slam_board_problems(board, "storm swap %d" % i))
+	if int(RunData.round_stats.cur.impacts) == 0:
+		fails.append("storm: no stone ever slammed")
+	log.append("storm%s, most in a swap %d" % [RunData.slam_note(RunData.round_stats.cur), most])
+	await _play_on_free(main)
+
+	# Eight stones over three empty rows, then what every consumable does after its pop.
+	# Twice: the second use has its own 6.
+	var rows: Dictionary = {}
+	for x in range(Board.GRID_WIDTH):
+		rows[Vector2i(x, 4)] = 3
+	var hanging: Dictionary = Scenarios.board_data({"stones": rows})
+	for x in range(Board.GRID_WIDTH):
+		for y in [5, 6, 7]:
+			hanging.grid[x][y] = null
+	main = await _slam_round({}, hanging)
+	board = main.board
+	for use in [1, 2]:
+		if use == 2:
+			board.deserialize(hanging)
+		RunData.round_stats["cur"] = RunData.stats_new()
+		await board._apply_gravity("down")
+		await board._refill("down")
+		await board._resolve_cascade()
+		if int(RunData.round_stats.cur.impacts) != 6:
+			fails.append("8 falling stones, use %d: %d slams, want 6" % [use, int(RunData.round_stats.cur.impacts)])
+		fails.append_array(_slam_board_problems(board, "8 falling stones, use %d" % use))
+		log.append("use %d%s" % [use, RunData.slam_note(RunData.round_stats.cur)])
+	await _play_on_free(main)
+
+	# A Detonator that clears 3 cells under a 1-hit stone: it drops, slams, and the slam is
+	# a cascade step. First Strike and Jelly Farmer wait for a match: the first score after
+	# the blast is the slam's.
+	var jelly: Array = []
+	jelly.resize(64)
+	jelly.fill(1)
+	main = await _slam_round({"jokers": ["jelly_farmer"], "items": ["detonator", "first_strike"]},
+			Scenarios.board_data({"stones": {Vector2i(3, 4): 1}, "board_state": {"jelly": jelly, "farmer_chance": 0.0}}))
+	board = main.board
+	var seen: Array = []
+	board.score_changed.connect(func(_s: int) -> void:
+		var cur: Dictionary = RunData.round_stats.cur
+		seen.append([int(cur.impacts), int(cur.cascades), RunData.first_strike_used, int(cur.jelly_farmer_pay)]))
+	main.item_button("detonator").pressed.emit()
+	await board._handle_detonator_click(Vector2i(3, 6))
+	await _play_on_idle(board)
+	if seen.size() < 2 or seen[1] != [1, 1, false, 0]:
+		fails.append("Detonator: [slams, cascades, First Strike used, Jelly Farmer pay] per score %s, want [1, 1, false, 0] second" % str(seen))
+	fails.append_array(_slam_board_problems(board, "Detonator"))
+	log.append("Detonator%s" % RunData.slam_note(RunData.round_stats.cur))
+	await _play_on_free(main)
+	RunData.start_new_run()
+	print("  stone_slams: %s" % "; ".join(log))
 	return fails
 
 

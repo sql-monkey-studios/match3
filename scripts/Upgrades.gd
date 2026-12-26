@@ -55,6 +55,9 @@ const CHANCE_FLOOR_5: float = 1.00      # @balance: match of 5+ candies, guarant
 const BLAST_CASCADE_FACTOR: float = 0.25   # @balance: 20% -> 5% with one copy, tune after playtest
 const ROW_SIZE: int = 3             # upgrades offered per shop visit
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
+# Stone slams (#482): cells a stone must fall in one move to slam, and the cells around it.
+const IMPACT_MIN_FALL: int = 2
+const IMPACT_MAX_PIECES: int = 8
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
 # Hot Cells (#132): base spawn interval (swaps), cells per spawn, payout per candy.
@@ -247,6 +250,14 @@ static func spark_interval(copies: int) -> int:
 	if copies <= 0:
 		return 0
 	return maxi(SPARK_MIN_INTERVAL, SPARK_BASE_INTERVAL - (copies - 1))
+
+
+# Pieces a stone breaks when it slams (#482): one per cell it fell this move, plus one per
+# Heavy Stones copy. A total fall under 2 cells is no slam, whatever is owned.
+static func impact_pieces(fall: int, heavy: int) -> int:
+	if fall < IMPACT_MIN_FALL:
+		return 0
+	return mini(fall + maxi(heavy, 0), IMPACT_MAX_PIECES)
 
 
 # Hot Cells numbers (#132). Negative copy counts clamp to 0.

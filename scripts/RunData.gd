@@ -1384,6 +1384,7 @@ func stats_new() -> Dictionary:
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
+		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0,   # stone slams (#482)
 	}
 
 
@@ -1465,8 +1466,16 @@ func round_stats_summary(n: int = 3) -> String:
 			int(rec.get("supers", 0)), int(rec.get("big_pop", 0)),
 			int(rec.get("best_wave", 0)), int(rec.get("best_cascade", 0)),
 			int(rec.get("swaps", 0)), int(rec.get("jelly", 0)), int(rec.get("cotton", 0)),
-		])
+		] + slam_note(rec))
 	return " | ".join(parts)
+
+
+# " slam<slams>/<most pieces from one>/<longest fall>" for the Feedback screen (#482), or
+# "" for a round without a slam.
+func slam_note(rec: Dictionary) -> String:
+	if int(rec.get("impacts", 0)) <= 0:
+		return ""
+	return " slam%d/%d/%d" % [int(rec.impacts), int(rec.get("impact_best", 0)), int(rec.get("stone_fall_max", 0))]
 
 
 # Called by Board to increment cascade event count (for WIN_CASCADE_CHAIN).

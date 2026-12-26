@@ -114,6 +114,9 @@ static func all() -> Array:
 	var geode_board: Dictionary = plain_match_board.duplicate()
 	geode_board[Vector2i(3, 5)] = 2
 	geode_board[Vector2i(4, 6)] = 3
+	# Stone slams (#482): a vertical 3-match at the bottom of column 3, for a stone at (3,4).
+	var dig_board: Dictionary = {Vector2i(3, 5): 0, Vector2i(3, 7): 0, Vector2i(4, 6): 0}
+	var dig_swap: Array = [Vector2i(3, 6), Vector2i(4, 6)]
 	# Chain lightning (#185): the plain 3-match on row 4, with every candy charged
 	# (a charged super at (0,0): no jokers, so it carries no effects).
 	var lightning_cap_board: Dictionary = plain_match_board.duplicate()
@@ -278,7 +281,7 @@ static func all() -> Array:
 			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
 			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
 			"board_state": {"stone_chance": 1.0, "stone_hp": 2},
-			"expect": {"stones_spawned_min": 3},
+			"expect": {"stones_spawned_min": 3, "impacts_max": 0},   # arriving is not a fall (#482)
 			"expect_stones": {Vector2i(3, 0): 2, Vector2i(4, 0): 2, Vector2i(5, 0): 2},
 			"expect_stone_count": 3,
 		},
@@ -735,7 +738,75 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"stones": {Vector2i(4, 3): 2},
 			"swap": swap_row4,
+			"expect": {"impacts_max": 0},   # a fall of 1 is no slam (#482)
 			"expect_stones": {Vector2i(4, 4): 1, Vector2i(4, 3): 0},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_slam",
+			"about": "A stone that falls 3 cells slams and breaks 3 pieces around it, unhurt itself (#482).",
+			"try": "Make the highlighted swap: the candies under the stone pop, it drops to the bottom row, then it hops, slams down and breaks 3 candies next to it.",
+			"jokers": [],
+			"cells": dig_board,
+			"stones": {Vector2i(3, 4): 3},
+			"swap": dig_swap,
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_pops_min": 3, "impact_pops_max": 3,
+				"impact_best_min": 3, "impact_best_max": 3, "stone_fall_max_min": 3, "stone_fall_max_max": 3, "cascades_min": 1},
+			"expect_stones": {Vector2i(3, 7): 3},
+			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_adds_up",
+			"about": "Two falls of 1 cell in one swap add up to one slam for 2 pieces (#482).",
+			"try": "Make the highlighted swap: the match on row 6 drops the stone 1 cell and lines up a second match right under it, which drops it 1 more. Then it slams once and breaks 2 candies.",
+			"jokers": [],
+			"cells": {Vector2i(4, 6): 2, Vector2i(5, 6): 2, Vector2i(6, 7): 2, Vector2i(4, 4): 1},
+			"stones": {Vector2i(4, 3): 3},
+			"swap": [Vector2i(6, 6), Vector2i(6, 7)],
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_best_min": 2, "impact_best_max": 2,
+				"stone_fall_max_min": 2, "stone_fall_max_max": 2, "cascades_min": 2},
+			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_dig_no_crack",
+			"about": "A 1-hit stone right on top of a vertical match falls and slams instead of breaking (#482).",
+			"try": "Make the highlighted swap: the 1-hit stone touches the match, but it drops, slams and is still there.",
+			"jokers": [],
+			"cells": dig_board,
+			"stones": {Vector2i(3, 4): 1},
+			"swap": dig_swap,
+			"expect": {"impacts_min": 1, "impact_best_min": 3},
+			"expect_stones": {Vector2i(3, 7): 1},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_slam_neighbours",
+			"about": "A slam sets off a super, shatters glass and hits another stone once (#482).",
+			"try": "Make the highlighted swap: the stone lands in the corner and slams into all three pieces there. The super clears its row, the glass candy shatters and the stone beside it loses 1 hit (it lost 1 to the match before).",
+			"jokers": ["row_clearer"],
+			"cells": {Vector2i(0, 3): "*", Vector2i(0, 7): 0, Vector2i(1, 5): 0},
+			"glass": [Vector2i(1, 6)],
+			"stones": {Vector2i(0, 4): 3, Vector2i(1, 7): 3},
+			"swap": [Vector2i(0, 5), Vector2i(1, 5)],
+			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3, "supers_min": 1, "supers_max": 1,
+				"shatters_min": 1, "shatters_max": 1, "big_pop_min": 8},
+			"expect_stones": {Vector2i(1, 7): 1},
+			"expect_stone_count": 2,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_sideways",
+			"about": "Under a Gravity Wedge a stone falls sideways and slams there, not cracked by the match it dug through (#482).",
+			"try": "Make the highlighted swap: gravity runs right, the stone slides 3 cells to the edge, hops left and slams into 3 candies.",
+			"jokers": [],
+			"wedge_armed": true,
+			"cells": {Vector2i(5, 4): 0, Vector2i(6, 4): 0, Vector2i(7, 5): 0},
+			"stones": {Vector2i(4, 4): 3},
+			"swap": [Vector2i(7, 4), Vector2i(7, 5)],
+			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3},
+			"expect_stones": {Vector2i(7, 4): 3},
 			"expect_stone_count": 1,
 		},
 		{

@@ -179,9 +179,9 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 		board.move_refunded.emit(wave.moves_refunded)
 	board._play_shards(wave.get("shard_paths", []))
 	await board._pop_matches(pop_cells, {})
-	board._damage_jelly_for_consumable(pop_cells, stone_direct)
+	var gdir: String = "right" if wave.gravity_flipped else "down"
+	board._damage_jelly_for_consumable(pop_cells, stone_direct, gdir)
 	if not wave.skip_gravity:
-		var gdir: String = "right" if wave.gravity_flipped else "down"
 		await board._apply_gravity(gdir)
 		await board._refill(gdir)
 	await board._resolve_cascade()

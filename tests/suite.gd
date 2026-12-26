@@ -79,6 +79,8 @@ func run() -> int:
 	_test_charged_tile()
 	_test_lightning_board()
 	_test_stone()
+	_test_stone_slam()
+	_test_stone_digging()
 	_test_minefield_timers()
 	_test_blast_no_ready_match()
 	_test_glass()
@@ -4036,6 +4038,206 @@ func _stone_board() -> Board:
 	var b: Board = Board.new()
 	b.grid = _grid([])
 	return b
+
+
+# Drop the stone at `from` by `fall` cells: it trades places with the candy there, so the
+# board stays full, and the board is told as a gravity pass tells it (#482).
+func _drop_stone(b: Board, from: Vector2i, fall: int) -> void:
+	var before: Dictionary = b._stone_cells()
+	var stone: Tile = b.grid[from.x][from.y]
+	b.grid[from.x][from.y] = b.grid[from.x][from.y + fall]
+	b.grid[from.x][from.y + fall] = stone
+	b._note_stone_falls(before)
+
+
+# A stone that fell 2+ cells slams and breaks pieces around it (#482). Whole slam waves
+# need a live tree: scenarios stone_slam* and the runner check stone_slams.
+func _test_stone_slam() -> void:
+	var saved_rs: Dictionary = RunData.round_stats
+	var saved_black: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	# [fall, Heavy Stones copies, pieces]
+	for c in [[0, 0, 0], [1, 0, 0], [1, 3, 0], [2, 0, 2], [3, 0, 3], [4, 0, 4], [2, 1, 3], [3, 1, 4], [7, 1, 8], [7, 6, 8]]:
+		_check(Upgrades.impact_pieces(c[0], c[1]) == c[2], "slam: a fall of %d with %d Heavy Stones breaks %d" % c, str(Upgrades.impact_pieces(c[0], c[1])))
+	for c in [[1, 0], [2, 2], [3, 3], [4, 4]]:
+		RunData.round_stats = {}
+		var b: Board = _stone_board()
+		b.spawn_stone(Vector2i(3, 1), 3)
+		_drop_stone(b, Vector2i(3, 1), c[0])
+		var land := Vector2i(3, 1 + int(c[0]))
+		var wave: Dictionary = _lightning_wave()
+		b._resolve_impacts(b._impact_sources(), wave)
+		var hits: Array = wave.extra_destroys.keys()
+		_check(hits.size() == c[1], "slam: a stone that fell %d breaks %d pieces" % c, str(hits))
+		_check(hits.all(func(h: Vector2i) -> bool: return h != land and maxi(absi(h.x - land.x), absi(h.y - land.y)) == 1),
+			"slam: only the 8 cells around the stone (fall %d)" % c[0], str(hits))
+		var st: Dictionary = RunData._stats_cur()
+		_check([st.impacts, st.impact_pops, st.impact_best, st.stone_fall_max] == [mini(c[1], 1), c[1], c[1], c[0]],
+			"slam: round stats for a fall of %d" % c[0], str([st.impacts, st.impact_pops, st.impact_best, st.stone_fall_max]))
+		_check(b._impact_sources().is_empty(), "slam: a stone slams once for its fall (%d)" % c[0])
+		b.free()
+
+	# Falls add up over the move, and are forgotten when it ends.
+	var ab: Board = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	_check(ab._impact_sources().is_empty(), "slam: a fall of 1 is not enough")
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources() == [{"cell": Vector2i(3, 3), "count": 2}], "slam: two falls of 1 in one move count as 2", str(ab._impact_sources()))
+	ab.free()
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	ab._resolve_cascade()   # nothing to match or slam: the move ends
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources().is_empty(), "slam: a fall of 1 is not carried into the next move")
+	ab.free()
+	# A Paint repaint still to come holds the move open.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	ab._paint_pending = true
+	ab._resolve_cascade()
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources().size() == 1, "slam: Paint's follow-up adds to the same totals")
+	ab._paint_after_swap()
+	_check(ab._impact_sources().is_empty(), "slam: the totals end with Paint")
+	ab.free()
+
+	# A stone that came with the refill has no fall to count.
+	ab = _stone_board()
+	var none: Dictionary = ab._stone_cells()
+	ab.spawn_stone(Vector2i(3, 5), 3)
+	ab._note_stone_falls(none)
+	_check(ab._impact_sources().is_empty(), "slam: a stone that just arrived does not slam")
+	ab.free()
+
+	# What a slam can break: no bombs or cotton candy; other stones yes.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(0, 5), 3)
+	_drop_stone(ab, Vector2i(0, 5), 2)   # lands in the corner: three neighbours
+	(ab.grid[0][6] as Tile).set_bomb(true, 5)
+	(ab.grid[1][6] as Tile).set_cotton_candy(true)
+	(ab.grid[1][7] as Tile).set_bomb(true, 5)
+	_check(ab._impact_sources().is_empty(), "slam: nothing breakable around it, no slam")
+	(ab.grid[1][7] as Tile).set_bomb(false, 0)
+	ab.spawn_stone(Vector2i(1, 7), 2)
+	var cw: Dictionary = _lightning_wave()
+	ab._resolve_impacts(ab._impact_sources(), cw)
+	_check(cw.extra_destroys.keys() == [Vector2i(1, 7)], "slam: it kept its fall, and hits the stone beside it", str(cw.extra_destroys.keys()))
+	ab.free()
+
+	# Two stones after the same piece: one gets it, the other keeps its fall and the budget.
+	ab = _stone_board()
+	for x in [0, 1]:
+		ab.spawn_stone(Vector2i(x, 5), 3)
+		_drop_stone(ab, Vector2i(x, 5), 2)
+	for c in [Vector2i(0, 6), Vector2i(1, 6), Vector2i(2, 6), Vector2i(2, 7)]:
+		(ab.grid[c.x][c.y] as Tile).set_bomb(true, 5)
+	(ab.grid[1][6] as Tile).set_bomb(false, 0)
+	(ab.grid[0][7] as Tile).set_stone(false)
+	(ab.grid[0][7] as Tile).set_bomb(true, 5)   # only (1,6) is left to break
+	var pair: Dictionary = _lightning_wave()
+	pair.extra_destroys[Vector2i(1, 6)] = true
+	ab._resolve_impacts([{"cell": Vector2i(1, 7), "count": 2}], pair)
+	_check(pair.extra_destroys.size() == 1 and ab._impact_sources().size() == 1 and ab._impact_budget == Board.IMPACTS_PER_MOVE,
+		"slam: a piece already popping is not picked again, and an empty slam costs nothing")
+	ab.free()
+
+	# At most 6 a move, the longest falls first.
+	ab = _stone_board()
+	for x in range(8):
+		ab.spawn_stone(Vector2i(x, 0), 3)
+	for x in range(8):
+		_drop_stone(ab, Vector2i(x, 0), [2, 3, 4, 5, 6, 7, 2, 3][x])
+	var sources: Array = ab._impact_sources()
+	_check(sources.map(func(i: Dictionary) -> int: return i.count) == [7, 6, 5, 4, 3, 3], "slam: 8 fallen stones give 6 slams, longest first", str(sources))
+	ab._resolve_impacts(sources, _lightning_wave())
+	ab.spawn_stone(Vector2i(0, 0), 3)
+	_drop_stone(ab, Vector2i(0, 0), 5)
+	_check(ab._impact_sources().is_empty(), "slam: the 7th slam of a move does nothing")
+	ab.free()
+
+	# A board without fallen stones draws no random number.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	seed(482)
+	var want: int = randi()
+	seed(482)
+	ab._resolve_impacts(ab._impact_sources(), _lightning_wave())
+	_check(randi() == want, "slam: no fall of 2, no random draw")
+	ab.free()
+
+	# The Feedback screen's numbers: slams / most pieces from one / longest fall.
+	_check(RunData.slam_note({}) == "" and RunData.slam_note({"impacts": 0, "stone_fall_max": 1}) == "", "slam: rounds without a slam say nothing")
+	_check(RunData.slam_note({"impacts": 2, "impact_best": 4, "stone_fall_max": 5}) == " slam2/4/5", "slam: the round note")
+	RunData.round_stats = {"hist": [{"impacts": 2.0, "impact_best": 4.0, "stone_fall_max": 5.0}, {}]}
+	_check(RunData.round_stats_summary().count("slam2/4/5") == 1, "slam: the summary names it in the round that had one", RunData.round_stats_summary())
+
+	# The overlay is safe outside the tree.
+	var ov: SlamOverlay = SlamOverlay.new()
+	ov.play([{"cell": Vector2i(1, 1), "hits": [Vector2i(2, 1)]}], func(c: Vector2i) -> Vector2: return Vector2(c), 72.0, 0.3)
+	_check(not ov.is_playing(), "slam overlay: outside the tree play() is a safe no-op")
+	ov.free()
+	RunData.round_stats = saved_rs
+	RunData.blackout_color = saved_black
+
+
+# Digging under a stone drops it instead of cracking it, and a slam does not hurt the
+# stone that made it (#482).
+func _test_stone_digging() -> void:
+	# [empty cells below, direction, direct hit, breaks]
+	for c in [[2, "down", false, false], [1, "down", false, true], [2, "down", true, true],
+			[2, "", false, true], [2, "right", false, true]]:
+		var b: Board = _stone_board()
+		b.spawn_stone(Vector2i(3, 3), 1)
+		var cleared: Array = []
+		for i in range(c[0]):
+			var cell := Vector2i(3, 4 + i)
+			b.grid[3][cell.y].free()
+			b.grid[3][cell.y] = null
+			cleared.append(cell)
+		var direct: Array = [Vector2i(3, 3)] if c[2] else []
+		var broken: Array = b._hit_stone_cells(cleared, direct, {}, c[1])
+		_check((not broken.is_empty()) == c[3], "dig: a 1-hit stone over %d empty cells, gravity '%s', direct hit %s: breaks %s" % c, str(broken))
+		b.free()
+	# Sideways: the cells between the stone and the floor count, not the ones under it.
+	var sb: Board = _stone_board()
+	sb.spawn_stone(Vector2i(3, 3), 1)
+	for x in [1, 2]:
+		sb.grid[x][3].free()
+		sb.grid[x][3] = null
+	_check(sb._hit_stone_cells([Vector2i(2, 3), Vector2i(1, 3)], [], {}, "left").is_empty(), "dig: it follows gravity sideways")
+	_check(sb._hit_stone_cells([Vector2i(2, 3), Vector2i(1, 3)], [], {}, "up").size() == 1, "dig: and only that way")
+	sb.free()
+	# A consumable digs the same way.
+	var cb: Board = _stone_board()
+	cb.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		cb.jelly_grid.append([0, 0, 0, 0, 0, 0, 0, 0])
+	cb.spawn_stone(Vector2i(3, 3), 3)
+	for y in [4, 5]:
+		cb.grid[3][y].free()
+		cb.grid[3][y] = null
+	cb._damage_jelly_for_consumable([Vector2i(3, 4), Vector2i(3, 5)])
+	_check((cb.grid[3][3] as Tile).stone_hp == 3, "dig: a consumable that digs under a stone does not crack it")
+	cb._damage_jelly_for_consumable([Vector2i(3, 4), Vector2i(3, 5)], [], "right")
+	_check((cb.grid[3][3] as Tile).stone_hp == 2, "dig: unless the board falls another way")
+	cb.free()
+	# Landing stone (3,3) broke (3,2) and (4,3); (3,1) and (5,3) are other stones.
+	var lb: Board = _stone_board()
+	for c in [Vector2i(3, 3), Vector2i(3, 1), Vector2i(5, 3)]:
+		lb.spawn_stone(c, 3)
+	var owner: Dictionary = {Vector2i(3, 2): Vector2i(3, 3), Vector2i(4, 3): Vector2i(3, 3)}
+	var hp: Callable = func() -> Array: return [Vector2i(3, 3), Vector2i(3, 1), Vector2i(5, 3)].map(func(c: Vector2i) -> int: return (lb.grid[c.x][c.y] as Tile).stone_hp)
+	lb._hit_stone_cells([Vector2i(3, 2), Vector2i(4, 3)], [], owner)
+	_check(hp.call() == [3, 2, 2], "slam: the pieces it broke hit other stones once, not the one that landed", str(hp.call()))
+	lb._hit_stone_cells([Vector2i(3, 2), Vector2i(2, 3)], [], owner)
+	_check(hp.call() == [2, 1, 2], "slam: a piece it did not break still hits the stone that landed", str(hp.call()))
+	lb._hit_stone_cells([Vector2i(3, 2)], [Vector2i(3, 3)], owner)
+	_check(hp.call()[0] == 1, "slam: and so does another stone's slam", str(hp.call()))
+	lb.free()
 
 
 # Minefield bombs (#390): each rolls 3 to 5 swaps, and one placed during a swap keeps
