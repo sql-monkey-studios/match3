@@ -993,6 +993,9 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> Str
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "deep_pockets":
+		var pocket: int = BoardScorer.deep_pockets_chips(RunData.gold, RunData.count_joker_copies("deep_pockets"))
+		return "\n\nNow: +%d base points per match." % pocket
 	if jid == "worn_path":
 		var best: int = 0
 		for level in board.cell_levels.values():

@@ -1488,7 +1488,7 @@ func stats_new() -> Dictionary:
 		"cascades": 0, "long": 0, "supers": 0, "big_pop": 0,
 		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
-		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0,
+		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0, "pocket_points": 0,
 		"floor_points": 0, "lane_refunds": 0, "magnet_recolors": 0,
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,
