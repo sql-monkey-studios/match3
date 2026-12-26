@@ -53,6 +53,12 @@ func plus(points: float, parts: Dictionary) -> float:
 	return points
 
 
+# Points that came after the wave had scored, their own multipliers already in them.
+func add_later(id: String, points: int) -> void:
+	steps.append({"label": joker_name(id), "add": float(points)})
+	gained += points
+
+
 # A factor on the whole wave. With one part, the line is named after that part.
 func times(label: String, factor: float, parts: Dictionary = {}, at_limit: bool = false) -> float:
 	if factor != 1.0:
@@ -61,8 +67,9 @@ func times(label: String, factor: float, parts: Dictionary = {}, at_limit: bool 
 	return factor
 
 
+# The name of a joker, or of a shop upgrade that scores (Dense Ore, #482).
 static func joker_name(id: String) -> String:
-	return Jokers.by_id(id).get("name", id)
+	return Jokers.by_id(id).get("name", Upgrades.by_id(id).get("name", id))
 
 
 # [label, change, total so far] per line, in the order the score applies them.

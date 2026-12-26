@@ -86,7 +86,7 @@ const ORCHARD_KEEPER_GOLD_PER_HATCH: int = 3  # @balance: owner decision via #11
 # stone takes 1 hit (60%), 2 hits (30%) or 3 hits (10%): one joker, random toughness
 # weighted to the weak ones (owner decision via #117).
 const STONEMASON_CHANCE_PER_COPY: float = 0.10  # @balance: placeholder, tune after playtest
-const STONEMASON_STONE_CAP: int = 4             # @balance: placeholder, tune after playtest
+const STONEMASON_STONE_CAP: int = 4             # @balance: placeholder; read it through Upgrades.stone_cap (Rockslide)
 const STONEMASON_HP_WEIGHTS: Array = [60, 30, 10]   # @balance: hits 1, 2, 3
 
 
@@ -1501,6 +1501,7 @@ func stats_new() -> Dictionary:
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0,   # stone slams (#482)
+		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
 	}
 
 

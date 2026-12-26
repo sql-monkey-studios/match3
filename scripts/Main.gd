@@ -150,6 +150,8 @@ func _ready() -> void:
 		board.start_hot_cells()
 		# Charge Rate (#189): charged candies at round start (a no-op without Charger).
 		board.charge_round_start()
+		# Bedrock (#482): stones at round start (a no-op without the upgrade).
+		board.bedrock_round_start()
 		FeedbackOverlay.call_event("round_start")  # dev-call game state (#349)
 	else:
 		# Returning mid-round — pending items were already consumed last session

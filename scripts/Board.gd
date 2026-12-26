@@ -352,6 +352,10 @@ var _spread_cc_match_count: int = 0
 # Spark upgrade (#261): match groups counted this round toward the next
 # wildcard. Round-scoped (Board reloads each round), saved mid-round.
 var _spark_match_count: int = 0
+# Boulder upgrade (#482): match groups counted toward the next stone, the same way.
+var _stone_match_count: int = 0
+# Dense Ore (#482): cell -> base points of the stones that broke and have not scored yet.
+var _ore_pending: Dictionary = {}
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
@@ -2017,6 +2021,12 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		# gravity_direction, not the wave's: a Gravity Flip in this wave already turned it (#482).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct, wave.get("impact_owner", {}), gravity_direction)
+		var ore: int = _score_ore(wave)   # Dense Ore: part of this wave and this chain (#482)
+		if ore > 0:
+			cascade_score_total += ore
+			RunData.stat_max("best_wave", gained + ore)
+			if RunData.tracks_win(RunData.WIN_WAVE_SCORE):
+				RunData.update_best_wave_score(gained + ore)
 		if not spawn_plan.is_empty():
 			Sfx.clink()   # a super candy forms (#426)
 		for cell in spawn_plan.keys():
@@ -2032,7 +2042,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
 				st.set_freeze(0)   # the match used up the frozen candy (#156)
-		_apply_growth_upgrades(groups)   # Crystallize and Sow (#430)
+		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -2587,6 +2597,16 @@ func charge_round_start() -> void:
 		RunData.stat_add("charged_start", cells.size())
 
 
+# Bedrock (#482), fresh round start: one stone per copy. The stones may take the last move.
+func bedrock_round_start() -> void:
+	var copies: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_BEDROCK), Upgrades.BEDROCK_MAX_COPIES)
+	for _i in range(copies):
+		if _place_upgrade_stone(pending_gravity_direction):
+			RunData.stat_add("bedrock_stones", 1)
+	if copies > 0:
+		_resolve_deadlock()
+
+
 # Up to min(n, CHARGE_RATE_MAX_COPIES) distinct random cells holding a plain,
 # not yet charged candy (no super, wildcard, bomb, cotton candy or stone).
 func _round_start_charge_cells(n: int) -> Array:
@@ -2978,9 +2998,19 @@ func _flat_upgrade_hits(id: String) -> bool:
 # Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
 # Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
 # shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
-# Mirror and Relay never touch them.
-func _apply_growth_upgrades(groups: Array) -> void:
+# Mirror and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
+# `direction` is the way the wave falls.
+func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
+	var stone_every: int = Upgrades.stone_interval(RunData.upgrade_count(Upgrades.UPGRADE_STONE_STARTER), RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE))
 	for g in groups:
+		if stone_every > 0:
+			_stone_match_count += 1
+			if _stone_match_count >= stone_every:
+				if _place_upgrade_stone(direction):
+					_stone_match_count -= stone_every
+					RunData.stat_add("upgrade_stones", 1)
+				else:
+					_stone_match_count = stone_every   # no room: this one stone is owed
 		if _flat_upgrade_hits(Upgrades.UPGRADE_CRYSTALLIZE):
 			var cells: Array = []
 			for x in range(GRID_WIDTH):
@@ -3555,8 +3585,9 @@ func _impact_sources() -> Array:
 			falls[cell] = fall
 	var cells: Array = falls.keys()
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return falls[a] > falls[b] or (falls[a] == falls[b] and a < b))
+	var heavy: int = RunData.upgrade_count(Upgrades.UPGRADE_HEAVY_STONES)
 	for cell in cells.slice(0, _impact_budget):
-		out.append({"cell": cell, "count": Upgrades.impact_pieces(falls[cell], 0)})
+		out.append({"cell": cell, "count": Upgrades.impact_pieces(falls[cell], heavy)})
 	return out
 
 
@@ -3623,11 +3654,14 @@ func _play_slams(paths: Array, direction: String) -> void:
 func _break_stones(cells: Array) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var removed: Array = []
+	var dense: int = RunData.upgrade_count(Upgrades.UPGRADE_DENSE_ORE)
 	for c in cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
 		grid[c.x][c.y] = null
+		if dense > 0:
+			_ore_pending[c] = Upgrades.ore_points((tile as Tile).stone_max, dense)   # see _score_ore
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		removed.append(c)
@@ -3641,6 +3675,27 @@ func _break_stones(cells: Array) -> void:
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Dense Ore (#482): the stones broken since the last call score now, as flat points through
+# the multipliers of `wave` (an item without a wave has none of its own). First Strike is
+# for matches and stays unused. Returns the points.
+func _score_ore(wave: Dictionary) -> int:
+	if _ore_pending.is_empty():
+		return 0
+	var base: int = _ore_pending.values().reduce(func(sum: int, p: int) -> int: return sum + p, 0)
+	var ore_wave: Dictionary = {"score_mirror_mult": 1.0, "virtual_depth": 0}.merged(wave, true)
+	ore_wave.merge({"bonus_chips": 0, "chip_parts": {}, "touch": true}, true)
+	_add_chips(ore_wave, base, Upgrades.UPGRADE_DENSE_ORE)
+	var gained: int = _score_wave([], ore_wave)
+	score += gained
+	RunData.stat_add("ore_points", base)
+	if last_trace != null:
+		last_trace.add_later(Upgrades.UPGRADE_DENSE_ORE, gained)
+	_show_score(_ore_pending.keys(), gained)
+	_ore_pending = {}
+	score_changed.emit(score)
+	return gained
 
 
 # Quarry (#118): `count` stones just broke. While the joker is owned each one adds to the
@@ -3719,6 +3774,28 @@ func spawn_stone(cell: Vector2i, hp: int = 1) -> bool:
 	t.set_stone(true, hp)
 	_idle_seconds = 0.0
 	return true
+
+
+# Boulder and Bedrock (#482): turn a random plain candy into a stone, in the half of the
+# board farthest from the floor of `direction` so it has room to fall, or anywhere when
+# that half has none. False at the stone limit or without a plain candy.
+func _place_upgrade_stone(direction: String) -> bool:
+	if count_stones() >= Upgrades.stone_cap(RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE)):
+		return false
+	var far: Array = []
+	var near: Array = []
+	for line in _gravity_lines(direction):   # each runs from the floor up
+		for i in range(line.size()):
+			var t: Tile = grid[line[i].x][line[i].y]
+			if t != null and _can_become_super(t) and not (t.is_charged or t.is_shiny or t.is_frozen()):
+				(far if i >= line.size() / 2 else near).append(line[i])
+	var cells: Array = near if far.is_empty() else far
+	if cells.is_empty():
+		return false
+	var cell: Vector2i = cells[randi() % cells.size()]
+	if _fx != null:
+		_fx.sparkle(_grid_to_pos(cell.x, cell.y))
+	return spawn_stone(cell, Upgrades.arrival_hits(Upgrades.STONE_ARRIVAL_HITS, RunData.upgrade_count(Upgrades.UPGRADE_DENSE_ORE)))
 
 
 func count_stones() -> int:
@@ -3821,8 +3898,9 @@ func _jelly_farmer_lay(wave: Dictionary) -> void:
 # cascade resolver, so they used to skip the jelly-damage + overlay-refresh
 # step. This helper centralises both — call right after _pop_matches at any
 # consumable destroy site so cleared cells peel a jelly layer like normal matches do.
-# `direction` is the way the caller's gravity pass will fall (digging under a stone, #482).
-func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = [], direction: String = "down") -> void:
+# `direction` is the way the caller's gravity pass will fall (digging under a stone, #482);
+# `wave` is what the item scored through, if it has one (Dense Ore pays through it too).
+func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = [], direction: String = "down", wave: Dictionary = {}) -> void:
 	var count: int = _damage_jelly_at(cleared_cells)
 	if count > 0:
 		jelly_layer_destroyed.emit(count)
@@ -3834,6 +3912,7 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 	# cell, a hatch blast). The grid is updated before the first await inside, so
 	# the callers' gravity pass right after sees the final grid.
 	_hit_stones(cleared_cells, direct_stone_cells + _extract_stones(seed_blast), {}, direction)
+	_score_ore(wave)
 	if not seed_blast.is_empty():
 		_pop_matches(seed_blast, {})
 
@@ -4244,14 +4323,18 @@ func _roll_charge(tile: Tile) -> void:
 
 
 # Stonemason (#117): a refilled candy may arrive as a stone, while fewer than
-# STONEMASON_STONE_CAP stones are on the board. Returns true when it became a stone.
+# Upgrades.stone_cap stones are on the board. Returns true when it became a stone.
+# Rockslide raises the chance and the limit, Dense Ore the hits (#482).
 func _stonemason_roll(tile: Tile) -> bool:
+	var rockslide: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE), Upgrades.ROCKSLIDE_MAX_COPIES)
 	var chance: float = stone_chance_override
 	if chance < 0.0:
 		chance = RunData.stonemason_chance(RunData.count_joker_copies("stonemason"))
-	if chance <= 0.0 or count_stones() >= RunData.STONEMASON_STONE_CAP or randf() >= chance:
+		if chance > 0.0:
+			chance += Upgrades.ROCKSLIDE_CHANCE * rockslide
+	if chance <= 0.0 or count_stones() >= Upgrades.stone_cap(rockslide) or randf() >= chance:
 		return false
-	var hp: int = stone_hp_override if stone_hp_override > 0 else RunData.stonemason_hp(randf())
+	var hp: int = stone_hp_override if stone_hp_override > 0 else Upgrades.arrival_hits(RunData.stonemason_hp(randf()), RunData.upgrade_count(Upgrades.UPGRADE_DENSE_ORE))
 	tile.set_stone(true, hp)
 	RunData.stat_add("stones_spawned", 1)
 	return true
@@ -4477,6 +4560,7 @@ func serialize() -> Dictionary:
 		"conn_colors":    _connoisseur_colors_seen.keys(),
 		"spread_cc":      _spread_cc_match_count,
 		"spark_count":    _spark_match_count,
+		"stone_count":    _stone_match_count,
 		"hot":            _hot_cells_saved(),
 		"hot_swaps":      _hot_swap_count,
 		"worn":           cell_levels.keys().map(func(c: Vector2i) -> Array: return [c.x, c.y, cell_levels[c]]),
@@ -4639,6 +4723,7 @@ func deserialize(data: Dictionary) -> void:
 		_connoisseur_colors_seen[int(c)] = true
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
 	_spark_match_count = int(data.get("spark_count", 0))
+	_stone_match_count = maxi(0, int(data.get("stone_count", 0)))
 	_load_hot_cells(data)
 	# Worn Path (#355): [x, y, level] rows; saves before it have no key.
 	cell_levels.clear()
@@ -4847,6 +4932,7 @@ func _detonate_bomb_at(cell: Vector2i) -> void:
 	# Pop without scoring — pass empty spawn plan, do NOT call _score_wave.
 	await _pop_matches(blast_cells, {})
 	await _hit_stones(blast_cells, blast_stones)
+	_ore_pending = {}   # a bomb's blast never scores, so Dense Ore pays nothing (#482)
 	bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
 	# Let tiles fall into the cleared space but don't cascade into scoring.
 	await _apply_gravity("down", false)

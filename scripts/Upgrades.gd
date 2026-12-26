@@ -27,6 +27,12 @@ const UPGRADE_CHARGE_RATE: String = "charge_rate"
 const UPGRADE_CRYSTALLIZE: String = "crystallize"
 const UPGRADE_SOW: String = "sow"
 const UPGRADE_PICKAXE: String = "pickaxe"
+# Stone build (#482): the starter and its boosters (Pickaxe is one too). Names are placeholders.
+const UPGRADE_STONE_STARTER: String = "stone_starter"
+const UPGRADE_HEAVY_STONES: String = "heavy_stones"
+const UPGRADE_DENSE_ORE: String = "dense_ore"
+const UPGRADE_ROCKSLIDE: String = "rockslide"
+const UPGRADE_BEDROCK: String = "bedrock"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -34,6 +40,7 @@ const KIND_EVERY_NTH: String = "every_nth"  # fires every Nth match, see spark_i
 const KIND_HOT_CELLS: String = "hot_cells"  # Hot Cells upgrades, status line by id (#132)
 const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning boosters (#187)
 const KIND_FLAT_CHANCE: String = "flat_chance"  # own odds, match length ignored, see flat_chance() (#430)
+const KIND_STONE: String = "stone"          # stone build, status line by id (#482)
 
 const BASE_COST: int = 30
 # #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
@@ -42,6 +49,8 @@ const LIGHTNING_COST: int = 45        # @balance
 const CHAIN_LENGTH_COST: int = 45     # @balance
 const FORK_COST: int = 90             # @balance: doubles chain-lightning output, so double price
 const CHARGE_RATE_COST: int = 45      # @balance
+const STONE_BOOST_COST: int = 45      # @balance
+const HEAVY_STONES_COST: int = 90     # @balance: a build multiplier, like Forked Bolt
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
@@ -54,10 +63,22 @@ const CHANCE_FLOOR_5: float = 1.00      # @balance: match of 5+ candies, guarant
 # swap's own match, including waves that chain lightning sets off); the swap's match keeps the full chance.
 const BLAST_CASCADE_FACTOR: float = 0.25   # @balance: 20% -> 5% with one copy, tune after playtest
 const ROW_SIZE: int = 3             # upgrades offered per shop visit
-# Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 # Stone slams (#482): cells a stone must fall in one move to slam, and the cells around it.
 const IMPACT_MIN_FALL: int = 2
 const IMPACT_MAX_PIECES: int = 8
+# Stone build (#482). Boulder: a stone every Nth match, N = 8 at one copy, -1 per extra copy
+# and per Rockslide, min 3. Its stones and Bedrock's arrive with STONE_ARRIVAL_HITS.
+const STONE_BASE_INTERVAL: int = 8       # @balance
+const STONE_MIN_INTERVAL: int = 3        # @balance
+const STONE_ARRIVAL_HITS: int = 2        # @balance
+const STONE_STARTER_MAX_COPIES: int = 6
+const HEAVY_STONES_MAX_COPIES: int = 6
+const ORE_POINTS: Array = [20, 60, 150]  # @balance: base points for a 1, 2 and 3-hit stone
+const ROCKSLIDE_MAX_COPIES: int = 4      # 12 stones block a fifth of the board
+const ROCKSLIDE_CHANCE: float = 0.05     # @balance: added to the Stonemason's chance per refill
+const ROCKSLIDE_STONES: int = 2          # @balance: added to the stone limit
+const BEDROCK_MAX_COPIES: int = 4
+# Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
 # Hot Cells (#132): base spawn interval (swaps), cells per spawn, payout per candy.
@@ -189,8 +210,55 @@ static func _build_catalog() -> Array:
 			"name": "Pickaxe",
 			"kind": KIND_FLAT_CHANCE,
 			"per": "hit",
-			"requires_joker": STONEMASON_JOKER,
-			"description": "Stonemason: each hit on a stone has a chance to count twice.",
+			"requires_any_joker": [STONEMASON_JOKER],
+			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"description": "Each hit on a stone has a chance to count twice.",
+		},
+		{
+			"id": UPGRADE_STONE_STARTER,
+			"name": "Boulder",
+			"kind": KIND_STONE,
+			"max_copies": STONE_STARTER_MAX_COPIES,
+			"description": "Every 8th match turns a candy into a stone, up to 4 on the board. A stone that falls 2 or more cells slams and breaks 1 piece around it per cell it fell.",
+		},
+		{
+			"id": UPGRADE_HEAVY_STONES,
+			"name": "Heavy Stones",
+			"kind": KIND_STONE,
+			"requires_any_joker": [STONEMASON_JOKER],
+			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"max_copies": HEAVY_STONES_MAX_COPIES,
+			"base_cost": HEAVY_STONES_COST,
+			"description": "A stone that slams breaks 1 more piece around it per copy.",
+		},
+		{
+			"id": UPGRADE_DENSE_ORE,
+			"name": "Dense Ore",
+			"kind": KIND_STONE,
+			"requires_any_joker": [STONEMASON_JOKER],
+			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"base_cost": STONE_BOOST_COST,
+			"description": "Broken stones score: 20 points for a 1-hit stone, 60 for 2 hits, 150 for 3, times your copies. New stones take 1 more hit per copy, up to 3.",
+		},
+		{
+			"id": UPGRADE_ROCKSLIDE,
+			"name": "Rockslide",
+			"kind": KIND_STONE,
+			"requires_any_joker": [STONEMASON_JOKER],
+			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"max_copies": ROCKSLIDE_MAX_COPIES,
+			"base_cost": STONE_BOOST_COST,
+			"description": "Per copy: 2 more stones fit on the board, Boulder makes one 1 match sooner (at most every 3), and Stonemason's chance goes up by 5%.",
+		},
+		{
+			"id": UPGRADE_BEDROCK,
+			"name": "Bedrock",
+			"kind": KIND_STONE,
+			"requires_any_joker": [STONEMASON_JOKER],
+			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"max_copies": BEDROCK_MAX_COPIES,
+			"base_cost": STONE_BOOST_COST,
+			"description": "Each round starts with 1 stone per copy, high up on the board. It takes 2 hits to break.",
 		},
 	]
 
@@ -258,6 +326,28 @@ static func impact_pieces(fall: int, heavy: int) -> int:
 	if fall < IMPACT_MIN_FALL:
 		return 0
 	return mini(fall + maxi(heavy, 0), IMPACT_MAX_PIECES)
+
+
+# Boulder (#482): matches per stone (0 = never).
+static func stone_interval(copies: int, rockslide: int) -> int:
+	if copies <= 0:
+		return 0
+	return maxi(STONE_MIN_INTERVAL, STONE_BASE_INTERVAL - (copies - 1) - clampi(rockslide, 0, ROCKSLIDE_MAX_COPIES))
+
+
+# Hits a new stone takes: `base`, plus one per Dense Ore copy.
+static func arrival_hits(base: int, dense: int) -> int:
+	return mini(base + maxi(dense, 0), Tile.STONE_MAX_HP)
+
+
+# Base points Dense Ore pays for a broken stone that started with `max_hits` hits.
+static func ore_points(max_hits: int, copies: int) -> int:
+	return int(ORE_POINTS[clampi(max_hits, 1, ORE_POINTS.size()) - 1]) * maxi(copies, 0)
+
+
+# Stones the Stonemason, Boulder and Bedrock may bring the board to.
+static func stone_cap(rockslide: int) -> int:
+	return RunData.STONEMASON_STONE_CAP + ROCKSLIDE_STONES * clampi(rockslide, 0, ROCKSLIDE_MAX_COPIES)
 
 
 # Hot Cells numbers (#132). Negative copy counts clamp to 0.
@@ -330,17 +420,22 @@ static func _needs_note(u: Dictionary) -> String:
 	var req: String = String(u.get("requires_joker", ""))
 	if req != "":
 		return " · needs the %s joker" % String(Jokers.by_id(req).get("name", req))
-	return " · needs the Charger joker or the Lightning upgrade"
+	var any: Array = u.get("requires_any_joker", []).map(func(j: String) -> String: return "the %s joker" % Jokers.by_id(j).get("name", j))
+	any += u.get("requires_any_upgrade", []).map(func(up: String) -> String: return "the %s upgrade" % by_id(up).get("name", up))
+	return " · needs " + " or ".join(any)
 
 
 # Is this upgrade worth offering right now? False while its gate is closed
-# (ownership reads joker_slots / upgrade_counts), for Quicker once the interval is
-# at its floor, and for any upgrade at its copy limit.
+# (ownership reads joker_slots / upgrade_counts), for Quicker and Boulder once the
+# interval is at its floor, and for any upgrade at its copy limit.
 static func offerable(id: String) -> bool:
 	var u: Dictionary = by_id(id)
 	if not gate_met(u) or at_max(id):
 		return false
 	if id == UPGRADE_QUICKER and hot_interval(RunData.upgrade_count(UPGRADE_QUICKER)) <= HOT_MIN_INTERVAL:
+		return false
+	var boulders: int = RunData.upgrade_count(UPGRADE_STONE_STARTER)
+	if id == UPGRADE_STONE_STARTER and boulders > 0 and stone_interval(boulders, RunData.upgrade_count(UPGRADE_ROCKSLIDE)) <= STONE_MIN_INTERVAL:
 		return false
 	return true
 
@@ -386,6 +481,8 @@ static func status_line(id: String, owned: int) -> String:
 		return _hot_status(id, owned)
 	if u.get("kind", "") == KIND_LIGHTNING_BOOST:
 		return _lightning_status(id, owned)
+	if u.get("kind", "") == KIND_STONE:
+		return _stone_status(id, owned)
 	return "Owned: %d" % owned
 
 
@@ -449,6 +546,36 @@ static func _lightning_status(id: String, owned: int) -> String:
 			return line + " (max)"
 		return line + " (next: +%d%%, %d)" % [roundi(charge_rate_bonus(owned + 1) * 100.0), owned + 1]
 	return "Owned: %d" % owned
+
+
+const STONE_STATUS: Dictionary = {
+	UPGRADE_STONE_STARTER: "every %s matches",
+	UPGRADE_HEAVY_STONES: "+%s per slam",
+	UPGRADE_DENSE_ORE: "%s points",
+	UPGRADE_ROCKSLIDE: "up to %s stones",
+	UPGRADE_BEDROCK: "%s at round start",
+}
+
+
+static func _stone_status(id: String, owned: int) -> String:
+	var next: String = _stone_value(id, owned + 1)
+	if owned <= 0:
+		return "Owned: 0 · next: " + STONE_STATUS[id] % next
+	var limit: int = int(by_id(id).get("max_copies", 0))
+	var now: String = _stone_value(id, owned)
+	return "Owned: %d · %s (%s)" % [owned, STONE_STATUS[id] % now, "max" if now == next or (limit > 0 and owned >= limit) else "next: " + next]
+
+
+# The number(s) `copies` of a stone upgrade stand for, for its status line.
+static func _stone_value(id: String, copies: int) -> String:
+	match id:
+		UPGRADE_STONE_STARTER:
+			return str(stone_interval(copies, RunData.upgrade_count(UPGRADE_ROCKSLIDE)))
+		UPGRADE_DENSE_ORE:
+			return " / ".join([1, 2, 3].map(func(hits: int) -> String: return str(ore_points(hits, copies))))
+		UPGRADE_ROCKSLIDE:
+			return str(stone_cap(copies))
+	return str(copies)
 
 
 static func _every(n: int) -> String:
