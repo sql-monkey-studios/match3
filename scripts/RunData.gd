@@ -2693,36 +2693,3 @@ func delete_save() -> void:
 	var dir: DirAccess = DirAccess.open("user://")
 	if dir:
 		dir.remove("save_data.json")
-
-
-# --- Summary display --------------------------------------------------------
-
-# Summary of owned permanent items for HUD display. Returns a list of
-# strings showing each item's current effective multiplier, sorted by name.
-#   Shape boosts:   "Circle Boost ×1.25"  (1 + count * 0.25)
-#   Cascade Bonus:  "Cascade Bonus +0.25×/cascade" (per stack, per cascade depth)
-func owned_permanents_summary() -> Array:
-	var counts: Dictionary = {}
-	for id in permanent_items:
-		counts[id] = counts.get(id, 0) + 1
-	var names: Array = []
-	for id in counts.keys():
-		var item: Dictionary = Items.by_id(id)
-		var label: String = item.get("name", id)
-		var c: int = counts[id]
-		var effect: String = item.get("effect", "")
-		if effect == "shape_multiplier":
-			var mult: float = 1.0 + float(c) * 0.25
-			names.append("%s ×%.2f" % [label, mult])
-		elif effect == "cascade_multiplier":
-			var increment: float = float(c) * 0.25
-			names.append("%s +%.2f×/cascade" % [label, increment])
-		elif effect == "spawn_tilt":
-			names.append("%s +%d%% spawn" % [label, c * 5])
-		else:
-			if c > 1:
-				names.append("%s ×%d" % [label, c])
-			else:
-				names.append(label)
-	names.sort()
-	return names

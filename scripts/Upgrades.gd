@@ -382,7 +382,6 @@ static func status_line(id: String, owned: int) -> String:
 # for the Items lists in Main and Shop. [hint=] must stay single-line.
 # The shop passes with_hint = false: its upgrade cards already print the
 # description and status (#344).
-# `color`: the name's BBCode colour (Main passes a theme token, the Shop is still dark).
 static func owned_lines(with_hint: bool = true) -> Array:
 	var lines: Array = []
 	for u in catalog():

@@ -1854,6 +1854,11 @@ func _run_shop_look() -> Array[String]:
 			var shown: String = label.get_parsed_text()
 			if shown.contains("[hint") or shown.contains("[color") or shown.contains("[/"):
 				fails.append("%s: %s shows a raw tag: %s" % [mood, label.name, shown.left(60)])
+		# Every item you own is on the Items list, consumables too (#470).
+		var owned_text: String = shop.items_label.get_parsed_text()
+		for item in Items.catalog():
+			if item.category == "consumable" and not owned_text.contains(item.name):
+				fails.append("%s: the Items list leaves out %s" % [mood, item.name])
 		if shop.find_children("*", "ColorRect", false, false).size() > 0:
 			fails.append("%s: a full-screen background hides the sky" % mood)
 		# Every button keeps its round ends (40 px), stays in its card and off the others.

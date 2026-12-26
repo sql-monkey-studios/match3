@@ -532,81 +532,21 @@ func _refresh_all() -> void:
 	_refresh_upgrade_row()
 
 
+# The consumables you hold, on one wrapping line so a full bag stays short.
+static func _consumables_line() -> String:
+	var parts: Array = []
+	for item in Items.catalog():
+		var n: int = RunData.count_consumable(item.id) if item.category == "consumable" else 0
+		if n > 0:
+			parts.append(GameUI.hint(item.description, "[color=accent_orange]%s[/color] ×%d" % [item.name, n]))
+	return " · ".join(parts)
+
+
 func _refresh_items_label() -> void:
-	var counts: Dictionary = {}
-	for id in RunData.permanent_items:
-		counts[id] = counts.get(id, 0) + 1
-
-	# Shape multipliers (with Sweet Glaze fold-in). Build with hover hints so
-	# the user can read each contributing item's description from the panel.
-	var lines: Array = []
-	var global_count: int = counts.get("global_boost", 0)
-	var shown_types: Dictionary = {}
-	var shape_entries: Array = []
-	for sid in counts.keys():
-		var sitem: Dictionary = Items.by_id(sid)
-		if sitem.get("effect", "") != "shape_multiplier":
-			continue
-		var stt: int = sitem.get("tile_type", -1)
-		shown_types[stt] = true
-		var smult: float = 1.0 + float(counts[sid]) * 0.25 + float(global_count) * 0.05
-		shape_entries.append({"mult": smult, "tile_type": stt, "boost_id": sid, "boost_n": counts[sid]})
-	if global_count > 0:
-		for stt in range(6):
-			if shown_types.has(stt):
-				continue
-			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": stt, "boost_id": "", "boost_n": 0})
-	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
-	for se in shape_entries:
-		var line_body: String = "%s [font_size=22]×%.2f[/font_size]" % [
-			GameUI.shape_icon_bbcode(se.tile_type, 22), se.mult,
-		]
-		var hint_parts: Array = []
-		if se.boost_id != "":
-			var bd: Dictionary = Items.by_id(se.boost_id)
-			hint_parts.append("%s ×%d: %s" % [bd.get("name", se.boost_id), se.boost_n, bd.get("description", "")])
-		if global_count > 0:
-			var gd: Dictionary = Items.by_id("global_boost")
-			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
-		# See Main._refresh_items_label() — newline in [hint=...] attribute
-		# breaks BBCode parsing.
-		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
-
-	for id in counts.keys():
-		var item: Dictionary = Items.by_id(id)
-		var line: String = ""
-		match item.get("effect", ""):
-			"shape_multiplier", "global_shape_multiplier":
-				continue
-			"cascade_multiplier":
-				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
-			"spawn_tilt":
-				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
-				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
-			_:
-				var nm: String = item.get("name", id)
-				if int(counts[id]) > 1:
-					line = "%s ×%d" % [nm, int(counts[id])]
-				else:
-					line = nm
-		var desc: String = String(item.get("description", ""))
-		var note: String = Jokers.copy_note(id)
-		if note != "":
-			desc += " · " + note   # [hint=] must stay single-line
-		if desc != "":
-			lines.append(GameUI.hint(desc, line))
-		else:
-			lines.append(line)
-
-	var consumables_count: int = RunData.count_consumable("score_burst")
-	if consumables_count > 0:
-		lines.append("[color=gold_text]Score Burst[/color] ×%d" % consumables_count)
-	var cherry_count: int = RunData.count_consumable("cherry_pick")
-	if cherry_count > 0:
-		lines.append("[color=accent_orange]Cherry Pick[/color] ×%d" % cherry_count)
-	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
-	if super_cherry_count > 0:
-		lines.append("[color=accent_red]Super Cherry Pick[/color] ×%d" % super_cherry_count)
+	var lines: Array = GameUI.owned_item_lines(22)
+	var held: String = _consumables_line()
+	if held != "":
+		lines.append(held)
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=accent_blue]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 

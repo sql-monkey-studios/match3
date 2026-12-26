@@ -63,18 +63,20 @@ static func shape_color_hex(tile_type: int) -> String:
 	return "#" + Tile.COLORS[tile_type].to_html(false)
 
 
-# Builds sorted-descending shape-multiplier display lines for the given
-# permanent_items count map. Each entry's effective multiplier folds in
-# Sweet Glaze (`global_boost`): +0.05× per copy, applied to every type.
-# If Sweet Glaze is owned, the 6 candy types not covered by a specific
-# `mult_*` boost are also rendered so the player sees the global bonus
-# applied universally.
-#
-# Returns BBCode-formatted strings ready to drop into a label.
-static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) -> Array:
+# The permanent items you own as BBCode lines with hover texts, for the Items
+# lists of Main and the Shop (#470). `icon_size`: the candy icon and multiplier
+# text of a shape row.
+static func owned_item_lines(icon_size: int) -> Array:
+	var counts: Dictionary = {}
+	for id in RunData.permanent_items:
+		counts[id] = counts.get(id, 0) + 1
+
+	# Build shape-multiplier rows with hints. Each row covers one tile_type and
+	# folds contributions from that color's Boost item + Sweet Glaze.
+	var lines: Array = []
 	var global_count: int = counts.get("global_boost", 0)
-	var entries: Array = []
 	var shown_types: Dictionary = {}
+	var shape_entries: Array = []
 	for id in counts.keys():
 		var item: Dictionary = Items.by_id(id)
 		if item.get("effect", "") != "shape_multiplier":
@@ -82,18 +84,54 @@ static func format_shape_multiplier_lines(counts: Dictionary, font_size: int) ->
 		var tile_type: int = item.get("tile_type", -1)
 		shown_types[tile_type] = true
 		var mult: float = 1.0 + float(counts[id]) * 0.25 + float(global_count) * 0.05
-		entries.append({"mult": mult, "tile_type": tile_type})
+		shape_entries.append({"mult": mult, "tile_type": tile_type, "boost_id": id, "boost_n": counts[id]})
 	if global_count > 0:
 		for tile_type in range(6):
 			if shown_types.has(tile_type):
 				continue
-			entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": tile_type})
-	entries.sort_custom(func(a, b): return a.mult > b.mult)
-	var lines: Array = []
-	for e in entries:
-		lines.append("%s [font_size=%d]×%.2f[/font_size]" % [
-			shape_icon_bbcode(e.tile_type, font_size), font_size, e.mult,
-		])
+			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": tile_type, "boost_id": "", "boost_n": 0})
+	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
+	for e in shape_entries:
+		var line_body: String = "%s [font_size=%d]×%.2f[/font_size]" % [
+			shape_icon_bbcode(e.tile_type, icon_size), icon_size, e.mult,
+		]
+		var hint_parts: Array = []
+		if e.boost_id != "":
+			var bd: Dictionary = Items.by_id(e.boost_id)
+			hint_parts.append("%s ×%d: %s" % [bd.get("name", e.boost_id), e.boost_n, bd.get("description", "")])
+		if global_count > 0:
+			var gd: Dictionary = Items.by_id("global_boost")
+			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
+		# Godot's [hint=...] attribute is single-line — joining hint_parts with
+		# a literal "\n" breaks BBCode parsing on the Sweet-Glaze + shape-boost
+		# combo and the raw [hint=...]...[/hint] markup renders as visible text.
+		lines.append(hint(" · ".join(hint_parts), line_body))
+
+	for id in counts.keys():
+		var item: Dictionary = Items.by_id(id)
+		var line: String = ""
+		match item.get("effect", ""):
+			"shape_multiplier", "global_shape_multiplier":
+				continue  # already rendered in the shape rows above
+			"cascade_multiplier":
+				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
+			"spawn_tilt":
+				var tilt_icon: String = shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
+				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
+			_:
+				var nm: String = item.get("name", id)
+				if int(counts[id]) > 1:
+					line = "%s ×%d" % [nm, int(counts[id])]
+				else:
+					line = nm
+		var desc: String = String(item.get("description", ""))
+		var note: String = Jokers.copy_note(id)
+		if note != "":
+			desc += " · " + note   # [hint=] must stay single-line
+		if desc != "":
+			lines.append(hint(desc, line))
+		else:
+			lines.append(line)
 	return lines
 
 
