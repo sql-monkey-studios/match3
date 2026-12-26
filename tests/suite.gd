@@ -68,6 +68,7 @@ func run() -> int:
 		_test_playtest_boot,
 		_test_relay,
 		_test_edge_corner_jokers,
+		_test_deep_pockets,
 		_test_row_column_jokers,
 		_test_hot_upgrades,
 		_test_long_bolt,
@@ -440,12 +441,16 @@ func _test_score_trace() -> void:
 	var gained: int = b._score_wave(cells, wave)
 	var t: ScoreTrace = b.last_trace
 	var got: Array = t.rows().map(func(r: Array) -> Array: return [r[0].get_slice("\n", 0), r[1]])
-	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.62"],
-			["Glass", "+13.12"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
+	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.63"],
+			["Glass", "+13.13"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
 			["Cascade", "×%s" % ScoreTrace._num(1.1 + Board.PATIENCE_MULT_PER_SUPER)], ["Grizzled", "×1.1"]]
 	_check(got == want, "score trace: one line per step, named and in order", str(got))
 	_check(int(t.rows().back()[2] + 0.0001) == gained and t.gained == gained, "score trace: the lines end at the score", "%s %d" % [t.rows().back()[2], gained])
 	_check(t.bbcode().contains("Patience is Key +") and t.bbcode().contains("Connoisseur +0.1"), "score trace: a shared multiplier says who gave what", t.bbcode())
+	# Halfway values round away from zero to hundredths, the same on every platform (#520).
+	var halves: Array = [[2.625, "2.63"], [13.125, "13.13"], [0.125, "0.13"], [-2.625, "-2.63"], [12.0, "12"], [12.5, "12.5"], [1.25, "1.25"]]
+	for h in halves:
+		_check(ScoreTrace._num(h[0]) == h[1], "score trace: %s reads %s" % [h[0], h[1]], ScoreTrace._num(h[0]))
 
 	b._score_wave([], _lightning_wave())
 	_check(b.last_trace == t, "score trace: a wave without candies keeps the last one")
@@ -3673,6 +3678,78 @@ func _test_edge_corner_jokers() -> void:
 	_check(board._on_match_would_fire("corner_pocket", [g_corner], d0) and not board._on_match_would_fire("corner_pocket", [g_corner], d1) and not board._on_match_would_fire("corner_pocket", [{"cells": top_run}], d0), "would_fire: corner_pocket needs depth 0 and a corner")
 	var fresh: Dictionary = RunData.stats_new()
 	_check(fresh.has("edge_points") and fresh.has("corner_refunds"), "stats_new has edge_points and corner_refunds")
+	board.free()
+
+
+# Deep Pockets (#148): base points = floor(sqrt(gold) x 1.5) per copy, per match group.
+func _test_deep_pockets() -> void:
+	RunData.round_stats["cur"] = RunData.stats_new()
+	_check(BoardScorer.deep_pockets_chips(0, 1) == 0, "deep pockets: no gold, no chips")
+	_check(BoardScorer.deep_pockets_chips(-5, 1) == 0, "deep pockets: negative gold, no chips")
+	_check(BoardScorer.deep_pockets_chips(1, 1) == 1, "deep pockets: 1 gold = 1")
+	_check(BoardScorer.deep_pockets_chips(99, 1) == 14, "deep pockets: 99 gold = 14 (rounds down)")
+	_check(BoardScorer.deep_pockets_chips(100, 1) == 15, "deep pockets: 100 gold = 15")
+	_check(BoardScorer.deep_pockets_chips(225, 1) == 22, "deep pockets: 225 gold = 22")
+	_check(BoardScorer.deep_pockets_chips(225, 2) == 44, "deep pockets: each copy rounds down by itself")
+	_check(BoardScorer.deep_pockets_chips(400, 1) == 30, "deep pockets: 400 gold = 30")
+	_check(BoardScorer.deep_pockets_chips(400, 2) == 60, "deep pockets: 400 gold, 2 copies = 60")
+	_check(BoardScorer.deep_pockets_chips(100, 0) == 0, "deep pockets: no copies, no chips")
+	var j: Dictionary = Jokers.by_id("deep_pockets")
+	var ascii_ok: bool = true
+	for ch in String(j.name) + String(j.description).replace(CoinGlyph.CHAR, ""):
+		if ch.unicode_at(0) > 0xFF:
+			ascii_ok = false
+	_check(int(j.get("cost", 0)) == 100, "catalog: deep_pockets costs 100")
+	_check(not j.is_empty() and j.category == "on_match" and j.rarity == "rare" and ascii_ok, "catalog: deep_pockets is a rare on_match joker with Latin-1 text")
+	var board: Board = Board.new()
+	var own: Dictionary = {"deep_pockets": true}
+	var g: Dictionary = {"cells": [Vector2i(2, 4), Vector2i(3, 4), Vector2i(4, 4)]}
+	RunData.joker_slots = ["deep_pockets"]
+	RunData.gold = 100
+	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 15, "deep pockets: +15 chips at 100 gold")
+	_check(int(w.get("chip_parts", {}).get("deep_pockets", 0)) == 15, "deep pockets: its points are noted under its name")
+	_check(RunData.gold == 100, "deep pockets: adds no gold")
+	_check(int(RunData.round_stats["cur"].get("pocket_points", 0)) == 15, "deep pockets: pocket_points stat counts")
+	RunData.gold = 0
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 0, "deep pockets: nothing at 0 gold")
+	# Every match group in a wave pays, not the wave once.
+	RunData.gold = 100
+	var g1: Dictionary = {"cells": g.cells, "type": 0}
+	var g2: Dictionary = {"cells": [Vector2i(2, 6), Vector2i(3, 6), Vector2i(4, 6)], "type": 1}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._dispatch_on_match_effects([g1, g2], w)
+	_check(w.bonus_chips == 30, "deep pockets: two match groups pay twice", str(w.bonus_chips))
+	RunData.polished_joker_id = "deep_pockets"
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(RunData.can_polish("deep_pockets") and w.bonus_chips == 30, "deep pockets: Joker Polish doubles it", str(w.bonus_chips))
+	RunData.polished_joker_id = ""
+	# The joker's hover text says what it pays right now.
+	var main = load("res://scripts/Main.gd").new()
+	RunData.gold = 225
+	var now_text: String = main._joker_desc_suffix("deep_pockets", j, 0)
+	_check(now_text == "\n\nNow: +22 base points per match.", "deep pockets: hover text shows the current points", now_text)
+	main.free()
+	RunData.joker_slots = ["mirror", "deep_pockets"]
+	RunData.gold = 100
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(w.bonus_chips == 30, "deep pockets: Mirror doubles it")
+	# Penny pays first, whatever the slot order: 99 gold becomes 100 before the read.
+	RunData.permanent_items = []
+	RunData.joker_slots = ["deep_pockets", "penny"]
+	RunData.gold = 99
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"deep_pockets": true, "penny": true}, g, w)
+	_check(RunData.gold == 100 and w.bonus_chips == 15, "deep pockets: Penny pays before it reads gold", "%d %d" % [RunData.gold, w.bonus_chips])
+	_check(board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets with gold")
+	RunData.gold = 0
+	_check(not board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets without gold does not")
+	_check(RunData.stats_new().has("pocket_points"), "stats_new has pocket_points")
 	board.free()
 
 

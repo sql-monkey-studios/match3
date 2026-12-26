@@ -1,0 +1,35 @@
+Deep Pockets joker (#148): captured check output, Godot headless, local macOS.
+
+headless tests (godot --headless --path . -s tests/run.gd), exit 0
+PASS  deep pockets: no gold, no chips
+PASS  deep pockets: negative gold, no chips
+PASS  deep pockets: 1 gold = 1
+PASS  deep pockets: 99 gold = 14 (rounds down)
+PASS  deep pockets: 100 gold = 15
+PASS  deep pockets: 225 gold = 22
+PASS  deep pockets: each copy rounds down by itself
+PASS  deep pockets: 400 gold = 30
+PASS  deep pockets: 400 gold, 2 copies = 60
+PASS  deep pockets: no copies, no chips
+PASS  catalog: deep_pockets costs 100
+PASS  catalog: deep_pockets is a rare on_match joker with Latin-1 text
+PASS  deep pockets: +15 chips at 100 gold
+PASS  deep pockets: its points are noted under its name
+PASS  deep pockets: adds no gold
+PASS  deep pockets: pocket_points stat counts
+PASS  deep pockets: nothing at 0 gold
+PASS  deep pockets: two match groups pay twice
+PASS  deep pockets: Joker Polish doubles it
+PASS  deep pockets: hover text shows the current points
+PASS  deep pockets: Mirror doubles it
+PASS  deep pockets: Penny pays before it reads gold
+PASS  would_fire: deep_pockets with gold
+PASS  would_fire: deep_pockets without gold does not
+2564 passed, 0 failed
+after merging main (#521): 2575 passed, 0 failed; scenarios 127 passed, 0 failed
+
+scenarios (godot --headless --path . -s tools/scenario_runner.gd -- --all), exit 0
+PASS  deep_pockets_match  (score 120, big_pop 3, supers 0, swaps 1, gold_gain 0)
+127 passed, 0 failed, 127 total
+
+boot check (godot --headless --path . --quit, grep for SCRIPT ERROR|Failed to load script|Parse Error): no matches

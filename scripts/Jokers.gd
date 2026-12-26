@@ -337,6 +337,10 @@ static func _build_catalog() -> Array:
 			"Puts a 5-in-a-row super candy on the board at the start of each round, one per copy. It fires your 5-in-a-row jokers; without any, it just matches any color.",
 			90, "passive", "rare"))
 
+	# Deep Pockets (#148): base points that scale with current gold (BoardScorer.deep_pockets_chips).
+	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 1.5× the square root of your current gold (rounded down). 100" + CoinGlyph.CHAR + ": +15, 400" + CoinGlyph.CHAR + ": +30. Penny pays first, so its coin already counts.",
+			100, "on_match", "rare"))
+
 	return list
 
 

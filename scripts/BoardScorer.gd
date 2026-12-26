@@ -147,6 +147,15 @@ static func lone_wolf_bonus(other_jokers: int) -> float:
 	return maxf(0.0, LONE_WOLF_MULT_BASE - LONE_WOLF_MULT_PENALTY * float(other_jokers))
 
 
+# Deep Pockets (#148): base points per match group, per copy, scaling with the
+# square root of current gold so a hoard helps but never snowballs.
+const DEEP_POCKETS_FACTOR: float = 1.5  # @balance
+static func deep_pockets_chips(gold: int, copies: int) -> int:
+	if gold <= 0 or copies <= 0:
+		return 0
+	return int(sqrt(float(gold)) * DEEP_POCKETS_FACTOR) * copies
+
+
 # Edge Case (#130): base points per matched candy on the outer ring, per copy.
 const EDGE_POINTS: int = 10
 const CORNER_POINTS: int = 30

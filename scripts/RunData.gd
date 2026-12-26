@@ -577,15 +577,15 @@ const WIN_CASCADE_SCORE:    String = "cascade_score"
 const WAVE_SCORE_MIN_ANTE: int = 4
 
 # THE win-condition table. To add a condition: add a WIN_* constant, one entry
-# here (insertion order = alt-pool order, which seeds random picks), a
-# HUD label node named by "hud_node" in Main.tscn, and the Board hook that calls
-# add_win_progress / raise_win_progress. Nothing else needs touching: targets,
-# reset, save/load, HUD text, win check, result/loss text, RoundIntro card text,
-# debug line and pool gating all read this table.
+# here (insertion order = alt-pool order, which seeds random picks), and the
+# Board hook that calls add_win_progress / raise_win_progress. Nothing else needs
+# touching: targets, reset, save/load, HUD text, win check, result/loss text,
+# RoundIntro card text, debug line and pool gating all read this table.
 #   target     {"kind":"linear","base","per_ante"} | {"kind":"score_frac","frac","round_ramp"}
 #              (absent = no computed target, e.g. defuse_bombs is set by its boss)
 #   mode       "sum" (progress accumulates) | "max" (best single value) | "rainbow"
 #   hud_kind   "counter" (hud + "p / t [x]") | "color" (candy icon) | "rainbow"
+#   hud_font_size  text size of the goal line, when not Main.GOAL_FONT_SIZE
 #   on_score   true = win checked + HUD refreshed from Main._on_score_changed
 #   needs_target true = a target of 0 never wins (set at apply time)
 #   alt/min_ante/needs_super_source/no_boss = eligibility for the alt-offer pool
@@ -603,7 +603,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Collect Color", "mode": "sum",
 		"explain": "Collect {t} {c} candies this round. Every {c} candy cleared counts: in your matches, in chain reactions, or blown up by a special effect or item. Ones a Void removes do not.",
 		"target": {"kind": "linear", "base": BASE_TARGET_COLOR_TILES, "per_ante": TARGET_COLOR_TILES_PER_ANTE},
-		"hud_kind": "color", "hud_node": "ColorProgressLabel",
+		"hud_kind": "color",
 		"card_name": "{icon} Collect", "card_goal": "Collect {t} {c} tiles",
 		"win_text": "Collected {p} {c}s",
 		"loss_text": "Out of swaps!\nCollected {p} / {t} {c}s",
@@ -615,7 +615,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Cotton Candy", "mode": "sum",
 		"explain": "Destroy {t} cotton candy. Make a match right next to one (above, below or beside it), or catch it in a blast or other special effect.",
 		"target": {"kind": "linear", "base": BASE_COTTON_CANDY_COUNT, "per_ante": COTTON_CANDY_PER_ANTE},
-		"hud": "[color=accent_pink]Candy[/color]", "hud_node": "CottonCandyProgressLabel",
+		"hud": "[color=accent_pink]Candy[/color]",
 		"card_name": "Cotton Candy", "card_goal": "Destroy {t} cotton candy",
 		"win_text": "Destroyed {p} cotton candy",
 		"loss_text": "Out of swaps!\nDestroyed {p} / {t} cotton candy",
@@ -627,7 +627,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Jelly", "mode": "sum",
 		"explain": "Remove {t} layers of jelly. Clearing a candy on a jelly square, by a match, blast or item, removes one layer (lightning bolts do not). Some squares may have more than one.",
 		"target": {"kind": "linear", "base": BASE_JELLY_COUNT, "per_ante": JELLY_PER_ANTE},
-		"hud": "[color=accent_blue]Jelly[/color]", "hud_node": "JellyProgressLabel",
+		"hud": "[color=accent_blue]Jelly[/color]",
 		"card_name": "Jelly", "card_goal": "Clear {t} jelly cells",
 		"win_text": "Cleared {p} jelly cells",
 		"loss_text": "Out of swaps!\nCleared {p} / {t} jelly cells",
@@ -638,7 +638,7 @@ const WIN_CONDITIONS: Dictionary = {
 	WIN_DEFUSE_BOMBS: {
 		"label": "Defuse Bombs", "mode": "sum",
 		"explain": "Defuse {t} bombs by getting them into the green zone at the bottom of the board. A bomb whose timer runs out explodes, costs 3 swaps and does not count.",
-		"hud": "[color=accent_red][B][/color] Defused", "hud_node": "BombProgressLabel",
+		"hud": "[color=accent_red][B][/color] Defused",
 		"win_text": "Defused {p} bombs",
 		"loss_text": "Bombs detonated!\nDefused {p} / {t} bombs",
 		"debug_text": "   {p} / {t}",
@@ -648,7 +648,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Cascade Chain", "mode": "sum",
 		"explain": "Set off {t} chain reactions this round. Each time falling candies make a new match by themselves counts 1, even if several matches land at once. The match from your own swap, or the first one after using an item, does not count.",
 		"target": {"kind": "linear", "base": BASE_CASCADE_EVENTS, "per_ante": CASCADE_EVENTS_PER_ANTE},
-		"hud": "[color=accent_blue]Cascades[/color]", "hud_node": "CascadeChainProgressLabel",
+		"hud": "[color=accent_blue]Cascades[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Cascade Chain", "card_goal": "Set off {t} chain reactions",
 		"win_text": "{p} cascade events",
@@ -661,7 +661,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Super Activation", "mode": "sum",
 		"explain": "Set off {t} super candies this round. A super candy is the glowing candy a special match leaves behind when you own a Joker for that shape. It counts each time one is set off, by your match or a blast. Ones removed by Sugar Crusher, Detonator or a Void are not set off.",
 		"target": {"kind": "linear", "base": BASE_SUPER_ACTIVATIONS, "per_ante": SUPER_ACTIVATIONS_PER_ANTE},
-		"hud": "[color=gold_text]Supers[/color]", "hud_node": "SuperActivationProgressLabel",
+		"hud": "[color=gold_text]Supers[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Super Activation", "card_goal": "Activate {t} super candies",
 		"win_text": "{p} supers activated",
@@ -674,7 +674,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Long Match", "mode": "sum",
 		"explain": "Make {t} matches of 4 or more candies this round: 4 in a row, a 2x2 square, or an L or T shape. Matches made by chain reactions count too.",
 		"target": {"kind": "linear", "base": BASE_LONG_MATCHES, "per_ante": LONG_MATCHES_PER_ANTE},
-		"hud": "[color=accent_green]Long Matches[/color]", "hud_node": "LongMatchProgressLabel",
+		"hud": "[color=accent_green]Long Matches[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Long Match", "card_goal": "Make {t} matches of 4+ tiles",
 		"win_text": "{p} long matches",
@@ -687,7 +687,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Rainbow", "mode": "rainbow",
 		"explain": "Clear each of the 6 colors {t} times this round. A color gets 1 each time any of its candies are cleared by a match or its effects, so two matches of one color at the same moment count once. Candies popped directly by an item or removed by a Void do not count.",
 		"target": {"kind": "linear", "base": BASE_RAINBOW_PER_COLOR, "per_ante": RAINBOW_PER_COLOR_PER_ANTE},
-		"hud_kind": "rainbow", "hud_node": "RainbowProgressLabel",
+		"hud_kind": "rainbow", "hud_font_size": 16,
 		"on_score": true, "needs_target": true,
 		"card_name": "Rainbow", "card_goal": "Clear each of 6 colors {t}+ times",
 		"win_text": "All 6 colors matched!",
@@ -700,7 +700,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Wave Score", "mode": "max",
 		"explain": "Score {t} points from one clear. Only candies cleared at the same moment add up; each chain reaction after it starts again from zero, and candies popped directly by an item do not count. Your best one this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.25, "round_ramp": false},
-		"hud": "[color=accent_orange]Best Wave[/color]", "hud_node": "WaveScoreProgressLabel",
+		"hud": "[color=accent_orange]Best Wave[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Wave Score", "card_goal": "Score {t} from one clear",
 		"win_text": "Best wave: {p} pts",
@@ -713,7 +713,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Big Pop", "mode": "max",
 		"explain": "Clear {t} candies at once. Everything that pops at the same moment counts, including what special effects blow up. Each chain reaction after it starts again from zero, and candies popped directly by an item do not count.",
 		"target": {"kind": "linear", "base": BASE_BIG_POP, "per_ante": BIG_POP_PER_ANTE},
-		"hud": "[color=accent_red]Big Pop[/color]", "hud_node": "BigPopProgressLabel",
+		"hud": "[color=accent_red]Big Pop[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Big Pop", "card_goal": "Clear {t} candies at once",
 		"win_text": "Best pop: {p} tiles",
@@ -728,7 +728,7 @@ const WIN_CONDITIONS: Dictionary = {
 		"label": "Cascade Score", "mode": "max",
 		"explain": "Score {t} points in one swap: your match plus every chain reaction it sets off, added together. It does not carry over to the next swap, and candies popped directly by an item do not count. Your best this round is shown.",
 		"target": {"kind": "score_frac", "frac": 0.50, "round_ramp": false},
-		"hud": "[color=accent_green]Best Cascade[/color]", "hud_node": "CascadeScoreProgressLabel",
+		"hud": "[color=accent_green]Best Cascade[/color]",
 		"on_score": true, "needs_target": true,
 		"card_name": "Cascade Score", "card_goal": "Score {t} in one swap",
 		"win_text": "Best cascade: {p} pts",
@@ -1488,7 +1488,7 @@ func stats_new() -> Dictionary:
 		"cascades": 0, "long": 0, "supers": 0, "big_pop": 0,
 		"colors": [0, 0, 0, 0, 0, 0], "color_waves": [0, 0, 0, 0, 0, 0],
 		"jelly": 0, "cotton": 0, "best_wave": 0, "best_cascade": 0,
-		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0,
+		"swaps": 0, "sparks": 0, "edge_points": 0, "corner_refunds": 0, "pocket_points": 0,
 		"floor_points": 0, "lane_refunds": 0, "magnet_recolors": 0,
 		"hot_points": 0, "hot_spawned": 0, "hot_consumed": 0,
 		"jelly_farmer_laid": 0, "jelly_farmer_pay": 0,

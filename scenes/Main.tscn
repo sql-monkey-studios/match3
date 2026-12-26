@@ -86,43 +86,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 24
 text = "Swaps: 16"
 
-[node name="ColorProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="CottonCandyProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="JellyProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="BombProgressLabel" type="RichTextLabel" parent="UI"]
+[node name="GoalLabel" type="RichTextLabel" parent="UI"]
 theme_type_variation = &"GoalText"
 visible = false
 offset_left = 24.0
@@ -156,90 +120,6 @@ offset_bottom = 176.0
 mouse_filter = 2
 bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 16
-text = ""
-
-; Win conditions pack — May 14 2026
-[node name="CascadeChainProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="SuperActivationProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="LongMatchProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="RainbowProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 16
-text = ""
-
-[node name="WaveScoreProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-text = ""
-
-[node name="BigPopProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
-
-[node name="CascadeScoreProgressLabel" type="RichTextLabel" parent="UI"]
-theme_type_variation = &"GoalText"
-visible = false
-offset_left = 24.0
-offset_top = 68.0
-offset_right = 340.0
-offset_bottom = 116.0
-mouse_filter = 2
-bbcode_enabled = true
-theme_override_font_sizes/normal_font_size = 28
 text = ""
 
 [node name="LeftItemsHeaderLabel" type="Label" parent="UI"]
