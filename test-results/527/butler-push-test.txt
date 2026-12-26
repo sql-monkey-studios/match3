@@ -1,0 +1,15 @@
+$ bash tools/butler_push_test.sh
+ok - busy then success: passes
+ok - busy then success: butler runs three times
+ok - busy then success: waits between tries
+ok - busy then success: butler gets the caller's arguments
+ok - busy then success: butler's output is shown
+ok - other error: fails with butler's exit code
+ok - other error: butler runs once
+ok - other error: no wait
+ok - other error: butler's output is shown
+ok - always busy: fails with butler's exit code
+ok - always busy: butler runs up to the limit
+ok - always busy: no wait after the last try
+ok - always busy: says why it gave up
+exit=0

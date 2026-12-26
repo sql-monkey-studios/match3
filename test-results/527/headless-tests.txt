@@ -1,0 +1,8 @@
+$ godot --headless --path . -s tests/run.gd
+2584 passed, 0 failed
+(no SCRIPT ERROR, Failed to load script or Parse Error)
+
+$ fresh clone of the pushed branch (318a1c4): godot --headless --path . --quit
+exit 0, no SCRIPT ERROR, Failed to load script or Parse Error
+$ bash tools/butler_push_test.sh
+13 checks ok, exit 0

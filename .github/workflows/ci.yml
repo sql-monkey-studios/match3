@@ -1,6 +1,6 @@
 # Import + boot check on every PR and on pushes to main.
 # Catches script parse errors and broken scene/resource references, runs the
-# headless unit tests (tests/run.gd) and the gameplay scenarios
+# headless unit tests (tests/run.gd), the butler push retry test and the gameplay scenarios
 # (tools/scenario_runner.gd). Each check goes through tools/ci_check.sh, which
 # fails on the command's exit code and also searches the output, because
 # `godot --headless --quit` exits 0 even when scripts fail to load.
@@ -29,6 +29,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      # The retry around the itch.io publish (#527), against a fake butler.
+      - name: Butler push retry test
+        run: bash tools/butler_push_test.sh
 
       # The desktop call recorder (#409), so that the suite runs against the real
       # add-on. Before the import: the script also lists its extension, without
