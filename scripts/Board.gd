@@ -3490,9 +3490,11 @@ func _extract_stones(cells: Array) -> Array:
 # Stone slams (#482): `owner` maps a cell to the stone cell whose slam broke it; that
 # stone is not hurt by it. `direction` is the way the board is about to fall: a stone
 # about to fall 2+ cells is being dug out, so cleared neighbours don't crack it, only
-# direct hits do. "" (nothing falls into a slam) turns that off.
+# direct hits do. A stone that breaks here leaves its cell empty for the ones behind it, so
+# direct hits land first, then the stones nearest the floor. "" (nothing falls into a slam)
+# turns that off.
 func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = [], owner: Dictionary = {}, direction: String = "") -> Array:
-	var touched: Dictionary = {}
+	var touched: Dictionary = {}   # stone cell -> hit directly
 	for c in direct_cells:
 		if _stone_at(c) != null:
 			touched[c] = true
@@ -3504,11 +3506,21 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = [], owner: Dic
 			var nc: Vector2i = c + off
 			if touched.has(nc) or _stone_at(nc) == null or owner.get(c) == nc:
 				continue
-			if direction != "" and _fall_ahead(nc, direction) >= Upgrades.IMPACT_MIN_FALL:
-				continue
-			touched[nc] = true
+			touched[nc] = false
+	var order: Array = touched.keys().filter(func(c: Vector2i) -> bool: return touched[c])
+	var beside: Array = touched.keys().filter(func(c: Vector2i) -> bool: return not touched[c])
+	if direction != "":
+		var lines: Array = _gravity_lines(direction)   # each from the floor up
+		for i in range(lines[0].size()):
+			for line in lines:
+				if beside.has(line[i]):
+					order.append(line[i])
+	else:
+		order.append_array(beside)
 	var broken: Array = []
-	for c in touched.keys():
+	for c in order:
+		if direction != "" and not touched[c] and _fall_ahead(c, direction, broken) >= Upgrades.IMPACT_MIN_FALL:
+			continue
 		var stone: Tile = _stone_at(c) as Tile
 		var gone: bool = stone.hit_stone()
 		if not gone and _flat_upgrade_hits(Upgrades.UPGRADE_PICKAXE):   # this hit counts twice (#430)
@@ -3533,8 +3545,9 @@ func _hit_stones(cleared_cells: Array, direct_cells: Array = [], owner: Dictiona
 # --- Stone slams (#482) -----------------------------------------------------
 
 # How many cells the tile at `cell` falls in the next gravity pass: the empty cells below
-# it, plus any frozen candy it passes on the way (see _apply_gravity).
-func _fall_ahead(cell: Vector2i, direction: String) -> int:
+# it, plus any frozen candy it passes on the way (see _apply_gravity). `breaking`: stones
+# still in the grid that are about to leave it, so they count as empty.
+func _fall_ahead(cell: Vector2i, direction: String, breaking: Array = []) -> int:
 	for line in _gravity_lines(direction):
 		if not line.has(cell):
 			continue
@@ -3542,7 +3555,7 @@ func _fall_ahead(cell: Vector2i, direction: String) -> int:
 		var at: int = slots.find(cell)
 		if at < 0:
 			return 0   # frozen itself
-		var empty: int = slots.slice(0, at).filter(func(c: Vector2i) -> bool: return grid[c.x][c.y] == null).size()
+		var empty: int = slots.slice(0, at).filter(func(c: Vector2i) -> bool: return grid[c.x][c.y] == null or breaking.has(c)).size()
 		var moved: Vector2i = (cell - slots[at - empty]).abs()
 		return moved.x + moved.y
 	return 0

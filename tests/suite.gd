@@ -5044,6 +5044,31 @@ func _test_stone_digging() -> void:
 	fb.grid[3][5] = null
 	_check(fb._hit_stone_cells([Vector2i(2, 3)], [], {}, "down").is_empty(), "dig: a fall past a frozen candy counts in full")
 	fb.free()
+	# Stacked stones: the lower one breaks in the same step, so the one above falls 2 too.
+	# [hits of the lower stone, direct hits, cells that break, hits left on the upper one]
+	for c in [[1, [], [Vector2i(3, 3)], 2], [2, [], [], 1], [2, [Vector2i(3, 3)], [], 1], [1, [Vector2i(3, 2)], [Vector2i(3, 3)], 1]]:
+		for flip in [false, true]:   # the same stack, listed from either end
+			var tb: Board = _stone_board()
+			tb.spawn_stone(Vector2i(3, 2), 2)
+			tb.spawn_stone(Vector2i(3, 3), c[0])
+			var dug: Array = [Vector2i(1, 4), Vector2i(2, 4), Vector2i(3, 4), Vector2i(2, 3), Vector2i(2, 2)]
+			for cell in dug:
+				tb.grid[cell.x][cell.y].free()
+				tb.grid[cell.x][cell.y] = null
+			if flip:
+				dug.reverse()
+			var gone: Array = tb._hit_stone_cells(dug, c[1], {}, "down")
+			var left: int = (tb.grid[3][2] as Tile).stone_hp
+			_check(gone == c[2] and left == c[3], "dig: stacked stones, lower one %d hits, direct %s" % [c[0], c[1]], "%s, upper %d" % [gone, left])
+			tb.free()
+	# The same with gravity going up, where the floor is the other end.
+	var ub: Board = _stone_board()
+	ub.spawn_stone(Vector2i(3, 3), 1)
+	ub.spawn_stone(Vector2i(3, 4), 1)
+	ub.grid[3][2].free()
+	ub.grid[3][2] = null
+	_check(ub._hit_stone_cells([Vector2i(3, 2), Vector2i(2, 3), Vector2i(2, 4)], [], {}, "up") == [Vector2i(3, 3)], "dig: stacked stones follow gravity too")
+	ub.free()
 	# A consumable digs the same way.
 	var cb: Board = _stone_board()
 	cb.jelly_grid = []
