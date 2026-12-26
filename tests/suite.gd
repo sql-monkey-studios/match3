@@ -3564,6 +3564,7 @@ func _test_deep_pockets() -> void:
 	for ch in String(j.name) + String(j.description).replace(CoinGlyph.CHAR, ""):
 		if ch.unicode_at(0) > 0xFF:
 			ascii_ok = false
+	_check(int(j.get("cost", 0)) == 100, "catalog: deep_pockets costs 100")
 	_check(not j.is_empty() and j.category == "on_match" and j.rarity == "rare" and ascii_ok, "catalog: deep_pockets is a rare on_match joker with Latin-1 text")
 	var board: Board = Board.new()
 	var own: Dictionary = {"deep_pockets": true}
@@ -3580,6 +3581,24 @@ func _test_deep_pockets() -> void:
 	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
 	board._apply_on_match_per_group(own, g, w)
 	_check(w.bonus_chips == 0, "deep pockets: nothing at 0 gold")
+	# Every match group in a wave pays, not the wave once.
+	RunData.gold = 100
+	var g1: Dictionary = {"cells": g.cells, "type": 0}
+	var g2: Dictionary = {"cells": [Vector2i(2, 6), Vector2i(3, 6), Vector2i(4, 6)], "type": 1}
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._dispatch_on_match_effects([g1, g2], w)
+	_check(w.bonus_chips == 30, "deep pockets: two match groups pay twice", str(w.bonus_chips))
+	RunData.polished_joker_id = "deep_pockets"
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group(own, g, w)
+	_check(RunData.can_polish("deep_pockets") and w.bonus_chips == 30, "deep pockets: Joker Polish doubles it", str(w.bonus_chips))
+	RunData.polished_joker_id = ""
+	# The joker's hover text says what it pays right now.
+	var main = load("res://scripts/Main.gd").new()
+	RunData.gold = 225
+	var now_text: String = main._joker_desc_suffix("deep_pockets", j, 0)
+	_check(now_text == "\n\nNow: +22 base points per match.", "deep pockets: hover text shows the current points", now_text)
+	main.free()
 	RunData.joker_slots = ["mirror", "deep_pockets"]
 	RunData.gold = 100
 	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}

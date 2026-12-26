@@ -338,7 +338,7 @@ static func _build_catalog() -> Array:
 			90, "passive", "rare"))
 
 	# Deep Pockets (#148): base points that scale with current gold (BoardScorer.deep_pockets_chips).
-	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 1.5x the square root of your current gold (rounded down). 100" + CoinGlyph.CHAR + ": +15, 400" + CoinGlyph.CHAR + ": +30.",
+	list.append(_make("deep_pockets",   "Deep Pockets",     "Every match earns base points equal to 1.5× the square root of your current gold (rounded down). 100" + CoinGlyph.CHAR + ": +15, 400" + CoinGlyph.CHAR + ": +30. Penny pays first, so its coin already counts.",
 			100, "on_match", "rare"))
 
 	return list

@@ -2723,7 +2723,7 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		if extra_tiles > 0:
 			_add_chips(wave, extra_tiles * OVERSIZE_PER_TILE_CHIPS * RunData.count_joker_copies("oversize"), "oversize")
 	# Deep Pockets (#148) — base points scale with sqrt(current gold). Penny, which
-	# runs just above, pays first, so its gold from this match already counts.
+	# runs higher up, pays first, so its gold from this match already counts.
 	if owned.has("deep_pockets"):
 		var pocket_chips: int = BoardScorer.deep_pockets_chips(RunData.gold, RunData.count_joker_copies("deep_pockets"))
 		if pocket_chips > 0:
