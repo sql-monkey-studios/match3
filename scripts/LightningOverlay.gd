@@ -1,4 +1,4 @@
-extends Node2D
+extends BurstOverlay
 class_name LightningOverlay
 
 # Chain lightning visual (#185). A child of Board, drawn above the tiles. play()
@@ -11,42 +11,23 @@ const GROW_FRACTION: float = 0.7    # share of the duration spent growing; the r
 const JAG_PIECES: int = 4           # line pieces per hop
 const JAG_AMPLITUDE: float = 7.0    # sideways wobble per jag point, in pixels
 
-# One entry per bolt: {"start": first hop slot, "hops": [PackedVector2Array, ...]}
-var _bolts: Array = []
+# _shapes: one entry per bolt, {"start": first hop slot, "hops": [PackedVector2Array, ...]}
 var _total_hops: int = 0
-var _t: float = 0.0   # 0..1 over the whole play
 
 
 # paths: [[cell, cell, ...], ...] (origin first, then each hop), as returned by
 # Board._fire_lightning. cell_to_pos: Callable(Vector2i) -> Vector2 in this
-# node's space. Returns when the bolts have grown and faded.
+# node's space. Returns when the bolts have grown and faded; Board waits for that, so
+# no play ever cuts another one short.
 func play(paths: Array, cell_to_pos: Callable, duration: float) -> void:
 	_build(paths, cell_to_pos)
-	_t = 0.0
-	if _bolts.is_empty() or duration <= 0.0 or not is_inside_tree():
-		_clear()
-		return
-	queue_redraw()
-	var tw: Tween = create_tween()
-	tw.tween_method(_set_t, 0.0, 1.0, duration)
-	await tw.finished
-	_clear()
-
-
-func _set_t(v: float) -> void:
-	_t = v
-	queue_redraw()
-
-
-func _clear() -> void:
-	_bolts.clear()
-	_total_hops = 0
-	_t = 0.0
-	queue_redraw()
+	_start(duration)
+	if is_playing():
+		await _tween.finished
 
 
 func _build(paths: Array, cell_to_pos: Callable) -> void:
-	_bolts.clear()
+	_shapes.clear()
 	_total_hops = 0
 	# Local generator with a fixed seed: the jag shape never touches the game's RNG.
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -57,16 +38,16 @@ func _build(paths: Array, cell_to_pos: Callable) -> void:
 			continue
 		# A bolt whose origin was hit by an earlier bolt starts when that hop lands.
 		var start: int = 0
-		for j in range(_bolts.size()):
+		for j in range(_shapes.size()):
 			var earlier: Array = paths[j]
 			var k: int = earlier.find(path[0])
 			if k > 0:
-				start = int(_bolts[j].start) + k
+				start = int(_shapes[j].start) + k
 				break
 		var hops: Array = []
 		for h in range(1, path.size()):
 			hops.append(_jagged(cell_to_pos.call(path[h - 1]), cell_to_pos.call(path[h]), rng))
-		_bolts.append({"start": start, "hops": hops})
+		_shapes.append({"start": start, "hops": hops})
 		_total_hops = maxi(_total_hops, start + hops.size())
 
 
@@ -81,7 +62,7 @@ func _jagged(a: Vector2, b: Vector2, rng: RandomNumberGenerator) -> PackedVector
 
 
 func _draw() -> void:
-	if _bolts.is_empty() or _total_hops <= 0:
+	if _shapes.is_empty():
 		return
 	var grow: float = clampf(_t / GROW_FRACTION, 0.0, 1.0) * float(_total_hops)
 	var alpha: float = 1.0
@@ -89,7 +70,7 @@ func _draw() -> void:
 		alpha = 1.0 - (_t - GROW_FRACTION) / (1.0 - GROW_FRACTION)
 	var glow: Color = Color(0.35, 0.75, 1.0, 0.35 * alpha)
 	var core: Color = Color(0.92, 0.98, 1.0, alpha)
-	for bolt in _bolts:
+	for bolt in _shapes:
 		var hops: Array = bolt.hops
 		for h in range(hops.size()):
 			var frac: float = clampf(grow - float(int(bolt.start) + h), 0.0, 1.0)

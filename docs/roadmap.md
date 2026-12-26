@@ -7,7 +7,7 @@ Written 2026-11-25 from the grill log (`docs/grill-decisions.md`, rounds 1-4), t
 - **Content:** 52 jokers, 43 items, 23 vouchers, 10 bosses, 12 win conditions (README content stats).
 - **Shipping:** every merge to `main` deploys to itch.io (`deploy-web.yml`, green since #81 was fixed).
 - **Untested:** the Nov 14 batch (11 PRs, including the save system, the win-condition table and the balance pass) has never been played. `docs/playtest-2026-11-14.md` has 0 of 45 boxes ticked.
-- **No feedback loop:** the Google Sheet pipeline was paused on Nov 16 for Discord, and match3 has no Discord channels yet.
+- **Feedback loop:** live since 2026-12-09 (#204). The in-game Feedback button posts to the hive hub, which posts to `#match3-bugs` and files a `needs-triage` issue.
 - **Stalled:** no game-code PR has merged since Nov 16; the work since then was hive tooling. 70 of the 72 open issues sit in `needs-triage`, so the hive has nothing approved to work on.
 - **Priority:** match3 is third in the studio's project order (derelict, pickfight, match3), so it gets hive time after the other two.
 

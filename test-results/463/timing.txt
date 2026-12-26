@@ -1,0 +1,3 @@
+set_mood on the Settings screen, windowed, six alternating switches (ms)
+before: 145.11 140.35 141.21 159.41 137.09 137.96
+after:  6.74 1.62 1.64 1.75 1.71 4.84

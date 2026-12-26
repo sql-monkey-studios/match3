@@ -17,7 +17,7 @@ extends Control
 #       DebugMenuButton   gated by RunData.DEBUG_MENU_ENABLED
 #       QuitButton        omitted on web (browsers ignore get_tree().quit())
 #   VersionLabel    — pinned bottom-right (prototype tag)
-#   BuildLabel      — pinned bottom-left ("version 0.<PR#>", from RunData.VERSION)
+#   BuildLabel      — pinned bottom-left ("version 0.0.N", from RunData.VERSION)
 
 const SETTINGS_SCENE: String = "res://scenes/SettingsScreen.tscn"
 
@@ -171,8 +171,8 @@ func _ready() -> void:
 	add_child(ver)
 
 	# --- Build version (bottom-left) -----------------------------------------
-	# Tracks RunData.VERSION which is bumped to the upcoming PR number on every
-	# wrapup. Players citing a "version X" in feedback maps 1:1 to a merged PR.
+	# RunData.VERSION: the number is written at build time (#435), "dev" from
+	# source. A "version X" cited in feedback names one Deploy run.
 	var build := Label.new()
 	build.anchor_left   = 0.0
 	build.anchor_top    = 1.0

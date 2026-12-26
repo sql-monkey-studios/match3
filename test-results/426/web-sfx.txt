@@ -1,0 +1,60 @@
+date: 2026-12-24  code: cb0ac4f (main merged in)  driven by headless Chrome over puppeteer-core, served by python3 -m http.server
+Debug web export of feat/issue-426-water-glass-sfx, headless Chrome/159.0.8154.113
+Hook: AudioBufferSourceNode.prototype.start, installed before the game loads.
+Stream lengths in Sfx.gd: pop 0.09s, plip 0.13s, clink 0.24s, chime 0.6s.
+
+== cascade run 1, setting On: ?playtest&scenario=glass_chain_cap&autoplay=1
+console: [Playtest] scenario glass_chain_cap: Every candy is glass: one swap chains shatters until the cap of 10 per move (#122).
+console: [Playtest] Try: Make the highlighted swap: shards break shell after shell and stop at 10. The rest of the board keeps its glass.
+console: [Playtest] main · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+start plip  duration=0.1300s playbackRate=1.0000 rate+50ms=1.0000 peak=0.300 context=running t=2447ms
+start clink duration=0.2400s playbackRate=1.0000 rate+50ms=1.0000 peak=0.251 context=running t=2674ms
+start pop   duration=0.0900s playbackRate=1.0000 rate+50ms=1.0000 peak=0.420 context=running t=2674ms
+start chime duration=0.6000s playbackRate=1.0000 rate+50ms=1.0000 peak=0.281 context=running t=3331ms
+start pop   duration=0.0900s playbackRate=1.0000 rate+50ms=1.0000 peak=0.420 context=running t=3331ms
+start chime duration=0.6000s playbackRate=1.1225 rate+50ms=1.1225 peak=0.281 context=running t=3808ms
+start pop   duration=0.0900s playbackRate=1.0000 rate+50ms=1.0000 peak=0.420 context=running t=3808ms
+start chime duration=0.6000s playbackRate=1.2599 rate+50ms=1.2599 peak=0.281 context=running t=4288ms
+start pop   duration=0.0900s playbackRate=1.0000 rate+50ms=1.0000 peak=0.420 context=running t=4288ms
+sources started: 9 [plip, clink, pop, chime, pop, chime, pop, chime, pop]
+ASSERT ok: one plip for one swap
+ASSERT ok: one pop per wave (4 pops, 3 follow-on waves)
+ASSERT ok: chime playbackRate climbs [1.0000 -> 1.1225 -> 1.2599]
+ASSERT ok: every buffer is non-silent and the AudioContext is running
+ASSERT ok: a run with at least two chimes, the second one higher
+
+== glass shatter, setting On: ?playtest&scenario=glass_shatter&autoplay=1
+console: [Playtest] scenario glass_shatter: A glass candy in a match scores x2 and shatters into 1 to 3 shards (#122).
+console: [Playtest] Try: Make the highlighted swap: the glass candy (clear pane) shatters and its shards pop up to 3 of its neighbours with the match.
+console: [Playtest] main · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+start plip  duration=0.1300s playbackRate=1.0000 rate+50ms=1.0000 peak=0.300 context=running t=2206ms
+start clink duration=0.2400s playbackRate=1.0000 rate+50ms=1.0000 peak=0.251 context=running t=2223ms
+start pop   duration=0.0900s playbackRate=1.0000 rate+50ms=1.0000 peak=0.420 context=running t=2223ms
+sources started: 3 [plip, clink, pop]
+ASSERT ok: a clink for the glass shell
+ASSERT ok: all four sounds started in the browser
+
+== Settings screen: ?playtest&scene=settings
+console: [Playtest] settings · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+sources started: 0 []
+
+== setting Off (saved by the Settings screen): ?playtest&scenario=square_no_joker&autoplay=1
+console: [Playtest] scenario square_no_joker: A 2x2 pops with no joker and leaves no super candy (#161).
+console: [Playtest] Try: Swap the highlighted candies: the four of one shape in a 2x2 pop. No super candy appears.
+console: [Playtest] main · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+sources started: 0 []
+ASSERT ok: Off: no source started in square_no_joker
+
+== setting Off (saved by the Settings screen): ?playtest&scenario=glass_shatter&autoplay=1
+console: [Playtest] scenario glass_shatter: A glass candy in a match scores x2 and shatters into 1 to 3 shards (#122).
+console: [Playtest] Try: Make the highlighted swap: the glass candy (clear pane) shatters and its shards pop up to 3 of its neighbours with the match.
+console: [Playtest] main · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+sources started: 0 []
+ASSERT ok: Off: no source started in glass_shatter
+
+PASS
+
+== Volume on web: gain from each sound's source to the speakers (glass_shatter)
+setting On:    [{"d":0.13,"gain":1},{"d":0.24,"gain":1},{"d":0.09,"gain":1}]
+setting Quiet: [{"d":0.13,"gain":0.2512},{"d":0.24,"gain":0.2512},{"d":0.09,"gain":0.2512}] (-12 dB is 0.2512 of On)
+PASS

@@ -14,7 +14,9 @@ extends SceneTree
 ## stats, make the scenario's swap through Board._try_swap (the path a click
 ## takes), wait for the cascade to settle, then check `expect` against
 ## RunData.round_stats.cur. A script error during a check fails it, and so does a
-## check that takes over CHECK_LIMIT_MS (tools/script_errors.gd, #384).
+## check that takes over CHECK_LIMIT_MS (tools/script_errors.gd, #384). A wait that
+## reaches its frame limit fails its check too, and so does an unknown or misspelt
+## key in `expect` (#465).
 ## Ends with "N passed, M failed, T total"; exit code 1 on any failure, 2 on bad arguments or an unknown scenario name. Saving is
 ## off for the whole run, so it never touches the real saved game.
 ##
@@ -61,7 +63,7 @@ func _main() -> void:
 
 func _process(_delta: float) -> bool:
 	if _suite != null and Time.get_ticks_msec() - _suite.last_report_ms > CHECK_LIMIT_MS:
-		_stop("a check never finished; the last one that did was '%s'" % _suite.last_reported, _errors.take())
+		_stop("a check never finished; the last one that did was '%s'" % _suite.last_reported, _suite.gave_up + _errors.take())
 	return false
 
 

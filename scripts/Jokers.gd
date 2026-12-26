@@ -45,6 +45,10 @@ const POLISH_TEXT: Dictionary = {
 	"color_bomb": "Polished: also destroys every tile of one random other color.",
 	"void": "Polished: removes the 2 least common colors.",
 	"gravity_flip": "Polished: the spin also starts on your next swap.",
+	"early_four": "Polished: puts one more on the board right away.",
+	"early_square": "Polished: puts one more on the board right away.",
+	"early_cross": "Polished: puts one more on the board right away.",
+	"early_five": "Polished: puts one more on the board right away.",
 }
 static var _cached_catalog: Array = []
 
@@ -311,6 +315,27 @@ static func _build_catalog() -> Array:
 	list.append(_make("devotion",        "Devotion",
 			"Matched candies of its printed color score x1.25, matched candies of every other color x0.9. Each copy applies separately. Pairs with a Paint of the same color.",
 			65,  "passive", "uncommon"))
+
+	# Worn Path (#355): cells gain points as candies score on them, for the round
+	# (Board._score_worn_cell). Name, cost and rarity are placeholders.
+	list.append(_make("worn_path",       "Worn Path",
+			"Every candy you score makes its cell worth +1 point more for the rest of the round, up to +5 per cell. Each copy adds the cell's bonus again. The number on a cell is its bonus now.",
+			60,  "passive", "uncommon"))
+
+	# Early jokers (#157): a super candy on the board at round start, one joker per
+	# match shape (Board.STARTING_SUPERS). Names, costs and rarities are placeholders.
+	list.append(_make("early_four", "Early Four",
+			"Puts a 4-in-a-row super candy on the board at the start of each round, one per copy. It fires your 4-in-a-row jokers; without any, it just matches any color.",
+			60, "passive", "uncommon"))
+	list.append(_make("early_square", "Early Square",
+			"Puts a 2x2 square super candy on the board at the start of each round, one per copy. It fires your 2x2 square jokers; without any, it just matches any color.",
+			70, "passive", "uncommon"))
+	list.append(_make("early_cross", "Early Cross",
+			"Puts an intersection super candy on the board at the start of each round, one per copy. It fires your intersection jokers; without any, it just matches any color.",
+			80, "passive", "uncommon"))
+	list.append(_make("early_five", "Early Five",
+			"Puts a 5-in-a-row super candy on the board at the start of each round, one per copy. It fires your 5-in-a-row jokers; without any, it just matches any color.",
+			90, "passive", "rare"))
 
 	return list
 
