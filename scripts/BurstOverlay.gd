@@ -2,7 +2,7 @@ extends Node2D
 class_name BurstOverlay
 
 # Shared play and clear code of the short effects drawn over the board: BlastOverlay,
-# GlassOverlay and LightningOverlay (#473). An effect fills `_shapes` (pixels in this
+# GlassOverlay, LightningOverlay and SlamOverlay (#473). An effect fills `_shapes` (pixels in this
 # node's space), calls `_start(duration)` and draws `_shapes` at `_t` in its own `_draw`.
 
 var _shapes: Array = []

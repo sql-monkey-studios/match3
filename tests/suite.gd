@@ -88,6 +88,11 @@ func run() -> int:
 		_test_charged_tile,
 		_test_lightning_board,
 		_test_stone,
+		_test_stone_slam,
+		_test_stone_digging,
+		_test_stone_build,
+		_test_stone_build_board,
+		_test_dense_ore,
 		_test_tile_freeze,
 		_test_minefield_timers,
 		_test_blast_no_ready_match,
@@ -4863,6 +4868,464 @@ func _stone_board() -> Board:
 	return b
 
 
+# Drop the stone at `from` by `fall` cells: it trades places with the candy there, so the
+# board stays full, and the board is told as a gravity pass tells it (#482).
+func _drop_stone(b: Board, from: Vector2i, fall: int) -> void:
+	var before: Dictionary = b._stone_cells()
+	var stone: Tile = b.grid[from.x][from.y]
+	b.grid[from.x][from.y] = b.grid[from.x][from.y + fall]
+	b.grid[from.x][from.y + fall] = stone
+	b._note_stone_falls(before)
+
+
+# A stone that fell 2+ cells slams and breaks pieces around it (#482). Whole slam waves
+# need a live tree: scenarios stone_slam* and the runner check stone_slams.
+func _test_stone_slam() -> void:
+	RunData.blackout_color = -1
+	# [fall, Heavy Stones copies, pieces]
+	for c in [[0, 0, 0], [1, 0, 0], [1, 3, 0], [2, 0, 2], [3, 0, 3], [4, 0, 4], [2, 1, 3], [3, 1, 4], [7, 1, 8], [7, 6, 8]]:
+		_check(Upgrades.impact_pieces(c[0], c[1]) == c[2], "slam: a fall of %d with %d Heavy Stones breaks %d" % c, str(Upgrades.impact_pieces(c[0], c[1])))
+	for c in [[1, 0], [2, 2], [3, 3], [4, 4]]:
+		RunData.round_stats = {}
+		var b: Board = _stone_board()
+		b.spawn_stone(Vector2i(3, 1), 3)
+		_drop_stone(b, Vector2i(3, 1), c[0])
+		var land := Vector2i(3, 1 + int(c[0]))
+		var wave: Dictionary = _lightning_wave()
+		b._resolve_impacts(b._impact_sources(), wave)
+		var hits: Array = wave.extra_destroys.keys()
+		_check(hits.size() == c[1], "slam: a stone that fell %d breaks %d pieces" % c, str(hits))
+		_check(hits.all(func(h: Vector2i) -> bool: return h != land and maxi(absi(h.x - land.x), absi(h.y - land.y)) == 1),
+			"slam: only the 8 cells around the stone (fall %d)" % c[0], str(hits))
+		var st: Dictionary = RunData._stats_cur()
+		_check([st.impacts, st.impact_pops, st.impact_best, st.stone_fall_max] == [mini(c[1], 1), c[1], c[1], c[0]],
+			"slam: round stats for a fall of %d" % c[0], str([st.impacts, st.impact_pops, st.impact_best, st.stone_fall_max]))
+		_check(b._impact_sources().is_empty(), "slam: a stone slams once for its fall (%d)" % c[0])
+		b.free()
+
+	# Falls add up over the move, and are forgotten when it ends.
+	var ab: Board = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	_check(ab._impact_sources().is_empty(), "slam: a fall of 1 is not enough")
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources() == [{"cell": Vector2i(3, 3), "count": 2}], "slam: two falls of 1 in one move count as 2", str(ab._impact_sources()))
+	ab.free()
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	ab._resolve_cascade()   # nothing to match or slam: the move ends
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources().is_empty(), "slam: a fall of 1 is not carried into the next move")
+	ab.free()
+	# A Paint repaint still to come holds the move open.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	ab._paint_pending = true
+	ab._impact_budget = 1
+	ab._resolve_cascade()
+	_drop_stone(ab, Vector2i(3, 2), 1)
+	_check(ab._impact_sources().size() == 1 and ab._impact_budget == 1, "slam: Paint's follow-up adds to the same totals and shares the limit")
+	ab._paint_after_swap()
+	_check(ab._impact_sources().is_empty() and ab._impact_budget == Board.IMPACTS_PER_MOVE, "slam: the totals and the limit end with Paint")
+	ab.free()
+
+	# A stone that came with the refill has no fall to count.
+	ab = _stone_board()
+	var none: Dictionary = ab._stone_cells()
+	ab.spawn_stone(Vector2i(3, 5), 3)
+	ab._note_stone_falls(none)
+	_check(ab._impact_sources().is_empty(), "slam: a stone that just arrived does not slam")
+	ab.free()
+
+	# What a slam can break: no bombs or cotton candy; other stones yes.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(0, 5), 3)
+	_drop_stone(ab, Vector2i(0, 5), 2)   # lands in the corner: three neighbours
+	(ab.grid[0][6] as Tile).set_bomb(true, 5)
+	(ab.grid[1][6] as Tile).set_cotton_candy(true)
+	(ab.grid[1][7] as Tile).set_bomb(true, 5)
+	_check(ab._impact_sources().is_empty(), "slam: nothing breakable around it, no slam")
+	(ab.grid[1][7] as Tile).set_bomb(false, 0)
+	ab.spawn_stone(Vector2i(1, 7), 2)
+	var cw: Dictionary = _lightning_wave()
+	ab._resolve_impacts(ab._impact_sources(), cw)
+	_check(cw.extra_destroys.keys() == [Vector2i(1, 7)], "slam: it kept its fall, and hits the stone beside it", str(cw.extra_destroys.keys()))
+	ab.free()
+
+	# Two stones after the same piece: one gets it, the other keeps its fall and the budget.
+	ab = _stone_board()
+	for x in [0, 1]:
+		ab.spawn_stone(Vector2i(x, 5), 3)
+		_drop_stone(ab, Vector2i(x, 5), 2)
+	for c in [Vector2i(0, 6), Vector2i(1, 6), Vector2i(2, 6), Vector2i(2, 7)]:
+		(ab.grid[c.x][c.y] as Tile).set_bomb(true, 5)
+	(ab.grid[1][6] as Tile).set_bomb(false, 0)
+	(ab.grid[0][7] as Tile).set_stone(false)
+	(ab.grid[0][7] as Tile).set_bomb(true, 5)   # only (1,6) is left to break
+	var pair: Dictionary = _lightning_wave()
+	pair.extra_destroys[Vector2i(1, 6)] = true
+	ab._resolve_impacts([{"cell": Vector2i(1, 7), "count": 2}], pair)
+	_check(pair.extra_destroys.size() == 1 and ab._impact_sources().size() == 1 and ab._impact_budget == Board.IMPACTS_PER_MOVE,
+		"slam: a piece already popping is not picked again, and an empty slam costs nothing")
+	ab.free()
+
+	# At most 6 a move, the longest falls first.
+	ab = _stone_board()
+	for x in range(8):
+		ab.spawn_stone(Vector2i(x, 0), 3)
+	for x in range(8):
+		_drop_stone(ab, Vector2i(x, 0), [2, 3, 4, 5, 6, 7, 2, 3][x])
+	var sources: Array = ab._impact_sources()
+	_check(sources.map(func(i: Dictionary) -> int: return i.count) == [7, 6, 5, 4, 3, 3], "slam: 8 fallen stones give 6 slams, longest first", str(sources))
+	ab._resolve_impacts(sources, _lightning_wave())
+	ab.spawn_stone(Vector2i(0, 0), 3)
+	_drop_stone(ab, Vector2i(0, 0), 5)
+	_check(ab._impact_sources().is_empty(), "slam: the 7th slam of a move does nothing")
+	ab.free()
+
+	# A board without fallen stones draws no random number.
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	seed(482)
+	var want: int = randi()
+	seed(482)
+	ab._resolve_impacts(ab._impact_sources(), _lightning_wave())
+	_check(randi() == want, "slam: no fall of 2, no random draw")
+	ab.free()
+
+	# The Feedback screen's numbers: slams / most pieces from one / longest fall.
+	_check(RunData.slam_note({}) == "" and RunData.slam_note({"impacts": 0, "stone_fall_max": 1}) == "", "slam: rounds without a slam say nothing")
+	_check(RunData.slam_note({"impacts": 2, "impact_best": 4, "stone_fall_max": 5}) == " slam2/4/5", "slam: the round note")
+	RunData.round_stats = {"hist": [{"impacts": 2.0, "impact_best": 4.0, "stone_fall_max": 5.0}, {}]}
+	_check(RunData.round_stats_summary().count("slam2/4/5") == 1, "slam: the summary names it in the round that had one", RunData.round_stats_summary())
+
+	# The overlay is safe outside the tree.
+	var ov: SlamOverlay = SlamOverlay.new()
+	ov.play([{"cell": Vector2i(1, 1), "hits": [Vector2i(2, 1)]}], func(c: Vector2i) -> Vector2: return Vector2(c), 72.0, 0.3)
+	_check(not ov.is_playing(), "slam overlay: outside the tree play() is a safe no-op")
+	ov.free()
+
+
+# Digging under a stone drops it instead of cracking it, and a slam does not hurt the
+# stone that made it (#482).
+func _test_stone_digging() -> void:
+	# [empty cells below, direction, direct hit, breaks]
+	for c in [[2, "down", false, false], [1, "down", false, true], [2, "down", true, true],
+			[2, "", false, true], [2, "right", false, true]]:
+		var b: Board = _stone_board()
+		b.spawn_stone(Vector2i(3, 3), 1)
+		var cleared: Array = []
+		for i in range(c[0]):
+			var cell := Vector2i(3, 4 + i)
+			b.grid[3][cell.y].free()
+			b.grid[3][cell.y] = null
+			cleared.append(cell)
+		var direct: Array = [Vector2i(3, 3)] if c[2] else []
+		var broken: Array = b._hit_stone_cells(cleared, direct, {}, c[1])
+		_check((not broken.is_empty()) == c[3], "dig: a 1-hit stone over %d empty cells, gravity '%s', direct hit %s: breaks %s" % c, str(broken))
+		b.free()
+	# Sideways: the cells between the stone and the floor count, not the ones under it.
+	var sb: Board = _stone_board()
+	sb.spawn_stone(Vector2i(3, 3), 1)
+	for x in [1, 2]:
+		sb.grid[x][3].free()
+		sb.grid[x][3] = null
+	_check(sb._hit_stone_cells([Vector2i(2, 3), Vector2i(1, 3)], [], {}, "left").is_empty(), "dig: it follows gravity sideways")
+	_check(sb._hit_stone_cells([Vector2i(2, 3), Vector2i(1, 3)], [], {}, "up").size() == 1, "dig: and only that way")
+	sb.free()
+	# A frozen candy stays put and the stone falls past it (#156): 1 empty cell, 2 cells down.
+	var fb: Board = _stone_board()
+	fb.spawn_stone(Vector2i(3, 3), 1)
+	(fb.grid[3][4] as Tile).set_freeze(3)
+	fb.grid[3][5].free()
+	fb.grid[3][5] = null
+	_check(fb._hit_stone_cells([Vector2i(2, 3)], [], {}, "down").is_empty(), "dig: a fall past a frozen candy counts in full")
+	fb.free()
+	# A consumable digs the same way.
+	var cb: Board = _stone_board()
+	cb.jelly_grid = []
+	for _x in range(Board.GRID_WIDTH):
+		cb.jelly_grid.append([0, 0, 0, 0, 0, 0, 0, 0])
+	cb.spawn_stone(Vector2i(3, 3), 3)
+	for y in [4, 5]:
+		cb.grid[3][y].free()
+		cb.grid[3][y] = null
+	cb._damage_jelly_for_consumable([Vector2i(3, 4), Vector2i(3, 5)])
+	_check((cb.grid[3][3] as Tile).stone_hp == 3, "dig: a consumable that digs under a stone does not crack it")
+	cb._damage_jelly_for_consumable([Vector2i(3, 4), Vector2i(3, 5)], [], "right")
+	_check((cb.grid[3][3] as Tile).stone_hp == 2, "dig: unless the board falls another way")
+	cb.free()
+	# Landing stone (3,3) broke (3,2) and (4,3); (3,1) and (5,3) are other stones.
+	var lb: Board = _stone_board()
+	for c in [Vector2i(3, 3), Vector2i(3, 1), Vector2i(5, 3)]:
+		lb.spawn_stone(c, 3)
+	var owner: Dictionary = {Vector2i(3, 2): Vector2i(3, 3), Vector2i(4, 3): Vector2i(3, 3)}
+	var hp: Callable = func() -> Array: return [Vector2i(3, 3), Vector2i(3, 1), Vector2i(5, 3)].map(func(c: Vector2i) -> int: return (lb.grid[c.x][c.y] as Tile).stone_hp)
+	lb._hit_stone_cells([Vector2i(3, 2), Vector2i(4, 3)], [], owner)
+	_check(hp.call() == [3, 2, 2], "slam: the pieces it broke hit other stones once, not the one that landed", str(hp.call()))
+	lb._hit_stone_cells([Vector2i(3, 2), Vector2i(2, 3)], [], owner)
+	_check(hp.call() == [2, 1, 2], "slam: a piece it did not break still hits the stone that landed", str(hp.call()))
+	lb._hit_stone_cells([Vector2i(3, 2)], [Vector2i(3, 3)], owner)
+	_check(hp.call()[0] == 1, "slam: and so does another stone's slam", str(hp.call()))
+	lb.free()
+
+
+# The stone build's shop upgrades (#482): who sees them, prices, limits, numbers, texts.
+func _test_stone_build() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	var boosters: Array = ["heavy_stones", "dense_ore", "rockslide", "bedrock", "pickaxe"]
+	var offered: Callable = func() -> Array: return boosters.filter(func(id: String) -> bool: return Upgrades.offerable(id))
+	_check(Upgrades.offerable("stone_starter") and offered.call().is_empty(), "stone build: with nothing owned only the Boulder is offered", str(offered.call()))
+	RunData.joker_slots = ["stonemason"]
+	_check(Upgrades.offerable("stone_starter") and offered.call() == boosters, "stone build: the Stonemason opens every booster", str(offered.call()))
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {"stone_starter": 1}
+	_check(Upgrades.offerable("stone_starter") and offered.call() == boosters, "stone build: so does the Boulder", str(offered.call()))
+	RunData.upgrade_counts = {"dense_ore": 1}
+	_check("".join(Upgrades.owned_lines()).contains("needs the Stonemason joker or the Boulder upgrade"), "stone build: an owned booster says what it needs", "".join(Upgrades.owned_lines()))
+
+	# [id, first price, second price, copy limit (0 = none)]
+	for row in [["stone_starter", 30, 45, 6], ["heavy_stones", 90, 135, 6], ["dense_ore", 45, 68, 0], ["rockslide", 45, 68, 4], ["bedrock", 45, 68, 4], ["pickaxe", 30, 45, 0]]:
+		var id: String = row[0]
+		_check(Upgrades.cost_of(id, 0) == row[1] and Upgrades.cost_of(id, 1) == row[2], "stone build: %s costs %d, then %d" % row.slice(0, 3))
+		RunData.upgrade_counts = {"stone_starter": 1}
+		RunData.upgrade_counts[id] = maxi(int(row[3]), 50 if row[3] == 0 else 0)
+		_check(Upgrades.offerable(id) == (row[3] == 0), "stone build: %s copy limit %d" % [id, row[3]])
+		for ch in String(Upgrades.by_id(id).description) + Upgrades.status_line(id, 1):
+			if ch.unicode_at(0) > 255:
+				_check(false, "stone build: %s uses a glyph the web font lacks" % id, ch)
+
+	# Boulder: every 8th match, 1 sooner per extra copy and per Rockslide, never under 3.
+	for c in [[0, 0, 0], [0, 4, 0], [1, 0, 8], [2, 0, 7], [6, 0, 3], [9, 0, 3], [1, 1, 7], [1, 4, 4], [3, 4, 3], [1, 9, 4]]:
+		_check(Upgrades.stone_interval(c[0], c[1]) == c[2], "boulder: %d copies and %d Rockslide: every %d" % c, str(Upgrades.stone_interval(c[0], c[1])))
+	RunData.upgrade_counts = {"stone_starter": 2, "rockslide": 4}
+	_check(not Upgrades.offerable("stone_starter"), "boulder: not offered once another copy does nothing")
+	_check(Upgrades.status_line("stone_starter", 2) == "Owned: 2 · every 3 matches (max)", "boulder: status line at the shortest interval", Upgrades.status_line("stone_starter", 2))
+	for c in [[1, 0, 1], [2, 0, 2], [1, 1, 2], [2, 1, 3], [3, 2, 3]]:
+		_check(Upgrades.arrival_hits(c[0], c[1]) == c[2], "dense ore: a %d-hit stone arrives with %d copies as %d" % c)
+	for c in [[1, 1, 20], [2, 1, 60], [3, 1, 150], [3, 2, 300], [3, 0, 0]]:
+		_check(Upgrades.ore_points(c[0], c[1]) == c[2], "dense ore: a %d-hit stone with %d copies pays %d" % c)
+	for c in [[0, 4], [1, 6], [4, 12], [9, 12]]:
+		_check(Upgrades.stone_cap(c[0]) == c[1], "rockslide: %d copies allow %d stones" % c)
+	RunData.upgrade_counts = {}
+	for c in [["stone_starter", 0, "Owned: 0 · next: every 8 matches"], ["stone_starter", 1, "Owned: 1 · every 8 matches (next: 7)"], ["stone_starter", 6, "Owned: 6 · every 3 matches (max)"],
+			["heavy_stones", 0, "Owned: 0 · next: +1 per slam"], ["heavy_stones", 6, "Owned: 6 · +6 per slam (max)"],
+			["dense_ore", 1, "Owned: 1 · 20 / 60 / 150 points (next: 40 / 120 / 300)"],
+			["rockslide", 1, "Owned: 1 · up to 6 stones (next: 8)"], ["rockslide", 4, "Owned: 4 · up to 12 stones (max)"],
+			["bedrock", 0, "Owned: 0 · next: 1 at round start"], ["bedrock", 4, "Owned: 4 · 4 at round start (max)"]]:
+		_check(Upgrades.status_line(c[0], c[1]) == c[2], "stone build: %s status line, %d owned" % [c[0], c[1]], Upgrades.status_line(c[0], c[1]))
+	for text in [Items.by_id("geode").description, Items.by_id("gold_seam").description, Jokers.by_id("quarry").description]:
+		_check(String(text).contains("Stones come from Stonemason or the Boulder upgrade."), "stone build: every stone effect says where stones come from", text)
+
+
+# The stone upgrades on a board: Boulder, Bedrock, Rockslide and Dense Ore's tougher stones (#482).
+func _test_stone_build_board() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.round_stats = {}
+	var stones: Callable = func(b: Board) -> Array: return b._stone_cells().values()
+	var group: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	var b: Board = _stone_board()
+	b.jelly_grid = range(Board.GRID_WIDTH).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+
+	# No copies: no stone, no count, no random draw.
+	seed(482)
+	var next: int = randi()
+	seed(482)
+	for _i in range(20):
+		b._apply_growth_upgrades([group])
+	b.bedrock_round_start()
+	var plain := Tile.new()
+	_check(not b._stonemason_roll(plain) and randi() == next and b.count_stones() == 0 and int(b.serialize().stone_count) == 0,
+		"stone build: no copies, no effect and no random draw")
+	plain.free()
+
+	# Boulder: the 8th match, and no sooner; a 2-hit stone in the half farthest from the floor.
+	RunData.upgrade_counts = {"stone_starter": 1}
+	b._apply_growth_upgrades([group, group, group, group, group, group, group])
+	_check(b.count_stones() == 0, "boulder: seven matches bring no stone")
+	b._apply_growth_upgrades([group])
+	var at: Array = stones.call(b)
+	_check(at.size() == 1 and at[0].y < 4 and b._stone_at(at[0]).stone_hp == 2, "boulder: the 8th match makes a 2-hit stone in the top half", str(at))
+	_check(int(RunData._stats_cur().upgrade_stones) == 1 and int(b.serialize().stone_count) == 0, "boulder: counted, and the count starts over")
+	for c in [["up", func(s: Vector2i) -> bool: return s.y >= 4], ["left", func(s: Vector2i) -> bool: return s.x >= 4], ["right", func(s: Vector2i) -> bool: return s.x < 4]]:
+		var sb: Board = _stone_board()
+		sb._stone_match_count = 7
+		sb._apply_growth_upgrades([group], c[0])
+		_check(stones.call(sb).size() == 1 and c[1].call(stones.call(sb)[0]), "boulder: far from the floor when gravity runs %s" % c[0], str(stones.call(sb)))
+		_free_board_tiles(sb)
+		sb.free()
+
+	# At the limit of 4 one stone is owed, however many matches go by, and comes later.
+	for x in range(8):
+		if b.count_stones() < 4:
+			b.spawn_stone(Vector2i(x, 6), 1)
+	for _i in range(30):
+		b._apply_growth_upgrades([group])
+	_check(b.count_stones() == 4 and int(b.serialize().stone_count) == 8, "boulder: no 5th stone, one is owed", "%d, %s" % [b.count_stones(), b.serialize().stone_count])
+	for s in stones.call(b).slice(0, 2):
+		b._stone_at(s).set_stone(false)
+	b._apply_growth_upgrades([group])
+	_check(b.count_stones() == 3 and int(b.serialize().stone_count) == 1, "boulder: exactly the one it owed", "%d, %s" % [b.count_stones(), b.serialize().stone_count])
+	_free_board_tiles(b)
+
+	# Only plain candies turn: everything else is left alone, the near half is the fallback.
+	b.grid = _grid([])
+	var specials: Array = [func(t: Tile): t.set_shiny(true), func(t: Tile): t.set_charged(true), func(t: Tile): t.set_glass(true),
+			func(t: Tile): t.set_wildcard(true), func(t: Tile): t.set_bomb(true, 4), func(t: Tile): t.set_cotton_candy(true),
+			func(t: Tile): t.set_freeze(3), func(t: Tile): t.mark_super(BoardMatcher.SHAPE_4, [])]
+	for x in range(8):
+		for y in range(8):
+			if Vector2i(x, y) != Vector2i(5, 6):
+				specials[(x + y) % 8].call(b.grid[x][y])
+	b._stone_match_count = 7
+	b._apply_growth_upgrades([group])
+	_check(stones.call(b) == [Vector2i(5, 6)], "boulder: takes the only plain candy", str(stones.call(b)))
+	b._stone_match_count = 7
+	b._apply_growth_upgrades([group])
+	_check(b.count_stones() == 1 and b._stone_match_count == 8, "boulder: with no plain candy left the stone is owed")
+	_free_board_tiles(b)
+	b.grid = _grid([])
+	for x in range(8):
+		for y in range(8):
+			(b.grid[x][y] as Tile).set_type(2 if Vector2i(x, y) != Vector2i(1, 1) else 0)
+	RunData.blackout_color = 2
+	b._stone_match_count = 7
+	b._apply_growth_upgrades([group])
+	_check(stones.call(b) == [Vector2i(1, 1)], "boulder: never a Blackout candy", str(stones.call(b)))
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+
+	# The count survives a mid-round save.
+	b.grid = _grid([])
+	b._stone_match_count = 5
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(b.serialize()))
+	for c in [[saved, 5, "a round trip keeps it"], [{"grid": [], "jelly": []}, 0, "a save without it starts at 0"], [{"grid": [], "jelly": [], "stone_count": -3}, 0, "a bad value is 0"]]:
+		var lb: Board = Board.new()
+		lb.grid = _empty_board_grid()
+		lb.deserialize(c[0])
+		_check(lb._stone_match_count == c[1], "boulder save: %s" % c[2], str(lb._stone_match_count))
+		_free_board_tiles(lb)
+		lb.free()
+	_free_board_tiles(b)
+
+	# Bedrock: a stone per copy at round start, in the half farthest from the floor, and a move is left.
+	for c in [[1, "down", 0], [4, "down", 0], [9, "up", 1]]:
+		b.grid = _grid([])
+		b.pending_gravity_direction = c[1]
+		RunData.round_stats = {}
+		RunData.upgrade_counts = {"bedrock": c[0], "dense_ore": c[2]}
+		b.bedrock_round_start()
+		var want: int = mini(c[0], 4)
+		_check(stones.call(b).size() == want and int(RunData._stats_cur().bedrock_stones) == want, "bedrock: %d copies, %d stones" % [c[0], want], str(stones.call(b)))
+		_check(stones.call(b).all(func(s: Vector2i) -> bool: return (s.y < 4) == (c[1] == "down") and b._stone_at(s).stone_hp == 2 + c[2]),
+			"bedrock: 2 hits (3 with Dense Ore), far from the floor (%s)" % c[1], str(stones.call(b)))
+		_check(BoardMatcher.has_valid_move(b.grid), "bedrock: the round starts with a move")
+		_free_board_tiles(b)
+	b.pending_gravity_direction = "down"
+
+	# Rockslide: 5% more per refill with a Stonemason, nothing without, and 2 more stones.
+	b.grid = _empty_board_grid()
+	for c in [[[], 4, 0, 0], [["stonemason"], 0, 60, 140], [["stonemason"], 4, 255, 345]]:
+		RunData.joker_slots = c[0]
+		RunData.upgrade_counts = {"rockslide": c[1]}
+		seed(482)
+		var made: int = 0
+		for _i in range(1000):
+			var t := Tile.new()
+			made += 1 if b._stonemason_roll(t) else 0
+			t.free()
+		_check(made >= c[2] and made <= c[3], "rockslide: %d copies with jokers %s, %d of 1000 refills are stones" % [c[1], c[0], made])
+	RunData.joker_slots = ["stonemason"]
+	RunData.upgrade_counts = {"rockslide": 1}
+	b.grid = _grid([])
+	b.stone_chance_override = 1.0
+	for x in range(5):
+		b.spawn_stone(Vector2i(x, 0), 1)
+	for want in [true, false]:
+		var t := Tile.new()
+		_check(b._stonemason_roll(t) == want, "rockslide: a 6th stone fits, a 7th does not")
+		t.free()
+		b.spawn_stone(Vector2i(5, 0), 1)
+	_free_board_tiles(b)
+	# Dense Ore: refilled stones arrive tougher.
+	b.grid = _empty_board_grid()
+	RunData.upgrade_counts = {"dense_ore": 1}
+	seed(482)
+	var hits: Dictionary = {}
+	for _i in range(200):
+		var t := Tile.new()
+		b._stonemason_roll(t)
+		hits[t.stone_hp] = true
+		t.free()
+	_check(hits.size() == 2 and hits.has(2) and hits.has(3), "dense ore: Stonemason stones arrive with 2 or 3 hits", str(hits.keys()))
+	b.free()
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+
+
+# Dense Ore (#482): a broken stone scores, through the multipliers of the wave that broke it.
+func _test_dense_ore() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.permanent_items = ["first_strike"]
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	var break_stones: Callable = func(b: Board) -> void:
+		for c in [[Vector2i(1, 1), 1], [Vector2i(3, 3), 2], [Vector2i(5, 5), 3]]:
+			b.spawn_stone(c[0], c[1])
+		b._break_stones([Vector2i(1, 1), Vector2i(3, 3), Vector2i(5, 5)])
+	for copies in [0, 1, 2]:
+		RunData.round_stats = {}
+		RunData.upgrade_counts = {"dense_ore": copies}
+		var b: Board = _stone_board()
+		b._score_wave([Vector2i(0, 0)], _lightning_wave().merged({"touch": true}, true))
+		break_stones.call(b)
+		var wave: Dictionary = _lightning_wave()
+		wave.score_mirror_mult = 2.0
+		var got: int = b._score_ore(wave)
+		_check(got == 460 * copies and b.score == got, "dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (%d copies)" % copies, "%d, %d" % [got, b.score])
+		_check(int(RunData._stats_cur().ore_points) == 230 * copies, "dense ore: the stat holds the base points")
+		var last: Array = b.last_trace.rows().back()
+		_check(b.last_trace.gained == 10 + got and (copies == 0 or last.slice(0, 2) == ["Dense Ore", "+%d" % got]), "dense ore: a line of its own in the Last wave view", str(last))
+		_check(b._score_ore(wave) == 0 and wave.bonus_chips == 0, "dense ore: each stone pays once, and the wave is left as it was")
+		_check(not RunData.first_strike_used, "dense ore: does not use up First Strike")
+		_free_board_tiles(b)
+		b.free()
+	# A wave that broke only stones gets an account of its own, not a line on the last one.
+	RunData.upgrade_counts = {"dense_ore": 1}
+	var ob: Board = _stone_board()
+	ob._score_wave([Vector2i(0, 0)], _lightning_wave().merged({"touch": true}, true))   # keeps First Strike out of it
+	var before: ScoreTrace = ob.last_trace
+	var only_stones: Dictionary = _lightning_wave()
+	ob._score_wave([], only_stones)
+	ob.spawn_stone(Vector2i(1, 1), 1)
+	ob._break_stones([Vector2i(1, 1)])
+	ob._score_ore(only_stones)
+	_check(before.gained == 10 and ob.last_trace != before and ob.last_trace.gained == 20 and ob.last_trace.rows() == [["Dense Ore", "+20", 20.0]], "dense ore: a wave of stones alone does not add to the wave before it", str(ob.last_trace.rows()))
+	_free_board_tiles(ob)
+	ob.free()
+	# An item's stones pay too; the no-moves crumble does not.
+	RunData.upgrade_counts = {"dense_ore": 1}
+	var ib: Board = _stone_board()
+	ib.jelly_grid = range(Board.GRID_WIDTH).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+	ib.spawn_stone(Vector2i(3, 3), 1)
+	ib._damage_jelly_for_consumable([Vector2i(2, 3)])
+	_check(ib.score == 20, "dense ore: a stone an item breaks pays", str(ib.score))
+	ib.spawn_stone(Vector2i(5, 5), 3)
+	_drop_stone(ib, Vector2i(5, 5), 2)
+	ib._crumble_all_stones()
+	_check(ib._score_ore(_lightning_wave()) == 0 and ib.score == 20 and ib._impact_sources().is_empty(), "stone build: the no-moves crumble pays nothing and slams nothing")
+	ib.free()
+	RunData.permanent_items = []
+	RunData.upgrade_counts = {}
+
+
 # Minefield bombs (#390): each rolls 3 to 5 swaps, and one placed during a swap keeps
 # its full timer until the next one. Blasts need a live tree: scenarios minefield_*.
 func _test_minefield_timers() -> void:
@@ -6272,7 +6735,7 @@ func _test_growth_upgrades() -> void:
 		_check(Upgrades.cost_of(id, 0) == 30 and Upgrades.cost_of(id, 1) == 45, "430: %s costs 30, then 45" % id)
 		_check(Upgrades.status_line(id, 1) == "Owned: 1 · %d%% per %s (next: %d%%)" % [roundi(row[1] * 100), row[4], roundi(row[2] * 100)], "430: %s status line" % id, Upgrades.status_line(id, 1))
 		_check(Upgrades.status_line(id, 100).ends_with("(max)"), "430: %s status line at the cap" % id)
-	# The row: glass and seeds from the first shop, the stone one only with the Stonemason.
+	# The row: glass, seeds and the Boulder from the first shop, Pickaxe only once stones come (#482).
 	_check(Upgrades.offerable("crystallize") and Upgrades.offerable("sow") and not Upgrades.offerable("pickaxe"), "430: first shop offers Crystallize and Sow, not Pickaxe")
 	RunData.joker_slots = ["stonemason"]
 	_check(Upgrades.offerable("pickaxe"), "430: the Stonemason unlocks Pickaxe")
@@ -6281,7 +6744,7 @@ func _test_growth_upgrades() -> void:
 	for i in range(60):
 		for id in Upgrades.roll_row():
 			seen[id] = true
-	_check(seen.size() == 5, "430: the first shop's row draws from five upgrades", str(seen.keys()))
+	_check(seen.size() == 6, "430: the first shop's row draws from six upgrades", str(seen.keys()))
 	# No copies: nothing happens and no random number is drawn.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()

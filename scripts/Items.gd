@@ -428,7 +428,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "geode",
 		"name": "Geode",
-		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason.",
+		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason or the Boulder upgrade.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "geode",
@@ -454,7 +454,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "gold_seam",
 		"name": "Gold Seam",
-		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason.",
+		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason or the Boulder upgrade.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "gold_seam",
