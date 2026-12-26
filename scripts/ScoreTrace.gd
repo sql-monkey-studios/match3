@@ -87,8 +87,10 @@ func rows() -> Array:
 
 
 # Up to two decimals, none that say nothing: 12, 12.5, 1.25.
+# Round to hundredths here, halves away from zero, before formatting: String.num rounds
+# a halfway value (2.625) differently per platform, so the same score read differently (#520).
 static func _num(v: float) -> String:
-	return String.num(v, 2).trim_suffix(".0")
+	return String.num(roundf(v * 100.0) / 100.0, 2).trim_suffix(".0")
 
 
 static func _signed(v: float) -> String:
