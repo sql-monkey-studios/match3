@@ -131,7 +131,9 @@ func _ready() -> void:
 		JokerHud.LAYOUT_ROW_CENTERED, JokerHud.PREFER_BELOW,
 	)
 	_joker_hud.set_on_sold(_on_joker_sold)
-	_joker_hud.set_on_reordered(_save_shop_state)   # drag-to-reorder (#139)
+	_joker_hud.set_on_reordered(func() -> void:   # drag-to-reorder (#139)
+		_save_shop_state()
+		_refresh_all())   # a moved Mirror can change what another copy adds (#285)
 	_is_boss_shop = RunData.is_boss_round()
 	var saved_shop: Dictionary = RunData.get_shop_state()
 	var padded: bool = false
@@ -389,23 +391,26 @@ func _apply_bargain_hunter_discount(offer: Dictionary) -> void:
 
 # --- Pool & weighted random -------------------------------------------------
 
-# Returns the combined item + joker pool. Jokers the player already owns are
-# excluded — duplicates aren't a design goal right now, so no point offering
-# something you can't stack. Each entry is a fresh duplicate of the cached
-# catalog dict so downstream offer mutation (negative modifier) doesn't
-# pollute the static cache.
+# Returns the combined item + joker pool. A joker the player already owns stays in
+# it only when another copy adds something (#285, RunData.can_offer_joker). Each
+# entry is a fresh duplicate of the cached catalog dict so downstream offer
+# mutation (negative modifier) doesn't pollute the static cache.
 func _combined_pool() -> Array:
 	var pool: Array = []
 	for item in Items.catalog():
-		pool.append(item.duplicate(true))
-	var owned: Dictionary = {}
-	for jid in RunData.joker_slots:
-		owned[jid] = true
+		if RunData.can_use_item(item):
+			pool.append(item.duplicate(true))
 	for j in Jokers.catalog():
-		if owned.has(j.id):
-			continue
-		pool.append(j.duplicate(true))
+		if RunData.can_offer_joker(j.id):
+			pool.append(j.duplicate(true))
 	return pool
+
+
+# What an offer costs now. Another copy of an owned joker costs more (#285): read
+# live, so selling the first copy with the offer on display drops the price.
+static func offer_price(offer: Dictionary) -> int:
+	var base: int = int(offer.get("cost", 0))
+	return RunData.joker_copy_price(str(offer.get("id", "")), base) if offer.get("is_joker", false) else base
 
 
 # Weighted random sample without replacement. Each dict in `pool` must have
@@ -460,6 +465,8 @@ func _roll_negative_offers(offers: Array) -> void:
 	for offer in offers:
 		if offer.is_empty() or not offer.get("is_joker", false):
 			continue
+		if RunData.joker_slots.has(offer.get("id", "")):
+			continue   # another copy is never Negative (see RunData.can_offer_joker)
 		if randf() < RunData.effective_negative_chance():
 			_apply_negative_modifier(offer)
 
@@ -651,6 +658,9 @@ func _refresh_card(i: int) -> void:
 	if is_negative:
 		# One line, so the name label has room for the rarity (#288).
 		rarity_line = "\n[center][font_size=12][color=accent_violet][b]NEGATIVE[/b][/color] · [color=%s]%s[/color][/font_size][/center]" % [rarity_ink, rarity_name]
+	var owned: int = RunData.joker_slots.count(offer.get("id", "")) if is_joker else 0
+	if owned > 0:
+		rarity_line = rarity_line.replace("[/color]", " · Copy %d[/color]" % (owned + 1))
 	if offer.has("printed_color"):   # jokers: the candy color printed on the card (#135)
 		rarity_line = rarity_line.replace("[/center]", "  %s[/center]" % GameUI.shape_icon_bbcode(int(offer.printed_color), 20))
 	if not is_joker and effect == "shape_multiplier":
@@ -678,7 +688,8 @@ func _refresh_card(i: int) -> void:
 
 	card.type_label.text = _category_label(offer)
 	(card.root as Panel).tooltip_text = offer_tooltip(offer)
-	card.cost_label.text = CoinGlyph.amount(offer.cost)
+	var price: int = offer_price(offer)
+	card.cost_label.text = CoinGlyph.amount(price)
 
 	# Jokers require an open slot; disable the buy button if full. Negative
 	# jokers don't take a slot, so they ignore the fullness check entirely.
@@ -686,7 +697,7 @@ func _refresh_card(i: int) -> void:
 	if no_slot:
 		card.buy_button.text = "Slots full"
 		card.buy_button.disabled = true
-	elif RunData.gold < offer.cost:
+	elif RunData.gold < price:
 		card.buy_button.text = "Buy"
 		card.buy_button.disabled = true
 	else:
@@ -705,6 +716,11 @@ static func offer_tooltip(offer: Dictionary) -> String:
 	var text: String = "%s\n%s" % [offer.name, Jokers.with_copy_note(str(offer.id), offer.description)]
 	if offer.get("is_negative", false):
 		text += "\n\nNegative: +1 joker slot"
+	var owned: int = RunData.joker_slots.count(offer.id)
+	if owned > 0:
+		# The row can change with the offer on display (a Mirror moved, a joker bought).
+		text += "\n\nYou own %d. %s" % [owned, "Another copy works on top of it, but costs more." if RunData.copy_adds(offer.id) \
+				else "With your jokers as they are now, another copy adds nothing."]
 	return text
 
 
@@ -766,14 +782,18 @@ func _on_buy_pressed(i: int) -> void:
 			and not RunData.has_joker_slot_available():
 		status_label.text = "Joker slots full."
 		return
-	if not RunData.spend_gold(offer.cost):
+	if not RunData.can_use_item(offer):   # its joker was sold with the offer on display
+		status_label.text = "%s needs a joker that makes super candies." % offer.name
+		return
+	var price: int = offer_price(offer)   # before the purchase, which raises it
+	if not RunData.spend_gold(price):
 		status_label.text = "Not enough gold."
 		return
 	var ok: bool = RunData.apply_purchase(offer)
 	if not ok:
 		# Apply failed (e.g. joker slot race, missing id). Refund gold so it's
 		# never silently lost. Error was already logged by apply_purchase.
-		RunData.add_gold(offer.cost)
+		RunData.add_gold(price)
 		status_label.text = "Purchase failed — gold refunded. Check Output for details."
 		_refresh_all()
 		return

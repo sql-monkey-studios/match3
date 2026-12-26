@@ -1,4 +1,4 @@
-extends Node2D
+extends BurstOverlay
 class_name SlamOverlay
 
 # Stone slam visual (#482). A child of Board, drawn above the tiles. For the first HIT_AT
@@ -18,49 +18,23 @@ const DUST := Color(0.60, 0.50, 0.38)
 const DIRT := Color(0.36, 0.27, 0.19)
 const CRACK := Color(0.13, 0.10, 0.08)
 
-var _slams: Array = []    # [{"at": Vector2, "cracks": [PackedVector2Array, ...]}, ...]
+# _shapes: [{"at": Vector2, "cracks": [PackedVector2Array, ...]}, ...]
 var _cell: float = 72.0
-var _t: float = 1.0       # 0..1 over the play; 1 = idle
-var _tween: Tween = null
 
 
 # slams: [{"cell": Vector2i, "hits": [Vector2i, ...]}, ...]. cell_to_pos: Callable(Vector2i)
 # -> Vector2 in this node's space. cell: pixel stride between cells. Returns at once; a
 # second play restarts with the new slams.
 func play(slams: Array, cell_to_pos: Callable, cell: float, duration: float) -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	_slams.clear()
+	_shapes.clear()
 	_cell = cell
 	for s in slams:
 		var at: Vector2 = cell_to_pos.call(s.cell)
 		var cracks: Array = []
 		for h in s.hits:
 			cracks.append(_crack(at, cell_to_pos.call(h), cracks.size()))
-		_slams.append({"at": at, "cracks": cracks})
-	_t = 0.0
-	if _slams.is_empty() or duration <= 0.0 or not is_inside_tree():
-		_clear()
-		return
-	queue_redraw()
-	_tween = create_tween()
-	_tween.tween_method(_set_t, 0.0, 1.0, duration)
-	_tween.tween_callback(_clear)
-
-
-func is_playing() -> bool:
-	return not _slams.is_empty()
-
-
-func _set_t(v: float) -> void:
-	_t = v
-	queue_redraw()
-
-
-func _clear() -> void:
-	_slams.clear()
-	_t = 1.0
-	queue_redraw()
+		_shapes.append({"at": at, "cracks": cracks})
+	_start(duration)
 
 
 # A zigzag from the stone's rim to just past the middle of the broken cell. No random
@@ -85,7 +59,7 @@ func _draw() -> void:
 	var fade: float = 1.0 - k * k
 	var out: float = 1.0 - (1.0 - k) * (1.0 - k)   # fast at first, like thrown dirt
 	var radius: float = lerpf(RING_START, RING_END, out) * _cell
-	for s in _slams:
+	for s in _shapes:
 		var at: Vector2 = s.at
 		draw_arc(at, radius, 0.0, TAU, 48, Color(DIRT, 0.55 * fade), _cell * 0.16 * fade + 2.0, true)
 		for i in range(PUFFS):

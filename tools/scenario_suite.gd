@@ -10,6 +10,7 @@ const SETTLE_FRAME_LIMIT: int = 2000
 var tree: SceneTree
 var last_reported: String = "none"   # read by the runner's time limit (#384)
 var last_report_ms: int = Time.get_ticks_msec()
+var gave_up: Array[String] = []   # waits that hit their frame limit since the last report (#465); read by the runner
 var errors   # tools/script_errors.gd, set by the runner
 var _passed: int = 0
 var _failed: int = 0
@@ -68,14 +69,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
 	var board: Board = main.board
-	# Let Main and Board finish starting up: the board must be idle for a few
-	# frames in a row before the scenario lays its own board over it.
-	var idle: int = 0
-	var waited: int = 0
-	while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
-		idle = idle + 1 if not board.busy else 0
+	await _wait_for_start(board)   # before the scenario lays its own board over it
 	# Without a `target`, the round must never end mid-scenario: _end_round files
 	# round_stats.cur into history and resets it, so the checks would read zeros.
 	# With one, the scenario plays to round end and its stats are read back from
@@ -111,6 +105,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 			await tree.process_frame
 			frames += 1
 		_fx_seen = board._fx.pops
+		# The Last wave view's lines must add up to the score they explain (#167).
+		if board.last_trace == null:
+			if board.score > 0:
+				fails.append("the swap scored but left no score trace")
+		else:
+			var shown: float = board.last_trace.rows().back()[2]
+			if shown < board.last_trace.gained - 0.001 or shown >= board.last_trace.gained + 1.001:
+				fails.append("the last wave scored %d, its lines add up to %s" % [board.last_trace.gained, shown])
 		if board.busy and not board.closed:
 			fails.append("the board never settled after the swap")
 		if sc.get("end_round", false):   # #387: an open challenge holds the round
@@ -144,9 +146,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	if int(stats.get("swaps", 0)) == 0 and swap.size() == 2:
 		fails.append("the swap never committed (no match after swapping %s and %s)" % [swap[0], swap[1]])
 	var expect: Dictionary = sc.get("expect", {})
+	var known_stats: Array = RunData.stats_new().keys() + ["gold_gain", "swaps_spent"]
 	for key in expect.keys():
 		var limit: int = int(expect[key])
-		var stat: String = key.left(-4)   # only the last _min / _max: stone_fall_max is a stat
+		var stat: String = key.left(-4)   # one suffix only: `x_max_min` is unknown too
+		# A misspelt key would read 0 and pass any `_max` (#465).
+		if not (key.ends_with("_min") or key.ends_with("_max")) or not known_stats.has(stat):
+			fails.append("unknown key '%s' in expect: want <stat>_min or <stat>_max, the stat one of RunData.stats_new(), gold_gain or swaps_spent" % key)
+			continue
 		var got: int = int(stats.get(stat, 0))
 		if key.ends_with("_min") and got < limit:
 			fails.append("%s: got %d, want at least %d" % [stat, got, limit])
@@ -169,6 +176,15 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					supers += 1
 		if supers != int(sc.expect_super_count):
 			fails.append("super candies on the board: %d, want %d" % [supers, int(sc.expect_super_count)])
+	if sc.has("expect_wildcard_count"):
+		var wilds: int = 0
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				var wt: Tile = board.grid[gx][gy]
+				if wt != null and wt.is_wildcard and not wt.is_super:
+					wilds += 1
+		if wilds != int(sc.expect_wildcard_count):
+			fails.append("wildcards on the board: %d, want %d" % [wilds, int(sc.expect_wildcard_count)])
 	# Geode drops (#120): exactly these cells hold glass candies / seeds.
 	if sc.has("expect_glass"):
 		var got_glass: Array = []
@@ -190,6 +206,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					got_bombs[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).bomb_timer
 		if got_bombs != sc.expect_bombs:
 			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
+	if sc.has("expect_frozen"):
+		var got_frozen: Dictionary = {}
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_frozen():
+					got_frozen[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).freeze_left
+		if got_frozen != sc.expect_frozen:
+			fails.append("frozen candies at %s, want %s" % [str(got_frozen), str(sc.expect_frozen)])
 	if sc.has("expect_seeds"):
 		var got_seeds: Array = board.seeds.keys()
 		var want_seeds: Array = Array(sc.expect_seeds).duplicate()
@@ -228,6 +252,194 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	return fails
 
 
+func _run_super_converter() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["row_clearer", "area_bomb", "penny"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	# [cell, whether the new super finishes a match there]: (3, 4) and (4, 4) are a pair.
+	for row in [[Vector2i(0, 7), false], [Vector2i(5, 4), true]]:
+		board.deserialize(Scenarios.board_data({"cells": {Vector2i(3, 4): 0}}))
+		RunData.consumables.assign(["super_converter"])
+		main._refresh_ui(board.score)
+		RunData.round_stats["cur"] = RunData.stats_new()
+		var swaps: int = RunData.moves_remaining
+		var score: int = board.score
+		main.item_button("super_converter").pressed.emit()
+		if not board.is_super_converter_armed() or not main.hint_label.text.contains("Area Bomb"):
+			fails.append("armed %s, hint '%s'" % [board.is_super_converter_armed(), main.hint_label.text])
+		seed(SEED)
+		board._dispatch_armed_click(row[0])
+		await _play_on_idle(board)
+		var tile: Tile = board.grid[row[0].x][row[0].y]
+		var fired: int = int(RunData.round_stats["cur"].supers)
+		if not row[1] and (not tile.is_super or tile.effects != ["area_bomb"] or tile.shape_type != BoardMatcher.joker_category_to_shape(Jokers.by_id("area_bomb").category) or board.score != score):
+			fails.append("a lone candy became: super %s, %s, shape %s, score +%d" % [tile.is_super, tile.effects, tile.shape_type, board.score - score])
+		if not row[1] and not board.serialize().grid[0][7].get("su", false):
+			fails.append("the save does not hold the new super")
+		if row[1] and (fired < 1 or int(RunData.round_stats["cur"].big_pop) < 8):
+			fails.append("next to a pair it fired %d supers and popped %d" % [fired, int(RunData.round_stats["cur"].big_pop)])
+		if RunData.count_consumable("super_converter") != 0 or board._armed_consumable != "" or RunData.moves_remaining < swaps:
+			fails.append("after use: %d left, armed '%s', swaps %d of %d" % [RunData.count_consumable("super_converter"), board._armed_consumable, RunData.moves_remaining, swaps])
+		if not BoardMatcher.find_all_matches(board.grid).is_empty():
+			fails.append("a finished match on the board")
+	# Tile Freeze (#156) only locks the place: a frozen candy converts and stays frozen.
+	board.deserialize(Scenarios.board_data({}))
+	(board.grid[0][7] as Tile).set_freeze(2)
+	RunData.consumables.assign(["super_converter"])
+	board.arm_super_converter()
+	board._dispatch_armed_click(Vector2i(0, 7))
+	await _play_on_idle(board)
+	if not board.grid[0][7].is_super or board.grid[0][7].freeze_left != 2:
+		fails.append("a frozen candy: super %s, frozen for %d" % [board.grid[0][7].is_super, board.grid[0][7].freeze_left])
+	# The hint stays inside its space under the board, whatever the joker's name; the list shows the item.
+	RunData.consumables.assign(["super_converter"])
+	main._refresh_ui(board.score)
+	if not main.left_items_label.get_parsed_text().contains("Super Converter ×1"):
+		fails.append("the Consumables list reads: %s" % main.left_items_label.get_parsed_text())
+	for j in Jokers.catalog():
+		if Jokers.is_shape_category(j.category):
+			RunData.joker_slots.assign([j.id])
+			board._armed_consumable = ""
+			main._use_super_converter()
+			await tree.process_frame
+			if not main.hint_label.text.contains(j.name) or main.hint_label.get_minimum_size().x > 576.0:
+				fails.append("hint %d wide: %s" % [int(main.hint_label.get_minimum_size().x), main.hint_label.text])
+	board._armed_consumable = ""
+	RunData.joker_slots.assign(["row_clearer", "penny"])
+	# Selling the jokers behind it puts an armed one away.
+	main.item_button("super_converter").pressed.emit()
+	RunData.joker_slots.assign(["penny"])
+	main._on_joker_sold(0, {})
+	if board.is_super_converter_armed() or RunData.count_consumable("super_converter") != 1:
+		fails.append("still armed after its jokers were sold")
+	main.item_button("super_converter").pressed.emit()
+	if board.is_super_converter_armed() or not main.hint_label.text.contains("needs a joker"):
+		fails.append("without a super joker: armed %s, hint '%s'" % [board.is_super_converter_armed(), main.hint_label.text])
+	await _play_on_free(main)
+
+	Scenarios.apply_setup({"round": 1, "gold": 500, "jokers": ["row_clearer"]})
+	var shop: Node = await _open_shop()
+	var in_pool := func() -> bool: return shop._combined_pool().any(func(o: Dictionary) -> bool: return o.id == "super_converter")
+	if not in_pool.call():
+		fails.append("the shop never offers it with a super joker")
+	shop.current_offers[0] = shop._offer_from_id("super_converter")
+	RunData.joker_slots.assign(["penny"])
+	if in_pool.call():
+		fails.append("the shop offers it without a super joker")
+	shop._on_buy_pressed(0)
+	if RunData.gold != 500 or RunData.count_consumable("super_converter") != 0:
+		fails.append("sold without a super joker: %d gold, %d owned" % [RunData.gold, RunData.count_consumable("super_converter")])
+	RunData.joker_slots.assign(["row_clearer"])
+	shop._on_buy_pressed(0)
+	if RunData.gold != 425 or RunData.count_consumable("super_converter") != 1:
+		fails.append("buying it: %d gold, %d owned" % [RunData.gold, RunData.count_consumable("super_converter")])
+	await _close_shop(shop)
+	RunData.start_new_run()
+	return fails
+
+
+func _run_wave_view() -> Array[String]:
+	var fails: Array[String] = []
+	# Every item and a full row of scoring jokers: the longest list of lines.
+	var items: Array = Items.catalog().filter(func(i: Dictionary) -> bool: return i.category == "permanent").map(func(i: Dictionary) -> String: return i.id)
+	var main: Node = await _play_on_main({"jokers": ["worn_path", "lone_wolf", "last_stand", "connoisseur", "grizzled"], "items": items, "challenge": {}})
+	main.target_score = 1 << 30
+	var board: Board = main.board
+	var label: RichTextLabel = main._wave_label
+	var button: Button = main._wave_button
+	if label.visible or not main.items_label.visible or button.text != "Last wave":
+		fails.append("the view is not closed at first")
+	button.pressed.emit()
+	if not label.visible or main.items_label.visible or not label.get_parsed_text().contains("Make a match"):
+		fails.append("opened before any match it shows: %s" % label.get_parsed_text())
+	RunData.moves_remaining = 3   # Last Stand
+	await _play_on_swap(main)
+	await _play_on_idle(board)
+	await tree.process_frame
+	var text: String = label.get_parsed_text()
+	if board.last_trace == null or not text.begins_with("Last wave: %d points" % board.last_trace.gained):
+		fails.append("after a swap it shows: %s" % text.left(80))
+	if text.contains("["):
+		fails.append("a raw tag: %s" % text)
+	if label.get_content_width() > label.size.x:
+		fails.append("the lines are %d wide in a box of %d" % [label.get_content_width(), int(label.size.x)])
+	var box: Rect2 = main.get_node("UI/StatsPanel").get_global_rect()
+	for c in [label, button]:
+		if not box.encloses(c.get_global_rect()):
+			fails.append("%s is outside the Match Stats box: %s" % [c.name, c.get_global_rect()])
+	for other in [main.gold_label, main.chips_formula_label, label]:
+		if button.get_global_rect().intersects(other.get_global_rect()):
+			fails.append("the button covers %s" % other.name)
+	board._consumables._tally([Vector2i(0, 0)])
+	board.score_changed.emit(board.score)
+	if not label.get_parsed_text().begins_with("Last item: "):
+		fails.append("after an item it shows: %s" % label.get_parsed_text().left(80))
+	main.free()
+	main = await _round_screen()
+	if not main._wave_label.visible:
+		fails.append("the view closed itself between rounds")
+	main._wave_button.pressed.emit()
+	if main._wave_label.visible or not main.items_label.visible:
+		fails.append("a second press does not bring the items back")
+	main.free()
+	RunData.start_new_run()
+	return fails
+
+
+func _run_early_jokers() -> Array[String]:
+	var fails: Array[String] = []
+	# Normal round, then bosses that fill the board or bring a color that takes no super.
+	for boss in ["", Bosses.BOSS_BLACKOUT, Bosses.BOSS_SPREADING_CC, Bosses.BOSS_BOMB_TILES]:
+		RunData.start_new_run()
+		Scenarios.set_round(1 if boss == "" else 3)
+		if boss != "":
+			RunData.ante_boss_id = boss
+		RunData.clear_saved_round_state()
+		RunData.animation_speed_multiplier = 0.01
+		RunData.joker_slots = []
+		for id in ["early_four", "early_five", "row_clearer"]:
+			RunData.add_joker(id)
+		RunData.consumables = ["joker_polish"]
+		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
+		tree.root.add_child(main)
+		var board: Board = main.board
+		await _wait_for_start(board)
+		var tag: String = "round 1" if boss == "" else boss
+		var supers := func() -> Array:
+			var out: Array = []
+			for col in board.grid:
+				for t in col:
+					if t != null and t.is_super:
+						out.append([t.shape_type, t.effects])
+			out.sort()
+			return out
+		if supers.call() != [["4", ["row_clearer"]], ["5+", []]]:
+			fails.append("%s: supers at the start: %s" % [tag, supers.call()])
+		var saved: int = 0
+		for col in board.serialize()["grid"]:
+			saved += col.filter(func(c) -> bool: return c is Dictionary and c.get("su", false)).size()
+		if saved != 2:
+			fails.append("%s: %d supers in the save" % [tag, saved])
+		main.item_button("joker_polish").pressed.emit()
+		await tree.process_frame
+		var pick: Array = tree.root.find_children("*", "Button", true, false).filter(
+				func(b: Button) -> bool: return b.is_visible_in_tree() and b.text.contains("Early Four"))
+		if pick.size() != 1:
+			fails.append("%s: %d Early Four buttons in the Polish list" % [tag, pick.size()])
+		else:
+			pick[0].pressed.emit()
+			await tree.process_frame
+			if RunData.polished_joker_id != "early_four" or supers.call().size() != 3:
+				fails.append("%s: after Polish: %s, supers %s" % [tag, RunData.polished_joker_id, supers.call()])
+		if not BoardMatcher.find_all_matches(board.grid).is_empty():
+			fails.append("%s: a finished match on the board" % tag)
+		main.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
 # Blackout clears its zone as the round starts (#161): the refilled candies must
 # not form a 2x2 or any other ready match.
 func _run_start_board() -> Array[String]:
@@ -242,12 +454,7 @@ func _run_start_board() -> Array[String]:
 		var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 		tree.root.add_child(main)
 		var board: Board = main.board
-		var idle: int = 0
-		var waited: int = 0
-		while idle < 5 and waited < SETTLE_FRAME_LIMIT:
-			await tree.process_frame
-			waited += 1
-			idle = idle + 1 if not board.busy else 0
+		await _wait_for_start(board)
 		if RunData.blackout_color < 0 or board.busy:
 			bad.append("run %d: not a settled Blackout round" % i)
 		var matched: Array = BoardMatcher.find_all_matches(board.grid)
@@ -267,6 +474,9 @@ func run() -> int:
 		return 2
 	PlaytestBoot.no_save = true
 	if _call_hooks:
+		_report("early_jokers", "a real round starts with the Early jokers' supers, saves them, and Joker Polish adds one (#157)", await _run_early_jokers())
+		_report("super_converter", "the Super Converter turns a clicked candy into a working super, and is only sold with a super joker (#152)", await _run_super_converter())
+		_report("wave_view", "the Last wave view opens in the Match Stats box, follows each score, fits and stays open next round (#167)", await _run_wave_view())
 		_report("start_board", "a Blackout round starts with no 2x2 and no ready match, its opening sweep included (#161)", await _run_start_board())
 		_report("theme_live", "a mood change restyles live controls, plain ones keep their look", await _run_theme_live())
 		_report("night_toggle", "Settings changes the look at once and keeps it; the title screen and glossary follow", await _run_night_toggle())
@@ -277,6 +487,7 @@ func run() -> int:
 		_report("covered_hover", "nothing in the shop lights up, and no super candy shows its text, under the Feedback window or the Glossary", await _run_covered_hover())
 		_report("swipe", "drag to swap follows the direction, with real mouse events, and may end off the board", await _run_swipe())
 		_report("juice", "effects never change a cascade; Reduce motion turns them off; hover lifts buttons and cards", await _run_juice())
+		_report("burst_effects", "blast, glass, slams and lightning play to the end, restart cleanly and clear themselves (#473)", await _run_burst_effects())
 		_report("seed_hud", "a hatched joker or consumable shows in the HUD at once and the hint names it; the icon layer is over the candies", await _run_seed_hud())
 		_report("challenge_row", "the rainbow challenge row stays on one line for every tier (#395)", await _run_challenge_row())
 		_report("text_fit", "every joker, item, voucher, upgrade and boss text fits its place in the shop", await _run_text_fit())
@@ -286,12 +497,24 @@ func run() -> int:
 		_report("busy_presses", "Sticky Candy and Gravity Wedge wait for the board; it stays shut once the round is over (#415)", await _run_busy_presses())
 		_report("item_buttons", "Item buttons keep their texts, and the round screen never shows old values (#462)", await _run_item_buttons())
 		_report("modal_focus", "How to Play and Glossary keep the keyboard, close on Escape and give the focus back", await _run_modal_focus())
+		_report("challenge_reroll", "Foresight Permit redraws the challenge cards once; reopening the intro keeps them (#142)", await _run_challenge_reroll())
 		_report("round_flow", "the Shop opens the round intro before round 2 of an ante only (#342)", await _run_round_flow())
 		_report("cotton_routes", "every way a cotton candy leaves the board counts once toward the goal (#456)", await _run_cotton_routes())
+		_report("defuse_settles", "a bomb pushed into the defuse zone leaves no finished match, a valid move and no score (#458)", await _run_defuse_settles())
+		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
+		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
+		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
+		_report("tile_freeze", "gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156)", await _run_tile_freeze())
+		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
+		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
+		_report("item_free_swaps", "swaps banked by an item are in the bank, and in the save, when the item is done (#468)", await _run_item_free_swaps())
+		_report("cash_cascade_result", "the round result names the Cash Cascade gold, and the ante 8 box holds its text (#468)", await _run_cash_cascade_result())
+		_report("joker_pickers", "a long joker list stays on screen and every row can be reached; No polishable jokers shows (#468)", await _run_joker_pickers())
 		_report("stone_slams", "stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482)", await _run_stone_slams())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
 		_report("wider_selection_shop", "4 cards fit, buy / reroll / mid-shop voucher / saved-shop restore, discounts on the 4th card", shop_fails)
+		_report("second_copy_shop", "an owned joker is offered again as Copy 2 for more; selling the first drops the price (#285)", await _run_second_copy_shop())
 		_report("printed_color_shop", "joker offers carry a color that survives reopening and buying (#135)", await _run_printed_color_shop())
 		_report("printed_color_display", "the printed color shows on card, slot and tooltip; the Blackout note only in the round (#135)", await _run_printed_color_display())
 	for name in names:
@@ -306,6 +529,26 @@ func run() -> int:
 		_report("no script errors outside the checks", "", stray)
 	print("%d passed, %d failed, %d total" % [_passed, _failed, _passed + _failed])
 	return 1 if _failed > 0 else 0
+
+
+# Steps frames until `done` answers true. Reaching the frame limit fails the check
+# that is running, naming `what` it waited for (#465).
+func _wait_for(what: String, done: Callable) -> void:
+	var frames: int = 0
+	while not done.call():
+		if frames >= SETTLE_FRAME_LIMIT:
+			gave_up.append("gave up after %d frames waiting for %s" % [SETTLE_FRAME_LIMIT, what])
+			return
+		await tree.process_frame
+		frames += 1
+
+
+# Main and Board have started up once the board is idle 5 frames in a row.
+func _wait_for_start(board: Board) -> void:
+	var idle: Array[int] = [-1]   # the first look comes before any frame
+	await _wait_for("the board to be idle for 5 frames as the round opens", func() -> bool:
+		idle[0] = 0 if board.busy else idle[0] + 1
+		return idle[0] >= 5)
 
 
 # Cells whose tile no longer matches the laid-out data (type, super, charged or glass flag).
@@ -341,9 +584,14 @@ func _run_theme_live() -> Array[String]:
 	tree.root.add_child(layer)
 	await tree.process_frame
 	var plain_color: Color = plain.get_theme_color("font_color")
+	var restyles: Array[int] = [0]
+	button.theme_changed.connect(func() -> void: restyles[0] += 1)
 	for mood in [AeroStyle.NIGHT, AeroStyle.DAY]:
+		restyles[0] = 0
 		AeroTheme.set_mood(mood)
 		await tree.process_frame
+		if restyles[0] != 1:   # one batch, or every control restyles per item (#463)
+			fails.append("theme_changed came %d times for the switch to %s, not once" % [restyles[0], mood])
 		if hud.get_theme_color("font_color") != AeroStyle.color("ink", mood):
 			fails.append("HUD label did not turn %s" % mood)
 		if not button.get_theme_stylebox("normal") is StyleBoxTexture:
@@ -679,8 +927,9 @@ func _run_round_look() -> Array[String]:
 			for b in card.find_children("*", "Button", true, false):
 				if b.visible and not card.get_global_rect().encloses(b.get_global_rect()):
 					fails.append("%s: '%s' hangs off its card" % [mood, b.text.left(20)])
-		if not intro.alt_name.text.begins_with("[center]") or not intro.alt_name.text.ends_with("[/center]"):
-			fails.append("%s: the challenge title is not centred: %s" % [mood, intro.alt_name.text])
+		var title: String = (intro.alt_card.get_node("NameLabel") as RichTextLabel).text
+		if not title.begins_with("[center]") or not title.ends_with("[/center]"):
+			fails.append("%s: the challenge title is not centred: %s" % [mood, title])
 		if intro.boss_preview.get_global_rect().intersects(intro.score_card.get_global_rect()):
 			fails.append("%s: the boss preview covers a card" % mood)
 		intro.free()
@@ -748,12 +997,13 @@ func _run_objective_tooltips() -> Array[String]:
 		fails.append("the Score card does not explain the Score goal")
 	if not intro.alt_card.tooltip_text.contains("Bronze, Silver and Gold"):
 		fails.append("the challenge card does not explain its goal: %s" % intro.alt_card.tooltip_text)
+	var intro_offer: Dictionary = RunData.challenge_offers[0]
 	var tier: int = 0
 	for b in intro.alt_card.find_children("*", "Button", true, false):
 		if not b.visible:
 			continue
 		tier += 1
-		var want: String = RunData.win_explanation(intro._alt_type, str(RunData.challenge_target(intro._alt_type, tier)), intro._alt_color)
+		var want: String = RunData.win_explanation(intro_offer["type"], str(RunData.challenge_target(intro_offer["type"], tier)), intro_offer["color"])
 		if b.tooltip_text != want:
 			fails.append("the tier %d button does not explain its goal: %s" % [tier, b.tooltip_text])
 	if tier != 3:
@@ -777,6 +1027,535 @@ func _round_screen() -> Node:
 	await tree.process_frame
 	await tree.process_frame
 	return main
+
+
+# --- defuse_settles (#458) -----------------------------------------------------
+# Pushes a bomb into the defuse zone without a match, on 120 boards of a real
+# Minefield round: every other one random, the rest with no valid move at all.
+
+func _run_defuse_settles() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	var defused: Array = []
+	board.bomb_defused.connect(func(): defused.append(1))
+	var played: int = 0
+	var bad: Dictionary = {"finished match": 0, "no valid move": 0, "score": 0, "hole": 0, "swap cost": 0}
+	seed(SEED)
+	for i in range(120):
+		var from: Vector2i = Vector2i(randi() % Board.GRID_WIDTH, top - 1)
+		var to: Vector2i = from + Vector2i(0, 1)
+		board.deserialize(Scenarios.board_data({"bombs": {from: 9, Vector2i(0, 0): 9}}))
+		await tree.process_frame
+		if i % 2 == 0:
+			var plain: Array = []
+			for x in range(Board.GRID_WIDTH):
+				plain.append_array(board.grid[x].filter(func(t): return not t.is_bomb))
+			board._shuffle_types(plain)
+		elif BoardMatcher.has_valid_move(board.grid):
+			fails.append("board %d: should start with no valid move" % i)
+		if _swap_would_match(board, from, to):
+			continue
+		RunData.moves_remaining = 16
+		main._moves_since_bomb_spawn = 0
+		var score: int = board.score
+		await board._try_swap(from, to)
+		played += 1
+		bad["finished match"] += int(not BoardMatcher.find_all_matches(board.grid).is_empty())
+		bad["no valid move"] += int(not BoardMatcher.has_valid_move(board.grid))
+		bad["score"] += int(board.score != score)
+		bad["hole"] += int(board.grid.any(func(col): return col.has(null)))
+		bad["swap cost"] += int(RunData.moves_remaining != 15)
+	for what in bad:
+		if bad[what] > 0:
+			fails.append("%s after %d of %d defuses" % [what, bad[what], played])
+	if played < 80 or defused.size() != played:
+		fails.append("%d defuses in %d swaps, want one each and at least 80" % [defused.size(), played])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- item_zones (#468) ---------------------------------------------------------
+# A bomb (Minefield) or a Blackout candy sits one row above the zone, and each item
+# brings it in without a match. The zone takes it as part of the same use.
+
+func _run_item_zones() -> Array[String]:
+	var fails: Array[String] = []
+	for boss in [Bosses.BOSS_BOMB_TILES, Bosses.BOSS_BLACKOUT]:
+		var bombs: bool = boss == Bosses.BOSS_BOMB_TILES
+		var cases: Array = ["cherry_pick", "super_cherry_pick", "barrel_roll", "chromatic_bomb", "detonator", "sugar_crusher"]
+		if not bombs:
+			cases.append("color_convert")
+		for item in cases:
+			for attempt in range(3):
+				var main: Node = await _play_on_main({"round": 3, "challenge": {}}, boss)
+				var board: Board = main.board
+				main.target_score = 1 << 30
+				if bombs:
+					RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+				else:
+					RunData.blackout_color = 1   # not the color Chromatic Bomb takes here
+				var top: int = board.minefield_defuse_top_row() if bombs else board.blackout_defuse_top_row()
+				var at := Vector2i(2 if item == "barrel_roll" else 0, top - 1)
+				var cells: Dictionary = {Vector2i(0, top): "*"} if item == "super_cherry_pick" else {}
+				board.deserialize(Scenarios.board_data({"cells": cells, "bombs": {at: 9} if bombs else {}}))
+				await tree.process_frame
+				if item == "color_convert":
+					at = Vector2i(2, top)   # inside the zone already: the item gives it the color
+				var special: Tile = board.grid[at.x][at.y]
+				if not bombs and item != "color_convert":
+					special.set_type(1)
+				RunData.consumables.assign([item])
+				seed(SEED + attempt)
+				match item:
+					"cherry_pick":
+						board._handle_cherry_pick_click(Vector2i(0, top))
+					"super_cherry_pick":
+						board._handle_super_cherry_pick_click(Vector2i(0, top))
+					"barrel_roll":
+						board._handle_barrel_roll_click(Vector2i(1, top - 1))
+					"chromatic_bomb":
+						board.use_chromatic_bomb((board.grid[0][top] as Tile).type)
+					"detonator":
+						board._handle_detonator_click(Vector2i(0, top + 1))
+					"sugar_crusher":
+						board._handle_sugar_crusher_click(Vector2i(0, top))
+					"color_convert":
+						board._color_convert_target = 1
+						board._handle_color_convert_click(at)
+				await _play_on_idle(board)
+				var left: bool = is_instance_valid(special) and board.grid.any(func(col): return col.has(special))
+				if left:
+					fails.append("%s: the %s is still on the board in the zone" % [item, "bomb" if bombs else "Blackout candy"])
+				await _play_on_free(main)
+				if left:
+					break
+	fails.append_array(await _run_blast_zone())
+	fails.append_array(await _run_swap_zone())
+	fails.append_array(await _run_convert_over_hole())
+	fails.append_array(await _run_armed_item_mid_cascade())
+	RunData.start_new_run()
+	return fails
+
+
+# A blast clears three cells under a bomb, which lands in the defuse zone.
+func _run_blast_zone() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	var faller := Vector2i(0, top - 3)
+	board.deserialize(Scenarios.board_data({"cells": {}, "bombs": {faller: 9, Vector2i(1, top - 1): 1}}))
+	await tree.process_frame
+	var bomb: Tile = board.grid[faller.x][faller.y]
+	seed(SEED)
+	await board.tick_bomb_timers()
+	await _play_on_idle(board)
+	var left: bool = is_instance_valid(bomb) and board.grid.any(func(col): return col.has(bomb))
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if left:
+		fails.append("blast: the bomb that fell into the zone is still on the board")
+	return fails
+
+
+# A bomb swapped within the zone without a match defuses, and the one above it
+# falls in and defuses too.
+func _run_swap_zone() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	RunData.set_win_target(RunData.WIN_DEFUSE_BOMBS, 1 << 30)
+	var top: int = board.minefield_defuse_top_row()
+	board.deserialize(Scenarios.board_data({"cells": {}, "bombs": {Vector2i(0, top): 9, Vector2i(1, top - 1): 9}}))
+	await tree.process_frame
+	var bomb: Tile = board.grid[1][top - 1]
+	seed(SEED)
+	await board._try_swap(Vector2i(0, top), Vector2i(1, top))
+	await _play_on_idle(board)
+	var left: bool = is_instance_valid(bomb) and board.grid.any(func(col): return col.has(bomb))
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if left:
+		fails.append("swap: the bomb that fell into the zone is still on the board")
+	return fails
+
+
+# Under the Drought boss a hole stays under one candy of the match Color Convert
+# makes: the match still resolves.
+func _run_convert_over_hole() -> Array[String]:
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_WAVE)
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	board.deserialize(Scenarios.board_data({"cells": {}}))
+	await tree.process_frame
+	for x in 3:
+		(board.grid[x][3] as Tile).set_type(0 if x < 2 else 1)
+	board.grid[0][4].free()
+	board.grid[0][4] = null
+	var before: int = board.score
+	RunData.consumables.assign(["color_convert"])
+	board._color_convert_target = 0
+	seed(SEED)
+	board._handle_color_convert_click(Vector2i(2, 3))
+	await _play_on_idle(board)
+	var scored: bool = board.score > before
+	await _play_on_free(main)
+	var fails: Array[String] = []
+	if not scored:
+		fails.append("color_convert over a hole: the match it made did not score")
+	return fails
+
+
+# Gravity Wedge and Joker Wax fire from inside a cascade: the round must not end
+# (or be saved) from there, even with the goal reached and no swaps left.
+func _run_armed_item_mid_cascade() -> Array[String]:
+	var fails: Array[String] = []
+	for sig in ["gravity_wedge_used", "joker_wax_used"]:
+		var main: Node = await _play_on_main({"round": 3, "challenge": {}})
+		var board: Board = main.board
+		board.busy = true
+		main.pending_win = true
+		RunData.moves_remaining = 0
+		board.emit_signal(sig)
+		if main.round_over:
+			fails.append("%s: the round ended in the middle of a cascade" % sig)
+		board.busy = false
+		await _play_on_free(main)
+	return fails
+
+
+# --- blackout_refill (#468) ----------------------------------------------------
+
+func _run_blackout_refill() -> Array[String]:
+	var fails: Array[String] = []
+	for round_number in [3, 15]:   # ante 1: two rows; ante 5: the bottom row only
+		var main: Node = await _play_on_main({"round": round_number, "challenge": {}}, Bosses.BOSS_BLACKOUT)
+		var board: Board = main.board
+		RunData.blackout_color = 0
+		var top: int = board.blackout_defuse_top_row()
+		var in_zone: int = 0
+		var above: int = 0
+		var first_fill: int = 0
+		seed(SEED)
+		for i in range(12):
+			for x in range(Board.GRID_WIDTH):
+				for y in [6, 7]:
+					board.grid[x][y].free()
+					board.grid[x][y] = null
+			await board._refill("down")
+			for x in range(Board.GRID_WIDTH):
+				for y in [6, 7]:
+					var blacked: bool = (board.grid[x][y] as Tile).type == 0
+					in_zone += int(blacked and y >= top)
+					above += int(blacked and y < top)
+				for y in range(top, Board.GRID_HEIGHT):
+					first_fill += int(board._random_type_avoid_match(x, y) == 0)
+		if in_zone > 0 or first_fill > 0:
+			fails.append("round %d: %d refilled and %d starting candies of the Blackout color in the zone" % [round_number, in_zone, first_fill])
+		if top == Board.GRID_HEIGHT - 1 and above == 0:
+			fails.append("round %d: row 6 is above the zone and should still get the Blackout color" % round_number)
+		await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- tile_freeze (#156) --------------------------------------------------------
+
+func _run_tile_freeze() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["row_clearer"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	# Gravity: frozen candies stay, the rest keep their order and pack toward the far
+	# side, passing them; the refill then leaves no hole.
+	var frozen: Array = [Vector2i(3, 3), Vector2i(3, 4), Vector2i(6, 6)]
+	var gone: Array = [Vector2i(3, 6), Vector2i(3, 2), Vector2i(1, 4), Vector2i(5, 3), Vector2i(6, 7), Vector2i(6, 5)]
+	for direction in Board.GRAVITY_DIRECTIONS:
+		board.deserialize(Scenarios.board_data({}))
+		for c in frozen:
+			(board.grid[c.x][c.y] as Tile).set_freeze(3)
+		var held: Array = frozen.map(func(c): return board.grid[c.x][c.y])
+		for c in gone:
+			board.grid[c.x][c.y].free()
+			board.grid[c.x][c.y] = null
+		var want: Array = []
+		for i in Board.GRID_WIDTH:   # the board is square: a column or row, far side first
+			var line: Array = range(Board.GRID_WIDTH).map(func(j):
+				return Vector2i(i, j) if direction in ["down", "up"] else Vector2i(j, i))
+			if direction in ["down", "right"]:
+				line.reverse()
+			var slots: Array = line.filter(func(c): return not frozen.has(c))
+			var tiles: Array = slots.map(func(c): return board.grid[c.x][c.y]).filter(func(t): return t != null)
+			want.append([slots, tiles])
+		await board._apply_gravity(direction)
+		for i in frozen.size():
+			if board.grid[frozen[i].x][frozen[i].y] != held[i]:
+				fails.append("%s: the frozen candy at %s moved" % [direction, frozen[i]])
+		for entry in want:
+			for i in entry[0].size():
+				var c: Vector2i = entry[0][i]
+				var expected = entry[1][i] if i < entry[1].size() else null
+				if board.grid[c.x][c.y] != expected:
+					fails.append("%s: wrong tile at %s" % [direction, c])
+				elif expected != null and not expected.position.is_equal_approx(board._grid_to_pos(c.x, c.y)):
+					fails.append("%s: the tile at %s was not moved on screen" % [direction, c])
+		await board._refill(direction)
+		if board.grid.any(func(col): return col.has(null)):
+			fails.append("%s: a hole is left after the refill" % direction)
+	# The HUD button arms it, a board press freezes, and the save then holds it.
+	board.deserialize(Scenarios.board_data({"cells": {Vector2i(2, 4): 0, Vector2i(3, 4): 0, Vector2i(4, 4): 0, Vector2i(5, 5): 0}}))
+	await tree.process_frame
+	RunData.consumables.assign(["tile_freeze", "barrel_roll"])
+	main._refresh_ui(board.score)
+	main.item_button("tile_freeze").pressed.emit()
+	board._on_board_press(board._grid_to_pos(0, 0))
+	if (board.grid[0][0] as Tile).freeze_left != 3 or RunData.count_consumable("tile_freeze") != 0 or main.item_button("tile_freeze").visible:
+		fails.append("button and press: freeze %d, button still shown %s" % [(board.grid[0][0] as Tile).freeze_left, main.item_button("tile_freeze").visible])
+	# Barrel Roll over it is refused and stays armed.
+	var before: Array = board.grid.map(func(col): return col.duplicate())
+	board.arm_barrel_roll()
+	await board._handle_barrel_roll_click(Vector2i(1, 1))
+	if not board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1 or board.grid != before:
+		fails.append("Barrel Roll over a frozen candy was not refused")
+	main.item_button("barrel_roll").pressed.emit()   # the second press puts it away
+	if board.is_barrel_roll_armed() or RunData.count_consumable("barrel_roll") != 1:
+		fails.append("a second press did not put Barrel Roll away, unspent")
+	# A half-made Swap Anywhere pick is dropped when Tile Freeze is armed.
+	RunData.consumables.assign(["swap_anywhere", "tile_freeze"])
+	board.arm_swap_anywhere()
+	board._handle_swap_anywhere_click(Vector2i(2, 2))
+	var picked: Tile = board.grid[2][2]
+	board.arm_tile_freeze()
+	if picked.is_selected or board._swap_anywhere_first_cell != Vector2i(-1, -1):
+		fails.append("the Swap Anywhere pick stayed highlighted after arming Tile Freeze")
+	board._armed_consumable = ""
+	# A match of frozen candies pops them, and a super made from one is not frozen.
+	for x in [2, 3, 4]:
+		(board.grid[x][4] as Tile).set_freeze(3)
+	var keeper: Tile = board.grid[0][0]
+	var moves_before: int = RunData.moves_remaining
+	seed(SEED)
+	await board._try_swap(Vector2i(5, 4), Vector2i(5, 5))
+	var supers: Array = []
+	for col in board.grid:
+		supers.append_array(col.filter(func(t): return t.is_super))
+	if supers.is_empty() or supers.any(func(t): return t.is_frozen()):
+		fails.append("the 4-match of frozen candies left %d supers, some frozen" % supers.size())
+	# Three spent swaps: the matching one above, then two Sticky Candy swaps.
+	for want_left in [2, 1, 0]:
+		if want_left < 2:
+			board.deserialize(board.serialize())   # a reload mid-round keeps the count
+			await tree.process_frame
+			keeper = board.grid[0][0]
+			RunData.sticky_candy_armed = true
+			await board._try_swap(Vector2i(6, 0), Vector2i(7, 0))
+		if keeper != board.grid[0][0] or keeper.freeze_left != want_left:
+			fails.append("after a swap: freeze %d, want %d" % [(board.grid[0][0] as Tile).freeze_left, want_left])
+			break
+	if RunData.moves_remaining != moves_before - 1:
+		fails.append("swaps: %d spent, want the matching one" % (moves_before - RunData.moves_remaining))
+	# Another item and a reverted swap leave the count alone, and a pick pops a frozen candy.
+	board.deserialize(Scenarios.board_data({}))
+	await tree.process_frame
+	(board.grid[0][0] as Tile).set_freeze(3)
+	RunData.consumables.assign(["cherry_pick", "cherry_pick"])
+	await board._try_swap(Vector2i(6, 0), Vector2i(7, 0))
+	if not board._last_swap_reverted:
+		fails.append("the matchless swap did not revert")
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if (board.grid[0][0] as Tile).freeze_left != 3:
+		fails.append("a reverted swap or an item use changed the freeze to %d" % (board.grid[0][0] as Tile).freeze_left)
+	var doomed: Tile = board.grid[7][7]
+	doomed.set_freeze(3)
+	board.arm_cherry_pick()
+	await board._handle_cherry_pick_click(Vector2i(7, 7))
+	await _play_on_idle(board)
+	if is_instance_valid(doomed) and board.grid[7][7] == doomed:
+		fails.append("Cherry Pick did not pop a frozen candy")
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- item_free_swaps (#468) ----------------------------------------------------
+
+func _run_item_free_swaps() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["free_lookahead"], "challenge": {}})
+	var board: Board = main.board
+	main.target_score = 1 << 30
+	var data: Dictionary = Scenarios.board_data({"cells": {Vector2i(3, 3): "*"}})
+	data.grid[3][3]["ef"] = ["free_lookahead"]
+	board.deserialize(data)
+	await tree.process_frame
+	RunData.consumables.assign(["super_cherry_pick"])
+	var saved: Array = []   # the bank as the save after the item holds it
+	board.super_cherry_pick_used.connect(func(): saved.append(int(board.serialize()["free_move"])))
+	seed(SEED)
+	board._handle_super_cherry_pick_click(Vector2i(3, 3))
+	await _play_on_idle(board)
+	if board.get_free_moves_armed() < 2 or saved.size() != 1 or saved[0] != board.get_free_moves_armed():
+		fails.append("after the item the bank is %d and the save held %s, want 2 in both" % [board.get_free_moves_armed(), saved])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- cash_cascade_result (#468) ------------------------------------------------
+
+func _run_cash_cascade_result() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"items": ["cash_cascade"], "challenge": {}})
+	RunData.max_cascade_depth_this_round = 3
+	main._end_round(true)
+	var want: String = "+%s (Cash Cascade" % CoinGlyph.amount(2)
+	if not main.result_label.text.contains(want):
+		fails.append("no '%s' line in the result: %s" % [want, main.result_label.text])
+	await _play_on_free(main)
+
+	# The fullest result there is, on the ante 8 win.
+	main = await _play_on_main({"round": 24, "gold": 100, "jokers": ["orchard_keeper"], "items": ["cash_cascade"]})
+	RunData.challenge_type = RunData.WIN_SUPER_ACTIVATION
+	RunData.challenge_tier = 3
+	RunData.win_state[RunData.WIN_SUPER_ACTIVATION] = {"progress": 1, "target": 1}
+	RunData.win_condition_type = RunData.WIN_CASCADE_CHAIN
+	RunData.win_state[RunData.WIN_CASCADE_CHAIN] = {"progress": 3, "target": 3}
+	RunData.orchard_hatches = 2
+	RunData.max_cascade_depth_this_round = 3
+	main._end_round(true)
+	await tree.process_frame
+	var text_end: float = main.result_label.position.y + main.result_label.get_minimum_size().y
+	if not main._is_run_win or text_end > main.primary_button.position.y \
+			or not Rect2(Vector2.ZERO, Vector2(1280, 800)).encloses(main.result_overlay.get_global_rect()):
+		fails.append("ante 8 result: text ends at %d, the buttons start at %d, box %s" % [text_end,
+				main.primary_button.position.y, main.result_overlay.get_global_rect()])
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- joker_pickers (#468) ------------------------------------------------------
+
+func _run_joker_pickers() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"jokers": ["stonks"], "items": ["joker_polish", "joker_wax"], "challenge": {}})
+	main.item_button("joker_polish").pressed.emit()
+	if main.hint_label.text != "No polishable jokers owned":
+		fails.append("only Stonks owned: the hint reads '%s'" % main.hint_label.text)
+
+	RunData.bonus_joker_slots = 200
+	for joker in Jokers.catalog():
+		if joker.id != "stonks":
+			RunData.add_joker(joker.id)
+	var on_match: Array = RunData.joker_slots.filter(func(id): return Jokers.by_id(id).get("category", "") == "on_match")
+	var screen := Rect2(Vector2.ZERO, Vector2(1280, 800))
+	for case in [["joker_polish", RunData.joker_slots.filter(RunData.can_polish).size()], ["joker_wax", on_match.size()]]:
+		main.item_button(case[0]).pressed.emit()
+		await tree.process_frame
+		var layer: Node = main.get_child(-1)
+		var panel: Control = layer.get_child(1) as Control
+		var buttons: Array = panel.find_children("*", "Button", true, false)
+		if case[1] < 15 or buttons.size() != case[1]:
+			fails.append("%s: %d rows for %d jokers, want at least 15" % [case[0], buttons.size(), case[1]])
+		# Hovering a row explains the joker (#473): Polish says what the second copy does.
+		for joker in Jokers.catalog():
+			var tip: String = str(joker.get("polish_text", joker.description)) if case[0] == "joker_polish" else joker.description
+			for button in buttons:
+				if button.text == joker.name and button.tooltip_text != tip:
+					fails.append("%s: the hover text of %s is '%s'" % [case[0], joker.name, button.tooltip_text])
+		fails.append_array(_cut_off_rows(case[0], panel))
+		var tip_rect: Rect2 = await _hover_tooltip(buttons[0])
+		if tip_rect.size == Vector2.ZERO or not screen.encloses(tip_rect):
+			fails.append("%s: hovering a row shows no text, or off the screen: %s" % [case[0], tip_rect])
+		if not screen.encloses(panel.get_global_rect()):
+			fails.append("%s: the list runs off the screen: %s" % [case[0], panel.get_global_rect()])
+		var scroll: Array = panel.find_children("*", "ScrollContainer", true, false)
+		if not scroll.is_empty():
+			(scroll[0] as ScrollContainer).ensure_control_visible(buttons.back())
+			await tree.process_frame
+		if not panel.get_global_rect().encloses((buttons.back() as Control).get_global_rect()):
+			fails.append("%s: the last row cannot be reached: %s in %s" % [case[0], (buttons.back() as Control).get_global_rect(), panel.get_global_rect()])
+		layer.free()
+	# A short list has no scroll bar, so its rows are wider.
+	JokerPicker.show_list(main, "Two jokers", ["penny", "streak"], func(_id: String) -> void: pass)
+	await tree.process_frame
+	fails.append_array(_cut_off_rows("a short list", main.get_child(-1).get_child(1)))
+	main.get_child(-1).free()
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# Rows of a joker list that would lose their round ends when they grow under the
+# mouse: cut off at the edge of the scroll area, or hidden by its scroll bar.
+func _cut_off_rows(list: String, panel: Control) -> Array[String]:
+	var fails: Array[String] = []
+	var scroll: ScrollContainer = panel.find_children("*", "ScrollContainer", true, false)[0]
+	var room: Rect2 = scroll.get_global_rect()
+	var bar: VScrollBar = scroll.get_v_scroll_bar()
+	if bar.visible:
+		room.size.x = bar.get_global_rect().position.x - room.position.x
+	for button in scroll.find_children("*", "Button", true, false):
+		var row: Rect2 = Rect2(button.global_position, button.size)
+		var grown: Rect2 = row.grow_individual(row.size.x * (AeroMotion.HOVER - 1.0) / 2.0, 0, row.size.x * (AeroMotion.HOVER - 1.0) / 2.0, 0)
+		if grown.position.x < room.position.x or grown.end.x > room.end.x:
+			fails.append("%s: %s is cut off under the mouse: %s in %s" % [list, button.text, grown, room])
+			break
+	var first: Control = scroll.find_children("*", "Button", true, false)[0]
+	if first.global_position.y - first.size.y * (AeroMotion.HOVER - 1.0) / 2.0 < room.position.y:
+		fails.append("%s: the first row's top is cut off under the mouse" % list)
+	return fails
+
+
+# --- bomb_spawn_moves (#454) ---------------------------------------------------
+# The board's only move is a column of three in the rows bombs spawn in, and this
+# swap brings the next two bombs: about one time in four they land on that move.
+
+func _run_bomb_spawn_moves() -> Array[String]:
+	var fails: Array[String] = []
+	var main: Node = await _play_on_main({"round": 3, "challenge": {}}, Bosses.BOSS_BOMB_TILES)
+	var board: Board = main.board
+	var shuffles: Array = []
+	board.board_shuffled.connect(func(): shuffles.append(1))
+	var stuck: int = 0
+	var bombs_off: int = 0
+	seed(SEED)
+	for i in range(80):
+		board.deserialize(Scenarios.board_data({"cells": {Vector2i(6, 3): 2, Vector2i(7, 2): 2}}))
+		await tree.process_frame
+		if not BoardMatcher.has_valid_move(board.grid):
+			fails.append("board %d: should start with a valid move" % i)
+		RunData.moves_remaining = 16
+		main._moves_since_bomb_spawn = Board.BOMB_SPAWN_INTERVAL - 1
+		await main._on_move_made()
+		var bombs: int = 0
+		for col in board.grid:
+			bombs += col.filter(func(t): return t.is_bomb).size()
+		bombs_off += int(bombs < 1 or bombs > 2)   # both may pick the same candy
+		stuck += int(not BoardMatcher.has_valid_move(board.grid))
+	if stuck > 0:
+		fails.append("no valid move after %d of 80 spawns" % stuck)
+	if bombs_off > 0:
+		fails.append("the bombs did not arrive on %d of 80 boards" % bombs_off)
+	if stuck == 0 and shuffles.is_empty():
+		fails.append("no spawn ever took the last move, so nothing was tested")
+	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+func _swap_would_match(board: Board, a: Vector2i, b: Vector2i) -> bool:
+	var grid: Array = board.grid.map(func(col): return col.duplicate())
+	grid[a.x][a.y] = board.grid[b.x][b.y]
+	grid[b.x][b.y] = board.grid[a.x][a.y]
+	return not BoardMatcher.find_all_matches(grid).is_empty()
 
 
 # --- cotton_routes (#456) ------------------------------------------------------
@@ -899,7 +1678,7 @@ func _slam_board_problems(board: Board, label: String) -> Array[String]:
 
 func _run_stone_slams() -> Array[String]:
 	var fails: Array[String] = []
-	var log: PackedStringArray = []
+	var notes: PackedStringArray = []
 
 	# Storm: 20 swaps, each on a board topped up to 40 stones around the best swap.
 	var main: Node = await _slam_round({}, Scenarios.board_data({"cells": PLAY_ON_MATCH}))
@@ -931,7 +1710,7 @@ func _run_stone_slams() -> Array[String]:
 		fails.append_array(_slam_board_problems(board, "storm swap %d" % i))
 	if int(RunData.round_stats.cur.impacts) == 0:
 		fails.append("storm: no stone ever slammed")
-	log.append("storm%s, most in a swap %d" % [RunData.slam_note(RunData.round_stats.cur), most])
+	notes.append("storm%s, most in a swap %d" % [RunData.slam_note(RunData.round_stats.cur), most])
 	await _play_on_free(main)
 
 	# Eight stones over three empty rows, then what every consumable does after its pop.
@@ -955,7 +1734,7 @@ func _run_stone_slams() -> Array[String]:
 		if int(RunData.round_stats.cur.impacts) != 6:
 			fails.append("8 falling stones, use %d: %d slams, want 6" % [use, int(RunData.round_stats.cur.impacts)])
 		fails.append_array(_slam_board_problems(board, "8 falling stones, use %d" % use))
-		log.append("use %d%s" % [use, RunData.slam_note(RunData.round_stats.cur)])
+		notes.append("use %d%s" % [use, RunData.slam_note(RunData.round_stats.cur)])
 	await _play_on_free(main)
 
 	# A Detonator that clears 3 cells under a 1-hit stone: it drops, slams, and the slam is
@@ -977,10 +1756,30 @@ func _run_stone_slams() -> Array[String]:
 	if seen.size() < 2 or seen[1] != [1, 1, false, 0]:
 		fails.append("Detonator: [slams, cascades, First Strike used, Jelly Farmer pay] per score %s, want [1, 1, false, 0] second" % str(seen))
 	fails.append_array(_slam_board_problems(board, "Detonator"))
-	log.append("Detonator%s" % RunData.slam_note(RunData.round_stats.cur))
+	notes.append("Detonator%s" % RunData.slam_note(RunData.round_stats.cur))
 	await _play_on_free(main)
+
+	# Drops that never score are no slam: a bomb blast under a stone, and a bomb swapped
+	# into the defuse zone without a match.
+	for drop in [["bomb blast", {Vector2i(3, 6): 1}, Vector2i(3, 4)], ["matchless defuse", {Vector2i(3, 4): 5}, Vector2i(3, 3)]]:
+		main = await _slam_round({}, Scenarios.board_data({"bombs": drop[1], "stones": {drop[2]: 3}, "cells": {Vector2i(6, 6): 2, Vector2i(7, 5): 2}}))
+		board = main.board
+		if drop[0] == "bomb blast":
+			board.busy = true
+			await board.tick_bomb_timers()
+			board.busy = false
+		else:
+			await board._try_swap(Vector2i(3, 4), Vector2i(3, 5))
+		await _play_on_idle(board)
+		var cur: Dictionary = RunData.round_stats.cur
+		if int(cur.impacts) != 0 or int(cur.stone_fall_max) != 0:
+			fails.append("%s: slams %d, counted fall %d, want 0 and 0" % [drop[0], int(cur.impacts), int(cur.stone_fall_max)])
+		if board.has_active_bomb() or board._stone_at(drop[2]) != null:
+			fails.append("%s: the bomb should be gone and the stone should have dropped" % drop[0])
+		fails.append_array(_slam_board_problems(board, drop[0]))
+		await _play_on_free(main)
 	RunData.start_new_run()
-	print("  stone_slams: %s" % "; ".join(log))
+	print("  stone_slams: %s" % "; ".join(notes))
 	return fails
 
 
@@ -1260,10 +2059,14 @@ func _hover_tooltip(c: Control) -> Rect2:
 		move.relative = Vector2.ONE
 		tree.root.push_input(move, true)
 		await tree.process_frame
-	await tree.create_timer(1.0).timeout
-	for p in tree.root.find_children("*", "PopupPanel", true, false):
-		if p.theme_type_variation == &"TooltipPanel" and p.visible:
-			return Rect2(p.position, p.size)
+	# It opens after 0.5 s: look every frame, and give it 1 s before calling it missing.
+	var limit: SceneTreeTimer = tree.create_timer(1.0)
+	while limit.time_left > 0.0:
+		await tree.process_frame
+		for p in tree.root.find_children("*", "PopupPanel", true, false):
+			if p.theme_type_variation == &"TooltipPanel" and p.visible and not p.is_queued_for_deletion():
+				await tree.process_frame   # let its wrapped text settle its size
+				return Rect2(p.position, p.size)
 	return Rect2()
 
 
@@ -1489,6 +2292,220 @@ func _drag_to(at: Vector2) -> void:
 	_mouse(move, at)
 
 
+# --- sfx (#426) ----------------------------------------------------------------
+# Which sounds real swaps start, read from Sfx.history.
+
+func _run_sfx() -> Array[String]:
+	var fails: Array[String] = []
+	var real_path: String = Settings.path
+	Settings.path = "user://sfx_check_tmp.cfg"
+	DirAccess.remove_absolute(Settings.path)
+	Settings.clear_cache()
+	var heard: Array = []
+	var listen: Callable = func(kind: String, _pitch: float) -> void: heard.append(kind)
+	Sfx.played.connect(listen)
+
+	# Three waves off one swap: a plip, then a pop per wave and a chime per follow-on.
+	heard.clear()
+	Sfx.history.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("square_no_joker")))
+	if heard != ["plip", "pop", "chime", "pop", "chime", "pop"]:
+		fails.append("a two-step cascade sounded %s" % str(heard))
+	var pitches: Array = Sfx.history.filter(func(e: Dictionary) -> bool: return e.kind == "chime") \
+			.map(func(e: Dictionary) -> float: return e.pitch)
+	if pitches.size() != 2 or pitches[0] != 1.0 or pitches[1] <= pitches[0]:
+		fails.append("chime pitches %s, want them to climb from 1" % str(pitches))
+	if Sfx.history.any(func(e: Dictionary) -> bool: return not e.audible):
+		fails.append("a sound was logged with no player playing it: %s" % str(Sfx.history))
+
+	heard.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("glass_shatter")))
+	if heard.slice(0, 3) != ["plip", "clink", "pop"] or heard.count("clink") != 1:
+		fails.append("a glass shatter sounded %s" % str(heard))
+
+	# Ten shells breaking in one wave are one clink.
+	heard.clear()
+	fails.append_array(await _run_one(Scenarios.by_name("glass_chain_cap")))
+	if heard.count("clink") != 1 or heard.count("pop") != 1:
+		fails.append("a ten-shell chain sounded %s" % str(heard))
+
+	heard.clear()
+	fails.append_array(await _run_one({"name": "sfx_super_forms", "jokers": ["row_clearer"],
+			"cells": {Vector2i(0, 3): 1, Vector2i(3, 3): 1, Vector2i(2, 4): 1},
+			"swap": [Vector2i(2, 4), Vector2i(2, 3)], "expect": {}}))
+	if heard.slice(0, 3) != ["plip", "pop", "clink"] or heard.count("clink") != 1:
+		fails.append("a swap that makes a super sounded %s" % str(heard))
+
+	# A swap that goes back plips once; a consumable on a glass candy does not plip.
+	Scenarios.apply_setup({"round": 1, "jokers": []})
+	RunData.animation_speed_multiplier = 0.01
+	var main: Node = await _round_screen()
+	main.target_score = 1 << 30
+	await _play_on_idle(main.board)
+	main.board.deserialize(Scenarios.board_data({}))
+	await tree.process_frame
+	heard.clear()
+	await main.board._try_swap(Vector2i(0, 0), Vector2i(1, 0))
+	if heard != ["plip"]:
+		fails.append("a reverted swap sounded %s" % str(heard))
+	main.board.spawn_glass(Vector2i(3, 3))
+	await tree.process_frame
+	heard.clear()
+	await main.board._handle_cherry_pick_click(Vector2i(3, 3))
+	await _play_on_idle(main.board)
+	if heard.slice(0, 2) != ["clink", "pop"] or heard.has("plip"):
+		fails.append("Cherry Pick on a glass candy sounded %s" % str(heard))
+	await _play_on_free(main)
+
+	# Quiet is softer. Off starts no player at all.
+	for level in [Settings.SFX_QUIET, Settings.SFX_OFF]:
+		Settings.set_sfx_level(level)
+		for p in Sfx.get_children():
+			p.stop()
+		heard.clear()
+		Sfx.history.clear()
+		fails.append_array(await _run_one(Scenarios.by_name("glass_shatter")))
+		var volumes: Array = Sfx.history.map(func(e: Dictionary) -> float: return e.volume_db)
+		if level == Settings.SFX_QUIET and (volumes.is_empty() or volumes.any(func(v: float) -> bool: return v != Sfx.QUIET_DB)):
+			fails.append("Quiet played at %s" % str(volumes))
+		var playing: int = Sfx.get_children().filter(func(p: Node) -> bool: return p.playing).size()
+		if level == Settings.SFX_OFF and (not heard.is_empty() or not volumes.is_empty() or playing != 0):
+			fails.append("Off still sounded %s, %d players running" % [heard, playing])
+
+	Sfx.played.disconnect(listen)
+	DirAccess.remove_absolute(Settings.path)
+	Settings.path = real_path
+	Settings.clear_cache()
+	RunData.start_new_run()
+	return fails
+
+
+# --- candy_redraw (#471) -------------------------------------------------------
+
+# A tile is drawn once per state and its moving parts only move. Each step below
+# changes one tile that stays: it must redraw, and keep only the moving parts of
+# its new state.
+func _run_candy_redraw() -> Array[String]:
+	var fails: Array[String] = []
+	var scene: PackedScene = load("res://scenes/Tile.tscn")
+	var tile: Tile = scene.instantiate()
+	var draws: Array[int] = [0]
+	tile.draw.connect(func() -> void: draws[0] += 1)
+	tree.root.add_child(tile)
+	var was_mood: String = AeroTheme.mood
+	var was_blackout: int = RunData.blackout_color
+	RunData.blackout_color = -1
+	AeroTheme.set_mood(AeroStyle.DAY)
+	await _frames(3)
+	# Each step: what changes, the change, and the parts it leaves moving.
+	var steps: Array = [
+		["another colour", func() -> void: tile.set_type(2), []],
+		["shiny", func() -> void: tile.set_shiny(true), ["gold"]],
+		["charged", func() -> void: tile.set_charged(true), ["charge0", "charge1", "gold"]],
+		["selected", func() -> void: tile.set_selected(true), ["charge0", "charge1", "gold", "select_back", "select_glow", "select_ring"]],
+		["let go", func() -> void: tile.set_selected(false), ["charge0", "charge1", "gold"]],
+		["super", func() -> void: tile.mark_super("4", []), ["charge0", "charge1", "halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["plain again", func() -> void:
+			tile.clear_super()
+			tile.set_shiny(false)
+			tile.set_charged(false), []],
+		["wildcard", func() -> void: tile.set_wildcard(true), ["halo", "wedges"]],
+		["cotton candy", func() -> void:
+			tile.set_wildcard(false)
+			tile.set_cotton_candy(true), ["halo", "halo_outer", "swirl"]],
+		["a calm bomb", func() -> void:
+			tile.set_cotton_candy(false)
+			tile.set_bomb(true, 3), []],
+		["a bomb tick", func() -> void: tile.tick_bomb(), ["fuse_spark", "urgency"]],
+		["a stone", func() -> void: tile.set_stone(true, 3), []],
+		["a cracked stone", func() -> void: tile.hit_stone(), []],
+		["a candy again", func() -> void: tile.set_stone(false), []],
+		["glass", func() -> void: tile.set_glass(true), []],
+		["super again", func() -> void:
+			tile.set_glass(false)
+			tile.mark_super("4", []), ["halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["the mood", func() -> void: AeroTheme.set_mood(AeroStyle.NIGHT), ["halo", "sparkle0", "sparkle1", "sparkle2", "wedges"]],
+		["shiny again", func() -> void:
+			tile.clear_super()
+			tile.set_shiny(true), ["gold"]],
+		["its colour blacked out", func() -> void: RunData.blackout_color = tile.type, ["blackout", "gold"]],
+		["the blackout over", func() -> void: RunData.blackout_color = -1, ["gold"]],
+		["frozen", func() -> void: tile.set_freeze(3), ["gold"]],
+		["a swap off the freeze", func() -> void: tile.set_freeze(2), ["gold"]],
+		["thawed", func() -> void: tile.set_freeze(0), ["gold"]],
+	]
+	for step in steps:
+		var before: int = draws[0]
+		step[1].call()
+		await _frames(3)
+		if draws[0] == before:
+			fails.append("%s: the tile kept its old drawing" % step[0])
+		var parts: Array = tile.moving_parts().keys()
+		parts.sort()
+		if parts != step[2]:
+			fails.append("%s: moving parts %s, want %s" % [step[0], parts, step[2]])
+		var settled: int = draws[0]
+		var moved_from: String = var_to_str(tile.moving_parts())
+		await tree.create_timer(0.15, true, false, true).timeout
+		if draws[0] != settled:
+			fails.append("%s: redrawn %d times with nothing changed" % [step[0], draws[0] - settled])
+		if not step[2].is_empty() and var_to_str(tile.moving_parts()) == moved_from:
+			fails.append("%s: nothing moved" % step[0])
+	AeroTheme.set_mood(was_mood)
+	RunData.blackout_color = was_blackout
+	tile.queue_free()
+	return fails
+
+
+func _frames(count: int) -> void:
+	for i in range(count):
+		await tree.process_frame
+
+
+# --- burst_effects (#473) ------------------------------------------------------
+
+func _run_burst_effects() -> Array[String]:
+	var fails: Array[String] = []
+	var pos := func(c: Vector2i) -> Vector2: return Vector2(c) * 72.0
+	var line: Array = [[Vector2i(0, 0), Vector2i(1, 1)]]
+	var blast := BlastOverlay.new()
+	var glass := GlassOverlay.new()
+	var slam := SlamOverlay.new()
+	var bolts := LightningOverlay.new()
+	var plays: Dictionary = {
+		blast: func(shapes: int, time: float): blast.play([Vector2i(1, 1), Vector2i(4, 4)].slice(0, shapes), pos, 72.0, time),
+		glass: func(shapes: int, time: float): glass.play((line + line).slice(0, shapes), pos, time),
+		slam: func(shapes: int, time: float): slam.play([{"cell": Vector2i(1, 1), "hits": [Vector2i(2, 1)]}, {"cell": Vector2i(4, 4), "hits": []}].slice(0, shapes), pos, 72.0, time),
+		bolts: func(shapes: int, time: float): await bolts.play((line + line).slice(0, shapes), pos, time),
+	}
+	for fx: BurstOverlay in plays:
+		var name: String = fx.get_script().get_global_name()
+		tree.root.add_child(fx)
+		for row in [[0, 0.1], [1, 0.0]]:
+			plays[fx].call(row[0], row[1])
+			if fx.is_playing():
+				fails.append("%s: plays with %d shapes over %s s" % [name, row[0], row[1]])
+		# A long play cut short by a new one: only the new shapes, from the start, and they end on time.
+		if fx != bolts:
+			plays[fx].call(1, 60.0)
+			fx._set_t(0.5)
+		var ended: Array = []
+		var play := func() -> void:
+			await plays[fx].call(2, 0.1)
+			ended.append(fx.is_playing())
+		play.call()
+		if fx._shapes.size() != 2 or fx._t != 0.0:
+			fails.append("%s: started with %d shapes at %s" % [name, fx._shapes.size(), fx._t])
+		if (fx == bolts) != ended.is_empty():
+			fails.append("%s: play() returned at once: %s" % [name, not ended.is_empty()])
+		await _wait_for("%s to end" % name, func() -> bool: return not fx.is_playing())
+		await tree.process_frame
+		if fx._t != 1.0 or ended.size() != 1 or (fx == bolts and ended[0]):
+			fails.append("%s: ended at %s, play() returned %s" % [name, fx._t, ended])
+		fx.queue_free()
+	return fails
+
+
 # --- juice (#369) --------------------------------------------------------------
 # The same swaps with and without effects must end on the same board and score.
 
@@ -1622,10 +2639,16 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 		var neg: Dictionary = plain.duplicate(true)
 		shop._apply_negative_modifier(neg)
 		pool.append(neg)
+		if RunData.can_stack(j.id):
+			var again: Dictionary = plain.duplicate(true)
+			again["owned"] = 2   # the "Copy 3" line (#285)
+			pool.append(again)
 	for it in Items.catalog():
 		pool.append(it.duplicate(true))
 	var overflow: Array = []
+	var had: Array = RunData.joker_slots.duplicate()
 	for o in pool:
+		RunData.joker_slots = [o.id, o.id] if o.has("owned") else []
 		shop.current_offers[slot] = o
 		shop._refresh_card(slot)
 		await tree.process_frame
@@ -1636,6 +2659,7 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 			overflow.append("%s desc (%d > %d)" % [tag, lbl.get_content_height(), int(lbl.size.y)])
 		if nlbl.get_content_height() > nlbl.size.y:
 			overflow.append("%s name (%d > %d)" % [tag, nlbl.get_content_height(), int(nlbl.size.y)])
+	RunData.joker_slots = had
 	for v in Vouchers.catalog():
 		shop.current_voucher_offer = v
 		shop._refresh_voucher_card()
@@ -1648,8 +2672,11 @@ func _card_text_overflow(shop: Node, slot: int) -> Array:
 
 # Every check ends here: a script error since the last one fails it (#384), because
 # the error cut the check short and its list of problems is empty or incomplete.
+# So does a wait that gave up (#465).
 func _report(name: String, about: String, fails: Array[String]) -> void:
-	var problems: Array[String] = fails.duplicate()
+	var problems: Array[String] = gave_up.duplicate()
+	gave_up.clear()
+	problems.append_array(fails)
 	problems.append_array(errors.take())
 	last_reported = name
 	last_report_ms = Time.get_ticks_msec()
@@ -1910,22 +2937,34 @@ func _run_printed_color_display() -> Array[String]:
 	main.queue_free()
 	await tree.process_frame
 	# Every joker's tooltip, with its color line, still fits clear of its slot in the
-	# round, also at its longest: Negative, and printed in the Blackout color.
+	# round, also at its longest: Negative, and printed in the Blackout color. One
+	# round screen shows them all (#465).
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny", "sniper"], "joker_colors": [0, 1]})
+	main = await _round_screen()
+	main.set_process(false)
+	hud = main._joker_hud
+	# A text laid out in the box the scene starts with wraps one line taller than in
+	# the box the last tooltip left behind, so each joker gets the starting box.
+	var box: Vector2 = main.joker_tooltip_desc.size
 	for j in Jokers.catalog():
 		for negative in [false, true]:
-			Scenarios.apply_setup({"round": 1, "jokers": [str(j.id), "sniper"], "joker_colors": [0, 1]})
-			if negative:
-				RunData.joker_modifiers = {str(j.id): {"is_negative": true}}
-			main = await _round_screen()
-			main.set_process(false)
+			RunData.joker_slots.assign([str(j.id), "sniper"])
+			RunData.joker_colors.assign([0, 1])
+			RunData.joker_modifiers = {str(j.id): {"is_negative": true}} if negative else {}
 			RunData.blackout_color = 0 if negative else -1
-			main._joker_hud.show_for_slot(0)
+			hud.hide_tooltip()
+			hud.refresh_slots()
+			main.joker_tooltip_desc.text = ""
+			main.joker_tooltip_desc.size = box
+			hud.show_for_slot(0)
 			await tree.process_frame
-			if negative and not str(main._joker_hud._tip_desc.text).contains("Negative"):
+			if not main.joker_tooltip.visible or main.joker_tooltip_name.text != str(j.name):
+				fails.append("the %s tooltip did not open" % j.id)
+			if negative and not str(hud._tip_desc.text).contains("Negative"):
 				fails.append("the %s tooltip is not the Negative one" % j.id)
 			if main.joker_tooltip.get_global_rect().intersects(main.joker_slots_root.get_node("Slot1").get_global_rect()):
 				fails.append("the %s tooltip covers its slot (negative %s, %d px tall)" % [j.id, str(negative), int(main.joker_tooltip.size.y)])
-			main.free()
+	main.free()
 	RunData.blackout_color = -1
 	RunData.joker_modifiers = {}
 	# The feedback report names each joker's color.
@@ -1960,6 +2999,38 @@ func _run_printed_color_display() -> Array[String]:
 	RunData.blackout_color = -1
 	main.queue_free()
 	await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+func _run_second_copy_shop() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 1, "jokers": ["penny"]})
+	RunData.gold = 1000
+	RunData.set_shop_state(["penny", "score_burst", "cherry_pick"], 0, [{"printed_color": 2}, {}, {}], Upgrades.roll_row())
+	var shop: Node = await _open_shop()
+	var card: Dictionary = shop.cards[0]
+	if card.cost_label.text != CoinGlyph.amount(30) or not card.name_label.text.contains("Copy 2") or not card.root.tooltip_text.contains("You own 1."):
+		fails.append("the offer should read Copy 2 for 30, got '%s', '%s', '%s'" % [card.cost_label.text, card.name_label.text, card.root.tooltip_text])
+	RunData.gold = 29
+	shop._refresh_all()
+	if not card.buy_button.disabled:
+		fails.append("29 gold buys a 30 gold copy")
+	# Selling the first copy with the offer on display makes it a first copy again.
+	RunData.gold = 1000
+	shop._joker_hud._tooltip_index = 0
+	shop._joker_hud._on_sell_pressed()
+	if card.cost_label.text != CoinGlyph.amount(20) or card.name_label.text.contains("Copy"):
+		fails.append("after selling the first copy the offer should cost 20, got '%s', '%s'" % [card.cost_label.text, card.name_label.text])
+	RunData.add_joker("penny")
+	shop._refresh_all()
+	var before: int = RunData.gold
+	card.buy_button.pressed.emit()
+	if before - RunData.gold != 30 or RunData.joker_slots != ["penny", "penny"] or RunData.joker_color_at(1) != 2:
+		fails.append("buying should spend 30 and add a second Penny of the card's color, spent %d, jokers %s, colors %s" % [before - RunData.gold, RunData.joker_slots, RunData.joker_colors])
+	if RunData.count_joker_copies("penny") != 2:
+		fails.append("the second Penny does not count")
+	await _close_shop(shop)
 	RunData.start_new_run()
 	return fails
 
@@ -2121,10 +3192,7 @@ func _run_call_hooks() -> Array[String]:
 	RunData.animation_speed_multiplier = 0.01
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	tree.root.add_child(main)
-	var waited: int = 0
-	while not _kinds(fake).has("round_start") and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("the round_start call event on a boss round", func() -> bool: return _kinds(fake).has("round_start"))
 	kinds = _kinds(fake)
 	var i_boss: int = kinds.find("boss")
 	if i_boss < 0 or kinds.find("round_start") < 0 or i_boss > kinds.find("round_start"):
@@ -2169,6 +3237,90 @@ func _run_call_hooks() -> Array[String]:
 	return fails
 
 
+# --- challenge_reroll (#142) ---------------------------------------------------
+# Foresight Permit on the real intro, with one challenge card and with two.
+
+func _run_challenge_reroll() -> Array[String]:
+	var fails: Array[String] = []
+	Scenarios.apply_setup({"round": 2})
+	var plain: Node = await _open_intro()
+	if plain._reroll_btn != null:
+		fails.append("a reroll button without the voucher")
+	plain.free()
+	for vouchers in [[Vouchers.VOUCHER_FORESIGHT_PERMIT], [Vouchers.VOUCHER_FORESIGHT_PERMIT, Vouchers.VOUCHER_BRANCHING_PATH]]:
+		Scenarios.apply_setup({"round": 2})
+		RunData.purchased_vouchers = vouchers.duplicate()
+		RunData.animation_speed_multiplier = 0.01
+		var intro: Node = await _open_intro()
+		var button: Button = intro._reroll_btn
+		var rect: Rect2 = button.get_global_rect()
+		if button.disabled or button.get_minimum_size().x > button.size.x or not Rect2(0, 0, 1280, 800).encloses(rect):
+			fails.append("%s: the reroll button is off, too narrow or off the screen: %s" % [vouchers, rect])
+		for other in [intro.score_card, FeedbackOverlay._button] + intro._alt_cards:
+			if rect.intersects(other.get_global_rect()):
+				fails.append("%s: the reroll button covers %s" % [vouchers, other.name])
+		var before: Array = RunData.challenge_offers.duplicate(true)
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		await tree.process_frame
+		var after: Array = RunData.challenge_offers.duplicate(true)
+		for o in after:
+			if before.any(func(b: Dictionary) -> bool: return b["type"] == o["type"]):
+				fails.append("%s: %s is still on offer after the reroll" % [vouchers, o["type"]])
+		fails.append_array(_intro_card_faults(intro))
+		button.pressed.emit()
+		if not button.disabled or RunData.challenge_offers != after:
+			fails.append("%s: a second reroll in the round" % [vouchers])
+		intro.free()
+		intro = await _open_intro()
+		if RunData.challenge_offers != after or not intro._reroll_btn.disabled:
+			fails.append("%s: reopening the intro changed the cards or gave the reroll back" % [vouchers])
+		fails.append_array(_intro_card_faults(intro))
+		# Taking the last card starts that challenge.
+		var card: Panel = intro._alt_cards[-1]
+		var screen: Node = await _screen_after(intro, func() -> void: _tier_buttons(card)[0].pressed.emit())
+		if screen == null:
+			fails.append("%s: taking the challenge opened no screen" % [vouchers])
+			continue
+		while screen._joker_hud == null:
+			await tree.process_frame
+		await _play_on_idle(screen.board)
+		if RunData.challenge_type != after[-1]["type"]:
+			fails.append("%s: took %s, playing '%s'" % [vouchers, after[-1]["type"], RunData.challenge_type])
+		tree.current_scene = null
+		screen.queue_free()
+		await tree.process_frame
+	RunData.start_new_run()
+	return fails
+
+
+func _open_intro() -> Node:
+	var intro: Node = load("res://scenes/RoundIntro.tscn").instantiate()
+	tree.root.add_child(intro)
+	await tree.process_frame
+	return intro
+
+
+func _tier_buttons(card: Panel) -> Array:
+	return card.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.visible)
+
+
+# Each challenge card must show its own offer: the title and three tier buttons.
+func _intro_card_faults(intro: Node) -> Array[String]:
+	var fails: Array[String] = []
+	var cards: Array = intro._alt_cards
+	for i in range(cards.size()):
+		var offer: Dictionary = RunData.challenge_offers[i]
+		var title: String = str(RunData.win_card_texts(offer["type"], offer["color"])["name"]).trim_prefix("[center]").trim_suffix("[/center]")
+		if not (cards[i].get_node("NameLabel") as RichTextLabel).text.contains(title):
+			fails.append("card %d does not name its offer %s" % [i + 1, offer["type"]])
+		var goals: Array = _tier_buttons(cards[i]).map(func(b: Button) -> String: return b.text.get_slice("\n", 1))
+		var want: Array = [1, 2, 3].map(func(t: int) -> String: return RunData.challenge_goal_text(offer["type"], t, offer["color"]))
+		if goals != want:
+			fails.append("card %d tier buttons say %s, want %s" % [i + 1, goals, want])
+	return fails
+
+
 # --- round_flow (#342) ---------------------------------------------------------
 # The real Shop's next-round button, pressed after rounds 1 to 4: only round 2 of
 # an ante goes through RoundIntro. Round 1 of the next ante starts on Score with
@@ -2208,16 +3360,14 @@ func _run_round_flow() -> Array[String]:
 	return fails
 
 
-# The screen a press on `from` opens; still `from` when it opens none.
+# The screen a press on `from` opens. One that opens none fails the check (#465).
 func _screen_after(from: Node, press: Callable) -> Node:
 	var path: String = from.scene_file_path
 	tree.current_scene = from   # so the scene change replaces it
 	await tree.process_frame
 	press.call()
-	var waited: int = 0
-	while (tree.current_scene == null or tree.current_scene.scene_file_path == path) and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	await _wait_for("a press on %s to open another screen" % path.get_file(),
+			func() -> bool: return tree.current_scene != null and tree.current_scene.scene_file_path != path)
 	return tree.current_scene
 
 
@@ -2257,11 +3407,9 @@ func _play_on_main(setup: Dictionary = {}, boss: String = "") -> Node:
 
 
 func _play_on_idle(board: Board) -> void:
-	var waited: int = 0
 	await tree.process_frame
-	while board.busy and not board.closed and waited < SETTLE_FRAME_LIMIT:
-		await tree.process_frame
-		waited += 1
+	# A board closed at round end stays busy for good, so it counts as settled.
+	await _wait_for("the board to settle", func() -> bool: return not board.busy or board.closed)
 
 
 func _play_on_swap(main: Node, cells: Dictionary = PLAY_ON_MATCH) -> void:
@@ -2322,7 +3470,8 @@ func _run_item_buttons() -> Array[String]:
 		["score_burst", "Use Score Burst (×2)"],
 		["cherry_pick", "Cherry Pick (2)", arm.bind("cherry_pick"), "Cherry Pick Armed!", true],
 		["super_cherry_pick", "Super Cherry Pick (2)", arm.bind("super_cherry_pick"), "Super Cherry Pick Armed!", true],
-		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", true],
+		["barrel_roll", "Barrel Roll (2)", arm.bind("barrel_roll"), "Barrel Roll Armed!", false],
+		["tile_freeze", "Tile Freeze (2)", arm.bind("tile_freeze"), "Tile Freeze Armed!", true],
 		["chromatic_bomb", "Chromatic Bomb (2)"],
 		["reshuffle", "Re-shuffle (2)"],
 		["wildcard_candy", "Wildcard Candy (2)", board.arm_wildcard_candy, "Place 3 candies", false],
@@ -2333,6 +3482,7 @@ func _run_item_buttons() -> Array[String]:
 		["sticky_candy", "Sticky Candy (2)", func(): RunData.sticky_candy_armed = true, "Sticky: ARMED", true],
 		["swap_anywhere", "Swap Anywhere (2)", arm.bind("swap_anywhere"), "Swap Anywhere Armed!", true],
 		["sugar_crusher", "Sugar Crusher (2)", arm.bind("sugar_crusher"), "Sugar Crusher Armed!", true],
+		["super_converter", "Super Converter (2)", arm.bind("super_converter"), "Super Converter: click a candy", false],
 		["joker_wax", "Joker Wax (2)", func(): RunData.wax_joker_id = "lone_wolf", "Wax: armed", true],
 		["gravity_wedge", "Gravity Wedge (2)", func(): RunData.gravity_wedge_armed = true, "Gravity Wedge: ARMED", true],
 		["seed_packet_common", "Seed Packet (common) (2)", arm.bind("seed_packet_common"), "Seed Packet (common) Armed!", true],

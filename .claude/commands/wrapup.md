@@ -54,22 +54,9 @@ Read `CLAUDE.md`. Verify:
 
 Flag anything stale and propose edits. Don't silently rewrite CLAUDE.md — show a diff and confirm first.
 
-## Step 4b — Bump `RunData.VERSION`
+## Step 4b — Version number
 
-> **Changed 2026-11-14:** do NOT bump the version in feature PRs any more. It conflicted whenever two PRs were open. The PR's author stamps it by running `tools/game/pf-bump-version.sh <pr-number>` once the PR exists, then commits and pushes what it changed. Nobody merges by hand; the manual steps below are kept only as a description of what the script does.
-
-The version constant in `scripts/RunData.gd` (search for `const VERSION:`) tracks the PR that will ship the current branch. Format: `"0.<PR number>"`. It surfaces on the StartMenu's bottom-left badge and in every FeedbackOverlay Context payload — wrong number = tester reports point at the wrong commit.
-
-To compute the next PR number:
-
-```bash
-gh pr list --state all --limit 1 --json number
-gh issue list --state all --limit 1 --json number
-```
-
-Take the larger of the two numbers and add 1. (Issues and PRs share the GitHub numbering pool, so an issue opened mid-session can claim the next slot.)
-
-Edit `RunData.VERSION` to `"0.<that number>"`. If the value is already correct (a previous wrapup this session bumped it), note it under "✅ Clean" and skip the edit.
+There is no version step: a PR never edits the version. It is set at build time (`tools/stamp_version.sh`, #435). Change `RunData.VERSION_SERIES` by hand only for a big release.
 
 ## Step 5 — README.md
 

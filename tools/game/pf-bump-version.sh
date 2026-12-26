@@ -1,10 +1,6 @@
 #!/bin/bash
-# Usage: pf-bump-version.sh <pr-number>   Sets RunData.VERSION to "0.<pr-number>" (the build maps 1:1 to the PR).
-# Run at SHIP time by the merger, not when the PR is created, so open PRs never conflict on this line.
-pr=${1:?usage: pf-bump-version.sh <pr-number>}
-case $pr in ''|*[!0-9]*) echo "bad PR number: $pr" >&2; exit 2;; esac
-f=scripts/RunData.gd
-cur=$(grep -o 'const VERSION: String = "[0-9.]*"' "$f" | grep -o '"[0-9.]*"' | tr -d '"')
-[ "$cur" = "0.$pr" ] && { echo "VERSION already 0.$pr"; exit 0; }
-sed -i.bak "s/const VERSION: String = \"[0-9.]*\"/const VERSION: String = \"0.$pr\"/" "$f" && rm -f "$f.bak"
-grep -q "const VERSION: String = \"0.$pr\"" "$f" && echo "VERSION $cur -> 0.$pr" || { echo "bump failed" >&2; exit 1; }
+# The version number is set at build time (tools/stamp_version.sh, #435), so a PR
+# writes none. This does nothing; it stays because sessions still run it under an
+# older rule.
+echo "Nothing to do: the version number is set at build time (#435), so there is nothing to commit."
+exit 0
