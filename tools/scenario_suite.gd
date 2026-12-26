@@ -948,20 +948,26 @@ func _run_objective_tooltips() -> Array[String]:
 	if score.tooltip_text != RunData.win_tooltip(RunData.WIN_SCORE, main.target_score) or score.mouse_filter != Control.MOUSE_FILTER_PASS:
 		fails.append("the Score line does not explain the Score goal: %s" % score.tooltip_text)
 	for type in RunData.WIN_CONDITIONS.keys():
-		if main._win_label(type) == null:
+		if type == RunData.WIN_SCORE:
 			continue
 		RunData.apply_win_condition(type, 2)
 		RunData.set_win_target(type, 3)
 		main._refresh_ui(0)
-		var label: RichTextLabel = main._win_label(type)
+		var label: RichTextLabel = main.goal_label
+		if score.visible or not label.visible:
+			fails.append("the %s round does not show its goal line alone" % type)
 		if label.tooltip_text != RunData.win_tooltip(type) or label.mouse_filter != Control.MOUSE_FILTER_PASS:
 			fails.append("the %s line does not explain it: %s" % [type, label.tooltip_text])
 		if label.get_global_rect().intersects(main.board.get_global_transform() * Rect2(0, 0, 576, 576)):
 			fails.append("the %s line lies over the board" % type)
+	RunData.apply_win_condition(RunData.WIN_SCORE)
+	main._refresh_ui(0)
+	if not score.visible or main.goal_label.visible:
+		fails.append("a Score round does not show the Score line alone")
 	# Progress and a changed target reach the hover text; a real hover opens it, wrapped.
 	RunData.apply_win_condition(RunData.WIN_RAINBOW)
 	main._refresh_ui(0)
-	var rainbow: RichTextLabel = main._win_label(RunData.WIN_RAINBOW)
+	var rainbow: RichTextLabel = main.goal_label
 	var before: String = rainbow.tooltip_text
 	for i in range(RunData.win_target(RunData.WIN_RAINBOW)):
 		RunData.bump_rainbow_color(0)
@@ -972,7 +978,7 @@ func _run_objective_tooltips() -> Array[String]:
 	main._refresh_ui(0)
 	RunData.add_win_target(RunData.WIN_COTTON_CANDY, 1)
 	main.board.cotton_candy_target_changed.emit()
-	var cotton: RichTextLabel = main._win_label(RunData.WIN_COTTON_CANDY)
+	var cotton: RichTextLabel = main.goal_label
 	if not cotton.tooltip_text.contains("Destroy %d " % RunData.win_target(RunData.WIN_COTTON_CANDY)):
 		fails.append("the hover text does not follow a changed target: %s" % cotton.tooltip_text)
 	var tip: Rect2 = await _hover_tooltip(cotton)
@@ -1674,7 +1680,7 @@ func _run_challenge_row() -> Array[String]:
 	RunData.apply_win_condition(RunData.WIN_RAINBOW)
 	main._refresh_ui(0)
 	await tree.process_frame
-	var goal: RichTextLabel = main._win_label(RunData.WIN_RAINBOW)
+	var goal: RichTextLabel = main.goal_label
 	if not goal.visible or goal.get_parsed_text().contains("[") or goal.get_line_count() > 2 or goal.get_content_height() > goal.size.y:
 		fails.append("boss rainbow row: %d lines, %d high, reads '%s'" % [goal.get_line_count(), goal.get_content_height(), goal.get_parsed_text()])
 	main.free()
