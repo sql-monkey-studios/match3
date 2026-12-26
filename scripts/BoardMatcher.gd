@@ -15,12 +15,11 @@ const SHAPE_INTERSECTION: String = "intersection"
 const SHAPE_SQUARE: String = "square"
 
 # Sentinels for the flat type-grid the swap searches use (_flat_types):
-#   -1 = takes part in no match, but can be swapped (bomb, Blackout candy)
+#   -1 = takes part in no match (bomb, Blackout candy, cotton candy, stone, empty)
 #   -2 = wildcard (counts as any color)
-#   -3 = cannot be swapped either (cotton candy, stone, empty)
+# Whether a tile may move is a separate question: _is_swappable.
 const WILD_COLOR: int = -2
 const NO_COLOR: int = -1
-const FIXED: int = -3
 
 
 # Returns a deduplicated flat array of Vector2i cells currently in any match
@@ -244,11 +243,11 @@ static func find_potential_swap_match_cells(grid: Array) -> Dictionary:
 	var h: int = grid[0].size() if w > 0 else 0
 	for x in range(w):
 		for y in range(h):
-			if not _is_matchable(grid[x][y]):
+			if not _is_swappable(grid[x][y]):
 				continue
-			if x + 1 < w and _is_matchable(grid[x + 1][y]):
+			if x + 1 < w and _is_swappable(grid[x + 1][y]):
 				_collect_swap_matches(grid, x, y, x + 1, y, out)
-			if y + 1 < h and _is_matchable(grid[x][y + 1]):
+			if y + 1 < h and _is_swappable(grid[x][y + 1]):
 				_collect_swap_matches(grid, x, y, x, y + 1, out)
 	return out
 
@@ -321,13 +320,13 @@ static func _matching_swaps(grid: Array, limit: int = 0) -> Array:
 	var swaps: Array = []
 	for x in range(w):
 		for y in range(h):
-			if types[x][y] == FIXED:
+			if not _is_swappable(grid[x][y]):
 				continue
-			if x + 1 < w and types[x + 1][y] != FIXED and _swap_creates_match(types, x, y, x + 1, y):
+			if x + 1 < w and _is_swappable(grid[x + 1][y]) and _swap_creates_match(types, x, y, x + 1, y):
 				swaps.append([Vector2i(x, y), Vector2i(x + 1, y)])
 				if swaps.size() == limit:
 					return swaps
-			if y + 1 < h and types[x][y + 1] != FIXED and _swap_creates_match(types, x, y, x, y + 1):
+			if y + 1 < h and _is_swappable(grid[x][y + 1]) and _swap_creates_match(types, x, y, x, y + 1):
 				swaps.append([Vector2i(x, y), Vector2i(x, y + 1)])
 				if swaps.size() == limit:
 					return swaps
@@ -339,9 +338,7 @@ static func _flat_types(grid: Array) -> Array:
 	for column in grid:
 		var col: Array = []
 		for tile in column:
-			if tile == null or (tile as Tile).is_cotton_candy or (tile as Tile).is_stone:
-				col.append(FIXED)   # the same rule as Board._is_unswappable
-			elif not _is_matchable(tile):
+			if not _is_matchable(tile):
 				col.append(NO_COLOR)
 			elif (tile as Tile).is_wildcard:
 				col.append(WILD_COLOR)
@@ -362,7 +359,22 @@ static func shape_to_joker_category(shape: String) -> String:
 	return ""
 
 
+# The other way round: the shape whose super candies a joker of `category` powers, or "".
+static func joker_category_to_shape(category: String) -> String:
+	for shape in [SHAPE_4, SHAPE_5, SHAPE_INTERSECTION, SHAPE_SQUARE]:
+		if shape_to_joker_category(shape) == category:
+			return shape
+	return ""
+
+
 # --- Internal helpers -------------------------------------------------------
+
+# Free to move: there is a tile and Board lets the player swap it. Not the same as
+# matchable: a bomb or Blackout candy moves but never matches (#461), a frozen candy
+# matches but never moves (#156).
+static func _is_swappable(tile) -> bool:
+	return tile != null and not Board._is_unswappable(tile)
+
 
 # True when a tile exists and is eligible for match detection.
 # Cotton candy tiles and the active blackout color are never part of match groups.

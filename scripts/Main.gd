@@ -125,7 +125,7 @@ func _ready() -> void:
 			FeedbackOverlay.call_event("boss")  # dev-call game state (#349)
 			# Board._ready ran before this — at that point RunData.blackout_color
 			# was still -1 (cleared by advance_round / start_new_run), so
-			# _random_type_avoid_match couldn't forbid blackout on the bottom row.
+			# _random_type_avoid_match couldn't keep the color out of the Blackout zone.
 			# Sweep them silently now that the color is known. No-op for non-
 			# blackout bosses (Board.clear_blackout_bottom_row_silent early-exits).
 			await board.clear_blackout_bottom_row_silent()
@@ -197,15 +197,20 @@ func _ready() -> void:
 	board.sticky_candy_used.connect(_on_sticky_candy_used)
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
-	board.joker_wax_used.connect(_on_consumable_used)
-	board.gravity_wedge_used.connect(_on_consumable_used)
+	# These two fire from inside a cascade: only the buttons change. The swap or item
+	# that started it saves or ends the round once it is over (#468).
+	board.joker_wax_used.connect(_refresh_item_buttons)
+	board.gravity_wedge_used.connect(_refresh_item_buttons)
 	board.seed_packet_used.connect(_on_consumable_used)
+	board.super_converter_used.connect(_on_consumable_used)
+	board.tile_freeze_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
 	primary_button.pressed.connect(_on_primary_pressed)
 	_build_item_buttons()
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
 	end_round_button.pressed.connect(_on_end_round_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	_build_wave_view()
 	debug_menu_button.pressed.connect(_on_debug_menu_pressed)
 	debug_menu_button.visible = RunData.DEBUG_MENU_ENABLED
 	result_overlay.hide()
@@ -246,6 +251,8 @@ func _ready() -> void:
 		board.spawn_cotton_candy_tiles()
 		board.spawn_jelly_tiles()
 		board.spawn_seed_tiles()
+		# Early jokers (#157), last: the spawns above may shuffle the board.
+		board.place_starting_supers(RunData.active_jokers())
 		if RunData.is_boss_round():
 			_show_boss_banner()
 		# Snapshot the freshly-set-up round so a quit before the first swap
@@ -292,6 +299,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_score_changed(new_score: int) -> void:
+	_refresh_wave_view()
 	Music.on_score(new_score, target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)
 	if RunData.win_condition_type == RunData.WIN_SCORE:
 		score_label.text = "Score: %d / %d" % [new_score, target_score]
@@ -411,8 +419,7 @@ func _on_move_made() -> void:
 		_moves_since_bomb_spawn += 1
 		if _moves_since_bomb_spawn >= Board.BOMB_SPAWN_INTERVAL:
 			_moves_since_bomb_spawn = 0
-			board.spawn_bomb()
-			board.spawn_bomb()
+			board.spawn_bombs(2)
 	# Hot Cells (#132): every committed swap counts toward the next spawn.
 	# Before the end-of-round branches so the mid-round save holds the new cells.
 	board.on_swap_committed()
@@ -547,12 +554,12 @@ func _end_round(won: bool) -> void:
 		RunData.add_gold(earned)
 		# Cash Cascade: +1 gold per copy for each cascade depth ≥2 reached.
 		var cash_cascade_copies: int = RunData.count_permanent("cash_cascade")
+		var cascade_gold: int = 0
 		if cash_cascade_copies > 0 and RunData.max_cascade_depth_this_round >= 2:
-			var cc_gold: int = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
-			RunData.add_gold(cc_gold)
+			cascade_gold = int(float((RunData.max_cascade_depth_this_round - 1) * cash_cascade_copies) * RunData.gold_gain_multiplier())
+			RunData.add_gold(cascade_gold)
 		# Orchard Keeper (#114): 3 gold per seed hatched this run, per copy.
-		var orchard_copies: int = RunData.count_joker_copies("orchard_keeper")
-		var orchard_gold: int = int(float(RunData.orchard_keeper_pay(RunData.orchard_hatches, orchard_copies)) * RunData.gold_gain_multiplier())
+		var orchard_gold: int = RunData.orchard_keeper_gold()
 		if orchard_gold > 0:
 			RunData.add_gold(orchard_gold)
 		var interest_cap: int = RunData.effective_interest_cap()
@@ -575,6 +582,8 @@ func _end_round(won: bool) -> void:
 		var result_text: String = "Round %d cleared!\n+%s (%d swaps left)" % [
 			RunData.round_number, CoinGlyph.amount(earned), RunData.moves_remaining,
 		]
+		if cascade_gold > 0:
+			result_text += "\n+%s (Cash Cascade, cascade depth %d)" % [CoinGlyph.amount(cascade_gold), RunData.max_cascade_depth_this_round]
 		if orchard_gold > 0:
 			result_text += "\n+%s (Orchard Keeper, %d hatched)" % [CoinGlyph.amount(orchard_gold), RunData.orchard_hatches]
 		if interest > 0:
@@ -592,10 +601,10 @@ func _end_round(won: bool) -> void:
 		result_label.text = result_text
 		if RunData.get_ante() == 8 and RunData.is_boss_round():
 			_is_run_win = true
-			_layout_win_overlay()
 			result_label.text = "*** YOU BEAT THE GAME! ***\nAnte 8 cleared!\nJokers: %d   %s\n\n" % [
 				RunData.joker_slots.size(), CoinGlyph.amount(RunData.gold),
 			] + result_text
+			_layout_win_overlay()   # after the text: the box grows to hold it
 	else:
 		RunData.delete_save()
 		var loss_text: String = RunData.loss_result_text(RunData.win_condition_type)
@@ -633,15 +642,15 @@ func _fit_result_overlay() -> void:
 # side by side inside it. Continue is the bright one: the first winner (Jory,
 # 2026-05-19) missed it and ended the run by habit.
 func _layout_win_overlay() -> void:
-	const SIZE := Vector2(640, 470)
 	const BUTTON := Vector2(230, 56)
-	result_overlay.position = (get_viewport_rect().size - SIZE) / 2.0
-	result_overlay.size = SIZE
 	result_label.theme_type_variation = "HudGold"
 	result_label.add_theme_font_size_override("font_size", 24)
+	var box := Vector2(640, maxf(470.0, result_label.get_minimum_size().y + BUTTON.y + 60.0))
+	result_overlay.position = (get_viewport_rect().size - box) / 2.0
+	result_overlay.size = box
 	result_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	result_label.position = Vector2(20, 18)
-	result_label.size = Vector2(SIZE.x - 40.0, SIZE.y - BUTTON.y - 60.0)
+	result_label.size = Vector2(box.x - 40.0, box.y - BUTTON.y - 60.0)
 	if _keep_going_button == null:
 		_keep_going_button = Button.new()
 		_keep_going_button.pressed.connect(_on_keep_going_pressed)
@@ -651,8 +660,8 @@ func _layout_win_overlay() -> void:
 	_keep_going_button.add_theme_font_size_override("font_size", 20)
 	primary_button.text = "End Run"
 	primary_button.theme_type_variation = "QuietButton"
-	var y: float = SIZE.y - BUTTON.y - 24.0
-	var x: float = (SIZE.x - BUTTON.x * 2.0 - 20.0) / 2.0
+	var y: float = box.y - BUTTON.y - 24.0
+	var x: float = (box.x - BUTTON.x * 2.0 - 20.0) / 2.0
 	for b in [primary_button, _keep_going_button]:
 		b.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		b.position = Vector2(x, y)
@@ -795,6 +804,48 @@ func _refresh_challenge_label() -> void:
 	challenge_label.text = text
 	_set_hover(challenge_label, RunData.challenge_tooltip())
 	challenge_label.show()
+
+
+# The Last wave view (#167): how the last score was built, in the Match Stats box in
+# place of the owned items. Static, so it stays open from round to round.
+static var _wave_view_open: bool = false
+var _wave_button: Button = null
+var _wave_label: RichTextLabel = null
+
+
+func _build_wave_view() -> void:
+	_wave_label = RichTextLabel.new()
+	_wave_label.name = "LastWaveLabel"
+	_wave_label.theme_type_variation = "GlassText"
+	_wave_label.bbcode_enabled = true
+	_wave_label.add_theme_font_size_override("normal_font_size", 15)
+	_wave_label.add_theme_font_size_override("bold_font_size", 15)
+	items_label.add_sibling(_wave_label)
+	_wave_label.position = items_label.position
+	_wave_label.size = Vector2(items_label.size.x, 240)
+	_wave_button = Button.new()
+	_wave_button.name = "LastWaveButton"
+	_wave_button.theme_type_variation = "SmallButton"
+	_wave_button.add_theme_font_size_override("font_size", 13)
+	items_label.add_sibling(_wave_button)
+	_wave_button.position = Vector2(1158, 68)   # right of the "Match Stats" title
+	_wave_button.size = Vector2(100, 26)
+	_wave_button.pressed.connect(func() -> void:
+		_wave_view_open = not _wave_view_open
+		_refresh_wave_view())
+	_refresh_wave_view()
+
+
+func _refresh_wave_view() -> void:
+	if _wave_label == null:
+		return
+	_wave_label.visible = _wave_view_open
+	items_label.visible = not _wave_view_open
+	_wave_button.text = "Show items" if _wave_view_open else "Last wave"
+	_wave_button.tooltip_text = "" if _wave_view_open else "See how your last wave's score was built."
+	if _wave_view_open:
+		_wave_label.text = AeroTheme.tint(board.last_trace.bbcode() if board.last_trace != null
+				else "[color=ink_soft]Make a match to see how its score is built.[/color]")
 
 
 func _refresh_items_label() -> void:
@@ -942,6 +993,11 @@ func _joker_desc_suffix(jid: String, _joker: Dictionary, slot_index: int) -> Str
 		return "\n\nCurrent: %d swap%s remaining → +%.2f× cascade mult" % [
 			RunData.moves_remaining, "" if RunData.moves_remaining == 1 else "s", bonus,
 		]
+	if jid == "worn_path":
+		var best: int = 0
+		for level in board.cell_levels.values():
+			best = maxi(best, RunData.worn_path_bonus(level, RunData.count_joker_copies("worn_path")))
+		return "\n\nNow: %d of %d cells raised, best +%d." % [board.cell_levels.size(), Board.GRID_WIDTH * Board.GRID_HEIGHT, best]
 	if jid == "hot_cells":
 		var hotter: int = RunData.upgrade_count(Upgrades.UPGRADE_HOTTER)
 		var every: int = Upgrades.hot_interval(RunData.upgrade_count(Upgrades.UPGRADE_QUICKER))
@@ -965,6 +1021,8 @@ func _on_joker_sold(refund: int, _joker: Dictionary) -> void:
 	hint_label.text = "Sold joker — +%s." % CoinGlyph.amount(refund)
 	gold_label.text = CoinGlyph.amount(RunData.gold)
 	_fit_joker_panel()   # a sold Negative joker takes its slot with it
+	if board.is_super_converter_armed() and RunData.super_maker() == "":
+		board.arm_super_converter()   # its power is gone: put it away (#152)
 	_refresh_item_buttons()   # it may have been the polished one
 	# The sold joker may have been the only way to move (Spark Touch, #149).
 	if not round_over:
@@ -1008,7 +1066,10 @@ func _make_item_rows() -> Array[Dictionary]:
 			"armed": board.is_super_cherry_pick_armed, "armed_text": "Super Cherry Pick Armed!"},
 		{"id": "barrel_roll", "label": "Barrel Roll (%d)", "press": board.arm_barrel_roll,
 			"mid_swap": true, "color": "accent_green",
-			"armed": board.is_barrel_roll_armed, "armed_text": "Barrel Roll Armed!"},
+			"armed": board.is_barrel_roll_armed, "armed_on": true, "armed_text": "Barrel Roll Armed!"},
+		{"id": "tile_freeze", "label": "Tile Freeze (%d)", "press": board.arm_tile_freeze,
+			"mid_swap": true, "color": "accent_blue",
+			"armed": board.is_tile_freeze_armed, "armed_text": "Tile Freeze Armed!"},
 		{"id": "chromatic_bomb", "label": "Chromatic Bomb (%d)", "press": _use_chromatic_bomb, "color": "accent_pink"},
 		{"id": "reshuffle", "label": "Re-shuffle (%d)", "press": board.use_reshuffle, "color": "accent_violet"},
 		# A second press before the first placement puts it away again.
@@ -1035,6 +1096,8 @@ func _make_item_rows() -> Array[Dictionary]:
 			"armed": board.is_swap_anywhere_armed, "armed_text": "Swap Anywhere Armed!"},
 		{"id": "sugar_crusher", "label": "Sugar Crusher (%d)", "press": board.arm_sugar_crusher, "mid_swap": true,
 			"armed": board.is_sugar_crusher_armed, "armed_text": "Sugar Crusher Armed!"},
+		{"id": "super_converter", "label": "Super Converter (%d)", "press": _use_super_converter, "color": "gold_text",
+			"armed": board.is_super_converter_armed, "armed_on": true, "armed_text": "Super Converter: click a candy"},
 		{"id": "joker_wax", "label": "Joker Wax (%d)", "press": _use_joker_wax,
 			"armed": board.is_joker_wax_armed, "armed_text": "Wax: armed"},
 		{"id": "gravity_wedge", "label": "Gravity Wedge (%d)", "press": _use_gravity_wedge,
@@ -1133,12 +1196,13 @@ func _use_joker_polish() -> void:
 		func(joker_id: String) -> void:
 			if RunData.consume("joker_polish"):
 				RunData.polished_joker_id = joker_id
+				board.place_starting_supers([joker_id])   # an Early joker's round start is over (#157)
 				var jname: String = Jokers.by_id(joker_id).get("name", joker_id)
 				hint_label.text = "%s polished — effect doubled this round" % jname
 				_refresh_item_buttons()
 				_save_mid_round(),
-		func() -> void:
-			hint_label.text = "No polishable jokers owned" if RunData.joker_slots.is_empty() else "")
+		func() -> void:   # no list at all, or the list closed without a pick
+			hint_label.text = "" if RunData.joker_slots.any(RunData.can_polish) else "No polishable jokers owned")
 
 
 func _use_mystery_box() -> void:
@@ -1155,7 +1219,7 @@ func _use_mystery_box() -> void:
 		if eff == "spawn_tilt" or eff == "shape_multiplier":
 			continue
 		# Mystery Box can't yield another Mystery Box — would deadlock the joke.
-		if it.get("id", "") == "mystery_box":
+		if it.get("id", "") == "mystery_box" or not RunData.can_use_item(it):
 			continue
 		pool.append(it)
 	if pool.is_empty():
@@ -1257,57 +1321,24 @@ func _use_joker_wax() -> void:
 	if on_match_jokers.is_empty():
 		hint_label.text = "No on-match jokers owned to wax"
 		return
-	# Reuse JokerPicker's show_modal flow but feed on_match jokers only.
-	# JokerPicker filters by can_polish; we need a different filter, so build
-	# our own inline modal using the same CanvasLayer approach.
 	_show_joker_wax_picker(on_match_jokers)
 
 
 func _show_joker_wax_picker(jokers: Array) -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 100
-	add_child(layer)
-	var catcher := Control.new()
-	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catcher.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(catcher)
-	var panel_w: float = 520.0
-	var row_h: float = 48.0
-	var header_h: float = 36.0
-	var panel_h: float = header_h + 12.0 + (row_h + 6.0) * jokers.size()
-	var panel := Panel.new()
-	panel.theme_type_variation = "SheetPanel"
-	panel.size = Vector2(panel_w, panel_h)
-	panel.position = Vector2((1280 - panel_w) * 0.5, (800 - panel_h) * 0.5)
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(panel)
-	var title := Label.new()
-	title.theme_type_variation = "HudValue"
-	title.text = "Wax a joker (doubles next match)"
-	title.add_theme_font_size_override("font_size", 16)
-	title.position = Vector2(12, 8)
-	panel.add_child(title)
-	for i in range(jokers.size()):
-		var jid: String = jokers[i]
-		var btn := Button.new()
-		btn.theme_type_variation = "HudButton"
-		btn.size = Vector2(panel_w - 24, row_h)
-		btn.position = Vector2(12, header_h + i * (row_h + 6.0))
-		btn.text = Jokers.by_id(jid).get("name", jid)
-		btn.add_theme_font_size_override("font_size", 15)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var picked_id: String = jid
-		btn.pressed.connect(func() -> void:
-			layer.queue_free()
-			if board.arm_joker_wax(picked_id):
-				var jname: String = Jokers.by_id(picked_id).get("name", picked_id)
+	JokerPicker.show_list(self, "Wax a joker (doubles next match)", jokers,
+		func(jid: String) -> void:
+			if board.arm_joker_wax(jid):
+				var jname: String = Jokers.by_id(jid).get("name", jid)
 				hint_label.text = "%s waxed — effect doubles for the next match" % jname
 				_refresh_item_buttons()
 				_save_mid_round())
-		panel.add_child(btn)
-	catcher.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			layer.queue_free())
+
+
+func _use_super_converter() -> void:
+	if board.arm_super_converter():
+		hint_label.text = "Click a plain candy: it becomes a %s super candy." % Jokers.by_id(RunData.super_maker()).name
+	else:
+		hint_label.text = "" if RunData.super_maker() != "" else "Super Converter needs a joker that makes super candies."
 
 
 func _use_gravity_wedge() -> void:
@@ -1342,7 +1373,7 @@ func _consume_pending_win_condition() -> void:
 		# overrides for Minefield / Jelly / Spreading CC. Without this, last round's
 		# win_condition_type + progress carries into the boss round (instant win).
 		# Win conditions pack — May 14 2026: include the new alts, but exclude
-		# Rainbow when a Blackout-type boss is active (same rule as roll_alt_offer).
+		# Rainbow when a Blackout-type boss is active (same rule as eligible_alt_pool).
 		# Post-PR: Cascade Score added as the friendlier always-available alt;
 		# Wave Score gated to ante 4+ to keep boss rounds achievable early.
 		# Pool = Score + the shared eligible alt pool (RunData.eligible_alt_pool
@@ -1401,8 +1432,7 @@ func _apply_boss_modifiers() -> void:
 			# 3 at ante 3, then capped at 3 from ante 3 onward so the board doesn't
 			# choke at start. Was a flat 3 — overwhelming at ante 1.
 			var initial_bombs: int = clamp(ante, 1, 3)
-			for _i in range(initial_bombs):
-				board.spawn_bomb()
+			board.spawn_bombs(initial_bombs)
 		Bosses.BOSS_SPREADING_CC, Bosses.BOSS_SPREADING_CC_ENDLESS:
 			# Force the cotton candy win condition. spawn_cotton_candy_tiles()
 			# runs later in _ready and reads win_condition_type, so the initial
@@ -1483,7 +1513,7 @@ func _on_super_candy_hovered(tile: Tile, tile_global_position: Vector2) -> void:
 		var desc: String = str(j.get("description", ""))
 		lines.append(AeroTheme.tint("[color=gold_text]%s[/color] — %s" % [name, desc]))
 	if lines.is_empty():
-		sc_tooltip_desc.text = "[i]No effects assigned.[/i]"
+		sc_tooltip_desc.text = "Matches any color. It has no power: you owned no joker for this shape when it was made."
 	else:
 		sc_tooltip_desc.text = "\n\n".join(lines)
 	_resize_super_candy_tooltip()

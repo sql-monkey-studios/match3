@@ -27,12 +27,14 @@ class_name Scenarios
 #                handed to Main as RoundIntro would; read its payout in gold_gain
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
-#   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
+#   round_start  optional bool: run Board.charge_round_start() (#189) and
+#                place_starting_supers() (#157) on the laid-out board
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
+#   frozen       optional {Vector2i: swaps left}: cells frozen by Tile Freeze (#156)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   end_round    optional bool: press End round after the swap (an open challenge
 #                holds the round past its target, #387)
@@ -52,9 +54,11 @@ class_name Scenarios
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_super_count  optional: how many super candies the settled board holds
+#   expect_wildcard_count  optional: how many wildcards that are not supers it holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
 #   blackout_color optional 0-5: the round's Blackout color, set after Main is up
@@ -139,6 +143,9 @@ static func all() -> Array:
 	var all_cells: Array = lightning_cap_charged
 	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth at (4,6), swapped up into (4,5).
 	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
+	# Four 0s in row 4, x 2..5, once the 0 at (3,5) swaps up; the seed above them
+	# explodes over (3..5, 2..4), so over both middle cells of the match (#476).
+	var seed_blast_board: Dictionary = {Vector2i(2, 4): 0, Vector2i(5, 4): 0, Vector2i(3, 5): 0}
 	return [
 		{
 			"name": "square_no_joker",
@@ -149,6 +156,20 @@ static func all() -> Array:
 			"swap": [Vector2i(4, 5), Vector2i(4, 6)],
 			"expect": {"long_min": 1, "big_pop_min": 4, "supers_max": 0},
 			"expect_super_count": 0,
+		},
+		{
+			"name": "tile_freeze_falls_around",
+			"about": "Tile Freeze (#156): the frozen candy stays put while its column falls past it.",
+			"try": "Swap the two highlighted candies: the frozen candy stays, the one above it drops past, and 3 becomes 2. Tile Freeze (1) is in the item buttons.",
+			"jokers": [],
+			"items": ["tile_freeze"],
+			"cells": plain_match_board,
+			"frozen": {Vector2i(4, 3): 3},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_frozen": {Vector2i(4, 3): 2},
+			"expect_cells": {Vector2i(4, 3): 4},
+			"expect_no_holes": true,
 		},
 		{
 			"name": "row_clearer_baseline",
@@ -213,6 +234,15 @@ static func all() -> Array:
 			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
 			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
 			"expect": {"edge_points_min": 30},
+		},
+		{
+			"name": "second_copy",
+			"about": "Two owned copies of Edge Case pay twice: +20 base points per top-edge candy (#285).",
+			"try": "Swap the highlighted candies: the 3-match lies on the top edge, so the two Edge Cases add 60 base points.",
+			"jokers": ["edge_case", "edge_case"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"edge_points_min": 60},
 		},
 		{
 			"name": "corner_pocket_swap",
@@ -664,6 +694,49 @@ static func all() -> Array:
 			"expect": {"charged_start_min": 4, "charged_start_max": 4},
 		},
 		{
+			"name": "early_supers_start",
+			"about": "Early jokers: the round starts with one super candy per copy, a Mirror's included (#157).",
+			"try": "Look at the board before swapping: 3 super candies. Hover them: two fire Row Clearer, the square one has no power.",
+			"jokers": ["row_clearer", "mirror", "early_four", "early_square"],
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "super_converter",
+			"about": "Super Converter (#152): turns a candy into a super.",
+			"try": "Press Super Converter, click the left of the two circles in a row, then make the highlighted swap: the whole row clears.",
+			"jokers": ["row_clearer", "penny"],
+			"items": ["super_converter"],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "supers_max": 0},   # the runner makes the swap only: `super_converter` in the suite uses the item
+		},
+		{
+			"name": "echo_skips_empty_super",
+			"about": "Echo waits for a super candy with a power; one without any leaves it unused (#157).",
+			"try": "Make the highlighted swap: the super candy pops once, with no power, and Echo is still ready.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"super_shape": BoardMatcher.SHAPE_5,   # no 5-in-a-row joker, so no effects
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "supers_max": 1},
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "worn_path_grow",
+			"about": "Worn Path: a scored candy is worth its cell's bonus, then the cell gains 1, up to 5 (#355).",
+			"try": "Make the highlighted swap: the match scores 30 + 2 + 5, the cells then read +3, +5 (full, gold) and +1.",
+			"jokers": ["worn_path"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing else scores
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"worn": [[3, 4, 2], [4, 4, 5], [0, 0, 3]]},
+			"expect": {"worn_points_min": 7, "worn_points_max": 7, "worn_growth_min": 2, "worn_growth_max": 2, "best_wave_min": 37, "best_wave_max": 37},
+		},
+		{
 			"name": "lightning_chain",
 			"about": "Every candy around the charged one is charged: the first hop recurses (#185).",
 			"try": "Make the highlighted swap: the bolt hits a charged neighbour, which fires its own bolt (4 or more pops by lightning).",
@@ -960,6 +1033,19 @@ static func all() -> Array:
 			"expect_no_holes": true,
 		},
 		{
+			"name": "minefield_defuse_no_ready_match",
+			"about": "Minefield: candies that fall when a bomb is pushed into the defuse zone never settle as a finished match (#458).",
+			"try": "Swap the bomb down into the green zone: it is defused and the candies above it fall. No three in a row is left sitting on the board.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			# The 3 above the bomb drops next to the two 3s of row 4.
+			"cells": MINEFIELD_CELLS.merged({Vector2i(4, 4): 3, Vector2i(5, 4): 3}),
+			"bombs": {Vector2i(3, 4): 4, Vector2i(0, 0): 4},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"swaps_spent_min": 1, "swaps_spent_max": 1, "big_pop_max": 0},
+			"expect_bombs": {Vector2i(0, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
 			"name": "seed_hatch_gold",
 			"about": "Seeds: a finished common seed says what it gave (#391).",
 			"try": "Make the highlighted swap: the seed above the match hatches and '+5' with the coin shows over it and in the hint.",
@@ -969,6 +1055,33 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
 			"expect_seeds": [],
+		},
+		{
+			"name": "seed_blast_keeps_new_super",
+			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
+			"jokers": ["row_clearer"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the super away
+			"cells": seed_blast_board,
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]]},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"long_min": 1, "supers_max": 0, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_super_count": 1,
+		},
+		{
+			"name": "seed_blast_keeps_spark",
+			"about": "Seeds: a seed explosion spares the wildcard Spark leaves in the same match (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new rainbow wildcard is still there.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the wildcard away
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
+			"cells": plain_match_board.merged({Vector2i(5, 1): 4}),   # its own 1 would fall into a match
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]], "spark_count": 3},
+			"swap": swap_row4,
+			"expect": {"sparks_min": 1, "sparks_max": 1, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_wildcard_count": 1,
 		},
 		{
 			"name": "seed_growth_stages",
@@ -1084,6 +1197,7 @@ static func apply_round_state(sc: Dictionary) -> void:
 static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
+		board.place_starting_supers(RunData.active_jokers())
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers
@@ -1099,6 +1213,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
 	var bombs: Dictionary = sc.get("bombs", {})
+	var frozen: Dictionary = sc.get("frozen", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -1118,6 +1233,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			if bombs.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["bm"] = true
 				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
+			if frozen.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["fz"] = int(frozen[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)
