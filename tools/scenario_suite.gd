@@ -1800,14 +1800,18 @@ func _run_stone_slams() -> Array[String]:
 	Scenarios.apply_setup(flip)   # first: the super takes its effects from the jokers
 	main = await _slam_round(flip, Scenarios.board_data(flip))
 	board = main.board
-	var hit_ways: Array = []
+	var hit_ways: Array = []   # per slam: [the way it hits, the way the stone last moved]
+	var track: Array = board._stone_cells().values()
 	board.score_changed.connect(func(_s: int) -> void:
-		if int(RunData.round_stats.cur.impacts) >= 1:
-			hit_ways.append(board._stone_ways.values()))
+		var at: Vector2i = board._stone_cells().values()[0]
+		if at != track.back():
+			track.append(at)
+		if int(RunData.round_stats.cur.impacts) >= 1 and track.size() >= 2:
+			hit_ways.append([board._stone_ways.values()[0], (track[-1] - track[-2]).sign()]))
 	await board._try_swap(flip.swap[0], flip.swap[1])
 	await _play_on_idle(board)
-	if hit_ways.is_empty() or hit_ways[0] != [Vector2i.RIGHT]:
-		fails.append("Gravity Flip: the stone slams %s, want right" % str(hit_ways))
+	if hit_ways.is_empty() or hit_ways[0][0] != hit_ways[0][1]:
+		fails.append("Gravity Flip: [way the stone slams, way it last fell] %s, want the same" % str(hit_ways))
 	await _play_on_free(main)
 
 	# Drops that never score are no slam: a bomb blast under a stone, and a bomb swapped

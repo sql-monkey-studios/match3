@@ -66,6 +66,7 @@ const ROW_SIZE: int = 3             # upgrades offered per shop visit
 # Stone slams (#482): cells a stone must fall in one move to slam, and the cells around it.
 const IMPACT_MIN_FALL: int = 2
 const IMPACT_MAX_PIECES: int = 8
+const CRUSH_CELLS: int = 2   # @balance: candies a falling stone smashes through, +1 per Heavy Stones
 # Stone build (#482). Boulder: a stone every Nth match, N = 8 at one copy, -1 per extra copy
 # and per Rockslide, min 3. Its stones and Bedrock's arrive with STONE_ARRIVAL_HITS.
 const STONE_BASE_INTERVAL: int = 8       # @balance
@@ -222,7 +223,7 @@ static func _build_catalog() -> Array:
 			"name": "Boulder",
 			"kind": KIND_STONE,
 			"max_copies": STONE_STARTER_MAX_COPIES,
-			"description": "Every 8th match turns a candy into a stone, up to 4 on the board. A stone that falls 2 or more cells slams and breaks 1 piece around it per cell it fell.",
+			"description": "Every 8th match turns a candy into a stone, up to 4 on the board. A stone that falls crushes 2 candies under it, then slams and breaks 1 piece around it per cell it fell.",
 		},
 		{
 			"id": UPGRADE_HEAVY_STONES,
@@ -232,7 +233,7 @@ static func _build_catalog() -> Array:
 			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"max_copies": HEAVY_STONES_MAX_COPIES,
 			"base_cost": HEAVY_STONES_COST,
-			"description": "A stone that slams breaks 1 more piece around it per copy.",
+			"description": "Per copy: a falling stone crushes 1 more candy under it, and its slam breaks 1 more piece.",
 		},
 		{
 			"id": UPGRADE_DENSE_ORE,
@@ -329,6 +330,11 @@ static func impact_pieces(fall: int, heavy: int) -> int:
 	if fall < IMPACT_MIN_FALL:
 		return 0
 	return mini(fall + maxi(heavy, 0), IMPACT_MAX_PIECES)
+
+
+# Candies a stone smashes through once it starts to fall (#482).
+static func crush_cells(heavy: int) -> int:
+	return CRUSH_CELLS + maxi(heavy, 0)
 
 
 # Boulder (#482): matches per stone (0 = never).
@@ -553,7 +559,7 @@ static func _lightning_status(id: String, owned: int) -> String:
 
 const STONE_STATUS: Dictionary = {
 	UPGRADE_STONE_STARTER: "every %s matches",
-	UPGRADE_HEAVY_STONES: "+%s per slam",
+	UPGRADE_HEAVY_STONES: "+%s crush and slam",
 	UPGRADE_DENSE_ORE: "%s points",
 	UPGRADE_ROCKSLIDE: "up to %s stones",
 	UPGRADE_BEDROCK: "%s at round start",

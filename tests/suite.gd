@@ -4914,9 +4914,11 @@ func _test_stone_slam() -> void:
 	ab = _stone_board()
 	ab.spawn_stone(Vector2i(3, 1), 3)
 	_drop_stone(ab, Vector2i(3, 1), 1)
-	ab._resolve_cascade()   # nothing to match or slam: the move ends
+	ab._stones_crushed[ab._stone_at(Vector2i(3, 2)).get_instance_id()] = true
+	ab._resolve_cascade()   # nothing to match, crush or slam: the move ends
 	_drop_stone(ab, Vector2i(3, 2), 1)
 	_check(ab._impact_sources().is_empty(), "slam: a fall of 1 is not carried into the next move")
+	_check(ab._crush_sources("down").size() == 1, "crush: and in the next move the stone can crush again")
 	ab.free()
 	# A Paint repaint still to come holds the move open.
 	ab = _stone_board()
@@ -4924,11 +4926,47 @@ func _test_stone_slam() -> void:
 	_drop_stone(ab, Vector2i(3, 1), 1)
 	ab._paint_pending = true
 	ab._impact_budget = 1
+	ab._stones_crushed[ab._stone_at(Vector2i(3, 2)).get_instance_id()] = true
 	ab._resolve_cascade()
 	_drop_stone(ab, Vector2i(3, 2), 1)
 	_check(ab._impact_sources().size() == 1 and ab._impact_budget == 1, "slam: Paint's follow-up adds to the same totals and shares the limit")
 	ab._paint_after_swap()
 	_check(ab._impact_sources().is_empty() and ab._impact_budget == Board.IMPACTS_PER_MOVE, "slam: the totals and the limit end with Paint")
+	ab.free()
+
+	# Once it starts to fall, a stone crushes the candies under it.
+	# [cells fallen, Heavy Stones, what is in the way at row 5, direction, cells crushed]
+	for c in [[0, 0, "", "down", []], [1, 0, "", "down", [4, 5]], [1, 1, "", "down", [4, 5, 6]], [1, 6, "", "down", [4, 5, 6, 7]],
+			[1, 0, "stone", "down", [4]], [1, 0, "bomb", "down", [4]], [1, 0, "cotton", "down", [4]], [1, 0, "hole", "down", [4, 6]],
+			[1, 0, "super", "down", [4, 5]], [1, 0, "", "up", [2, 1]]]:
+		RunData.upgrade_counts = {"heavy_stones": c[1]}
+		var kb: Board = _stone_board()
+		var start := Vector2i(3, 3 - int(c[0]))
+		kb.spawn_stone(start, 3)
+		if c[0] > 0:
+			_drop_stone(kb, start, c[0])
+		var at: Tile = kb.grid[3][5]
+		match c[2]:
+			"stone": kb.spawn_stone(Vector2i(3, 5), 3)
+			"bomb": at.set_bomb(true, 5)
+			"cotton": at.set_cotton_candy(true)
+			"super": at.mark_super(BoardMatcher.SHAPE_SQUARE, [])
+			"hole":
+				at.free()
+				kb.grid[3][5] = null
+		var crushes: Array = kb._crush_sources(c[3])
+		var rows: Array = crushes[0].path.map(func(v: Vector2i) -> int: return v.y) if not crushes.is_empty() else []
+		_check(rows == c[4], "crush: fell %d, %d Heavy Stones, '%s' in the way, %s: rows %s" % c, str(rows))
+		var kw: Dictionary = _lightning_wave()
+		kb._resolve_crushes(crushes, kw)
+		_check(kw.extra_destroys.size() == c[4].size() and kb._crush_sources(c[3]).is_empty(), "crush: they pop with the wave, once per move")
+		kb.free()
+	RunData.upgrade_counts = {}
+	ab = _stone_board()
+	ab.spawn_stone(Vector2i(3, 1), 3)
+	_drop_stone(ab, Vector2i(3, 1), 1)
+	ab._impact_budget = 0
+	_check(ab._crush_sources("down").is_empty(), "crush: none once the move's slams are used up")
 	ab.free()
 
 	# A stone that came with the refill has no fall to count.
@@ -5013,7 +5051,7 @@ func _test_stone_slam() -> void:
 # stone that made it (#482).
 func _test_stone_digging() -> void:
 	# [empty cells below, direction, direct hit, breaks]
-	for c in [[2, "down", false, false], [1, "down", false, true], [2, "down", true, true],
+	for c in [[2, "down", false, false], [1, "down", false, false], [2, "down", true, true],
 			[2, "", false, true], [2, "right", false, true]]:
 		var b: Board = _stone_board()
 		b.spawn_stone(Vector2i(3, 3), 1)
@@ -5044,14 +5082,14 @@ func _test_stone_digging() -> void:
 	fb.grid[3][5] = null
 	_check(fb._hit_stone_cells([Vector2i(2, 3)], [], {}, "down").is_empty(), "dig: a fall past a frozen candy counts in full")
 	fb.free()
-	# Stacked stones: the lower one breaks in the same step, so the one above falls 2 too.
+	# Stacked stones: when the lower one breaks, the one above falls in the same step.
 	# [hits of the lower stone, direct hits, cells that break, hits left on the upper one]
 	for c in [[1, [], [Vector2i(3, 3)], 2], [2, [], [], 1], [2, [Vector2i(3, 3)], [], 1], [1, [Vector2i(3, 2)], [Vector2i(3, 3)], 1]]:
 		for flip in [false, true]:   # the same stack, listed from either end
 			var tb: Board = _stone_board()
 			tb.spawn_stone(Vector2i(3, 2), 2)
 			tb.spawn_stone(Vector2i(3, 3), c[0])
-			var dug: Array = [Vector2i(1, 4), Vector2i(2, 4), Vector2i(3, 4), Vector2i(2, 3), Vector2i(2, 2)]
+			var dug: Array = [Vector2i(2, 3), Vector2i(2, 2)]
 			for cell in dug:
 				tb.grid[cell.x][cell.y].free()
 				tb.grid[cell.x][cell.y] = null
@@ -5065,10 +5103,28 @@ func _test_stone_digging() -> void:
 	var ub: Board = _stone_board()
 	ub.spawn_stone(Vector2i(3, 3), 1)
 	ub.spawn_stone(Vector2i(3, 4), 1)
-	ub.grid[3][2].free()
-	ub.grid[3][2] = null
-	_check(ub._hit_stone_cells([Vector2i(3, 2), Vector2i(2, 3), Vector2i(2, 4)], [], {}, "up") == [Vector2i(3, 3)], "dig: stacked stones follow gravity too")
+	_check(ub._hit_stone_cells([Vector2i(2, 3), Vector2i(2, 4)], [], {}, "up") == [Vector2i(3, 3)], "dig: stacked stones follow gravity too")
 	ub.free()
+	# A Geode that leaves glass where the lower stone broke holds the upper one up, so it is
+	# cracked; a seed lies under the candies and does not, unless the cell had one: then it is
+	# glass. [forced drop, seed already there, hits left on the upper stone, what is left]
+	RunData.permanent_items = ["geode"]
+	for c in [["glass", false, 1, "glass"], ["seed", false, 2, "seed"], ["seed", true, 1, "glass"]]:
+		var kb: Board = _stone_board()
+		kb.geode_chance_override = 1.0
+		kb.geode_kind_override = c[0]
+		if c[1]:
+			kb.place_seed(Vector2i(3, 3), SeedData.COMMON)
+		kb.spawn_stone(Vector2i(3, 2), 2)
+		kb.spawn_stone(Vector2i(3, 3), 1)
+		var out: Array = kb._hit_stone_cells([Vector2i(2, 3), Vector2i(2, 2)], [], {}, "down")
+		_check(out == [Vector2i(3, 3)] and (kb.grid[3][2] as Tile).stone_hp == c[2], "dig: Geode drops %s (seed there: %s), upper stone keeps %d" % c.slice(0, 3), str(out))
+		kb.geode_kind_override = "seed" if c[0] == "glass" else "glass"   # the drop is already rolled
+		kb._break_stones(out)
+		var left_glass: bool = kb.grid[3][3] != null and (kb.grid[3][3] as Tile).is_glass
+		_check(left_glass == (c[3] == "glass") and kb.seeds.has(Vector2i(3, 3)) == (c[3] == "seed" or c[1]), "dig: and leaves the %s it rolled" % c[3])
+		kb.free()
+	RunData.permanent_items = []
 	# A consumable digs the same way.
 	var cb: Board = _stone_board()
 	cb.jelly_grid = []
@@ -5138,7 +5194,7 @@ func _test_stone_build() -> void:
 		_check(Upgrades.stone_cap(c[0]) == c[1], "rockslide: %d copies allow %d stones" % c)
 	RunData.upgrade_counts = {}
 	for c in [["stone_starter", 0, "Owned: 0 · next: every 8 matches"], ["stone_starter", 1, "Owned: 1 · every 8 matches (next: 7)"], ["stone_starter", 6, "Owned: 6 · every 3 matches (max)"],
-			["heavy_stones", 0, "Owned: 0 · next: +1 per slam"], ["heavy_stones", 6, "Owned: 6 · +6 per slam (max)"],
+			["heavy_stones", 0, "Owned: 0 · next: +1 crush and slam"], ["heavy_stones", 6, "Owned: 6 · +6 crush and slam (max)"],
 			["dense_ore", 1, "Owned: 1 · 20 / 60 / 150 points (next: 40 / 120 / 300)"],
 			["rockslide", 1, "Owned: 1 · up to 6 stones (next: 8)"], ["rockslide", 4, "Owned: 4 · up to 12 stones (max)"],
 			["bedrock", 0, "Owned: 0 · next: 1 at round start"], ["bedrock", 4, "Owned: 4 · 4 at round start (max)"]]:

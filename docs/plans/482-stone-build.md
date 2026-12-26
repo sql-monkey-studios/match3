@@ -5,6 +5,7 @@ Status: **APPROVED by Austin, 2026-12-24**, with three answers that changed it:
 - **A1 Falls add up.** A stone's falls are added up over one swap, and it slams once for the total when the board has settled. (The draft slammed after each wave.)
 - **A2 Digging always drops it.** A match that makes a stone fall 2+ cells does not crack it.
 - **A3** A slam with no match counts as a cascade step (P3).
+- **A4 Crush (2026-12-26, after the first playtest: long falls were too hard).** A stone that starts to fall crushes up to 2 candies under it, +1 per Heavy Stones, and falls on before it slams. Crushed candies score, and the crush is its own cascade step. With it, any fall spares a stone from cracking, not only a fall of 2+ (replaces the 2+ in A2 and P5b). Austin picked this from four options, simulated with Boulder only and a player who aims (60 rounds each): before 0.95 slams a round and 9% of falls 4+ cells; crush 2, 3.27 slams and 24%; crush 1, 3.70 and 25%; crush to the floor, 2.28 and 100%; falls adding up over the round, 1.08 and 17%.
 
 Red-team: PASS on the draft, 2026-12-24, no blocking findings, its eight smaller findings worked in. A1 and A2 came after that review; a second focused review of steps 1.1 to 1.6 on 2026-12-24 also passed, and its five findings are worked in (P3, P6, steps 1.3 and 1.5).
 
@@ -41,7 +42,7 @@ The average fall stays about 3 cells, falls of 6+ are at most 2%, and no swap re
 - **P3 Slam waves (A3):** slams happen when no match is left, as their own wave with no match groups. On-match jokers (Jelly Farmer's pay included), Wax, Apprentice, Blast, Spark and First Strike neither fire nor are spent, as in a Spark Touch wave. It is a follow-on wave: it raises cascade depth and counts for Cascade Chain and Cash Cascade. At most 6 per swap.
 - **P4 When it slams (from A1):** after the last match of the chain has fallen and refilled, so it breaks new candies too. The pieces it breaks can start new matches, and stones that fall 2+ from those can slam again, within the limit of 6. A stone that breaks before the board settles never slams.
 - **P5 "The landing stone takes no damage"** means: no hit from cells its own impact broke. A normal match, blast or another stone's slam beside it still hits it.
-- **P5b Digging (A2):** only a hit from a cleared neighbour is skipped, and only when 2+ cells below the stone, in its line, are empty in that wave. A stone that breaks in the same step counts as empty for the stones behind it. Blasts, shards and other slams still crack it. A consumable that clears the cells works the same way.
+- **P5b Digging (A2):** only a hit from a cleared neighbour is skipped, and only when the stone is about to fall, so a cell below it, in its line, is empty in that wave (A4; first built as 2+ cells). A stone that breaks in the same step counts as empty for the stones behind it, unless its Geode leaves a glass candy there. Blasts, shards and other slams still crack it. A consumable that clears the cells works the same way.
 - **P6 More than 6 pending:** longest falls go first. An impact with nothing breakable around it costs no budget.
 - **P7 Dense Ore points** go through the wave's multipliers, and count for Wave Score and Cascade Score. Bomb blasts never score, so they pay none; neither does the no-moves crumble.
 - **P8 Copy limits** (the ticket sets none): Boulder and Heavy Stones stop where another copy does nothing. Bedrock stops at the base limit of 4 stones. Rockslide stops at 4 copies because 12 stones, which can't be swapped or matched, already block a fifth of the board.
@@ -50,7 +51,7 @@ The average fall stays about 3 cells, falls of 6+ are at most 2%, and no swap re
 | Upgrade (placeholder name), id | Gate | Effect | Price | Limit |
 |---|---|---|---|---|
 | Boulder, `stone_starter` | none | every 8th match, -1 per extra copy, min 3 | 30 | 6 |
-| Heavy Stones, `heavy_stones` | build open | +1 piece per impact per copy | 90 | 6 |
+| Heavy Stones, `heavy_stones` | build open | +1 piece per impact and +1 candy crushed per copy (A4) | 90 | 6 |
 | Dense Ore, `dense_ore` | build open | broken stone pays 20 / 60 / 150 base points for a 1 / 2 / 3-hit stone, x copies; stones arrive with +1 hit per copy (max 3) | 45 | none |
 | Rockslide, `rockslide` | build open | per copy: starter interval -1 (min 3), Stonemason +5% per refill, stone limit +2 | 45 | 4 |
 | Bedrock, `bedrock` | build open | 1 stone per copy at round start | 45 | 4 |
@@ -108,8 +109,8 @@ Commands: **boot** `godot --headless --path . --quit 2>&1 | grep -E "SCRIPT ERRO
 
 | Contract item | Check | From step |
 |---|---|---|
-| Fall 3 breaks exactly 3, or 4 with Heavy Stones; fall 1 breaks none | unit: move a stone on a full `_stone_board`, run `_note_stone_falls`, `_impact_sources`, `_resolve_impacts`, count hits for falls 1, 2, 3, 4 and Heavy 0, 1; two falls of 1 in one move count as 2, and the total is gone on the next move. scen `stone_slam` (3-hit stone over a vertical match): `impact_best` min and max 3; `stone_slam_heavy`: 4; `stone_slam_adds_up` (falls in two waves): one impact for the total; existing `stone_cracks_and_falls` gains `impacts_max: 0` | 1, 3 |
-| Digging drops the stone (A2) | unit on `_hit_stone_cells`: a 1-hit stone over 2 empty cells is not cracked, over 1 it is, a direct hit always cracks it, direction `""` keeps today's behaviour; scen `stone_dig_no_crack` | 1 |
+| Fall 3 breaks exactly 3, or 4 with Heavy Stones; fall 1 breaks none | unit: move a stone on a full `_stone_board`, run `_note_stone_falls`, `_impact_sources`, `_resolve_impacts`, count hits for falls 1, 2, 3, 4 and Heavy 0, 1; two falls of 1 in one move count as 2, and the total is gone on the next move. scen `stone_slam` (3-hit stone over a vertical match): `impact_best` min and max 3; `stone_slam_heavy`: 4; `stone_slam_adds_up` (falls in two waves): one impact for the total; existing `stone_cracks_and_falls` became `stone_cracks` and `stone_crush` (A4) | 1, 3 |
+| Digging drops the stone (A2) | unit on `_hit_stone_cells`: a 1-hit stone that falls is not cracked (A4), a direct hit always cracks it, direction `""` keeps today's behaviour; scen `stone_dig_no_crack` | 1 |
 | Landing stone unhurt, others hit once, glass shatters, supers activate | unit on `_hit_stone_cells` with an owner map; scen `stone_slam_neighbours` | 1 |
 | 7th impact does nothing | unit: 8 fallen stones give 6 sources, longest first; after resolving, a new fall gives none | 1 |
 | A board full of stones settles | runner check `stone_storm`: 40 stones and maxed boosters, 20 real swaps; no empty cell, at most 6 impacts per swap, board not busy, no iteration-cap error | 1, 3 |

@@ -1500,7 +1500,7 @@ func stats_new() -> Dictionary:
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
-		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0,   # stone slams (#482)
+		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0, "crushed": 0,   # stone slams (#482)
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
 	}
 

@@ -327,6 +327,8 @@ var _slam_overlay: SlamOverlay = null
 var _stone_falls: Dictionary = {}
 var _impact_budget: int = IMPACTS_PER_MOVE
 var _stone_ways: Dictionary = {}   # the way each of them last fell (Vector2i), for the animation
+var _stones_crushed: Dictionary = {}   # tile instance id -> true: it crushed this move
+var _geode_rolls: Dictionary = {}   # broken stone's cell -> what its Geode leaves, see _geode_roll
 # Paint (#136): true from a match swap's first cascade until _paint_after_swap ends, while Paint
 # owes the swap a repaint. It holds what the swap's end would settle for good (the glass shatter
 # cap above, the deadlock shuffle, the Gravity Shift arrow roll) until Paint has run, so the
@@ -1716,9 +1718,11 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		var matches: Array = touched if touch_wave else BoardMatcher.find_all_matches(grid)
 		touched = []
 		# Stone slams (#482): once no match is left and the board has settled, stones that
-		# fell 2+ cells this move slam, as a wave of their own with no match groups.
-		var impacts: Array = _impact_sources() if matches.is_empty() and not gravity_frozen else []
-		if matches.is_empty() and impacts.is_empty():
+		# fell this move first crush the candies under them and fall on, then slam. Each is a
+		# wave of its own with no match groups.
+		var crushes: Array = _crush_sources(gravity_direction) if matches.is_empty() and not gravity_frozen else []
+		var impacts: Array = _impact_sources() if matches.is_empty() and crushes.is_empty() and not gravity_frozen else []
+		if matches.is_empty() and crushes.is_empty() and impacts.is_empty():
 			# Drought boss: if the cumulative bank has reached the threshold,
 			# fire a refill, deduct the threshold, bump it for next time, and
 			# loop so newly spawned tiles can form fresh matches.
@@ -1738,7 +1742,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				continue
 			break
 		var matchless_wave: bool = touch_wave or matches.is_empty()
-		if not impacts.is_empty():
+		if matches.is_empty():
 			cascade_depth = maxi(cascade_depth, 1)   # a follow-up, also after a consumable (#482)
 		# Win conditions pack — May 14 2026: Cascade Chain counts each wave that
 		# fires as a follow-on cascade (cascade_depth > 0). depth 0 is the
@@ -1794,7 +1798,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
 			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 			"lightning_cells": {},             # Vector2i -> true, cells popped by chain lightning (#185)
-			"touch": matchless_wave,           # no match: a Spark Touch (#149) or stone slam (#482) wave
+			"touch": matchless_wave,           # no match: a Spark Touch (#149), stone crush or slam (#482) wave
 		}
 		# Apprentice: on the first match of the round, fire the FIRST on_match
 		# joker's effect again, once per Apprentice copy. Scans slots left to
@@ -1846,6 +1850,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Blast upgrade (#260): before the chain too, so supers a blast hits activate.
 		_apply_blast_upgrade(groups, wave)
 		# Stone slams (#482): before the chain too, so supers and glass they hit go off.
+		_resolve_crushes(crushes, wave)
 		_resolve_impacts(impacts, wave)
 		# Chain: effects like Row/Column Clearer can destroy other super candies
 		# via extra_destroys. Keep scanning until no new super candies are found.
@@ -2147,6 +2152,7 @@ func _reset_move_limits() -> void:
 	_impact_budget = IMPACTS_PER_MOVE
 	_stone_falls.clear()
 	_stone_ways.clear()
+	_stones_crushed.clear()
 
 
 # Gravity, blackout and bomb passes, then refill: the full settle that leaves the
@@ -3488,11 +3494,11 @@ func _extract_stones(cells: Array) -> Array:
 # hit points (they are still in the grid; _break_stones removes them). Pure grid logic,
 # no animation, so tests can drive it.
 # Stone slams (#482): `owner` maps a cell to the stone cell whose slam broke it; that
-# stone is not hurt by it. `direction` is the way the board is about to fall: a stone
-# about to fall 2+ cells is being dug out, so cleared neighbours don't crack it, only
-# direct hits do. A stone that breaks here leaves its cell empty for the ones behind it, so
-# direct hits land first, then the stones nearest the floor. "" (nothing falls into a slam)
-# turns that off.
+# stone is not hurt by it. `direction` is the way the board is about to fall: a stone about
+# to fall is being dug out, so cleared neighbours don't crack it, only direct hits do. A
+# stone that breaks here leaves its cell empty for the ones behind it, unless its Geode puts
+# a glass candy there, so direct hits land first, then the stones nearest the floor.
+# "" (nothing falls into a slam) turns that off.
 func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = [], owner: Dictionary = {}, direction: String = "") -> Array:
 	var touched: Dictionary = {}   # stone cell -> hit directly
 	for c in direct_cells:
@@ -3518,8 +3524,10 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = [], owner: Dic
 	else:
 		order.append_array(beside)
 	var broken: Array = []
+	var emptied: Array = []
+	_geode_rolls.clear()
 	for c in order:
-		if direction != "" and not touched[c] and _fall_ahead(c, direction, broken) >= Upgrades.IMPACT_MIN_FALL:
+		if direction != "" and not touched[c] and _fall_ahead(c, direction, emptied) > 0:
 			continue
 		var stone: Tile = _stone_at(c) as Tile
 		var gone: bool = stone.hit_stone()
@@ -3528,6 +3536,9 @@ func _hit_stone_cells(cleared_cells: Array, direct_cells: Array = [], owner: Dic
 			RunData.stat_add("stone_double_hits", 1)
 		if gone:
 			broken.append(c)
+			_geode_rolls[c] = _geode_roll(c)
+			if _geode_rolls[c] != "glass":
+				emptied.append(c)
 	return broken
 
 
@@ -3588,6 +3599,42 @@ func _note_stone_falls(before: Dictionary) -> void:
 		var moved: Vector2i = way.abs()
 		_stone_falls[id] = int(_stone_falls.get(id, 0)) + moved.x + moved.y
 		RunData.stat_max("stone_fall_max", _stone_falls[id])
+
+
+# The stones that crush now: [{"cell", "path": the candies it smashes through}]. A stone
+# that fell at all this move crushes the next Upgrades.crush_cells() candies in its way,
+# once per move, so it falls on and slams harder. Another stone, a bomb, cotton candy or a
+# shielded Blackout candy stops it. None once the move's slams are used up.
+func _crush_sources(direction: String) -> Array:
+	var out: Array = []
+	if _stone_falls.is_empty() or _impact_budget <= 0:
+		return out
+	var way: Vector2i = {"down": Vector2i.DOWN, "up": Vector2i.UP, "left": Vector2i.LEFT, "right": Vector2i.RIGHT}[direction]
+	var most: int = Upgrades.crush_cells(RunData.upgrade_count(Upgrades.UPGRADE_HEAVY_STONES))
+	var stones: Dictionary = _stone_cells()
+	for id in stones.keys():
+		if int(_stone_falls.get(id, 0)) <= 0 or _stones_crushed.has(id):
+			continue
+		var path: Array = []
+		var c: Vector2i = stones[id] + way
+		while path.size() < most and _in_bounds(c):
+			if grid[c.x][c.y] != null:   # Drought can leave holes on the way
+				if _stone_at(c) != null or not _is_shard_target(c, {}):
+					break
+				path.append(c)
+			c += way
+		if not path.is_empty():
+			out.append({"cell": stones[id], "path": path})
+	return out
+
+
+# The candies of `crushes` join wave.extra_destroys, like the pieces of a slam.
+func _resolve_crushes(crushes: Array, wave: Dictionary) -> void:
+	for crush in crushes:
+		for c in crush.path:
+			wave.extra_destroys[c] = true
+		_stones_crushed[_stone_at(crush.cell).get_instance_id()] = true
+		RunData.stat_add("crushed", crush.path.size())
 
 
 # The stones that slam now: [{"cell", "count": pieces to break}], longest fall first, as
@@ -3757,20 +3804,32 @@ func _stone_gold(count: int) -> void:
 		RunData.stat_add("stone_gold", pay)
 
 
+# What the Geode leaves in a broken stone's cell: "glass", "seed" or "" (nothing). Rolled as
+# the stone breaks: a glass candy holds up the stones behind it (_hit_stone_cells). A cell
+# that already has a seed gets glass.
+func _geode_roll(cell: Vector2i) -> String:
+	if RunData.count_permanent("geode") <= 0:
+		return ""   # no roll, so the RNG stream is untouched without the item
+	var chance: float = geode_chance_override if geode_chance_override >= 0.0 else RunData.geode_chance()
+	if randf() >= chance:
+		return ""
+	var kind: String = "glass" if randf() < RunData.GEODE_GLASS_SHARE else "seed"
+	if geode_kind_override != "":
+		kind = geode_kind_override
+	return "glass" if seeds.has(cell) else kind
+
+
 # Geode (#120): a stone just broke at `cell`, which is now empty. With the item,
 # roll to leave a glass candy (it falls like any candy) or a common seed (it stays
 # in the cell). A cell that already holds a seed gets glass instead. Only real
 # breaks come here: the deadlock crumble (_crumble_all_stones) does not.
 func _geode_drop(cell: Vector2i) -> void:
-	if RunData.count_permanent("geode") <= 0:
-		return   # no roll, so the RNG stream is untouched without the item
-	var chance: float = geode_chance_override if geode_chance_override >= 0.0 else RunData.geode_chance()
-	if randf() >= chance:
+	var kind: String = _geode_rolls[cell] if _geode_rolls.has(cell) else _geode_roll(cell)
+	_geode_rolls.erase(cell)
+	if kind == "":
 		return
-	var glass: bool = randf() < RunData.GEODE_GLASS_SHARE
-	if geode_kind_override != "":
-		glass = geode_kind_override == "glass"
-	if not glass and place_seed(cell, SeedData.COMMON):
+	if kind == "seed":
+		place_seed(cell, SeedData.COMMON)
 		RunData.stat_add("geode_seeds", 1)
 		return
 	# Blackout candy takes no effects (#310), so the candy under the shell is never
