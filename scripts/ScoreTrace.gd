@@ -75,7 +75,9 @@ static func joker_name(id: String) -> String:
 # [label, change, total so far] per line, in the order the score applies them.
 func rows() -> Array:
 	var total: float = candy_points
-	var out: Array = [["%d %s" % [candies, "candy" if candies == 1 else "candies"], "×" + _num(candy_points / maxi(candies, 1)), total]]
+	var out: Array = []
+	if candies > 0:   # none when a wave broke only stones (Dense Ore, #482)
+		out.append(["%d %s" % [candies, "candy" if candies == 1 else "candies"], "×" + _num(candy_points / candies), total])
 	for label in candy_parts:
 		total += candy_parts[label]
 		out.append([label, _signed(candy_parts[label]), total])

@@ -1777,6 +1777,33 @@ func _run_stone_slams() -> Array[String]:
 	notes.append("Detonator%s" % RunData.slam_note(RunData.round_stats.cur))
 	await _play_on_free(main)
 
+	# A seed that hatches into an explosion digs under a stone too: Cherry Pick right below a
+	# 1-hit stone waters it, and the stone falls 3 cells instead of cracking.
+	main = await _slam_round({"items": ["cherry_pick"]}, Scenarios.board_data({"stones": {Vector2i(3, 4): 1},
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[3, 6, "common", 1]]}}))
+	board = main.board
+	await board._consumables._execute_cherry_pick(Vector2i(3, 5))
+	await _play_on_idle(board)
+	if int(RunData.round_stats.cur.stone_fall_max) < 3 or int(RunData.round_stats.cur.impacts) < 1:
+		fails.append("Seed explosion under a stone: longest fall %d, %d slams, want 3 and at least 1" % [int(RunData.round_stats.cur.stone_fall_max), int(RunData.round_stats.cur.impacts)])
+	fails.append_array(_slam_board_problems(board, "Seed explosion"))
+	await _play_on_free(main)
+
+	# After a Gravity Flip the stone hits the side it fell to, not the next way down.
+	var flip: Dictionary = Scenarios.by_name("stone_slam_gravity_flip")
+	Scenarios.apply_setup(flip)   # first: the super takes its effects from the jokers
+	main = await _slam_round(flip, Scenarios.board_data(flip))
+	board = main.board
+	var hit_ways: Array = []
+	board.score_changed.connect(func(_s: int) -> void:
+		if int(RunData.round_stats.cur.impacts) >= 1:
+			hit_ways.append(board._stone_ways.values()))
+	await board._try_swap(flip.swap[0], flip.swap[1])
+	await _play_on_idle(board)
+	if hit_ways.is_empty() or hit_ways[0] != [Vector2i.RIGHT]:
+		fails.append("Gravity Flip: the stone slams %s, want right" % str(hit_ways))
+	await _play_on_free(main)
+
 	# Drops that never score are no slam: a bomb blast under a stone, and a bomb swapped
 	# into the defuse zone without a match.
 	for drop in [["bomb blast", {Vector2i(3, 6): 1}, Vector2i(3, 4)], ["matchless defuse", {Vector2i(3, 4): 5}, Vector2i(3, 3)]]:

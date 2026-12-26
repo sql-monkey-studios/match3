@@ -105,6 +105,9 @@ const FLAT_CHANCES: Dictionary = {   # @balance: start low, tune after playtest
 	UPGRADE_PICKAXE: [0.20, 0.10],
 }
 const STONEMASON_JOKER: String = "stonemason"
+# The stone build (#482) opens with either one.
+const STONE_GATE_JOKERS: Array = [STONEMASON_JOKER]
+const STONE_GATE_UPGRADES: Array = [UPGRADE_STONE_STARTER]
 
 # Built once; the returned array and dicts are shared references. DO NOT mutate.
 static var _cached_catalog: Array = []
@@ -210,8 +213,8 @@ static func _build_catalog() -> Array:
 			"name": "Pickaxe",
 			"kind": KIND_FLAT_CHANCE,
 			"per": "hit",
-			"requires_any_joker": [STONEMASON_JOKER],
-			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"requires_any_joker": STONE_GATE_JOKERS,
+			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"description": "Each hit on a stone has a chance to count twice.",
 		},
 		{
@@ -225,8 +228,8 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_HEAVY_STONES,
 			"name": "Heavy Stones",
 			"kind": KIND_STONE,
-			"requires_any_joker": [STONEMASON_JOKER],
-			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"requires_any_joker": STONE_GATE_JOKERS,
+			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"max_copies": HEAVY_STONES_MAX_COPIES,
 			"base_cost": HEAVY_STONES_COST,
 			"description": "A stone that slams breaks 1 more piece around it per copy.",
@@ -235,8 +238,8 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_DENSE_ORE,
 			"name": "Dense Ore",
 			"kind": KIND_STONE,
-			"requires_any_joker": [STONEMASON_JOKER],
-			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"requires_any_joker": STONE_GATE_JOKERS,
+			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"base_cost": STONE_BOOST_COST,
 			"description": "Broken stones score: 20 points for a 1-hit stone, 60 for 2 hits, 150 for 3, times your copies. New stones take 1 more hit per copy, up to 3.",
 		},
@@ -244,8 +247,8 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_ROCKSLIDE,
 			"name": "Rockslide",
 			"kind": KIND_STONE,
-			"requires_any_joker": [STONEMASON_JOKER],
-			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"requires_any_joker": STONE_GATE_JOKERS,
+			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"max_copies": ROCKSLIDE_MAX_COPIES,
 			"base_cost": STONE_BOOST_COST,
 			"description": "Per copy: 2 more stones fit on the board, Boulder makes one 1 match sooner (at most every 3), and Stonemason's chance goes up by 5%.",
@@ -254,8 +257,8 @@ static func _build_catalog() -> Array:
 			"id": UPGRADE_BEDROCK,
 			"name": "Bedrock",
 			"kind": KIND_STONE,
-			"requires_any_joker": [STONEMASON_JOKER],
-			"requires_any_upgrade": [UPGRADE_STONE_STARTER],
+			"requires_any_joker": STONE_GATE_JOKERS,
+			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"max_copies": BEDROCK_MAX_COPIES,
 			"base_cost": STONE_BOOST_COST,
 			"description": "Each round starts with 1 stone per copy, high up on the board. It takes 2 hits to break.",

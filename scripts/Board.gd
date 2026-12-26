@@ -326,6 +326,7 @@ var _slam_overlay: SlamOverlay = null
 # stone fell so far in this move (tile instance id -> cells), and the slams left.
 var _stone_falls: Dictionary = {}
 var _impact_budget: int = IMPACTS_PER_MOVE
+var _stone_ways: Dictionary = {}   # the way each of them last fell (Vector2i), for the animation
 # Paint (#136): true from a match swap's first cascade until _paint_after_swap ends, while Paint
 # owes the swap a repaint. It holds what the swap's end would settle for good (the glass shatter
 # cap above, the deadlock shuffle, the Gravity Shift arrow roll) until Paint has run, so the
@@ -1975,7 +1976,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		if wave.moves_refunded > 0:
 			move_refunded.emit(wave.moves_refunded)
 		# Stones hit the ground first (#482): whatever they break or set off follows.
-		await _play_slams(wave.get("impact_paths", []), gravity_direction)
+		await _play_slams(wave.get("impact_paths", []))
 		# Pop everything except super candy anchors (those are promoted below).
 		if not lightning_paths.is_empty() and is_inside_tree() and _lightning_overlay != null:
 			await _lightning_overlay.play(lightning_paths, func(lc: Vector2i) -> Vector2: return _grid_to_pos(lc.x, lc.y), _anim(BOLT_TIME))
@@ -2145,6 +2146,7 @@ func _reset_move_limits() -> void:
 	_glass_budget = Glass.SHATTERS_PER_MOVE
 	_impact_budget = IMPACTS_PER_MOVE
 	_stone_falls.clear()
+	_stone_ways.clear()
 
 
 # Gravity, blackout and bomb passes, then refill: the full settle that leaves the
@@ -3521,18 +3523,6 @@ func _hit_stones(cleared_cells: Array, direct_cells: Array = [], owner: Dictiona
 
 # --- Stone slams (#482) -----------------------------------------------------
 
-# One cell toward the floor for a gravity direction.
-static func _gravity_step(direction: String) -> Vector2i:
-	match direction:
-		"up":
-			return Vector2i(0, -1)
-		"right":
-			return Vector2i(1, 0)
-		"left":
-			return Vector2i(-1, 0)
-	return Vector2i(0, 1)
-
-
 # How many cells the tile at `cell` falls in the next gravity pass: the empty cells below
 # it, plus any frozen candy it passes on the way (see _apply_gravity).
 func _fall_ahead(cell: Vector2i, direction: String) -> int:
@@ -3569,9 +3559,11 @@ func _note_stone_falls(before: Dictionary) -> void:
 	for id in after.keys():
 		if not before.has(id):
 			continue
-		var moved: Vector2i = (after[id] - before[id]).abs()
-		if moved == Vector2i.ZERO:
+		var way: Vector2i = after[id] - before[id]
+		if way == Vector2i.ZERO:
 			continue
+		_stone_ways[id] = way.sign()
+		var moved: Vector2i = way.abs()
 		_stone_falls[id] = int(_stone_falls.get(id, 0)) + moved.x + moved.y
 		RunData.stat_max("stone_fall_max", _stone_falls[id])
 
@@ -3624,8 +3616,9 @@ func _resolve_impacts(impacts: Array, wave: Dictionary) -> void:
 		for h in hits:
 			wave.extra_destroys[h] = true
 			wave.impact_owner[h] = impact.cell
-		wave.impact_paths.append({"cell": impact.cell, "hits": hits})
-		_stone_falls.erase(_stone_at(impact.cell).get_instance_id())
+		var id: int = _stone_at(impact.cell).get_instance_id()
+		wave.impact_paths.append({"cell": impact.cell, "hits": hits, "way": _stone_ways[id]})
+		_stone_falls.erase(id)
 		_impact_budget -= 1
 		RunData.stat_add("impacts", 1)
 		RunData.stat_add("impact_pops", hits.size())
@@ -3634,17 +3627,18 @@ func _resolve_impacts(impacts: Array, wave: Dictionary) -> void:
 
 # The stones are already at rest when they slam, so each one hops up first, comes down
 # hard and squashes. Returns as they hit, so the pieces break with the blow; the dust and
-# cracks play on over the pop.
-func _play_slams(paths: Array, direction: String) -> void:
+# cracks play on over the pop. Each hits the way it last fell: a Gravity Flip has already
+# turned the cascade's own direction for the next fall.
+func _play_slams(paths: Array) -> void:
 	if paths.is_empty() or not is_inside_tree() or _slam_overlay == null:
 		return
 	var time: float = _anim(SLAM_TIME)
 	var windup: float = time * SlamOverlay.HIT_AT
 	_slam_overlay.play(paths, func(c: Vector2i) -> Vector2: return _grid_to_pos(c.x, c.y), float(TILE_SIZE), time)
 	if not Settings.reduce_motion():
-		var fall := Vector2(_gravity_step(direction))
-		var squash: Vector2 = Vector2(1.22, 0.74) if fall.x == 0.0 else Vector2(0.74, 1.22)
 		for p in paths:
+			var fall := Vector2(p.way)
+			var squash: Vector2 = Vector2(1.22, 0.74) if fall.x == 0.0 else Vector2(0.74, 1.22)
 			var stone: Tile = _stone_at(p.cell)
 			var rest: Vector2 = _grid_to_pos(p.cell.x, p.cell.y)
 			var tween: Tween = stone.create_tween()   # the stone's own: it ends with the stone
@@ -3697,8 +3691,13 @@ func _score_ore(wave: Dictionary) -> int:
 	var gained: int = _score_wave([], ore_wave)
 	score += gained
 	RunData.stat_add("ore_points", base)
-	if last_trace != null:
-		last_trace.add_later(Upgrades.UPGRADE_DENSE_ORE, gained)
+	# In the Last wave view it joins the candies of its own wave (or item); a wave that broke
+	# only stones shows the ore alone.
+	var own: ScoreTrace = wave.get("trace", last_trace)
+	if own != null and own.candies > 0:
+		own.add_later(Upgrades.UPGRADE_DENSE_ORE, gained)
+	else:
+		last_trace = ore_wave.trace
 	_show_score(_ore_pending.keys(), gained)
 	_ore_pending = {}
 	score_changed.emit(score)
@@ -3915,13 +3914,14 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 	# Seeds (#111): one watering per consumable use. The hatch explosion's cells
 	# are nulled synchronously; the pop tween finishes on its own.
 	var seed_blast: Array = _water_seeds(cleared_cells)
+	var direct: Array = direct_stone_cells + _extract_stones(seed_blast)
+	if not seed_blast.is_empty():
+		_pop_matches(seed_blast, {})   # before the hits: it may dig under a stone (#482)
 	# Stones (#116): one hit each for the use (cleared neighbours, a blast on the
 	# cell, a hatch blast). The grid is updated before the first await inside, so
 	# the callers' gravity pass right after sees the final grid.
-	_hit_stones(cleared_cells, direct_stone_cells + _extract_stones(seed_blast), {}, direction)
+	_hit_stones(cleared_cells, direct, {}, direction)
 	_score_ore(wave)
-	if not seed_blast.is_empty():
-		_pop_matches(seed_blast, {})
 
 
 # Seeds (#111): water every seed touched by `cleared_cells` once (cell or
@@ -4188,6 +4188,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	trace.times("Cascade", mult, cascade_parts)
 	mult *= trace.times("Grizzled", wave.get("grizzled_mult", 1.0))
 	trace.gained = int(base_total * mult)
+	wave["trace"] = trace
 	if trace.candies > 0:
 		last_trace = trace
 	return trace.gained

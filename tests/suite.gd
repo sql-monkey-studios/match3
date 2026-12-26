@@ -5220,6 +5220,19 @@ func _test_dense_ore() -> void:
 		_check(not RunData.first_strike_used, "dense ore: does not use up First Strike")
 		_free_board_tiles(b)
 		b.free()
+	# A wave that broke only stones gets an account of its own, not a line on the last one.
+	RunData.upgrade_counts = {"dense_ore": 1}
+	var ob: Board = _stone_board()
+	ob._score_wave([Vector2i(0, 0)], _lightning_wave().merged({"touch": true}, true))   # keeps First Strike out of it
+	var before: ScoreTrace = ob.last_trace
+	var only_stones: Dictionary = _lightning_wave()
+	ob._score_wave([], only_stones)
+	ob.spawn_stone(Vector2i(1, 1), 1)
+	ob._break_stones([Vector2i(1, 1)])
+	ob._score_ore(only_stones)
+	_check(before.gained == 10 and ob.last_trace != before and ob.last_trace.gained == 20 and ob.last_trace.rows() == [["Dense Ore", "+20", 20.0]], "dense ore: a wave of stones alone does not add to the wave before it", str(ob.last_trace.rows()))
+	_free_board_tiles(ob)
+	ob.free()
 	# An item's stones pay too; the no-moves crumble does not.
 	RunData.upgrade_counts = {"dense_ore": 1}
 	var ib: Board = _stone_board()
