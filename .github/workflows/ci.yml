@@ -1,6 +1,6 @@
 # Import + boot check on every PR and on pushes to main.
 # Catches script parse errors and broken scene/resource references, runs the
-# headless unit tests (tests/run.gd) and the gameplay scenarios
+# headless unit tests (tests/run.gd), the butler push retry test and the gameplay scenarios
 # (tools/scenario_runner.gd). Each check goes through tools/ci_check.sh, which
 # fails on the command's exit code and also searches the output, because
 # `godot --headless --quit` exits 0 even when scripts fail to load.
