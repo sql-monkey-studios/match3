@@ -1076,6 +1076,7 @@ func add_banked_swaps(n: int) -> void:
 # (deserialize handles that case in item 10). Cotton candy positions are chosen
 # randomly from filled cells; a deadlock-safe reshuffle of non-cotton tiles follows.
 func spawn_cotton_candy_tiles() -> void:
+	_clear_idle_hint()
 	if not RunData.tracks_win(RunData.WIN_COTTON_CANDY):
 		return
 	var count: int = RunData.win_target(RunData.WIN_COTTON_CANDY)
@@ -1480,7 +1481,8 @@ func _handle_joker_wax_click(_cell: Vector2i) -> void:
 # #147: when exactly one swap is available (BoardMatcher.find_only_swap) it is
 # highlighted immediately once the board settles, with no idle timer, governed
 # by the same toggle. That highlight survives input and clears when the board
-# changes (busy again / successful swap).
+# changes (busy again / successful swap). A click or key press only takes the
+# highlight away; the board is not searched again until it may have changed (#461).
 
 func _tick_idle_hint(delta: float) -> void:
 	if busy or _armed_consumable != "" or not Settings.idle_hint_enabled():
@@ -1519,10 +1521,15 @@ func _apply_hint_cells(cells: Dictionary) -> void:
 		_color_sense_overlay.queue_redraw()
 
 
+# Anything that changes candies on a still board calls this, so the hint looks again.
 func _clear_idle_hint() -> void:
+	_single_hint_checked = false
+	_hide_idle_hint()
+
+
+func _hide_idle_hint() -> void:
 	_idle_seconds = 0.0
 	_single_hint_active = false
-	_single_hint_checked = false
 	if _color_sense_cells.is_empty():
 		return
 	_color_sense_cells = {}
@@ -1546,7 +1553,7 @@ func _input(event: InputEvent) -> void:
 	if _single_hint_active:
 		return  # only-available-match highlight stays until the board changes (#147)
 	if (event is InputEventMouseButton or event is InputEventKey) and event.is_pressed():
-		_clear_idle_hint()
+		_hide_idle_hint()
 
 
 # --- Gravity Wedge ------------------------------------------------------------
@@ -3553,7 +3560,7 @@ func spawn_stone(cell: Vector2i, hp: int = 1) -> bool:
 	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone:
 		return false
 	t.set_stone(true, hp)
-	_idle_seconds = 0.0
+	_clear_idle_hint()
 	return true
 
 
@@ -3751,6 +3758,7 @@ func _place_starting_super(shape: String) -> bool:
 				cells.append(Vector2i(x, y))
 	if cells.is_empty():
 		return false
+	_clear_idle_hint()   # Joker Polish can do this on a still board
 	cells.shuffle()
 	var spot: Vector2i = cells[0]
 	for c in cells:
@@ -4348,6 +4356,7 @@ func _load_hot_cells(data: Dictionary) -> void:
 # saved layout. Called by Main._ready() when loading a mid-round save.
 # Does NOT touch board.score — Main handles that separately via add_score().
 func deserialize(data: Dictionary) -> void:
+	_clear_idle_hint()
 	# Immediately free all existing tiles so there's no overlap with the new ones.
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
@@ -4569,6 +4578,7 @@ func has_active_bomb() -> bool:
 
 
 func spawn_bomb() -> void:
+	_clear_idle_hint()
 	var candidates: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(BOMB_SPAWN_TOP_ROWS):
@@ -4743,6 +4753,7 @@ func blackout_defuse_top_row() -> int:
 # Something other than a board action may have removed the last move (a sold
 # Spark Touch, #149): check now, or once the running action ends.
 func recheck_deadlock() -> void:
+	_clear_idle_hint()
 	_deadlock_recheck_pending = busy
 	if not busy:
 		_resolve_deadlock()
