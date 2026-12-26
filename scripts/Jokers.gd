@@ -285,7 +285,7 @@ static func _build_catalog() -> Array:
 
 	# Stonemason (#117): refilled candies may arrive as stones (Board._stonemason_roll).
 	list.append(_make("stonemason",      "Stonemason",
-			"Each new candy that falls onto the board has a 10% chance per copy to arrive as a stone, up to 4 stones on the board. Most stones take 1 hit to break, some take 2 or 3.",
+			"Each new candy that falls onto the board has a 10% chance per copy to arrive as a stone, up to 4 stones on the board (Rockslide raises this). Most stones take 1 hit to break, some take 2 or 3.",
 			60,  "passive", "uncommon"))
 
 	# Glassblower (#123): refilled candies may arrive wrapped in glass (Board._glassblower_roll).
@@ -301,7 +301,7 @@ static func _build_catalog() -> Array:
 	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run
 	# (Board._quarry_count, BoardScorer.tile_base_points). Name, cost and rarity are placeholders.
 	list.append(_make("quarry",          "Quarry",
-			"Each stone that breaks while you own this adds +1 point to the base value of every candy you score, per copy, with no cap. The bonus applies only while you own it; the count is kept for the run. Stones come from the Stonemason joker.",
+			"Each stone that breaks while you own this adds +1 point to the base value of every candy you score, per copy, with no cap. The bonus applies only while you own it; the count is kept for the run. Stones come from Stonemason or the Boulder upgrade.",
 			65,  "passive", "uncommon"))
 
 	# Spark Touch (#149): a matchless swap with a super fires it (Board._spark_touch_cells).
