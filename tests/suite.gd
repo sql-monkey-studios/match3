@@ -3546,15 +3546,18 @@ func _test_edge_corner_jokers() -> void:
 	board.free()
 
 
-# Deep Pockets (#148): base points = 2 x floor(sqrt(gold)) per copy, per match group.
+# Deep Pockets (#148): base points = floor(sqrt(gold) x 1.5) per copy, per match group.
 func _test_deep_pockets() -> void:
 	RunData.round_stats["cur"] = RunData.stats_new()
 	_check(BoardScorer.deep_pockets_chips(0, 1) == 0, "deep pockets: no gold, no chips")
 	_check(BoardScorer.deep_pockets_chips(-5, 1) == 0, "deep pockets: negative gold, no chips")
-	_check(BoardScorer.deep_pockets_chips(1, 1) == 2, "deep pockets: 1 gold = 2")
-	_check(BoardScorer.deep_pockets_chips(99, 1) == 18, "deep pockets: 99 gold = 18 (rounds down)")
-	_check(BoardScorer.deep_pockets_chips(100, 1) == 20, "deep pockets: 100 gold = 20")
-	_check(BoardScorer.deep_pockets_chips(400, 2) == 80, "deep pockets: 400 gold, 2 copies = 80")
+	_check(BoardScorer.deep_pockets_chips(1, 1) == 1, "deep pockets: 1 gold = 1")
+	_check(BoardScorer.deep_pockets_chips(99, 1) == 14, "deep pockets: 99 gold = 14 (rounds down)")
+	_check(BoardScorer.deep_pockets_chips(100, 1) == 15, "deep pockets: 100 gold = 15")
+	_check(BoardScorer.deep_pockets_chips(225, 1) == 22, "deep pockets: 225 gold = 22")
+	_check(BoardScorer.deep_pockets_chips(225, 2) == 44, "deep pockets: each copy rounds down by itself")
+	_check(BoardScorer.deep_pockets_chips(400, 1) == 30, "deep pockets: 400 gold = 30")
+	_check(BoardScorer.deep_pockets_chips(400, 2) == 60, "deep pockets: 400 gold, 2 copies = 60")
 	_check(BoardScorer.deep_pockets_chips(100, 0) == 0, "deep pockets: no copies, no chips")
 	var j: Dictionary = Jokers.by_id("deep_pockets")
 	var ascii_ok: bool = true
@@ -3569,8 +3572,10 @@ func _test_deep_pockets() -> void:
 	RunData.gold = 100
 	var w: Dictionary = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
 	board._apply_on_match_per_group(own, g, w)
-	_check(w.bonus_chips == 20, "deep pockets: +20 chips at 100 gold")
-	_check(int(RunData.round_stats["cur"].get("pocket_points", 0)) == 20, "deep pockets: pocket_points stat counts")
+	_check(w.bonus_chips == 15, "deep pockets: +15 chips at 100 gold")
+	_check(int(w.get("chip_parts", {}).get("deep_pockets", 0)) == 15, "deep pockets: its points are noted under its name")
+	_check(RunData.gold == 100, "deep pockets: adds no gold")
+	_check(int(RunData.round_stats["cur"].get("pocket_points", 0)) == 15, "deep pockets: pocket_points stat counts")
 	RunData.gold = 0
 	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
 	board._apply_on_match_per_group(own, g, w)
@@ -3579,7 +3584,14 @@ func _test_deep_pockets() -> void:
 	RunData.gold = 100
 	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
 	board._apply_on_match_per_group(own, g, w)
-	_check(w.bonus_chips == 40, "deep pockets: Mirror doubles it")
+	_check(w.bonus_chips == 30, "deep pockets: Mirror doubles it")
+	# Penny pays first, whatever the slot order: 99 gold becomes 100 before the read.
+	RunData.permanent_items = []
+	RunData.joker_slots = ["deep_pockets", "penny"]
+	RunData.gold = 99
+	w = {"bonus_chips": 0, "cascade_depth": 0, "moves_refunded": 0}
+	board._apply_on_match_per_group({"deep_pockets": true, "penny": true}, g, w)
+	_check(RunData.gold == 100 and w.bonus_chips == 15, "deep pockets: Penny pays before it reads gold", "%d %d" % [RunData.gold, w.bonus_chips])
 	_check(board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets with gold")
 	RunData.gold = 0
 	_check(not board._on_match_would_fire("deep_pockets", [g], {"cascade_depth": 0}), "would_fire: deep_pockets without gold does not")
