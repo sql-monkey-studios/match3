@@ -50,9 +50,9 @@ var _gravity_arrow_label: Label = null
 @onready var left_items_label: RichTextLabel = $UI/LeftItemsLabel
 @onready var wave_progress_label: RichTextLabel = $UI/WaveProgressLabel
 @onready var challenge_label: RichTextLabel = $UI/ChallengeLabel
-# Win-condition HUD labels: type -> RichTextLabel, resolved lazily from
-# RunData.WIN_CONDITIONS[type]["hud_node"] (see _win_label).
-var _win_labels: Dictionary = {}
+# The goal line of every win condition but Score, which has score_label in the same place.
+@onready var goal_label: RichTextLabel = $UI/GoalLabel
+const GOAL_FONT_SIZE: int = 28
 @onready var item_buttons_box: VBoxContainer = $UI/ConsumableButtons
 # One row per item button (#462), built by _make_item_rows; `button` holds its Button.
 var _item_rows: Array[Dictionary] = []
@@ -173,7 +173,7 @@ func _ready() -> void:
 	board.super_candy_unhovered.connect(_on_super_candy_unhovered)
 	board.tiles_scored.connect(_on_tiles_scored)
 	board.cotton_candy_destroyed.connect(_on_cotton_candy_destroyed)
-	board.cotton_candy_target_changed.connect(_refresh_win_label.bind(RunData.WIN_COTTON_CANDY))
+	board.cotton_candy_target_changed.connect(_refresh_goal_label)
 	board.jelly_layer_destroyed.connect(_on_jelly_layer_destroyed)
 	board.wave_state_changed.connect(_on_wave_state_changed)
 	board.gravity_direction_changed.connect(_on_gravity_direction_changed)
@@ -314,7 +314,7 @@ func _on_score_changed(new_score: int) -> void:
 		return
 	var type: String = RunData.win_condition_type
 	if RunData.WIN_CONDITIONS.get(type, {}).get("on_score", false):
-		_refresh_win_label(type)
+		_refresh_goal_label()
 		if not pending_win and RunData.win_met(type):
 			pending_win = true
 	# The optional challenge (#317) only tracks here; the swap and consumable
@@ -327,7 +327,7 @@ func _on_score_changed(new_score: int) -> void:
 # round_over and that `type` is the active condition.
 func _on_win_progress(type: String, amount: int) -> void:
 	RunData.add_win_progress(type, amount)
-	_refresh_win_label(type)
+	_refresh_goal_label()
 	_refresh_challenge_label()
 	# Only the round objective wins the round; a challenge (#317) can only keep
 	# a Score round going until it is done (#387).
@@ -541,9 +541,7 @@ func _end_round(won: bool) -> void:
 	_joker_hud.hide_tooltip()
 	_on_super_candy_unhovered()
 	boss_banner.hide()
-	for type in RunData.WIN_CONDITIONS.keys():
-		if _win_label(type) != null:
-			_win_label(type).hide()
+	goal_label.hide()
 	wave_progress_label.hide()
 	challenge_label.hide()
 	score_label.show()
@@ -728,7 +726,8 @@ func _refresh_ui(current_score: int) -> void:
 			if RunData.win_condition_type == RunData.WIN_SCORE else "")
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
 	gold_label.text = CoinGlyph.amount(RunData.gold)
-	_refresh_all_win_labels()
+	_refresh_goal_label()
+	_refresh_challenge_label()
 	_refresh_wave_label()
 	_refresh_items_label()
 	_joker_hud.refresh_slots()
@@ -754,36 +753,17 @@ func _refresh_wave_label(cleared: int = -1, threshold: int = -1) -> void:
 
 # --- Win-condition HUD (table-driven; see RunData.WIN_CONDITIONS) -------------
 
-# Label node for a win condition, resolved from its "hud_node" table field.
-# null for conditions without a HUD label (Score).
-func _win_label(type: String) -> RichTextLabel:
-	if not _win_labels.has(type):
-		var node_name: String = RunData.WIN_CONDITIONS.get(type, {}).get("hud_node", "")
-		_win_labels[type] = get_node_or_null("UI/" + node_name) if node_name != "" else null
-	return _win_labels[type]
-
-
-# Show this condition's progress label while it is the active condition, hide it
-# otherwise (and bring the plain Score label back when the round is Score).
-func _refresh_win_label(type: String) -> void:
-	var label: RichTextLabel = _win_label(type)
-	if label == null:
+# The round's goal line: score_label in a Score round, else goal_label.
+func _refresh_goal_label() -> void:
+	var type: String = RunData.win_condition_type
+	score_label.visible = type == RunData.WIN_SCORE
+	goal_label.visible = not score_label.visible
+	if score_label.visible:
 		return
-	if RunData.win_condition_type != type:
-		label.hide()
-		if RunData.win_condition_type == RunData.WIN_SCORE:
-			score_label.show()
-		return
-	label.text = RunData.win_hud_text(type)
-	_set_hover(label, RunData.win_tooltip(type))
-	score_label.hide()
-	label.show()
-
-
-func _refresh_all_win_labels() -> void:
-	for type in RunData.WIN_CONDITIONS.keys():
-		_refresh_win_label(type)
-	_refresh_challenge_label()
+	goal_label.text = RunData.win_hud_text(type)
+	goal_label.add_theme_font_size_override("normal_font_size",
+			RunData.WIN_CONDITIONS.get(type, {}).get("hud_font_size", GOAL_FONT_SIZE))
+	_set_hover(goal_label, RunData.win_tooltip(type))
 
 
 # An objective's hover text (#394). The HUD labels ignore the mouse in the scene;
