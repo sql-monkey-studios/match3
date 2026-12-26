@@ -434,12 +434,16 @@ func _test_score_trace() -> void:
 	var gained: int = b._score_wave(cells, wave)
 	var t: ScoreTrace = b.last_trace
 	var got: Array = t.rows().map(func(r: Array) -> Array: return [r[0].get_slice("\n", 0), r[1]])
-	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.62"],
-			["Glass", "+13.12"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
+	var want: Array = [["2 candies", "×10"], ["Worn Path", "+4"], ["Candy boosts", "+1.2"], ["Sweet Spot", "+2.63"],
+			["Glass", "+13.13"], ["Edge Case", "+40"], ["Other", "+5"], ["Spice Up", "×1.25"], ["Lone Wolf", "×1.5"],
 			["Cascade", "×%s" % ScoreTrace._num(1.1 + Board.PATIENCE_MULT_PER_SUPER)], ["Grizzled", "×1.1"]]
 	_check(got == want, "score trace: one line per step, named and in order", str(got))
 	_check(int(t.rows().back()[2] + 0.0001) == gained and t.gained == gained, "score trace: the lines end at the score", "%s %d" % [t.rows().back()[2], gained])
 	_check(t.bbcode().contains("Patience is Key +") and t.bbcode().contains("Connoisseur +0.1"), "score trace: a shared multiplier says who gave what", t.bbcode())
+	# Halfway values round away from zero to hundredths, the same on every platform (#520).
+	var halves: Array = [[2.625, "2.63"], [13.125, "13.13"], [0.125, "0.13"], [-2.625, "-2.63"], [12.0, "12"], [12.5, "12.5"], [1.25, "1.25"]]
+	for h in halves:
+		_check(ScoreTrace._num(h[0]) == h[1], "score trace: %s reads %s" % [h[0], h[1]], ScoreTrace._num(h[0]))
 
 	b._score_wave([], _lightning_wave())
 	_check(b.last_trace == t, "score trace: a wave without candies keeps the last one")
