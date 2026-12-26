@@ -1,0 +1,3 @@
+$ godot --headless --path . -s tests/run.gd
+2584 passed, 0 failed
+(no SCRIPT ERROR, Failed to load script or Parse Error)

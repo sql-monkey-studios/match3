@@ -43,8 +43,10 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     # A push can wait while itch.io is busy (#527), so publishing runs one at a
-    # time, in order: an older build must not land on top of a newer one.
-    # Pull request runs publish nothing and get a group of their own.
+    # time, in the order the jobs started waiting, which keeps an older build from
+    # landing on top of a newer one. Pull request runs publish nothing and get a
+    # group of their own. The time limit stops a hung job holding the queue.
+    timeout-minutes: 30
     concurrency:
       group: itch-web-${{ github.event_name == 'push' && 'push' || github.run_id }}
       queue: max
@@ -87,6 +89,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.build != 'false' }}
     runs-on: ubuntu-latest
     # One publisher per itch.io channel at a time, as in export-and-deploy.
+    timeout-minutes: 30
     concurrency:
       group: itch-${{ matrix.channel }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
       queue: max
