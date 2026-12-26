@@ -146,7 +146,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	var expect: Dictionary = sc.get("expect", {})
 	for key in expect.keys():
 		var limit: int = int(expect[key])
-		var stat: String = key.trim_suffix("_min").trim_suffix("_max")
+		var stat: String = key.left(-4)   # only the last _min / _max: stone_fall_max is a stat
 		var got: int = int(stats.get(stat, 0))
 		if key.ends_with("_min") and got < limit:
 			fails.append("%s: got %d, want at least %d" % [stat, got, limit])
@@ -902,7 +902,7 @@ func _run_stone_slams() -> Array[String]:
 	var log: PackedStringArray = []
 
 	# Storm: 20 swaps, each on a board topped up to 40 stones around the best swap.
-	var main: Node = await _slam_round({}, Scenarios.board_data({}))
+	var main: Node = await _slam_round({}, Scenarios.board_data({"cells": PLAY_ON_MATCH}))
 	var board: Board = main.board
 	var most: int = 0
 	for i in range(20):

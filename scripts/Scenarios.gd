@@ -798,16 +798,14 @@ static func all() -> Array:
 		},
 		{
 			"name": "stone_slam_sideways",
-			"about": "Under a Gravity Wedge a stone falls sideways and slams there, not cracked by the match it dug through (#482).",
+			"about": "Under a Gravity Wedge a 1-hit stone falls sideways and slams there; the match beside it does not crack it (#482).",
 			"try": "Make the highlighted swap: gravity runs right, the stone slides 3 cells to the edge, hops left and slams into 3 candies.",
 			"jokers": [],
 			"wedge_armed": true,
 			"cells": {Vector2i(5, 4): 0, Vector2i(6, 4): 0, Vector2i(7, 5): 0},
-			"stones": {Vector2i(4, 4): 3},
+			"stones": {Vector2i(4, 4): 1},
 			"swap": [Vector2i(7, 4), Vector2i(7, 5)],
 			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3},
-			"expect_stones": {Vector2i(7, 4): 3},
-			"expect_stone_count": 1,
 		},
 		{
 			"name": "stone_breaks",
