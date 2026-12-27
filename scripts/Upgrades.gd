@@ -285,7 +285,7 @@ static func _build_catalog() -> Array:
 			"requires_any_upgrade": STONE_GATE_UPGRADES,
 			"max_copies": BEDROCK_MAX_COPIES,
 			"base_cost": STONE_BOOST_COST,
-			"description": "Each round starts with 1 stone per copy, high up on the board. It takes 2 hits to break.",
+			"description": "Each round starts with 1 stone per copy, high up on the board. It takes 2 hits to break, 3 with Dense Ore.",
 		},
 		{
 			"id": UPGRADE_HARVEST,
