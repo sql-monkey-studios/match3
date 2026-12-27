@@ -1787,7 +1787,7 @@ func buffer_chance() -> float:
 
 # Geode (#120): each owned copy adds GEODE_CHANCE_PER_COPY to the chance that a
 # broken stone leaves something in its cell, capped at GEODE_CHANCE_CAP. A drop
-# is a glass candy with chance GEODE_GLASS_SHARE, otherwise a common seed.
+# is a glass candy with chance GEODE_GLASS_SHARE, otherwise a seed.
 const GEODE_CHANCE_PER_COPY: float = 0.30   # @balance: placeholder, tune after playtest
 const GEODE_CHANCE_CAP: float = 0.90        # @balance: placeholder
 const GEODE_GLASS_SHARE: float = 0.50       # @balance: placeholder
@@ -2154,7 +2154,7 @@ func portfolio_sell_total() -> int:
 	return total
 
 
-# Sell the joker at the given slot index. Refunds its sell_price to gold
+# Sell the joker at the given slot index. Refunds get_joker_sell_price to gold
 # and clears the slot. Returns the gold refunded, or 0 on failure.
 # Selling is legal mid-round — caller (Main) just needs to refresh the HUD.
 func sell_joker_at(index: int) -> int:

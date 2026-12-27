@@ -141,7 +141,6 @@ offset_bottom = 392.0
 mouse_filter = 0
 bbcode_enabled = true
 hint_underlined = false
-theme_override_font_sizes/font_size = 18
 text = "(none yet)"
 
 ; --- Right panel: Gold, Items, Jokers, Score Burst ---
@@ -186,7 +185,6 @@ offset_bottom = 372.0
 mouse_filter = 0
 bbcode_enabled = true
 hint_underlined = false
-theme_override_font_sizes/font_size = 18
 text = "Items:
 (none yet)"
 
@@ -227,134 +225,6 @@ autowrap_mode = 2
 text = "—"
 
 [node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot1"]
-theme_type_variation = &"HudTitle"
-offset_left = 2.0
-offset_top = 70.0
-offset_right = 58.0
-offset_bottom = 104.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = ""
-
-[node name="Slot2" type="Panel" parent="UI/JokerSlots"]
-offset_left = 64.0
-offset_top = 0.0
-offset_right = 124.0
-offset_bottom = 110.0
-
-[node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot2"]
-theme_type_variation = &"GlassLabel"
-offset_left = 2.0
-offset_top = 4.0
-offset_right = 58.0
-offset_bottom = 68.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 11
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = "—"
-
-[node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot2"]
-theme_type_variation = &"HudTitle"
-offset_left = 2.0
-offset_top = 70.0
-offset_right = 58.0
-offset_bottom = 104.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = ""
-
-[node name="Slot3" type="Panel" parent="UI/JokerSlots"]
-offset_left = 128.0
-offset_top = 0.0
-offset_right = 188.0
-offset_bottom = 110.0
-
-[node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot3"]
-theme_type_variation = &"GlassLabel"
-offset_left = 2.0
-offset_top = 4.0
-offset_right = 58.0
-offset_bottom = 68.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 11
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = "—"
-
-[node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot3"]
-theme_type_variation = &"HudTitle"
-offset_left = 2.0
-offset_top = 70.0
-offset_right = 58.0
-offset_bottom = 104.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = ""
-
-[node name="Slot4" type="Panel" parent="UI/JokerSlots"]
-offset_left = 192.0
-offset_top = 0.0
-offset_right = 252.0
-offset_bottom = 110.0
-
-[node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot4"]
-theme_type_variation = &"GlassLabel"
-offset_left = 2.0
-offset_top = 4.0
-offset_right = 58.0
-offset_bottom = 68.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 11
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = "—"
-
-[node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot4"]
-theme_type_variation = &"HudTitle"
-offset_left = 2.0
-offset_top = 70.0
-offset_right = 58.0
-offset_bottom = 104.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = ""
-
-[node name="Slot5" type="Panel" parent="UI/JokerSlots"]
-offset_left = 256.0
-offset_top = 0.0
-offset_right = 316.0
-offset_bottom = 110.0
-
-[node name="NameLabel" type="Label" parent="UI/JokerSlots/Slot5"]
-theme_type_variation = &"GlassLabel"
-offset_left = 2.0
-offset_top = 4.0
-offset_right = 58.0
-offset_bottom = 68.0
-mouse_filter = 2
-theme_override_font_sizes/font_size = 11
-horizontal_alignment = 1
-vertical_alignment = 1
-autowrap_mode = 2
-text = "—"
-
-[node name="CategoryLabel" type="Label" parent="UI/JokerSlots/Slot5"]
 theme_type_variation = &"HudTitle"
 offset_left = 2.0
 offset_top = 70.0
@@ -475,7 +345,6 @@ offset_right = 308.0
 offset_bottom = 116.0
 mouse_filter = 2
 bbcode_enabled = true
-theme_override_font_sizes/font_size = 13
 text = ""
 
 [node name="SellButton" type="Button" parent="UI/JokerTooltip"]
@@ -516,7 +385,6 @@ offset_right = 270.0
 offset_bottom = 114.0
 mouse_filter = 2
 bbcode_enabled = true
-theme_override_font_sizes/font_size = 12
 text = ""
 
 ; --- Boss banner (shown at boss round start, dismissed on first swap) ---

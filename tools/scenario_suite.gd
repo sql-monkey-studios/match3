@@ -2297,8 +2297,6 @@ func _consumable_button(main: Node, id: String) -> Button:
 	return main.item_button(id)
 
 
-# Every joker (and its Negative variant), item and voucher whose text does not fit
-# its card, shown one by one in card `slot` of an open shop.
 # --- covered_hover (#431, #434) --------------------------------------------------
 # The mouse rests on an upgrade card, then on a joker. Each lights up, stops while a
 # pop-up is open over the shop, and lights up again once it closes. The same for a super
@@ -2788,6 +2786,8 @@ func _mouse(event: InputEventMouse, at: Vector2) -> void:
 	tree.root.push_input(event, true)
 
 
+# Every joker (and its Negative variant), item and voucher whose text does not fit
+# its card, shown one by one in card `slot` of an open shop.
 func _card_text_overflow(shop: Node, slot: int) -> Array:
 	var card: Dictionary = shop.cards[slot]
 	var pool: Array = []
@@ -2848,12 +2848,6 @@ func _report(name: String, about: String, fails: Array[String]) -> void:
 	for f in problems:
 		print("      - " + f)
 
-
-# --- call_hooks (#349) ---------------------------------------------------------
-# The six one-line FeedbackOverlay.call_event hooks in Main and Shop fire at the
-# right moments. A recording CallLink (tests/fake_call_link.gd) is injected into
-# the autoload and marked joined; nothing is sent. The overlay gets a fresh real
-# CallLink back afterwards.
 
 func _kinds(link) -> Array:
 	var out: Array = []
@@ -3320,6 +3314,12 @@ func _run_wider_selection_shop() -> Array[String]:
 	await _close_shop(shop)
 	return fails
 
+
+# --- call_hooks (#349) ---------------------------------------------------------
+# The six one-line FeedbackOverlay.call_event hooks in Main and Shop fire at the
+# right moments. A recording CallLink (tests/fake_call_link.gd) is injected into
+# the autoload and marked joined; nothing is sent. The overlay gets a fresh real
+# CallLink back afterwards.
 
 func _run_call_hooks() -> Array[String]:
 	var fails: Array[String] = []

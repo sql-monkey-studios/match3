@@ -91,7 +91,6 @@ const TOKENS: Dictionary = {
 	"rarity_uncommon": [Color("1fb5d6"), Color("4fd0ee")],
 	"rarity_rare":     [Color("f2b500"), Color("ffcb3a")],
 	"rarity_legendary": [Color("9c1010"), Color("ff9c8c")],   # accent_red's pair
-	"negative":        [Color("a94fdc"), Color("c87df0")],
 	"upgrade_rim":     [Color("1c9a6c"), Color("4fd8a0")],
 }
 
@@ -365,9 +364,8 @@ static func fill_theme(theme: Theme, mood: String) -> void:
 		theme.set_color("font_disabled_color", kind, GEL_DISABLED.text)
 		theme.set_font("font", kind, bold)
 
-	for panel in [["GlassPanel", "Panel"], ["GlassPanelContainer", "PanelContainer"]]:
-		theme.set_type_variation(panel[0], panel[1])
-		theme.set_stylebox("panel", panel[0], glass_box(mood))
+	theme.set_type_variation("GlassPanelContainer", "PanelContainer")
+	theme.set_stylebox("panel", "GlassPanelContainer", glass_box(mood))
 	theme.set_type_variation("SheetPanelContainer", "PanelContainer")
 	theme.set_stylebox("panel", "SheetPanelContainer", sheet_box(mood))
 

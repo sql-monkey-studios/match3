@@ -137,7 +137,6 @@ func _fill_alt_card(card: Panel, alt_type: String, alt_color: int) -> void:
 	(card.get_node("TargetLabel") as Label).text = "Optional challenge"
 	(card.get_node("PicksLabel") as Label).text = "Missing it costs nothing"
 	(card.get_node("HintLabel") as Label).text = ""
-	(card.get_node("ChooseButton") as Button).visible = false  # replaced by the three tier buttons
 	# Hover on the card names all three tier targets; each button names its own (#394).
 	var targets: Array = []
 	for tier_info in RunData.CHALLENGE_TIERS:
@@ -150,8 +149,8 @@ func _on_score_chosen() -> void:
 	_commit_choice("", 0, -1)
 
 
-# One button per tier under the card, in place of the single Choose button and of
-# the tier buttons of an offer that was rerolled away.
+# One button per tier under the card, in place of the tier buttons of an offer that
+# was rerolled away.
 func _build_tier_buttons(card: Panel, type: String, color: int) -> void:
 	for old in card.get_children():
 		if old.has_meta("tier"):

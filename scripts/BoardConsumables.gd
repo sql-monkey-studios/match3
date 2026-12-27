@@ -313,8 +313,7 @@ func _barrel_roll_arc(t: float, tile: Node2D, center_pos: Vector2, r: float, a0:
 # Pick a color → every non-special tile of that color is destroyed and scored
 # as a single wave (cascade depth 0). Bombs and cotton candy on the targeted
 # color are skipped so the item can't be used as a backdoor bomb-defuse or
-# cotton-candy clearer. Super candies of that color ARE included since they
-# score normally and their effects can fire via the subsequent _resolve_cascade.
+# cotton-candy clearer. Wildcards stay, and so do super candies: they are wild too.
 func use_chromatic_bomb(color: int) -> void:
 	if RunData.count_consumable("chromatic_bomb") <= 0:
 		return

@@ -249,10 +249,6 @@ static func _autoplay(board: Node, sc: Dictionary) -> void:
 		_shoot(board)
 
 
-static func shop_ready(shop: Node) -> void:
-	screen_ready(shop, "shop")
-
-
 # Called at the end of a screen's _ready: with shot= set, screenshot it once it
 # has drawn and quit (its self-playtest; no autoplay needed). The round itself
 # needs a scenario with autoplay=1 instead.

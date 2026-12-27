@@ -147,7 +147,7 @@ func _ready() -> void:
 		current_offers = []
 		for i in range(offer_ids.size()):
 			var offer: Dictionary = _offer_from_id(str(offer_ids[i]))
-			# Re-apply persisted negative modifier so cost/sell_price/flags match
+			# Re-apply persisted negative modifier so cost and flags match
 			# what the player saw before the save.
 			var mod: Dictionary = offer_mods[i] if i < offer_mods.size() and offer_mods[i] is Dictionary else {}
 			if bool(mod.get("is_negative", false)):
@@ -188,7 +188,7 @@ func _ready() -> void:
 		current_voucher_offer = {}
 	_apply_voucher_layout()
 	_refresh_all()
-	PlaytestBoot.shop_ready(self)   # playtest shot=: screenshot and quit
+	PlaytestBoot.screen_ready(self, "shop")   # playtest shot=: screenshot and quit
 
 
 # Runs every frame so the joker tooltip hover + sticky logic stays responsive.
@@ -375,8 +375,8 @@ func _offer_from_id(id: String) -> Dictionary:
 
 # The discounts an item or joker offer gets from owned vouchers, in place. Shape Library
 # halves shape_multiplier / spawn_tilt items, then Bargain Hunter takes 25% off anything;
-# each rounds down. A Negative joker's 2x comes after this. Only `cost` changes: sell_price
-# is computed from the catalog at sell time, so selling pays the same with or without them.
+# each rounds down. A Negative joker's 2x comes after this. The sell price is worked out from
+# the catalog when a joker is sold, so selling pays the same with or without them.
 func _apply_voucher_discounts(offer: Dictionary) -> void:
 	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY) \
 			and offer.get("effect", "") in ["shape_multiplier", "spawn_tilt"]:
@@ -475,15 +475,14 @@ func _restore_printed_color(offer: Dictionary, saved) -> bool:
 	return true
 
 
-# Mutates an offer dict to apply the Negative modifier: marks the flag,
-# multiplies cost (and the catalog-derived sell_price so it scales when sold).
+# Mutates an offer dict to apply the Negative modifier: marks the flag and
+# multiplies the cost.
 func _apply_negative_modifier(offer: Dictionary) -> void:
 	if offer.get("is_negative", false):
 		return
 	offer["is_negative"] = true
 	var mult: float = RunData.NEGATIVE_COST_MULT
 	offer["cost"] = int(round(float(offer.get("cost", 0)) * mult))
-	offer["sell_price"] = int(round(float(offer.get("sell_price", 0)) * mult))
 
 
 # --- UI refresh -------------------------------------------------------------

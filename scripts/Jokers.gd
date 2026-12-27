@@ -9,7 +9,6 @@ class_name Jokers
 #   name        — display name.
 #   description — one-liner for tooltips / shop cards.
 #   cost        — gold price (independent of rarity).
-#   sell_price  — gold refunded when sold (50% rounded down).
 #   category    — "on_match" | "shape_4" | "shape_5" | "shape_intersection"
 #                 | "shape_square" | "passive"
 #   effect      — string dispatch key for Board/RunData hooks. Matches id.
@@ -220,13 +219,10 @@ static func _build_catalog() -> Array:
 
 	# --- Investment ---------------------------------------------------------
 	# Sell price is the live `stonks_value` floored at `RunData.STONKS_SELL_FLOOR`
-	# (= 5). The catalog `sell_price` field below is informational only — the
-	# real sell math lives in `RunData.get_joker_sell_price`.
-	var stonks: Dictionary = _make("stonks", "Stonks",
+	# (= 5), see `RunData.get_joker_sell_price`.
+	list.append(_make("stonks", "Stonks",
 			"Gains +1" + CoinGlyph.CHAR + " sell value after every match group. Carries over between rounds. Starts at 5" + CoinGlyph.CHAR + " sell value.",
-			50, "on_match", "common")
-	stonks.sell_price = 5
-	list.append(stonks)
+			50, "on_match", "common"))
 
 	# --- Austin's content pack: jokers ---
 	list.append(_make("risk_taker",     "Risk Taker",
@@ -350,7 +346,6 @@ static func _make(id: String, name: String, description: String, cost: int, cate
 		"name": name,
 		"description": description,
 		"cost": cost,
-		"sell_price": cost / 2,
 		"category": category,
 		"effect": id,
 		"rarity": rarity,
@@ -371,16 +366,6 @@ static func by_id(id: String) -> Dictionary:
 	# Ensures cache is built; the lookup below reads from _cached_by_id.
 	catalog()
 	return _cached_by_id.get(id, {})
-
-
-# Returns all jokers in a given category. The returned Array is fresh, but
-# the dicts inside are shared cache references — read-only.
-static func all_in_category(category: String) -> Array:
-	var out: Array = []
-	for j in catalog():
-		if j.get("category", "") == category:
-			out.append(j)
-	return out
 
 
 # Categories that represent match-shape powerups (spawn super candies).

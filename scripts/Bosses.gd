@@ -6,7 +6,6 @@ class_name Bosses
 #   id              — unique string key used in RunData.current_boss_id
 #   name            — display name shown in the boss banner
 #   description     — one-liner describing the penalty
-#   modifier_type   — dispatch key for Main._apply_boss_modifier()
 
 # Boss ID constants — used as discriminators in RunData.current_boss_id and
 # checked across Main / BombDefuseZone / DebugMenu. Reference these instead
@@ -46,61 +45,51 @@ static func _build_catalog() -> Array:
 		"id": BOSS_GOLD_DRAIN,
 		"name": "Gold Drain",
 		"description": "Every swap costs 5" + CoinGlyph.CHAR + " (50" + CoinGlyph.CHAR + " max per round). Swaps are free if you have no gold.",
-		"modifier_type": BOSS_GOLD_DRAIN,
 	})
 	list.append({
 		"id": BOSS_TIGHT_DEADLINE,
 		"name": "Tight Deadline",
 		"description": "Reduced swap budget this round: max(8, 13 - ante). 12 at ante 1, dropping by 1 per ante to a floor of 8.",
-		"modifier_type": BOSS_TIGHT_DEADLINE,
 	})
 	list.append({
 		"id": BOSS_BLACKOUT,
 		"name": "Blackout",
 		"description": "One candy color cannot be matched. Its tiles clear in the green zone at the bottom (2 rows in antes 1-4, then 1 row).",
-		"modifier_type": BOSS_BLACKOUT,
 	})
 	list.append({
 		"id": BOSS_BOMB_TILES,
 		"name": "Minefield",
 		"description": "Bombs drop onto the board every few swaps. Let them reach the bottom to defuse them — or lose swaps when they detonate.",
-		"modifier_type": BOSS_BOMB_TILES,
 	})
 	list.append({
 		"id": BOSS_SPREADING_CC,
 		"name": "Spreading Cotton Candy",
 		"description": "Win condition is forced to Cotton Candy. Every 3 swap-initiated match groups, a random tile turns into cotton candy — and your target grows with it. (Cascading follow-ups don't count.)",
-		"modifier_type": BOSS_SPREADING_CC,
 	})
 	list.append({
 		"id": BOSS_SPREADING_CC_ENDLESS,
 		"name": "Spreading Cotton Candy+",
 		"description": "Endless only. Win condition forced to Cotton Candy. Every 3 match groups — INCLUDING cascades — a random tile turns into cotton candy and the target grows with it.",
-		"modifier_type": BOSS_SPREADING_CC_ENDLESS,
 	})
 	list.append({
 		"id": BOSS_GRAVITY_SHIFT,
 		"name": "Gravity Shift",
 		"description": "Gravity randomly falls in one of four cardinal directions each swap. No two swaps are alike.",
-		"modifier_type": BOSS_GRAVITY_SHIFT,
 	})
 	list.append({
 		"id": BOSS_MULTI_DEBUFF,
 		"name": "Multi-Debuff",
 		"description": "Endless only. Three modifiers stacked: 8 swaps to start, one color blacked out, and 5" + CoinGlyph.CHAR + " drained per swap.",
-		"modifier_type": BOSS_MULTI_DEBUFF,
 	})
 	list.append({
 		"id": BOSS_JELLY,
 		"name": "Layered Jelly",
 		"description": "Win condition is forced to Jelly. Jelly cells start with 2 layers each (3 from ante 2 on) — every match on a jelly cell peels one layer.",
-		"modifier_type": BOSS_JELLY,
 	})
 	list.append({
 		"id": BOSS_WAVE,
 		"name": "Drought",
 		"description": "New tiles stop falling. Earn a refill every few tiles cleared — starting threshold scales with ante (4 / 5 / 6 at antes 1 / 2 / 3+), climbs by 2 per refill. Tiles bank across swaps.",
-		"modifier_type": BOSS_WAVE,
 	})
 	return list
 
