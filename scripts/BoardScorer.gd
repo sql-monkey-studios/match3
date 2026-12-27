@@ -35,8 +35,9 @@ static func shape_multiplier(tile_type: int) -> float:
 # y in [2,5]) get +25% per copy, applied multiplicatively to the tile's base
 # chip value. Returns the multiplier factor (1.0 if no copies or out of range).
 # Inner 4×4 = columns 2-5, rows 2-5 (0-indexed).
-static func sweet_spot_mult(cell: Vector2i) -> float:
-	var copies: int = RunData.count_permanent("sweet_spot")
+static func sweet_spot_mult(cell: Vector2i, copies: int = -1) -> float:
+	if copies < 0:   # not handed in by a caller that counted them once
+		copies = RunData.count_permanent("sweet_spot")
 	if copies == 0:
 		return 1.0
 	if cell.x >= 2 and cell.x <= 5 and cell.y >= 2 and cell.y <= 5:

@@ -719,7 +719,8 @@ static func _is_frozen_slot(tile) -> bool:
 	return tile != null and (tile as Tile).is_frozen()
 
 
-# A bomb, cotton candy or stone: items and seeded matches leave these alone.
+# A bomb, cotton candy or stone: Detonator, Chromatic Bomb, Sugar Crusher, Tile Freeze
+# and seeded matches leave these alone.
 static func _is_obstacle(t: Tile) -> bool:
 	return t.is_bomb or t.is_cotton_candy or t.is_stone
 
@@ -2204,7 +2205,7 @@ static func _new_wave(cascade_depth: int = 0, virtual_depth: int = 0) -> Diction
 		"skip_gravity": false,
 		"gravity_flipped": false,          # set by Gravity Flip super (P3)
 		"transmutes": [],                  # queued [{from_type, to_type}] transmutations
-		"score_mirror_mult": 1.0,          # x1.25 per Score Mirror activation this wave
+		"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 	}
 
 
@@ -4039,8 +4040,7 @@ func _jelly_farmer_lay(wave: Dictionary) -> void:
 # Consumable cascades (Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator,
 # Sugar Crusher) pop through BoardConsumables._destroy and don't route through the main
 # cascade resolver, so they used to skip the jelly-damage + overlay-refresh
-# step. This helper centralises both — call right after _pop_matches at any
-# consumable destroy site so cleared cells peel a jelly layer like normal matches do.
+# step. This helper centralises both; `BoardConsumables._destroy` calls it right after the pop.
 # `direction` is the way the caller's gravity pass will fall (digging under a stone, #482);
 # `wave` is what the item scored through, if it has one (Dense Ore and Harvest pay through it too).
 func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = [], direction: String = "down", wave: Dictionary = {}) -> void:
@@ -4116,7 +4116,7 @@ func _is_bare_candy(t: Tile) -> bool:
 	return _is_plain(t) and not (t.is_glass or _is_blackout_tile(t))
 
 
-# A plain candy, free to be turned into a super (a hatch, an Early joker).
+# A bare candy (_is_bare_candy), free to be turned into a super (a hatch, an Early joker).
 func _can_become_super(t: Tile) -> bool:
 	return _is_bare_candy(t)
 
@@ -4272,7 +4272,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# Looked up once for the wave, not for every candy.
 	var base_points: int = BoardScorer.tile_base_points()
 	var worn_copies: int = RunData.count_joker_copies("worn_path")
-	var sweet_spot: bool = RunData.count_permanent("sweet_spot") > 0
+	var sweet_copies: int = RunData.count_permanent("sweet_spot")
 	var shape_mults: Dictionary = {}   # scoring color -> its boost, filled as colors turn up
 	for c in score_cells:
 		var tile = grid[c.x][c.y]
@@ -4283,7 +4283,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 			shape_mults[scoring_color] = BoardScorer.shape_multiplier(scoring_color)
 		base_total += trace.candy(base_points, _score_worn_cell(c, worn_copies), {
 			"Candy boosts": shape_mults[scoring_color],
-			"Sweet Spot": BoardScorer.sweet_spot_mult(c) if sweet_spot else 1.0,   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
+			"Sweet Spot": BoardScorer.sweet_spot_mult(c, sweet_copies),   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
 			"Glass": BoardScorer.glass_mult(tile),
 			"Devotion": BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color),
 		})
@@ -4387,8 +4387,8 @@ func _tween_pop(tween: Tween, tile: Node2D) -> void:
 		return
 	shrink.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	var t: Tile = tile as Tile
-	var plain: bool = not (t.is_wildcard or t.is_stone or t.is_bomb or t.is_cotton_candy)
-	_fx.pop(tile.position, Tile.COLORS[t.type] if plain else Color.WHITE, t.is_super)
+	var colored: bool = not (t.is_wildcard or _is_obstacle(t))
+	_fx.pop(tile.position, Tile.COLORS[t.type] if colored else Color.WHITE, t.is_super)
 
 
 # "+120" over the cells that scored (#369).
@@ -4522,7 +4522,7 @@ func _stonemason_roll(tile: Tile) -> bool:
 	return true
 
 
-# Paint (#136): cells Paint may repaint to `color`: plain candies only (not super, wildcard,
+# Paint (#136): cells Paint may repaint to `color`: bare candies only (not super, wildcard,
 # bomb, cotton candy, stone or glass), not already that color, never Blackout candy. Nothing
 # at all when `color` is the Blackout color (Paint never paints into it).
 func _paint_eligible_cells(color: int) -> Array:
