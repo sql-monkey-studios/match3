@@ -112,6 +112,7 @@ func run() -> int:
 		_test_stonemason,
 		_test_growth_upgrades,
 		_test_jelly_starter,
+		_test_super_starter,
 		_test_seed_boosters,
 		_test_harvest,
 		_test_glass_build,
@@ -6940,7 +6941,7 @@ func _test_growth_upgrades() -> void:
 	for i in range(60):
 		for id in Upgrades.roll_row():
 			seen[id] = true
-	_check(seen.size() == 7, "430: the first shop's row draws from seven upgrades", str(seen.keys()))
+	_check(seen.size() == 8, "430: the first shop's row draws from eight upgrades", str(seen.keys()))
 	# No copies: nothing happens and no random number is drawn.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()
@@ -7113,6 +7114,166 @@ func _test_jelly_starter() -> void:
 	b.free()
 	RunData.win_state = {}
 	RunData.upgrade_counts = {}
+
+
+# Super Starter (#485): each round starts with a super candy per copy, or a wildcard while no
+# super joker is owned.
+func _test_super_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.polished_joker_id = ""
+	var u: Dictionary = Upgrades.by_id("super_starter")
+	_check(u.get("name", "") == "Super Starter" and Upgrades.offerable("super_starter") and Upgrades.cost_of("super_starter", 0) == 30 and Upgrades.cost_of("super_starter", 1) == 45,
+		"super starter: on offer with nothing owned, 30 then 45")
+	var lines: Array = [0, 1, 4].map(func(n: int) -> String: return Upgrades.status_line("super_starter", n))
+	_check(lines == ["Owned: 0 · next: 1 super at round start", "Owned: 1 · 1 super at round start (next: 2 supers)", "Owned: 4 · 4 supers at round start (max)"], "super starter: status lines", str(lines))
+	var gold: int = RunData.gold
+	RunData.gold = 1000
+	RunData.upgrade_counts = {"super_starter": 3}
+	_check(RunData.buy_upgrade("super_starter") and not RunData.buy_upgrade("super_starter") and RunData.upgrade_count("super_starter") == 4 and not Upgrades.offerable("super_starter"),
+		"super starter: stops at 4 copies and leaves the row")
+	RunData.gold = gold
+
+	# The Early jokers draw the same random numbers as before the starter shared their code.
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["early_four", "early_five"]
+	var e: Board = _base_board()
+	seed(485)
+	e.place_starting_supers(["early_four", "early_five"])
+	var after: int = randi()
+	_check(_wild_cells(e) == [[Vector2i(2, 2), "5+", []], [Vector2i(6, 2), "4", []]] and after == 2836261664, "super starter: the Early jokers' supers land where they did", "%s, %d" % [_wild_cells(e), after])
+	_free_board_tiles(e)
+	e.free()
+
+	# No copy: nothing placed, no random number drawn.
+	RunData.joker_slots = ["row_clearer"]
+	var z: Board = _base_board()
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	z.super_starter_round_start()
+	_check(randi() == next and _wild_cells(z).is_empty(), "super starter: no copy, nothing placed and no random draw")
+	_free_board_tiles(z)
+	z.free()
+
+	# Jokers owned, and what each placed candy must be: [shape, effects], "" for a wildcard.
+	var cases: Array = [
+		["no joker", [], [["", []]]],
+		["one shape", ["row_clearer"], [["4", ["row_clearer"]]]],
+		["two shapes", ["row_clearer", "area_bomb"], [["4", ["row_clearer"]], ["intersection", ["area_bomb"]]]],
+		["a Mirror", ["mirror", "row_clearer"], [["4", ["row_clearer", "row_clearer"]]]],
+	]
+	RunData.blackout_color = 2
+	for c in cases:
+		RunData.joker_slots = c[1]
+		var seen: Dictionary = {}
+		var bad: Array = []
+		for copies in [1, 2, 3, 4]:
+			for run in range(10):
+				seed(4850 + 10 * copies + run)
+				RunData.upgrade_counts = {"super_starter": copies}
+				RunData.round_stats = {}
+				RunData.round_stats["cur"] = RunData.stats_new()
+				# A match-free board with something of every kind no super may go on, and
+				# Blackout candies (color 2) among the rest.
+				var b: Board = _base_board()
+				for y in range(Board.GRID_HEIGHT):
+					(b.grid[0][y] as Tile).set_cotton_candy(true)
+					(b.grid[1][y] as Tile).set_stone(true, 2)
+					(b.grid[2][y] as Tile).set_bomb(true, 5)
+					(b.grid[3][y] as Tile).set_glass(true)
+				(b.grid[4][4] as Tile).mark_super("5+", [])
+				b.super_starter_round_start()
+				var placed: Array = _wild_cells(b).filter(func(w: Array) -> bool: return w[0] != Vector2i(4, 4))
+				if placed.size() != copies:
+					bad.append("%d copies placed %s" % [copies, placed])
+				for w in placed:
+					var cell: Vector2i = w[0]
+					var kind: Array = [w[1], w[2]]
+					seen[str(kind)] = true
+					if cell.x < 4 or (b.grid[cell.x][cell.y] as Tile).type == 2:
+						bad.append("on a taken cell %s" % cell)
+					if not c[2].has(kind):
+						bad.append("placed %s" % str(kind))
+				var want_supers: int = 0 if (c[1] as Array).is_empty() else copies
+				var cur: Dictionary = RunData.round_stats["cur"]
+				if int(cur.get("starter_supers", 0)) != want_supers or int(cur.get("starter_wildcards", 0)) != copies - want_supers:
+					bad.append("stats %s / %s" % [cur.get("starter_supers"), cur.get("starter_wildcards")])
+				if not BoardMatcher.find_all_matches(b.grid).is_empty():
+					bad.append("a finished match")
+				_free_board_tiles(b)
+				b.free()
+		_check(bad.is_empty() and seen.size() == (c[2] as Array).size(), "super starter: %s, 1 to 4 copies" % c[0], "%s %s" % [bad.slice(0, 4), seen.keys()])
+	RunData.blackout_color = -1
+
+	# Next to five Early supers, on random match-free boards.
+	for jokers in [["row_clearer"], []]:
+		RunData.joker_slots = jokers
+		RunData.upgrade_counts = {"super_starter": 4}
+		var bad: Array = []
+		for run in range(40):
+			seed(4900 + run)
+			var p: Board = _base_board()
+			for col in p.grid:
+				for t in col:
+					(t as Tile).set_type(randi() % 6)
+			p._break_ready_matches()
+			p.place_starting_supers(["early_four", "early_four", "early_five", "early_cross", "early_square"])
+			p.super_starter_round_start()
+			if _wild_cells(p).size() != 9 or not BoardMatcher.find_all_matches(p.grid).is_empty():
+				bad.append("run %d: %d wild, %d matched" % [run, _wild_cells(p).size(), BoardMatcher.find_all_matches(p.grid).size()])
+			_free_board_tiles(p)
+			p.free()
+		_check(bad.is_empty(), "super starter: no finished match next to five Early supers, jokers %s" % [jokers], str(bad.slice(0, 4)))
+
+	# Pairs everywhere, so any wild candy finishes a match: it is still placed, and the match broken up.
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {"super_starter": 1}
+	var crowded: Board = _base_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(crowded.grid[x][y] as Tile).set_type(((x / 2) + y) % 2)
+	crowded.super_starter_round_start()
+	_check(_wild_cells(crowded).size() == 1 and BoardMatcher.find_all_matches(crowded.grid).is_empty(), "super starter: a crowded board gets its wildcard and no finished match")
+	_free_board_tiles(crowded)
+	crowded.free()
+
+	# Joker Polish places through the Early jokers' call, which the starter is no part of.
+	RunData.joker_slots = ["early_four"]
+	RunData.upgrade_counts = {"super_starter": 2}
+	var q: Board = _base_board()
+	RunData.polished_joker_id = "early_four"
+	q.place_starting_supers(["early_four"])
+	_check(_wild_cells(q).size() == 1, "super starter: a Polish used after round start places no extra super")
+	RunData.polished_joker_id = ""
+	_free_board_tiles(q)
+	q.free()
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+
+
+# The match-free (x + 2y) % 6 board, on Tiles of its own.
+func _base_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type((x + 2 * y) % 6)
+			b.grid[x][y] = t
+	return b
+
+
+# [cell, super shape ("" for a plain wildcard), effects] of every wild candy, column by column.
+func _wild_cells(b: Board) -> Array:
+	var out: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = b.grid[x][y]
+			if t.is_wildcard:
+				out.append([Vector2i(x, y), t.shape_type if t.is_super else "", t.effects if t.is_super else []])
+	return out
 
 
 # Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.

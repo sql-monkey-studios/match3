@@ -28,8 +28,8 @@ class_name Scenarios
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
-#                (#482), spawn_seed_tiles() (#483), place_starting_supers() (#157) and glassworks_round_start() (#484) on the
-#                laid-out board
+#                (#482), spawn_seed_tiles() (#483), place_starting_supers() (#157), super_starter_round_start() (#485)
+#                and glassworks_round_start() (#484) on the laid-out board
 #   garden       optional RunData.garden rows, the seeds Perennials puts back (#483)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
@@ -807,6 +807,34 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "super_starter_wildcard",
+			"about": "Super Starter with no super joker: the round starts with a wildcard candy, which is no super and leaves Echo unused (#485).",
+			"try": "The wildcard candy is in the top row. Make the highlighted swap: moved down, it completes a row of 3.",
+			"jokers": [],
+			"items": ["echo"],
+			"upgrades": {Upgrades.UPGRADE_SUPER_STARTER: 1},
+			"round_start": true,   # with this seed the wildcard lands at (3, 0)
+			"cells": {Vector2i(1, 1): 3, Vector2i(2, 1): 3},
+			"swap": [Vector2i(3, 0), Vector2i(3, 1)],
+			"expect": {"starter_wildcards_min": 1, "starter_wildcards_max": 1, "starter_supers_max": 0, "supers_max": 0, "big_pop_min": 3},
+			"expect_wildcard_count": 0,
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "super_starter_super",
+			"about": "Super Starter with Row Clearer: the round starts with a working super candy, and Echo doubles it (#485).",
+			"try": "The super candy is near the bottom left. Make the highlighted swap: moved down, it matches and clears the bottom row.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"upgrades": {Upgrades.UPGRADE_SUPER_STARTER: 1},
+			"round_start": true,   # with this seed the super lands at (0, 6)
+			"cells": {Vector2i(1, 7): 4, Vector2i(2, 7): 4},
+			"swap": [Vector2i(0, 6), Vector2i(0, 7)],
+			"expect": {"starter_supers_min": 1, "starter_supers_max": 1, "starter_wildcards_max": 0, "supers_min": 1, "big_pop_min": 8},
+			"expect_super_count": 0,
+			"expect_run": {"echo_used": true},
 		},
 		{
 			"name": "super_converter",
@@ -1633,6 +1661,7 @@ static func apply_round_start(sc: Dictionary, board: Node) -> void:
 		board.bedrock_round_start()
 		board.spawn_seed_tiles()
 		board.place_starting_supers(RunData.active_jokers())
+		board.super_starter_round_start()
 		board.glassworks_round_start()
 
 

@@ -4200,34 +4200,67 @@ func place_starting_supers(joker_ids: Array) -> void:
 			RunData.stat_add("starting_supers")
 
 
-# Turn a random plain candy into a super carrying the jokers owned for `shape`. A super
-# matches any color, so it goes where it finishes no match: nothing would pop it there.
+# Super Starter (#485), at a fresh round's start after the Early jokers: per copy, a super of
+# a random match shape the player owns a joker for, or a wildcard while there is none.
+func super_starter_round_start() -> void:
+	var copies: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_SUPER_STARTER), Upgrades.SUPER_STARTER_MAX_COPIES)
+	if copies <= 0:
+		return
+	var shapes: Array = STARTING_SUPERS.values().filter(func(shape: String) -> bool:
+		return not RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).is_empty())
+	for _i in range(copies):
+		if not shapes.is_empty():
+			if _place_starting_super(shapes[randi() % shapes.size()]):
+				RunData.stat_add("starter_supers")
+			continue
+		var spot: Vector2i = _quiet_candy_cell()
+		if spot.x < 0:
+			return
+		(grid[spot.x][spot.y] as Tile).set_wildcard(true)
+		_settle_starting_candy(spot)
+		RunData.stat_add("starter_wildcards")
+
+
+# Turn a random plain candy into a super carrying the jokers owned for `shape`.
 func _place_starting_super(shape: String) -> bool:
+	var spot: Vector2i = _quiet_candy_cell()
+	if spot.x < 0:
+		return false
+	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
+			func(j: Dictionary) -> String: return j.id)
+	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+	_settle_starting_candy(spot)
+	return true
+
+
+# A random plain candy for a super or a wildcard to start the round on, or (-1, -1) when
+# there is none. It matches any color, so it goes where it finishes no match (nothing would
+# pop it there) as long as such a cell exists.
+func _quiet_candy_cell() -> Vector2i:
 	var cells: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
 				cells.append(Vector2i(x, y))
 	if cells.is_empty():
-		return false
+		return Vector2i(-1, -1)
 	_clear_idle_hint()   # Joker Polish can do this on a still board
 	cells.shuffle()
-	var spot: Vector2i = cells[0]
 	for c in cells:
 		var t: Tile = grid[c.x][c.y]
 		t.is_wildcard = true   # only to ask the matcher
 		var quiet: bool = BoardMatcher.find_all_matches(grid).is_empty()
 		t.is_wildcard = false
 		if quiet:
-			spot = c
-			break
-	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
-			func(j: Dictionary) -> String: return j.id)
-	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+			return c
+	return cells[0]
+
+
+# What follows marking the cell _quiet_candy_cell gave.
+func _settle_starting_candy(spot: Vector2i) -> void:
 	_break_ready_matches()   # only when no cell was quiet: re-rolls the candies it lined up
 	if _fx != null:   # a board outside the tree (tests) has no effects layer
 		_fx.sparkle(_grid_to_pos(spot.x, spot.y))
-	return true
 
 
 # Hatched super (#111): promote a random plain candy to a super carrying the

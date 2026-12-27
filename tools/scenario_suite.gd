@@ -3598,7 +3598,7 @@ func _run_seed_garden() -> Array[String]:
 
 func _run_starter_shop() -> Array[String]:
 	var fails: Array[String] = []
-	var ids: Array = [Upgrades.UPGRADE_JELLY_STARTER]
+	var ids: Array = [Upgrades.UPGRADE_JELLY_STARTER, Upgrades.UPGRADE_SUPER_STARTER]
 	seed(SEED)
 	Scenarios.apply_setup({"round": 1})
 	RunData.gold = 500

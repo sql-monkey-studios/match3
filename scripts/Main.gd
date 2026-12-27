@@ -254,6 +254,7 @@ func _ready() -> void:
 		board.spawn_seed_tiles()
 		# Early jokers (#157), last: the spawns above may shuffle the board.
 		board.place_starting_supers(RunData.active_jokers())
+		board.super_starter_round_start()   # the Super Starter upgrade (#485)
 		board.glassworks_round_start()   # after the supers, which could replace its glass (#484)
 		if RunData.is_boss_round():
 			_show_boss_banner()

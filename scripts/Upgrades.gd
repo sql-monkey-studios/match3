@@ -47,6 +47,7 @@ const UPGRADE_SHATTERSTORM: String = "shatterstorm"
 const UPGRADE_GLASSWORKS: String = "glassworks"
 # Starters for jelly, color and super candies (#485), always on offer. Names are placeholders.
 const UPGRADE_JELLY_STARTER: String = "jelly_starter"
+const UPGRADE_SUPER_STARTER: String = "super_starter"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -57,6 +58,7 @@ const KIND_FLAT_CHANCE: String = "flat_chance"  # own odds, match length ignored
 const KIND_STONE: String = "stone"          # stone build, status line by id (#482)
 const KIND_SEED: String = "seed"            # seed build, status line by id (#483)
 const KIND_GLASS: String = "glass"          # glass build, status line by id (#484)
+const KIND_STARTER: String = "starter"      # Super Starter, status line by id (#485)
 
 const BASE_COST: int = 30
 # #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
@@ -120,6 +122,8 @@ const GLASSWORKS_MAX_COPIES: int = 4     # 12 glass, a fifth of the board
 # Jelly Starter (#485): base points per peeled layer, whatever the copies.
 const JELLY_STARTER_PAY: int = 10        # @balance
 const JELLY_STARTER_BOSS_PAY: int = 4    # @balance: the Jelly boss's own layers
+# Super Starter (#485): wild candies too close together leave no quiet place for the next one.
+const SUPER_STARTER_MAX_COPIES: int = 4
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
@@ -265,6 +269,13 @@ static func _build_catalog() -> Array:
 			"kind": KIND_FLAT_CHANCE,
 			"per": "match",
 			"description": "Each match has a chance to lay jelly under its candies, up to 3 layers. Peeling a layer scores %d points (%d for the Jelly boss's own)." % [JELLY_STARTER_PAY, JELLY_STARTER_BOSS_PAY],
+		},
+		{
+			"id": UPGRADE_SUPER_STARTER,
+			"name": "Super Starter",
+			"kind": KIND_STARTER,
+			"max_copies": SUPER_STARTER_MAX_COPIES,
+			"description": "Each round starts with 1 super candy per copy, firing your jokers for one random match shape. With no super joker it is a wildcard candy instead.",
 		},
 		{
 			"id": UPGRADE_PICKAXE,
@@ -674,6 +685,8 @@ static func status_line(id: String, owned: int) -> String:
 		return _build_status(id, owned, SEED_STATUS[id], _seed_value)
 	if u.get("kind", "") == KIND_GLASS:
 		return _build_status(id, owned, GLASS_STATUS[id], _glass_value)
+	if u.get("kind", "") == KIND_STARTER:
+		return _build_status(id, owned, "%s at round start", _starter_value)
 	return "Owned: %d" % owned
 
 
@@ -813,6 +826,11 @@ static func _glass_value(id: String, copies: int) -> String:
 		UPGRADE_GLASSWORKS:
 			return str(glassworks_glass(copies))
 	return str(copies)
+
+
+static func _starter_value(_id: String, copies: int) -> String:
+	var n: int = mini(copies, SUPER_STARTER_MAX_COPIES)
+	return "%d %s" % [n, "super" if n == 1 else "supers"]
 
 
 static func _every(n: int) -> String:
