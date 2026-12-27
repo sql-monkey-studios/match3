@@ -212,6 +212,7 @@ Source: grill session with Austin, after #430 added Crystallize, Sow and Pickaxe
   - *Amended 2026-12-26 after Austin's playtest ("too hard"):* a stone that falls at all first crushes the next 2 candies in its way, 1 more per Heavy Stones, and then slams for the whole fall. One match under a stone is enough.
 - **Q97 Stone starter and boosters:** the starter turns a candy into a stone every 8th match. Boosters: Heavy Stones (1 more break per impact), Dense Ore (broken stones score, tougher ones more), Rockslide (more stones), Bedrock (start each round with stones).
 - **Q98 Glass boosters:** Fine Crystal (+0.5x glass score), Refraction (a shard can turn a candy into glass), Chain Limit (2 more shatters per move per copy, on top of Q78's 10). Shard Seeker stays an item.
+  - *Amended 2026-12-27 when Austin approved the #484 plan:* Fine Crystal is +1x per copy. Refraction is 20%, +10% per extra copy, at most 4 copies. Chain Limit became Shatterstorm: every shatter also scores 20 points per copy, because the raised limit alone did nothing for most builds. A fourth booster, Glassworks, starts each round with 3 glass candies per copy.
 - **Q99 Jelly starter:** a weaker Jelly Farmer: 10% chance per match to lay jelly, +5% per copy.
 - **Q100 Color starter:** the color is printed on the card. Once a copy is owned that color shows up more often, "but other colors can still show up to lean into multiple candies if wanted."
 - **Q101 Super starter:** start each round with a super on the board, or a wildcard while no super joker is owned.

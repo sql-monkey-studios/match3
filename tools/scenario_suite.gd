@@ -517,6 +517,7 @@ func run() -> int:
 		_report("cash_cascade_result", "the round result names the Cash Cascade gold, and the ante 8 box holds its text (#468)", await _run_cash_cascade_result())
 		_report("joker_pickers", "a long joker list stays on screen and every row can be reached; No polishable jokers shows (#468)", await _run_joker_pickers())
 		_report("seed_garden", "Perennials keeps the seeds over the shop, a reload and Skip Token, and none pays twice (#483)", await _run_seed_garden())
+		_report("glass_build", "a board full of glass settles with every glass upgrade, items leave refracted glass, a reload adds none (#484)", await _run_glass_build())
 		_report("stone_slams", "stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482)", await _run_stone_slams())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
@@ -1945,7 +1946,7 @@ func _run_text_fit() -> Array[String]:
 	for f in await _card_text_overflow(shop, 0):
 		fails.append(str(f))
 	# Upgrades: these jokers and Lightning make every one of them offerable.
-	for jid in ["hot_cells", "charger", "stonemason", "gardener"]:
+	for jid in ["hot_cells", "charger", "stonemason", "gardener", "glassblower"]:
 		RunData.add_joker(jid)
 	for owned in [0, 3]:
 		for u in Upgrades.catalog():
@@ -3589,6 +3590,90 @@ func _run_seed_garden() -> Array[String]:
 	if board.grid[3][4] == null or RunData.gold != gold or RunData.seed_hatches != 0 or board.seeds.size() != 1 or RunData.garden != [[3, 3, "common", 5]]:
 		fails.append("Skip Token: gold %d -> %d, hatches %d, seeds %s, kept %s" % [gold, RunData.gold, RunData.seed_hatches, str(board.seeds), str(RunData.garden)])
 	await _play_on_free(main)
+	return fails
+
+
+# --- glass_build (#484) --------------------------------------------------------
+
+func _run_glass_build() -> Array[String]:
+	var fails: Array[String] = []
+	var all: Array = []
+	for x in range(8):
+		for y in range(8):
+			all.append(Vector2i(x, y))
+	# Ten swaps with everything at its limit, on boards full of glass and, every other time,
+	# with glass in a third of the cells, so the shards find plain candies too.
+	var main: Node = await _play_on_main({"round": 2, "challenge": {}, "items": ["shard_seeker", "shard_seeker"], "upgrades": {
+		Upgrades.UPGRADE_CRYSTALLIZE: 5, Upgrades.UPGRADE_FINE_CRYSTAL: 3, Upgrades.UPGRADE_REFRACTION: 4,
+		Upgrades.UPGRADE_SHATTERSTORM: 5, Upgrades.UPGRADE_GLASSWORKS: 4}})
+	main.target_score = 1 << 40
+	var board: Board = main.board
+	if board.count_glass() != 12:
+		fails.append("round start: %d glass, want 12" % board.count_glass())
+	var most: int = 0
+	var refracted: int = 0
+	var slowest: int = 0
+	for i in range(10):
+		board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH, "glass": all if i % 2 == 0 else all.filter(func(c: Vector2i) -> bool: return (c.x + c.y) % 3 == 1)}))
+		await tree.process_frame
+		RunData.round_stats["cur"] = RunData.stats_new()
+		seed(SEED + i)
+		var before: int = Time.get_ticks_msec()
+		await board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
+		await _play_on_idle(board)
+		slowest = maxi(slowest, Time.get_ticks_msec() - before)
+		var cur: Dictionary = RunData.round_stats.cur
+		most = maxi(most, int(cur.shatters))
+		refracted += int(cur.refracted)
+		if int(cur.shatters) > 20 or int(cur.shatter_best) != int(cur.shatters):
+			fails.append("swap %d: %d shatters, best %d, want 20 at most" % [i, cur.shatters, cur.shatter_best])
+		if not board._refracted.is_empty() or not board._late_points.is_empty() or not BoardMatcher.find_all_matches(board.grid).is_empty():
+			fails.append("swap %d: something was left open" % i)
+		if all.any(func(c: Vector2i) -> bool: return board.grid[c.x][c.y] == null):
+			fails.append("swap %d: the board has a hole" % i)
+	print("      MEASURE glass_build: at most %d shatters a swap, %d refracted in 10 swaps, slowest swap %d ms at 0.01x animation" % [most, refracted, slowest])
+	if most != 20 or refracted == 0:
+		fails.append("ten boards: at most %d shatters and %d refracted, want 20 and some" % [most, refracted])
+	# Continue the round from its save: the same glass, not 12 more.
+	board.deserialize(Scenarios.board_data({"glass": [Vector2i(1, 1), Vector2i(6, 2)]}))
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(main._round_state()))
+	await _play_on_free(main)
+	RunData.set_saved_round_state(saved)
+	main = await _round_screen()
+	await _play_on_idle(main.board)
+	if main.board.count_glass() != 2:
+		fails.append("continued: %d glass, want 2" % main.board.count_glass())
+	await _play_on_free(main)
+
+	# Every item that breaks glass: with the chance forced, the shards leave glass and nothing pops.
+	var c := Vector2i(3, 3)
+	var acts: Dictionary = {
+		"cherry_pick": func(b: Board) -> void: await b._handle_cherry_pick_click(c),
+		"super_cherry_pick": func(b: Board) -> void: await b._handle_super_cherry_pick_click(c),
+		"detonator": func(b: Board) -> void: await b._handle_detonator_click(c),
+		"sugar_crusher": func(b: Board) -> void: await b._handle_sugar_crusher_click(c),
+		"chromatic_bomb": func(b: Board) -> void: await b.use_chromatic_bomb((b.grid[c.x][c.y] as Tile).type),
+		"super_cherry_pick on a super": func(b: Board) -> void: await b._handle_super_cherry_pick_click(c),
+	}
+	for label in acts:
+		var on_super: bool = label.contains(" ")
+		main = await _play_on_main({"round": 2, "challenge": {}, "jokers": ["row_clearer"] if on_super else [], "items": [label.get_slice(" ", 0)],
+			"upgrades": {Upgrades.UPGRADE_REFRACTION: 1, Upgrades.UPGRADE_SHATTERSTORM: 1}})
+		main.target_score = 1 << 40
+		board = main.board
+		var glass: Array = [Vector2i(5, 3)] if on_super else [c]
+		board.deserialize(Scenarios.board_data({"cells": {c: "*"} if on_super else {}, "glass": glass, "board_state": {"upgrade_chance": 1.0}}))
+		await tree.process_frame
+		RunData.round_stats["cur"] = RunData.stats_new()
+		seed(SEED)
+		if label != "chromatic_bomb":
+			main.item_button(label.get_slice(" ", 0)).pressed.emit()
+		await acts[label].call(board)
+		await _play_on_idle(board)
+		var cur: Dictionary = RunData.round_stats.cur
+		if int(cur.shatters) < 1 or int(cur.refracted) < 1 or int(cur.shatter_points) != 20 * int(cur.shatters) or not board._refracted.is_empty():
+			fails.append("%s: %d shatters, %d refracted, %d points" % [label, cur.shatters, cur.refracted, cur.shatter_points])
+		await _play_on_free(main)
 	return fails
 
 

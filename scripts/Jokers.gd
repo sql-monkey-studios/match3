@@ -290,7 +290,7 @@ static func _build_catalog() -> Array:
 
 	# Glassblower (#123): refilled candies may arrive wrapped in glass (Board._glassblower_roll).
 	list.append(_make("glassblower",     "Glassblower",
-			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
+			"Each new candy that falls onto the board has about a 1 in 12 chance per copy to arrive wrapped in glass. Glass scores double (more with Fine Crystal) and shatters when it pops. Every glass shell that shatters while you own it adds +0.05 mult for the rest of the run, per copy, up to the shared joker mult cap.",
 			65,  "passive", "uncommon"))
 
 	# Paint (#136): repaints candies to its printed color (#135) after each match swap (Board._paint_repaint).

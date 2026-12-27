@@ -28,7 +28,7 @@ class_name Scenarios
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
-#                (#482), spawn_seed_tiles() (#483) and place_starting_supers() (#157) on the
+#                (#482), spawn_seed_tiles() (#483), place_starting_supers() (#157) and glassworks_round_start() (#484) on the
 #                laid-out board
 #   garden       optional RunData.garden rows, the seeds Perennials puts back (#483)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
@@ -858,6 +858,53 @@ static func all() -> Array:
 			"expect": {"shatters_min": 10, "shatters_max": 10, "shard_pops_min": 7},
 		},
 		{
+			"name": "glass_fine_crystal",
+			"about": "Fine Crystal x2: a matched glass candy scores x4, so with its shards the first wave is worth 70 or more (#484).",
+			"try": "Make the highlighted swap, then open Last wave under Match Stats: the glass candy scored x4.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,   # no refill: one wave and its shards
+			"upgrades": {Upgrades.UPGRADE_FINE_CRYSTAL: 2},
+			"glass": [Vector2i(4, 4)],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 1, "shatters_max": 1, "best_wave_min": 70},
+		},
+		{
+			"name": "glass_refraction",
+			"about": "Refraction, chance forced to 100%: the shards leave glass instead of popping candies (#484).",
+			"try": "Make the highlighted swap: the glass candy shatters, and each candy its shards reach turns into glass and stays.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,
+			"upgrades": {Upgrades.UPGRADE_REFRACTION: 1},
+			"glass": [Vector2i(4, 4)],
+			"cells": paint_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"shatters_min": 1, "shatters_max": 1, "refracted_min": 1, "refracted_max": 3, "shard_pops_max": 0, "big_pop_max": 3},
+		},
+		{
+			"name": "glass_shatterstorm",
+			"about": "Shatterstorm on a board full of glass: 12 shatters in the round's first swap, 20 points each (#484).",
+			"try": "Make the highlighted swap: shell after shell breaks, 12 in all, and Last wave shows a Shatterstorm line.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SHATTERSTORM: 1},
+			"glass": all_cells,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"shatters_min": 12, "shatters_max": 12, "shatter_best_min": 12, "shatter_points_min": 240, "shatter_points_max": 240},
+		},
+		{
+			"name": "glass_glassworks",
+			"about": "Glassworks x2: the round starts with 6 glass candies (#484).",
+			"try": "Look at the board before swapping: 6 candies in glass.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_GLASSWORKS: 2},
+			"round_start": true,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"glassworks_glass_min": 6, "glassworks_glass_max": 6},
+		},
+		{
 			"name": "shard_seeker_chain",
 			"about": "Shard Seeker: a shard always breaks the neighbouring shell, so a chain starts (#125).",
 			"try": "Make the highlighted swap: the glass candy at the left end of the match shatters and its shards go for the other glass candy diagonally next to it, so 2 shells break.",
@@ -1562,6 +1609,7 @@ static func apply_round_start(sc: Dictionary, board: Node) -> void:
 		board.bedrock_round_start()
 		board.spawn_seed_tiles()
 		board.place_starting_supers(RunData.active_jokers())
+		board.glassworks_round_start()
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers
