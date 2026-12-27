@@ -185,7 +185,7 @@ static func all() -> Array:
 			"about": "Virus (chance forced to 100%): the match leaves a spiky candy on the board (#153).",
 			"try": "Swap the highlighted candies: after the 3-match a candy grows spikes. Pop it and the candies next to it take its color.",
 			"jokers": [],
-			"cells": plain_match_board,
+			"cells": paint_board,   # its spare move: a deadlock shuffle would cure the Virus
 			"swap": swap_row4,
 			"board_state": {"virus_chance": 1.0},
 			"expect": {"viruses_min": 1, "big_pop_min": 3},
@@ -198,7 +198,9 @@ static func all() -> Array:
 			"about": "Virus: popping it gives its color to the candies next to it (#153).",
 			"try": "Swap the highlighted candies: the spiky candy pops with the 3-match, and the candies above and to its right take its color.",
 			"jokers": [],
-			"cells": {Vector2i(2, 6): 0, Vector2i(3, 7): 0, Vector2i(4, 7): 0},
+			# The 1s top left are a spare move, so no deadlock shuffle follows the swap.
+			"cells": {Vector2i(2, 6): 0, Vector2i(3, 7): 0, Vector2i(4, 7): 0,
+					Vector2i(0, 0): 1, Vector2i(1, 0): 1, Vector2i(2, 1): 1},
 			"viruses": [Vector2i(4, 7)],
 			"swap": [Vector2i(2, 6), Vector2i(2, 7)],
 			"expect": {"virus_recolors_min": 2, "big_pop_min": 3},

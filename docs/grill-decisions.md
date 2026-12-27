@@ -236,3 +236,19 @@ The hive's choice (not owner-answered; change them on review). P2 and P8 depart 
 - **P7 Color odds:** the 40% that is not an owned color is shared evenly by the colors not owned; the 60% is split by copies; with all six owned an owned color always prints.
 - **P8 Super Starter stops at 4 copies,** and its card then leaves the row. The ticket sets no limit.
 - **P9 A color past 90%** (8 copies) can still be bought and says "(max)", like Blast.
+
+## 2026-12-27, Virus tile (#153)
+
+Source: the plan `docs/plans/153-virus-tile.md`, written and built in an unattended hive session. The owner's two site answers are settled: recolor only, one fixed color per Virus (2026-12-23), and every match has a small chance to turn a random candy into a Virus, with no shop item or joker (2026-12-26).
+
+The hive's choice (not owner-answered; change them on review):
+
+- **V1 Chance 5%** per match group, about 1.5 Viruses a round. Measured over 600 seeds (`test-results/153/`): with nothing owned it adds 0.3% to the mean score in round 1 and 1.3% at ante 3, under the plan's 10% and 15% limits.
+- **V2 It spreads when it pops,** not when it appears.
+- **V3 Four neighbours, not eight.**
+- **V3a A Virus that pops alone does set off a match** (Cherry Pick, a bolt, a glass shard). Kept on purpose: aiming an item at a Virus costs the item.
+- **V4 It skips what Paint skips** (supers, wildcards, bombs, cotton candy, stones, glass and Blackout candy), and other Viruses.
+- **V5 "Fixed color" means recoloring ends it.** Paint, Color Starter and other Viruses skip a Virus; anything else that gives it another color turns it back into an ordinary candy.
+- **V6 A Virus used up by making a super candy still spreads.**
+- **V7 No limit on how many are on the board.**
+- **V8 The name "Virus" and the look are placeholders.**

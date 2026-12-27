@@ -2835,7 +2835,7 @@ func _test_coin() -> void:
 func _test_glossary() -> void:
 	var terms: Array = [
 		"Base points", "Multiplier (mult)", "Wave", "Cascade", "Cascade depth", "Shape multiplier", "Sweet Spot",
-		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Frozen candy", "Shiny", "Seed",
+		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Virus", "Frozen candy", "Shiny", "Seed",
 		"Stone", "Slam", "Crush", "Ore", "Cotton candy", "Jelly", "Bomb",
 		"3-in-a-row", "4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)", "Long match",
 		"Ante", "Boss round", "Swap", "Banked swap", "Challenge", "Bronze / Silver / Gold", "Defuse zone",

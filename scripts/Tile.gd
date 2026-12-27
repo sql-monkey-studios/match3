@@ -352,8 +352,6 @@ func _draw() -> void:
 		if is_virus:
 			_draw_virus_spikes()
 		CandyArt.draw_candy(self, type, COLORS[type])
-		if is_virus:
-			_draw_virus_dots()
 		if _convert_t < 1.0:
 			_draw_convert_effect()
 		if is_glass:
@@ -367,6 +365,8 @@ func _draw() -> void:
 			_draw_blackout_overlay(get_canvas_item())
 	if is_frozen():
 		_draw_ice()
+	if is_virus:
+		_draw_virus_dots()   # over the ice, or a frozen Virus is hard to tell
 	if is_charged:
 		_draw_charged_spark()
 	if is_selected:
@@ -525,7 +525,7 @@ func _draw_virus_spikes() -> void:
 	var core: Color = CandyArt.top_color(COLORS[type])
 	for i in range(8):
 		var way: Vector2 = Vector2.from_angle(TAU * (i + 0.5) / 8.0)
-		var tip: Vector2 = way * HALF * 1.20
+		var tip: Vector2 = way * HALF * 1.24
 		draw_line(way * HALF * 0.5, tip, edge, 7.0, true)
 		draw_circle(tip, 5.0, edge, true, -1.0, true)
 		draw_line(way * HALF * 0.5, tip, core, 3.0, true)
