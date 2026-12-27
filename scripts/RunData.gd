@@ -1714,6 +1714,12 @@ func add_gold(amount: int) -> void:
 	gold += amount
 
 
+# A super or on-match gold trigger: Easy Money's flat +1 per copy on `base`, then
+# Greed Token. Other payouts add no Easy Money.
+func add_trigger_gold(base: int) -> void:
+	add_gold(int(float(base + count_permanent("easy_money")) * gold_gain_multiplier()))
+
+
 func spend_gold(amount: int) -> bool:
 	if gold < amount:
 		return false
@@ -1918,9 +1924,14 @@ func leftover_swap_gold(swaps: int) -> int:
 	return full * (LEFTOVER_FULL_PAY + bonus) + tail * (LEFTOVER_TAIL_PAY + bonus)
 
 
+# Interest on `held` gold, before Greed Token: round-end interest and Interest Spike.
+func interest_for(held: int) -> int:
+	return mini((held / effective_interest_divisor()) * 10, effective_interest_cap())
+
+
 # Divisor for the interest formula: interest = (gold / divisor) * 10.
 # Vanilla: 50. Lower divisor = more generous interest.
-# Used by: Main._end_round (Main.gd:385).
+# Used by: interest_for.
 func effective_interest_divisor() -> int:
 	if purchased_vouchers.has(Vouchers.VOUCHER_COMPOUND_INTEREST):
 		return 40
@@ -2122,6 +2133,15 @@ func get_joker_sell_price(joker_id: String) -> int:
 	if is_joker_negative(joker_id):
 		effective_cost *= NEGATIVE_COST_MULT
 	return int(effective_cost * effective_sell_refund_pct())
+
+
+# What every owned joker but Portfolio would sell for (ownership, so joker_slots).
+func portfolio_sell_total() -> int:
+	var total: int = 0
+	for jid in joker_slots:
+		if jid != "portfolio":
+			total += get_joker_sell_price(jid)
+	return total
 
 
 # Sell the joker at the given slot index. Refunds its sell_price to gold

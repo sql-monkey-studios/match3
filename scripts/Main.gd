@@ -562,11 +562,9 @@ func _end_round(won: bool) -> void:
 		var orchard_gold: int = RunData.orchard_keeper_gold()
 		if orchard_gold > 0:
 			RunData.add_gold(orchard_gold)
-		var interest_cap: int = RunData.effective_interest_cap()
-		var interest_base: int = min((gold_before / RunData.effective_interest_divisor()) * 10, interest_cap)
 		# Show the post-Greed-Token amount in the round summary so the displayed
 		# number matches the actual gold delta.
-		var interest: int = int(float(interest_base) * RunData.gold_gain_multiplier())
+		var interest: int = int(float(RunData.interest_for(gold_before)) * RunData.gold_gain_multiplier())
 		RunData.add_gold(interest)
 		# Optional challenge (#317): paid after interest so it never earns interest itself.
 		challenge_result = RunData.settle_challenge()

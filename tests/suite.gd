@@ -101,6 +101,7 @@ func run() -> int:
 		_test_shard_seeker,
 		_test_geode,
 		_test_gold_seam,
+		_test_gold_helpers,
 		_test_seeds,
 		_test_seed_reward_text,
 		_test_seed_packets,
@@ -9089,6 +9090,50 @@ func _test_geode() -> void:
 
 # The wiring into the break itself (_break_stones) needs a tree for its tween, so
 # the gold_seam_* scenario covers it on the real board.
+# #472: what each gold trigger, interest, Portfolio and Risk Taker pay, so the shared
+# helpers cannot drift. Easy Money x2 and one Greed Token (x1.25) throughout.
+func _test_gold_helpers() -> void:
+	RunData.start_new_run()
+	RunData.permanent_items = ["easy_money", "easy_money", "greed_token"]
+	RunData.round_number = 3
+	var b: Board = Board.new()
+	b.grid = _grid(["000"])
+	RunData.joker_slots = ["magpie"]
+	for row in [["gold_vein", 0, 65], ["gold_cube", 0, 40], ["magpie", 0, 10], ["jackpot", 0, 77],
+			["interest_spike", 0, 2], ["interest_spike", 100, 27], ["interest_spike", 1000, 65]]:
+		RunData.gold = row[1]
+		b._dispatch_super_effect(row[0], b.grid[0][0], Vector2i(0, 0), Board._new_wave())
+		_check(RunData.gold - int(row[1]) == int(row[2]), "gold helpers: %s at %dg pays %d" % row, "got %d" % (RunData.gold - int(row[1])))
+	for row in [[Vouchers.VOUCHER_COMPOUND_INTEREST, 40, 15], [Vouchers.VOUCHER_RAISED_INTEREST_CAP, 1000, 127]]:
+		RunData.purchased_vouchers = [row[0]]
+		RunData.gold = row[1]
+		b._dispatch_super_effect("interest_spike", b.grid[0][0], Vector2i(0, 0), Board._new_wave())
+		_check(RunData.gold - int(row[1]) == int(row[2]), "gold helpers: interest with %s at %dg pays %d" % row, "got %d" % (RunData.gold - int(row[1])))
+	RunData.purchased_vouchers = []
+	RunData.joker_slots = ["penny"]
+	RunData.gold = 0
+	b._apply_on_match_per_group({"penny": true}, {"cells": [Vector2i(0, 0)]}, Board._new_wave())
+	_check(RunData.gold == 3, "gold helpers: penny pays 3", "got %d" % RunData.gold)
+	# Portfolio: a tenth of what the other jokers sell for, itself left out.
+	RunData.joker_slots = ["portfolio", "stonks", "stonks"]
+	RunData.stonks_value = 30
+	var wave: Dictionary = Board._new_wave()
+	b._apply_on_match_per_group({"portfolio": true}, {"cells": [Vector2i(0, 0)]}, wave)
+	_check(int(wave.bonus_chips) == 6, "gold helpers: portfolio adds 6 chips for 60g of other jokers", "got %s" % str(wave.bonus_chips))
+	_check(b._on_match_would_fire("portfolio", [], wave), "gold helpers: portfolio would fire at 60g")
+	RunData.joker_slots = ["portfolio", "stonks"]
+	RunData.stonks_value = 0
+	_check(not b._on_match_would_fire("portfolio", [], wave), "gold helpers: portfolio would not fire at 5g")
+	# Swaps left after this swap: only a swap's own cascade takes one off.
+	RunData.moves_remaining = 4
+	_check(not b._on_match_would_fire("risk_taker", [], wave), "gold helpers: risk taker waits at 4 swaps outside a swap")
+	b._swap_in_progress = true
+	_check(b._on_match_would_fire("risk_taker", [], wave), "gold helpers: risk taker fires at 4 swaps during a swap")
+	_free_board_tiles(b)
+	b.free()
+	RunData.start_new_run()
+
+
 func _test_gold_seam() -> void:
 	RunData.permanent_items = []
 	RunData.round_stats = {}

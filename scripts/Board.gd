@@ -2367,7 +2367,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"move_refund_j":
 			wave.moves_refunded += 1
 		"gold_vein":
-			RunData.add_gold(int(float(GOLD_VEIN_AMOUNT + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
+			RunData.add_trigger_gold(GOLD_VEIN_AMOUNT)
 		"sniper":
 			# Sniper: detonate the nearest other super on the board by queueing
 			# its cell into extra_destroys. The cascade chain logic at the call
@@ -2379,19 +2379,15 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 			# Magpie: +2 gold per on-board tile matching the super's color, scaled
 			# by joker copies. Easy Money adds +1 per copy to the trigger.
 			var magpie_copies: int = RunData.count_joker_copies("magpie")
-			RunData.add_gold(int(float(_count_tiles_of_type(tile.type) * 2 * magpie_copies + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
+			RunData.add_trigger_gold(_count_tiles_of_type(tile.type) * 2 * magpie_copies)
 		# --- Square (Phase 2) ---
 		"gold_cube":
-			RunData.add_gold(int(float(RunData.round_number * GOLD_CUBE_PER_ROUND + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
+			RunData.add_trigger_gold(RunData.round_number * GOLD_CUBE_PER_ROUND)
 		"interest_spike":
-			# Same formula Main uses at round end: +10g per Compound Interest divisor,
-			# capped 50g. Per design this double-dips — round-end interest still pays too.
-			# Easy Money adds +1 per copy regardless of interest amount.
-			var gold_before: int = RunData.gold
-			var interest: int = min((gold_before / RunData.effective_interest_divisor()) * 10, RunData.effective_interest_cap())
-			var total: int = interest + RunData.count_permanent("easy_money")
-			if total > 0:
-				RunData.add_gold(int(float(total) * RunData.gold_gain_multiplier()))
+			# The round-end interest on the gold held now. Per design this double-dips:
+			# round-end interest still pays too. Easy Money adds +1 per copy
+			# regardless of interest amount.
+			RunData.add_trigger_gold(RunData.interest_for(RunData.gold))
 		"score_mirror":
 			# Wave-bound: multiple Score Mirrors in the same wave compound, but
 			# each wave starts at 1.0 — so cross-wave activations don't compound
@@ -2440,7 +2436,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 		"move_surge":
 			wave.moves_refunded += MOVE_SURGE_COUNT
 		"jackpot":
-			RunData.add_gold(int(float(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
+			RunData.add_trigger_gold(_count_tiles_of_type(tile.type) * JACKPOT_GOLD_PER_TILE)
 		"full_cross":
 			if polish_pass:
 				_collect_row_destroys(EffectShapes.adjacent_index(cell.y, GRID_HEIGHT), wave)
@@ -2538,6 +2534,13 @@ func _track_match_colors(group: Dictionary) -> void:
 	_connoisseur_colors_seen[group_color] = true
 
 
+# Swaps left once this swap is paid for. moves_remaining hasn't been decremented
+# yet for the swap that triggered this cascade, so subtract 1. Consumable
+# cascades don't consume a swap, so they read the unadjusted value.
+func _swaps_left_after_swap() -> int:
+	return RunData.moves_remaining - (1 if _swap_in_progress else 0)
+
+
 # Would replaying this on_match joker (Apprentice) change anything this wave?
 # Only the conditional jokers can no-op; everything else always does something.
 func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
@@ -2545,7 +2548,7 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 		"dual_match":
 			return BoardScorer.dual_match_active(int(wave.cascade_depth), groups.size())
 		"risk_taker":
-			return BoardScorer.risk_taker_active(RunData.moves_remaining - (1 if _swap_in_progress else 0))
+			return BoardScorer.risk_taker_active(_swaps_left_after_swap())
 		"streak":
 			return _streak_bonus > 0
 		"grizzled":
@@ -2587,11 +2590,7 @@ func _on_match_would_fire(jid: String, groups: Array, wave: Dictionary) -> bool:
 		"deep_pockets":
 			return RunData.gold > 0
 		"portfolio":
-			var sell_total: int = 0
-			for other in RunData.joker_slots:
-				if other != "portfolio":
-					sell_total += RunData.get_joker_sell_price(other)
-			return sell_total / PORTFOLIO_CHIPS_DIVISOR > 0
+			return RunData.portfolio_sell_total() / PORTFOLIO_CHIPS_DIVISOR > 0
 	return true
 
 
@@ -2786,8 +2785,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 	# Risk Taker: +50% per copy at <= 3 swaps left; additive across replays so a
 	# Wax of one copy reads as x2.0. Applied in _score_wave after Sugar Rush.
 	if owned.has("risk_taker"):
-		var rt_moves: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
-		if BoardScorer.risk_taker_active(rt_moves):
+		if BoardScorer.risk_taker_active(_swaps_left_after_swap()):
 			wave["risk_taker_bonus"] = float(wave.get("risk_taker_bonus", 0.0)) + 0.5 * RunData.count_joker_copies("risk_taker")
 	# Lone Wolf: once per wave, +0.5 mult_bonus minus 0.1 per other joker (min 0),
 	# per copy. Capped with the rest of the bucket in _score_wave.
@@ -2845,7 +2843,7 @@ func _apply_on_match_per_wave(owned: Dictionary, groups: Array, wave: Dictionary
 func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dictionary) -> void:
 	# Penny — +1 gold per match group. Easy Money adds +1 per copy on top.
 	if owned.has("penny"):
-		RunData.add_gold(int(float(PENNY_PER_MATCH * RunData.count_joker_copies("penny") + RunData.count_permanent("easy_money")) * RunData.gold_gain_multiplier()))
+		RunData.add_trigger_gold(PENNY_PER_MATCH * RunData.count_joker_copies("penny"))
 	# Oversize — +15 chips per tile beyond the base 3.
 	if owned.has("oversize"):
 		var extra_tiles: int = max(0, int(group.cells.size()) - 3)
@@ -2900,11 +2898,7 @@ func _apply_on_match_per_group(owned: Dictionary, group: Dictionary, wave: Dicti
 		RunData.stonks_value += 1
 	# Portfolio — chips = 1/10th of total sell value of other jokers.
 	if owned.has("portfolio"):
-		var sell_total: int = 0
-		for jid in RunData.joker_slots:
-			if jid != "portfolio":
-				sell_total += RunData.get_joker_sell_price(jid)
-		_add_chips(wave, (sell_total / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio"), "portfolio")
+		_add_chips(wave, (RunData.portfolio_sell_total() / PORTFOLIO_CHIPS_DIVISOR) * RunData.count_joker_copies("portfolio"), "portfolio")
 	# --- Austin content-pack on-match jokers ---
 	# Color Hoarder: after 5+ matches of a color this round, every additional
 	# match of that color adds +20 base chips. The 5th match itself counts.
@@ -4333,12 +4327,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 		# Mult Lock (round_mult_lock > 0) freezes the cascade multiplier for the
 		# rest of the round; Last Stand respects the freeze and adds nothing.
 		if _round_mult_lock <= 0.0:
-			# moves_remaining hasn't been decremented yet for the swap that
-			# triggered this cascade — subtract 1 so the bonus reflects what
-			# the player will have AFTER this swap. Consumable cascades don't
-			# consume a swap, so they read the unadjusted value.
-			var effective: int = RunData.moves_remaining - (1 if _swap_in_progress else 0)
-			var deficit: int = max(0, LAST_STAND_THRESHOLD - effective)
+			var deficit: int = max(0, LAST_STAND_THRESHOLD - _swaps_left_after_swap())
 			if deficit > 0:
 				cascade_parts["Last Stand"] = float(deficit) * LAST_STAND_PER_MOVE \
 						* RunData.count_joker_copies("last_stand")
