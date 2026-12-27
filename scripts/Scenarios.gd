@@ -1366,6 +1366,18 @@ static func all() -> Array:
 			"expect_seeds": [],
 		},
 		{
+			"name": "seed_harvest",
+			"about": "Harvest: two seeds hatch in one wave for 50 and 60 points, part of that wave's score (#483).",
+			"try": "Make the highlighted swap: both seeds above the match hatch, and their points show next to the reward.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_HARVEST: 1},
+			"cells": paint_board,
+			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1], [5, 3, "common", 1]]},
+			"swap": swap_row4,
+			"expect": {"harvest_points_min": 110, "harvest_points_max": 110, "seeds_hatched_min": 2, "seeds_hatched_max": 2, "best_wave_min": 140, "best_wave_max": 140, "best_cascade_min": 140},
+			"expect_seeds": [],
+		},
+		{
 			"name": "seed_blast_keeps_new_super",
 			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
 			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",

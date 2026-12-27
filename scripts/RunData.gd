@@ -802,6 +802,8 @@ var trickle_match_counter: int = 0
 # Orchard Keeper (#114): seeds hatched while the joker was owned this run.
 # Run-scoped like trickle_match_counter: reset only in start_new_run, saved.
 var orchard_hatches: int = 0
+# Every seed that hatched this run (#483, Harvest), whatever is owned. Saved, reset in start_new_run.
+var seed_hatches: int = 0
 # Glassblower (#124): glass shells shattered while the joker was owned this run.
 # Run-scoped like orchard_hatches: reset only in start_new_run, saved.
 var glassblower_shatters: int = 0
@@ -864,6 +866,7 @@ func start_new_run() -> void:
 	max_cascade_depth_this_round = 0
 	trickle_match_counter = 0
 	orchard_hatches = 0
+	seed_hatches = 0
 	glassblower_shatters = 0
 	quarry_stones = 0
 	_roll_ante_voucher()
@@ -1499,7 +1502,8 @@ func stats_new() -> Dictionary:
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
-		"rich_seeds": 0,   # planted seeds Rich Soil made uncommon or rare (#483)
+		# Seed build (#483): seeds hatched, Harvest before multipliers, planted seeds Rich Soil made better
+		"seeds_hatched": 0, "harvest_points": 0, "rich_seeds": 0,
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0, "crushed": 0,   # stone slams (#482)
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
@@ -2307,7 +2311,7 @@ const SAVED_FIELDS: Array = [
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
-	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
+	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches", "seed_hatches",
 	"glassblower_shatters", "quarry_stones",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",

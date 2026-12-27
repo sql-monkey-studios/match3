@@ -110,6 +110,7 @@ func run() -> int:
 		_test_stonemason,
 		_test_growth_upgrades,
 		_test_seed_boosters,
+		_test_harvest,
 		_test_glassblower,
 		_test_glassblower_mult,
 		_test_quarry,
@@ -5371,12 +5372,12 @@ func _test_dense_ore() -> void:
 		break_stones.call(b)
 		var wave: Dictionary = _lightning_wave()
 		wave.score_mirror_mult = 2.0
-		var got: int = b._score_ore(wave)
+		var got: int = b._score_late(wave)
 		_check(got == 460 * copies and b.score == got, "dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (%d copies)" % copies, "%d, %d" % [got, b.score])
 		_check(int(RunData._stats_cur().ore_points) == 230 * copies, "dense ore: the stat holds the base points")
 		var last: Array = b.last_trace.rows().back()
 		_check(b.last_trace.gained == 10 + got and (copies == 0 or last.slice(0, 2) == ["Dense Ore", "+%d" % got]), "dense ore: a line of its own in the Last wave view", str(last))
-		_check(b._score_ore(wave) == 0 and wave.bonus_chips == 0, "dense ore: each stone pays once, and the wave is left as it was")
+		_check(b._score_late(wave) == 0 and wave.bonus_chips == 0, "dense ore: each stone pays once, and the wave is left as it was")
 		_check(not RunData.first_strike_used, "dense ore: does not use up First Strike")
 		_free_board_tiles(b)
 		b.free()
@@ -5389,7 +5390,7 @@ func _test_dense_ore() -> void:
 	ob._score_wave([], only_stones)
 	ob.spawn_stone(Vector2i(1, 1), 1)
 	ob._break_stones([Vector2i(1, 1)])
-	ob._score_ore(only_stones)
+	ob._score_late(only_stones)
 	_check(before.gained == 10 and ob.last_trace != before and ob.last_trace.gained == 20 and ob.last_trace.rows() == [["Dense Ore", "+20", 20.0]], "dense ore: a wave of stones alone does not add to the wave before it", str(ob.last_trace.rows()))
 	_free_board_tiles(ob)
 	ob.free()
@@ -5403,7 +5404,7 @@ func _test_dense_ore() -> void:
 	ib.spawn_stone(Vector2i(5, 5), 3)
 	_drop_stone(ib, Vector2i(5, 5), 2)
 	ib._crumble_all_stones()
-	_check(ib._score_ore(_lightning_wave()) == 0 and ib.score == 20 and ib._impact_sources().is_empty(), "stone build: the no-moves crumble pays nothing and slams nothing")
+	_check(ib._score_late(_lightning_wave()) == 0 and ib.score == 20 and ib._impact_sources().is_empty(), "stone build: the no-moves crumble pays nothing and slams nothing")
 	ib.free()
 	RunData.permanent_items = []
 	RunData.upgrade_counts = {}
@@ -7030,6 +7031,72 @@ func _test_seed_boosters() -> void:
 	RunData.upgrade_counts = {}
 	RunData.joker_slots = []
 	RunData.consumables = []
+
+
+# Harvest (#483): a hatch scores, more for each earlier hatch of the run, through the
+# multipliers of the wave (or item) that hatched it.
+func _test_harvest() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.permanent_items = ["first_strike"]
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	RunData.seed_hatches = 3
+	_check(Upgrades.status_line("harvest", 1) == "Owned: 1 · 80 points a hatch now (next: 160)", "harvest: status line", Upgrades.status_line("harvest", 1))
+	var ripe: Callable = func(b: Board, cells: Array) -> void:
+		for c in cells:
+			b.seeds[c] = {"rarity": "common", "timer": 1}
+	for copies in [0, 1, 2]:
+		RunData.round_stats = {}
+		RunData.seed_hatches = 0
+		RunData.upgrade_counts = {"harvest": copies}
+		var b: Board = _stone_board()
+		b.seed_hatch_override = "gold"
+		b._score_wave([Vector2i(0, 0)], _lightning_wave().merged({"touch": true}, true))
+		ripe.call(b, [Vector2i(1, 1), Vector2i(5, 5)])
+		b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
+		var wave: Dictionary = _lightning_wave()
+		wave.score_mirror_mult = 2.0
+		var got: int = b._score_late(wave)
+		_check(got == 220 * copies and b.score == got, "harvest: two hatches in one wave pay 50 and 60 a copy, x2 for the wave (%d copies)" % copies, "%d, %d" % [got, b.score])
+		_check(RunData.seed_hatches == 2 and int(RunData._stats_cur().seeds_hatched) == 2 and int(RunData._stats_cur().harvest_points) == 110 * copies, "harvest: hatches are counted with %d copies" % copies)
+		var last: Array = b.last_trace.rows().back()
+		_check(b.last_trace.gained == 10 + got and (copies == 0 or last.slice(0, 2) == ["Harvest", "+%d" % got]), "harvest: a line of its own in the Last wave view", str(last))
+		_check(b._score_late(wave) == 0 and not RunData.first_strike_used, "harvest: pays once and leaves First Strike")
+		_free_board_tiles(b)
+		b.free()
+	# Dense Ore in the same wave: both are paid, each with its own line, also without a scored candy.
+	RunData.upgrade_counts = {"harvest": 1, "dense_ore": 1}
+	for candies in [1, 0]:
+		RunData.seed_hatches = 0
+		var b: Board = _stone_board()
+		b.seed_hatch_override = "gold"
+		var wave: Dictionary = _lightning_wave().merged({"touch": true}, true)
+		b._score_wave([Vector2i(0, 0)] if candies else [], wave)
+		ripe.call(b, [Vector2i(1, 1)])
+		b._water_seeds([Vector2i(1, 1)])
+		b.spawn_stone(Vector2i(5, 5), 1)
+		b._break_stones([Vector2i(5, 5)])
+		_check(b._score_late(wave) == 70 and b.score == 70, "harvest: scores next to Dense Ore", str(b.score))
+		var rows: Array = b.last_trace.rows()
+		_check(rows.slice(-2).map(func(r: Array) -> String: return r[0]) == ["Harvest", "Dense Ore"] and b.last_trace.gained == 70 + 10 * candies, "harvest: both lines show (%d candies)" % candies, str(rows))
+		_free_board_tiles(b)
+		b.free()
+	# A seed an item hatches pays too, and the count is part of the run.
+	RunData.upgrade_counts = {"harvest": 1}
+	var ib: Board = _stone_board()
+	ib.jelly_grid = range(Board.GRID_WIDTH).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+	ib.seed_hatch_override = "gold"
+	ripe.call(ib, [Vector2i(3, 3)])
+	ib._damage_jelly_for_consumable([Vector2i(2, 3)])
+	_check(ib.score == 60 and RunData.seed_hatches == 2, "harvest: a hatch from an item scores", "%d, %d" % [ib.score, RunData.seed_hatches])
+	_free_board_tiles(ib)
+	ib.free()
+	_check(RunData.SAVED_FIELDS.has("seed_hatches"), "harvest: the count is saved")
+	RunData.start_new_run()
+	_check(RunData.seed_hatches == 0, "harvest: a new run counts from 0")
+	RunData.permanent_items = []
+	RunData.upgrade_counts = {}
 
 
 func _glass_count(b: Board) -> int:

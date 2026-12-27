@@ -34,6 +34,7 @@ const UPGRADE_DENSE_ORE: String = "dense_ore"
 const UPGRADE_ROCKSLIDE: String = "rockslide"
 const UPGRADE_BEDROCK: String = "bedrock"
 # Seed build (#483): boosters for Sow and the Gardener. Names are placeholders.
+const UPGRADE_HARVEST: String = "harvest"
 const UPGRADE_RICH_SOIL: String = "rich_soil"
 const UPGRADE_RAINFALL: String = "rainfall"
 const UPGRADE_BIGGER_GARDEN: String = "bigger_garden"
@@ -86,6 +87,8 @@ const ROCKSLIDE_CHANCE: float = 0.05     # @balance: added to the Stonemason's c
 const ROCKSLIDE_STONES: int = 2          # @balance: added to the stone limit
 const BEDROCK_MAX_COPIES: int = 4
 # Seed build (#483).
+const HARVEST_POINTS: int = 50            # @balance: base points of the run's first hatch
+const HARVEST_PER_HATCH: int = 10         # @balance: more for each earlier hatch of the run
 const RICH_SOIL_UNCOMMON: float = 0.20   # @balance: per copy, for every seed that is not from a packet
 const RICH_SOIL_RARE: float = 0.05       # @balance
 const RICH_SOIL_MAX_COPIES: int = 4      # no planted seed is common any more
@@ -281,6 +284,15 @@ static func _build_catalog() -> Array:
 			"description": "Each round starts with 1 stone per copy, high up on the board. It takes 2 hits to break.",
 		},
 		{
+			"id": UPGRADE_HARVEST,
+			"name": "Harvest",
+			"kind": KIND_SEED,
+			"requires_any_joker": SEED_GATE_JOKERS,
+			"requires_any_upgrade": SEED_GATE_UPGRADES,
+			"base_cost": SEED_BOOST_COST,
+			"description": "A seed that hatches scores 50 points, plus 10 for every seed that hatched before it this run.",
+		},
+		{
 			"id": UPGRADE_RICH_SOIL,
 			"name": "Rich Soil",
 			"kind": KIND_SEED,
@@ -403,6 +415,11 @@ static func ore_points(max_hits: int, copies: int) -> int:
 # Seeds Sow and the Gardener may bring the board to (#483). A Geode drop ignores it.
 static func seed_cap(bigger: int) -> int:
 	return Board.GARDENER_SEED_CAP + clampi(bigger, 0, BIGGER_GARDEN_MAX_COPIES)
+
+
+# Base points Harvest pays for a hatch when `earlier` seeds hatched before it this run.
+static func harvest_points(copies: int, earlier: int) -> int:
+	return (HARVEST_POINTS + HARVEST_PER_HATCH * maxi(earlier, 0)) * maxi(copies, 0)
 
 
 # Waterings a seed needs that would take `base` without Rainfall.
@@ -653,6 +670,7 @@ static func _stone_value(id: String, copies: int) -> String:
 
 
 const SEED_STATUS: Dictionary = {
+	UPGRADE_HARVEST: "%s points a hatch now",
 	UPGRADE_RICH_SOIL: "%s uncommon / rare",
 	UPGRADE_RAINFALL: "%s matches by rarity",
 	UPGRADE_BIGGER_GARDEN: "up to %s seeds",
@@ -662,6 +680,8 @@ const SEED_STATUS: Dictionary = {
 # The number(s) `copies` of a seed upgrade stand for, for its status line.
 static func _seed_value(id: String, copies: int) -> String:
 	match id:
+		UPGRADE_HARVEST:
+			return str(harvest_points(copies, RunData.seed_hatches))
 		UPGRADE_RICH_SOIL:
 			return " / ".join(rich_odds(copies).map(_pct))
 		UPGRADE_RAINFALL:
