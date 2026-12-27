@@ -1989,10 +1989,11 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			if RunData.tracks_win(RunData.WIN_RAINBOW):
 				for _rc in _type_counts.keys():
 					RunData.bump_rainbow_color(int(_rc))
-		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
-		# cells only), before scoring; the peel itself happens below.
+		# Jelly Farmer (#127) and Jelly Starter (#485): pay for the layers this wave is
+		# about to peel (scored cells only), before scoring; the peel itself happens below.
 		if not matchless_wave:
 			_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
+			_apply_jelly_starter_pay(_layer_cells(score_cells, wave), wave)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
@@ -2094,7 +2095,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
 				st.set_freeze(0)   # the match used up the frozen candy (#156)
-		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482)
+		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482), Jelly Starter (#485)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -3054,16 +3055,24 @@ func _flat_upgrade_hits(id: String) -> bool:
 	var copies: int = RunData.upgrade_count(id)
 	if copies <= 0:
 		return false
-	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
+	return _rolls(Upgrades.flat_chance(id, copies))
 
 
-# Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
-# Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
-# shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
-# Mirror and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
+# One roll at `chance`, or at the forced one (scenarios).
+func _rolls(chance: float) -> bool:
+	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else chance)
+
+
+# Crystallize, Sow (#430), Jelly Starter and Color Starter (#485): each match group of the
+# wave rolls once for each (the Color Starter once per color owned). Runs after the wave's
+# pops, shatters, watering and super spawns, so new glass cannot shatter, a new seed is not
+# watered and new jelly is not peeled in the wave that made it. Not jokers: Polish, Mirror
+# and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
 # `direction` is the way the wave falls.
 func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 	var stone_every: int = Upgrades.stone_interval(RunData.upgrade_count(Upgrades.UPGRADE_STONE_STARTER), RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE))
+	var jelly_laid: int = 0
+	var repainted: Dictionary = {}   # Color Starter: a candy is repainted once a wave
 	for g in groups:
 		if stone_every > 0:
 			_stone_match_count += 1
@@ -3083,6 +3092,48 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
 			if not free.is_empty() and place_seed(free[randi() % free.size()], _planted_rarity()):
 				RunData.stat_add("upgrade_seeds", 1)
+		if _flat_upgrade_hits(Upgrades.UPGRADE_JELLY_STARTER):
+			jelly_laid += _lay_starter_jelly(g.cells)
+		_color_starter_repaint(g.cells, repainted)
+	if jelly_laid > 0:
+		RunData.stat_add("starter_jelly", jelly_laid)
+		_refresh_jelly_overlay()
+
+
+# Color Starter (#485): each color owned rolls its own chance to repaint one candy up, down,
+# left or right of the match, among what Paint may repaint (_paint_eligible_cells) on the board
+# the pop left. No random number is drawn for a color without a copy, or for the Blackout
+# color. `repainted`: the cells of this wave so far.
+func _color_starter_repaint(cells: Array, repainted: Dictionary) -> void:
+	for color in range(NUM_TYPES):
+		var copies: int = RunData.color_starter_copies[color]
+		if copies <= 0 or color == RunData.blackout_color:
+			continue
+		if not _rolls(Upgrades.color_chance(copies)):
+			continue
+		var near: Array = _paint_eligible_cells(color).filter(func(c: Vector2i) -> bool:
+			return not repainted.has(c) and cells.any(func(m: Vector2i) -> bool: return absi(c.x - m.x) + absi(c.y - m.y) == 1))
+		if near.is_empty():
+			continue
+		var cell: Vector2i = near[randi() % near.size()]
+		var t: Tile = grid[cell.x][cell.y]
+		var old_type: int = t.type
+		t.set_type(color)
+		t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Paint's
+		repainted[cell] = true
+		RunData.stat_add("color_repaints", 1)
+
+
+# Jelly Starter (#485): 1 layer under every cell of a match, up to the limit. Returns the
+# layers laid; a boss layer stays the boss's, under the new one.
+func _lay_starter_jelly(cells: Array) -> int:
+	var laid: int = 0
+	for c in cells:
+		var layers: int = jelly_grid[c.x][c.y]
+		if layers < RunData.JELLY_MAX_LAYERS:
+			_jelly_set(c, layers + 1, _boss_layers_at(c))
+			laid += 1
+	return laid
 
 
 # Wrap one random candy that can take a shell in glass. Returns its cell, or (-1, -1)
@@ -4046,6 +4097,18 @@ func _apply_jelly_farmer_pay(layer_cells: Array, wave: Dictionary) -> void:
 		RunData.stat_add("jelly_farmer_pay", pay)
 
 
+# Jelly Starter pay (#485), beside the Farmer's: a layer pays both. The copies raise the
+# chance to lay only, never the pay.
+func _apply_jelly_starter_pay(layer_cells: Array, wave: Dictionary) -> void:
+	if RunData.upgrade_count(Upgrades.UPGRADE_JELLY_STARTER) <= 0:
+		return
+	var pv: Dictionary = _peel_preview(layer_cells)
+	var pay: int = int(pv.normal) * Upgrades.JELLY_STARTER_PAY + int(pv.boss) * Upgrades.JELLY_STARTER_BOSS_PAY
+	if pay > 0:
+		_add_chips(wave, pay, Upgrades.UPGRADE_JELLY_STARTER)
+		RunData.stat_add("starter_jelly_pay", pay)
+
+
 # Jelly Farmer lay step: runs right after the wave's own peel, so a layer is never
 # peeled by the wave that laid it. wave.farmer_lay maps cell -> layers rolled.
 func _jelly_farmer_lay(wave: Dictionary) -> void:
@@ -4168,34 +4231,109 @@ func place_starting_supers(joker_ids: Array) -> void:
 			RunData.stat_add("starting_supers")
 
 
-# Turn a random plain candy into a super carrying the jokers owned for `shape`. A super
-# matches any color, so it goes where it finishes no match: nothing would pop it there.
+# Super Starter (#485), at a fresh round's start after the Early jokers: per copy, a super of
+# a random match shape the player owns a joker for, or a wildcard while there is none.
+func super_starter_round_start() -> void:
+	var copies: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_SUPER_STARTER), Upgrades.SUPER_STARTER_MAX_COPIES)
+	if copies <= 0:
+		return
+	var shapes: Array = STARTING_SUPERS.values().filter(func(shape: String) -> bool:
+		return not RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).is_empty())
+	for _i in range(copies):
+		var shape: String = "" if shapes.is_empty() else str(shapes[randi() % shapes.size()])
+		var spot: Vector2i = _starter_candy_cell()
+		if spot.x < 0:
+			return
+		if shape == "":
+			(grid[spot.x][spot.y] as Tile).set_wildcard(true)
+			_settle_starting_candy(spot)
+			RunData.stat_add("starter_wildcards")
+		else:
+			_mark_starting_super(spot, shape)
+			RunData.stat_add("starter_supers")
+
+
+# The Super Starter's cell: the Early jokers' quiet one. With none, their fallback can finish a
+# match no re-roll breaks (two wild candies and any third), so take a cell whose match can be
+# re-rolled, or (-1, -1): a round never starts with a finished match.
+func _starter_candy_cell() -> Vector2i:
+	var spot: Vector2i = _quiet_candy_cell()
+	if spot.x < 0 or _clears_as_wild(spot):
+		return spot
+	for c in _free_candy_cells():
+		if c != spot and _clears_as_wild(c):
+			return c
+	return Vector2i(-1, -1)
+
+
+# Try a wild candy on `c`: true when no finished match is left after the re-rolls, which then
+# stay; otherwise the candies get their types back. A quiet cell draws no random number.
+func _clears_as_wild(c: Vector2i) -> bool:
+	var types: Array = grid.map(func(col: Array) -> Array:
+		return col.map(func(t: Tile) -> int: return t.type if t != null else -1))
+	var tile: Tile = grid[c.x][c.y]
+	tile.is_wildcard = true
+	var clean: bool = _break_ready_matches()
+	tile.is_wildcard = false
+	if not clean:
+		for x in range(GRID_WIDTH):
+			for y in range(GRID_HEIGHT):
+				var t: Tile = grid[x][y]
+				if t != null and t.type != types[x][y]:
+					t.set_type(types[x][y])
+	return clean
+
+
+# Turn a random plain candy into a super carrying the jokers owned for `shape`.
 func _place_starting_super(shape: String) -> bool:
-	var cells: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
-				cells.append(Vector2i(x, y))
-	if cells.is_empty():
+	var spot: Vector2i = _quiet_candy_cell()
+	if spot.x < 0:
 		return false
+	_mark_starting_super(spot, shape)
+	return true
+
+
+func _mark_starting_super(spot: Vector2i, shape: String) -> void:
+	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
+			func(j: Dictionary) -> String: return j.id)
+	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+	_settle_starting_candy(spot)
+
+
+# A random plain candy for a super or a wildcard to start the round on, or (-1, -1) when
+# there is none. It matches any color, so it goes where it finishes no match (nothing would
+# pop it there) as long as such a cell exists.
+func _quiet_candy_cell() -> Vector2i:
+	var cells: Array = _free_candy_cells()
+	if cells.is_empty():
+		return Vector2i(-1, -1)
 	_clear_idle_hint()   # Joker Polish can do this on a still board
 	cells.shuffle()
-	var spot: Vector2i = cells[0]
 	for c in cells:
 		var t: Tile = grid[c.x][c.y]
 		t.is_wildcard = true   # only to ask the matcher
 		var quiet: bool = BoardMatcher.find_all_matches(grid).is_empty()
 		t.is_wildcard = false
 		if quiet:
-			spot = c
-			break
-	var ids: Array = RunData.get_jokers_for_shape(BoardMatcher.shape_to_joker_category(shape)).map(
-			func(j: Dictionary) -> String: return j.id)
-	(grid[spot.x][spot.y] as Tile).mark_super(shape, ids)
+			return c
+	return cells[0]
+
+
+# The cells a candy can be turned into a super or a wildcard on, column by column.
+func _free_candy_cells() -> Array:
+	var cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			if grid[x][y] != null and _can_become_super(grid[x][y] as Tile):
+				cells.append(Vector2i(x, y))
+	return cells
+
+
+# What follows marking a starting super or wildcard.
+func _settle_starting_candy(spot: Vector2i) -> void:
 	_break_ready_matches()   # only when no cell was quiet: re-rolls the candies it lined up
 	if _fx != null:   # a board outside the tree (tests) has no effects layer
 		_fx.sparkle(_grid_to_pos(spot.x, spot.y))
-	return true
 
 
 # Hatched super (#111): promote a random plain candy to a super carrying the

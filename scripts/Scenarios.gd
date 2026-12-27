@@ -23,13 +23,14 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
+#   color_copies optional {candy color: copies} of the Color Starter (#485)
 #   challenge    optional {"type": WIN_*, "tier": 1..3}: the round's optional challenge (#317),
 #                handed to Main as RoundIntro would; read its payout in gold_gain
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
-#                (#482), spawn_seed_tiles() (#483), place_starting_supers() (#157) and glassworks_round_start() (#484) on the
-#                laid-out board
+#                (#482), spawn_seed_tiles() (#483), place_starting_supers() (#157), super_starter_round_start() (#485)
+#                and glassworks_round_start() (#484) on the laid-out board
 #   garden       optional RunData.garden rows, the seeds Perennials puts back (#483)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
@@ -305,6 +306,52 @@ static func all() -> Array:
 			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
 			"board_state": {"farmer_chance": 1.0, "jelly": _jelly_flat([Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0)])},
 			"expect": {"jelly_farmer_pay_min": 75, "jelly_farmer_laid_min": 3},
+		},
+		{
+			"name": "jelly_starter_lay",
+			"about": "Jelly Starter (chance forced to 100%): the match lays jelly under its three candies, and none of it peels in that wave (#485).",
+			"try": "Make the highlighted swap: the 3-match on the top row pops and jelly appears under its three cells.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_JELLY_STARTER: 1},
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches over the new jelly
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"starter_jelly_min": 3, "starter_jelly_max": 3, "starter_jelly_pay_max": 0, "jelly_max": 0},
+		},
+		{
+			"name": "jelly_starter_peel",
+			"about": "Jelly Starter: a 3-match over jelly scores 10 points per peeled layer (#485).",
+			"try": "Make the highlighted swap: the 3-match on the top row peels 3 jelly layers, +30 base points (Jelly Starter in Match Stats, Last wave).",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_JELLY_STARTER: 1},
+			"boss": Bosses.BOSS_WAVE,
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"upgrade_chance": 0.0, "jelly": _jelly_flat([Vector2i(3, 0), Vector2i(4, 0), Vector2i(5, 0)])},
+			"expect": {"starter_jelly_pay_min": 30, "starter_jelly_pay_max": 30, "starter_jelly_max": 0, "jelly_min": 3},
+		},
+		{
+			"name": "color_starter_repaint",
+			"about": "Color Starter (chance forced to 100%): the match repaints a candy next to it to the owned color (#485).",
+			"try": "Make the highlighted swap: a candy next to the match turns a hexagon (a second one may follow on a cascade).",
+			"jokers": [],
+			"color_copies": {5: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"color_repaints_min": 1, "big_pop_min": 3},
+		},
+		{
+			"name": "color_starter_paint",
+			"about": "Color Starter with Paint: the cascade Paint sets off rolls the starter like any wave (#485).",
+			"try": "Make the highlighted swap: a candy next to the match turns a square, Paint's repaint completes the bottom row, and that match repaints another.",
+			"jokers": ["paint"],
+			"color_copies": {1: 1},
+			"cells": paint_instant_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0, "paint_color": 5, "paint_cells": [[1, 7]]},
+			"expect": {"paint_cascades_min": 1, "paint_cascades_max": 1, "color_repaints_min": 2},
 		},
 		{
 			"name": "charger_refill",
@@ -783,6 +830,34 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "super_starter_wildcard",
+			"about": "Super Starter with no super joker: the round starts with a wildcard candy, which is no super and leaves Echo unused (#485).",
+			"try": "The wildcard candy is in the top row. Make the highlighted swap: moved down, it completes a row of 3.",
+			"jokers": [],
+			"items": ["echo"],
+			"upgrades": {Upgrades.UPGRADE_SUPER_STARTER: 1},
+			"round_start": true,   # with this seed the wildcard lands at (3, 0)
+			"cells": {Vector2i(1, 1): 3, Vector2i(2, 1): 3},
+			"swap": [Vector2i(3, 0), Vector2i(3, 1)],
+			"expect": {"starter_wildcards_min": 1, "starter_wildcards_max": 1, "starter_supers_max": 0, "supers_max": 0, "big_pop_min": 3},
+			"expect_wildcard_count": 0,
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "super_starter_super",
+			"about": "Super Starter with Row Clearer: the round starts with a working super candy, and Echo doubles it (#485).",
+			"try": "The super candy is near the bottom left. Make the highlighted swap: moved down, it matches and clears the bottom row.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"upgrades": {Upgrades.UPGRADE_SUPER_STARTER: 1},
+			"round_start": true,   # with this seed the super lands at (0, 6)
+			"cells": {Vector2i(1, 7): 4, Vector2i(2, 7): 4},
+			"swap": [Vector2i(0, 6), Vector2i(0, 7)],
+			"expect": {"starter_supers_min": 1, "starter_supers_max": 1, "starter_wildcards_max": 0, "supers_min": 1, "big_pop_min": 8},
+			"expect_super_count": 0,
+			"expect_run": {"echo_used": true},
 		},
 		{
 			"name": "super_converter",
@@ -1566,6 +1641,10 @@ static func apply_setup(sc: Dictionary) -> void:
 			continue
 		for _i in range(int(ups[id])):
 			RunData.add_upgrade(id)
+	var color_copies: Dictionary = sc.get("color_copies", {})
+	for color in color_copies.keys():
+		for _i in range(int(color_copies[color])):
+			RunData.add_upgrade(Upgrades.UPGRADE_COLOR_STARTER, int(color))
 	RunData.garden = Array(sc.get("garden", [])).duplicate(true)
 	var ch: Dictionary = sc.get("challenge", {})
 	if not ch.is_empty():
@@ -1609,6 +1688,7 @@ static func apply_round_start(sc: Dictionary, board: Node) -> void:
 		board.bedrock_round_start()
 		board.spawn_seed_tiles()
 		board.place_starting_supers(RunData.active_jokers())
+		board.super_starter_round_start()
 		board.glassworks_round_start()
 
 

@@ -335,7 +335,7 @@ static func glossary_text() -> String:
 		+ "[b]Shape multiplier[/b]: Each candy shape has its own score multiplier. Circle Boost, Square Boost and the other boosts raise one shape, and Sweet Glaze raises them all.\n"
 		+ "[b]Sweet Spot[/b]: The middle of the board, away from the edges. The Sweet Spot item makes candy matched there worth more.\n\n"
 		+ "[b]== Tiles ==[/b]\n"
-		+ "[b]Super candy[/b]: A glowing candy left behind by a 4-in-a-row, 5+, intersection or square match when you own a joker for that shape (some jokers, items and seeds make them too). Match it, or catch it in a joker, Blast or slam explosion, to activate (set off) that joker's effect. Bombs, seed explosions and items like Detonator just remove it.\n"
+		+ "[b]Super candy[/b]: A glowing candy left behind by a 4-in-a-row, 5+, intersection or square match when you own a joker for that shape (some jokers, items, upgrades and seeds make them too). Match it, or catch it in a joker, Blast or slam explosion, to activate (set off) that joker's effect. Bombs, seed explosions and items like Detonator just remove it.\n"
 		+ "[b]Wildcard[/b]: A rainbow candy that counts as any color in matches. Super candies are wild too.\n"
 		+ "[b]Charged candy[/b]: A candy with a flickering spark, made by the Charger joker. When a match or blast pops it (items don't count), it fires chain lightning: a bolt that hops between nearby plain candies and clears them. The Lightning upgrade can fire the same bolts from matches.\n"
 		+ "[b]Glass candy[/b]: A candy in a glass shell, which matches as usual, scores ×%s (more with Fine Crystal) and shatters when cleared. The shell throws shards into the cells around it that clear candy, hit stones and break other shells, up to %d shatters per swap (more with Shatterstorm). With Refraction, a shard can turn a plain candy into glass instead.\n" % [str(Glass.SCORE_MULT).trim_suffix(".0"), Glass.SHATTERS_PER_MOVE]
@@ -373,7 +373,7 @@ static func glossary_text() -> String:
 		+ "[b]Stacks[/b]: Buying an upgrade again adds a stack that makes it stronger. Each one costs more than the last, and some upgrades have a limit.\n"
 		+ "[b]Upgrade requirements[/b]: Some upgrades only appear once you own the joker or the other upgrade they build on.\n\n"
 		+ "[b]== Joker and item effects ==[/b]\n"
-		+ "[b]Printed color[/b]: The candy color on each joker you own. Only jokers that mention it, such as Paint and Devotion, use it, and a Mirror or Polish copy takes the original's color.\n"
+		+ "[b]Printed color[/b]: The candy color on each joker you own. Only jokers that mention it, such as Paint and Devotion, use it, and a Mirror or Polish copy takes the original's color. The Color Starter upgrade's card prints one too: the color the copy you buy is for.\n"
 		+ "[b]Copies[/b]: A joker counts once more for a second copy, a Mirror (which copies the joker to its right) or Joker Polish. More copies mean a bigger or repeated effect, though some jokers can't be copied or gain nothing from it.\n"
 		+ "[b]Joker Polish[/b]: An item: pick a joker and it counts as one more copy for this round, for a double effect or a bigger area. Some jokers can't be polished.\n"
 		+ "[b]Relay[/b]: A joker that wires its neighbours: once per wave, when the joker on its left fires, the one on its right fires too. Passive jokers and a few others can't be wired.\n"

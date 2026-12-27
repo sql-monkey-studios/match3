@@ -5,7 +5,8 @@ class_name Upgrades
 # stack without limit (grill round 6, Q56-Q61). Chance upgrades fire at 20%
 # for the first copy, +10% per extra copy, capped at 90% (#302, never 100%); some trigger
 # every Nth match instead. Price starts at 30g (catalog base_cost overrides, #323) and rises 50% per copy owned.
-# Owned counts live in RunData.upgrade_counts (saved). Upgrades are not
+# Owned counts live in RunData.upgrade_counts (saved), the Color Starter's per
+# color in RunData.color_starter_copies (#485). Upgrades are not
 # jokers: Joker Polish, Mirror and Relay never touch them.
 #
 # To add an upgrade: an UPGRADE_* constant, one catalog entry, and its hook
@@ -45,6 +46,10 @@ const UPGRADE_FINE_CRYSTAL: String = "fine_crystal"
 const UPGRADE_REFRACTION: String = "refraction"
 const UPGRADE_SHATTERSTORM: String = "shatterstorm"
 const UPGRADE_GLASSWORKS: String = "glassworks"
+# Starters for jelly, color and super candies (#485), always on offer. Names are placeholders.
+const UPGRADE_JELLY_STARTER: String = "jelly_starter"
+const UPGRADE_COLOR_STARTER: String = "color_starter"
+const UPGRADE_SUPER_STARTER: String = "super_starter"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -55,6 +60,8 @@ const KIND_FLAT_CHANCE: String = "flat_chance"  # own odds, match length ignored
 const KIND_STONE: String = "stone"          # stone build, status line by id (#482)
 const KIND_SEED: String = "seed"            # seed build, status line by id (#483)
 const KIND_GLASS: String = "glass"          # glass build, status line by id (#484)
+const KIND_STARTER: String = "starter"      # Super Starter, status line by id (#485)
+const KIND_COLOR_STARTER: String = "color_starter"  # per color, see color_chance() (#485)
 
 const BASE_COST: int = 30
 # #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
@@ -115,6 +122,13 @@ const SHATTERSTORM_LIMIT: int = 2        # @balance: more shatters per move, per
 const SHATTERSTORM_MAX_COPIES: int = 5   # 20 shatters a move
 const GLASSWORKS_GLASS: int = 3          # @balance: glass at round start, per copy
 const GLASSWORKS_MAX_COPIES: int = 4     # 12 glass, a fifth of the board
+# Jelly Starter (#485): base points per peeled layer, whatever the copies.
+const JELLY_STARTER_PAY: int = 10        # @balance
+const JELLY_STARTER_BOSS_PAY: int = 4    # @balance: the Jelly boss's own layers
+# Color Starter (#485): the share of shop cards printed with a color you already own.
+const OWNED_COLOR_SHARE: float = 0.60    # @balance
+# Super Starter (#485): wild candies too close together leave no quiet place for the next one.
+const SUPER_STARTER_MAX_COPIES: int = 4
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
@@ -135,13 +149,15 @@ const FORK_MAX_COPIES: int = 4
 # candy per copy at round start, max 10 copies.
 const CHARGE_RATE_PER_COPY: float = 0.03
 const CHARGE_RATE_MAX_COPIES: int = 10
-# Crystallize, Sow and Pickaxe (#430), Refraction (#484): [first copy, each extra copy],
-# capped at CHANCE_CAP and at the upgrade's own copy limit.
+# Crystallize, Sow and Pickaxe (#430), Refraction (#484), Jelly Starter and Color
+# Starter (#485, per color): [first copy, each extra copy], capped at CHANCE_CAP and at the upgrade's own copy limit.
 const FLAT_CHANCES: Dictionary = {   # @balance: start low, tune after playtest
 	UPGRADE_CRYSTALLIZE: [0.10, 0.05],
 	UPGRADE_SOW: [0.10, 0.05],
 	UPGRADE_PICKAXE: [0.20, 0.10],
 	UPGRADE_REFRACTION: [0.20, 0.10],
+	UPGRADE_JELLY_STARTER: [0.10, 0.05],
+	UPGRADE_COLOR_STARTER: [0.20, 0.10],
 }
 const STONEMASON_JOKER: String = "stonemason"
 # The stone build (#482) opens with either one.
@@ -252,6 +268,26 @@ static func _build_catalog() -> Array:
 			"kind": KIND_FLAT_CHANCE,
 			"per": "match",
 			"description": "Each match has a chance to plant a common seed in one of its cells (rarer with Rich Soil). At most 3 seeds on the board (more with Bigger Garden). Matches next to a seed grow it until it hatches.",
+		},
+		{
+			"id": UPGRADE_JELLY_STARTER,
+			"name": "Jelly Starter",
+			"kind": KIND_FLAT_CHANCE,
+			"per": "match",
+			"description": "Each match has a chance to lay jelly under its candies, up to %d layers. Peeling a layer scores %d points (%d for the Jelly boss's own), on top of Jelly Farmer." % [RunData.JELLY_MAX_LAYERS, JELLY_STARTER_PAY, JELLY_STARTER_BOSS_PAY],
+		},
+		{
+			"id": UPGRADE_COLOR_STARTER,
+			"name": "Color Starter",
+			"kind": KIND_COLOR_STARTER,
+			"description": "For each color you own, a match has a chance to repaint one candy next to it to that color. The card shows the color you buy.",
+		},
+		{
+			"id": UPGRADE_SUPER_STARTER,
+			"name": "Super Starter",
+			"kind": KIND_STARTER,
+			"max_copies": SUPER_STARTER_MAX_COPIES,
+			"description": "Each round starts with 1 super candy per copy, firing your jokers for one random match shape. With no super joker it is a wildcard candy instead. Echo can double a starter super.",
 		},
 		{
 			"id": UPGRADE_PICKAXE,
@@ -450,6 +486,33 @@ static func flat_chance(id: String, copies: int) -> float:
 	return minf(CHANCE_CAP, float(odds[0]) + float(odds[1]) * float(mini(copies, limit) - 1))
 
 
+# Chance (0..1) that a match repaints a candy to a color owned `copies` times (#485).
+static func color_chance(copies: int) -> float:
+	return flat_chance(UPGRADE_COLOR_STARTER, copies)
+
+
+# The color printed on a Color Starter card (#485), from `copies` owned per color: an owned
+# one OWNED_COLOR_SHARE of the time, shared by its copies, else one not owned. Its own
+# generator, like RunData.roll_printed_color, so seeded refills do not shift.
+static func roll_color(copies: Array, rng: RandomNumberGenerator = null) -> int:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+	var total: int = 0
+	var others: Array = []
+	for c in range(RunData.CANDY_COLOR_COUNT):
+		total += int(copies[c])
+		if int(copies[c]) <= 0:
+			others.append(c)
+	if total > 0 and (others.is_empty() or rng.randf() < OWNED_COLOR_SHARE):
+		var pick: int = rng.randi_range(1, total)
+		for c in range(RunData.CANDY_COLOR_COUNT):
+			pick -= int(copies[c])
+			if pick <= 0:
+				return c
+	return others[rng.randi_range(0, others.size() - 1)]
+
+
 # Blast chance (0..1) for a match group on a cascade wave (#314): a quarter of the
 # match-length chance (#325).
 static func blast_cascade_chance(copies: int, size: int = 3) -> float:
@@ -636,7 +699,8 @@ static func roll_row(n: int = ROW_SIZE) -> Array:
 
 # One line on what the owned copies do now and what the next copy brings,
 # e.g. "Owned: 2 · 30% per match (next: 40%)" (the 3-match chance; longer matches roll more, #325).
-static func status_line(id: String, owned: int) -> String:
+# `color`: the Color Starter card's color; without one each owned color is listed (#485).
+static func status_line(id: String, owned: int, color: int = -1) -> String:
 	var u: Dictionary = by_id(id)
 	if u.get("kind", "") == KIND_CHANCE:
 		if chance(owned + 1) <= chance(owned):
@@ -661,18 +725,58 @@ static func status_line(id: String, owned: int) -> String:
 		return _build_status(id, owned, SEED_STATUS[id], _seed_value)
 	if u.get("kind", "") == KIND_GLASS:
 		return _build_status(id, owned, GLASS_STATUS[id], _glass_value)
+	if u.get("kind", "") == KIND_STARTER:
+		return _build_status(id, owned, "%s at round start", _starter_value)
+	if u.get("kind", "") == KIND_COLOR_STARTER:
+		return _color_status(owned, color)
 	return "Owned: %d" % owned
+
+
+static func _color_status(owned: int, color: int) -> String:
+	if not RunData.is_candy_color(color):
+		if owned <= 0:
+			return "Owned: 0 · next: %s per match" % _pct(color_chance(1))
+		return "Owned: %d · %s" % [owned, ", ".join(_owned_colors().map(func(c: int) -> String:
+			return "%s %s" % [GameUI.shape_name(c), _pct(color_chance(RunData.color_starter_copies[c]))]))]
+	var copies: int = RunData.color_starter_copies[color]
+	var of_color: String = " (%d of this color)" % copies if owned > 0 else ""
+	var now: String = "Owned: %d%s · %s per match" % [owned, of_color, _pct(color_chance(copies))]
+	if color_chance(copies + 1) <= color_chance(copies):
+		return now + " (max)"
+	return now + " (next: %s)" % _pct(color_chance(copies + 1))
+
+
+static func _owned_colors() -> Array:
+	return range(RunData.CANDY_COLOR_COUNT).filter(func(c: int) -> bool: return RunData.color_starter_copies[c] > 0)
+
+
+# The Color Starter's inventory line (#485): one candy icon and count per owned color.
+# [hint] takes no icons, so the hover text names the colors.
+static func _color_owned_line(u: Dictionary, with_hint: bool, icon_size: int) -> String:
+	var parts: Array = _owned_colors().map(func(c: int) -> String:
+		return "%s\u00a0×%d" % [GameUI.shape_icon_bbcode(c, icon_size), RunData.color_starter_copies[c]])
+	var line: String = "[color=accent_green]%s[/color] %s" % [u.name, " ".join(parts)]
+	if not with_hint:
+		return line
+	var note: String = ""
+	if _owned_colors().has(RunData.blackout_color):
+		note = " · %s does nothing this round (Blackout)" % GameUI.shape_name(RunData.blackout_color)
+	return GameUI.hint("%s · %s%s" % [u.description, status_line(u.id, RunData.upgrade_count(u.id)), note], line)
 
 
 # Inventory lines for the owned upgrades ("Blast ×2", hover for what it does),
 # for the Items lists in Main and Shop. [hint=] must stay single-line.
 # The shop passes with_hint = false: its upgrade cards already print the
 # description and status (#344).
-static func owned_lines(with_hint: bool = true) -> Array:
+# `icon_size`: the candy icons of the Color Starter's line.
+static func owned_lines(with_hint: bool = true, icon_size: int = 22) -> Array:
 	var lines: Array = []
 	for u in catalog():
 		var n: int = RunData.upgrade_count(u.id)
 		if n > 0:
+			if u.id == UPGRADE_COLOR_STARTER:
+				lines.append(_color_owned_line(u, with_hint, icon_size))
+				continue
 			if not with_hint:
 				lines.append("[color=accent_green]%s[/color] ×%d" % [u.name, n])
 				continue
@@ -800,6 +904,11 @@ static func _glass_value(id: String, copies: int) -> String:
 		UPGRADE_GLASSWORKS:
 			return str(glassworks_glass(copies))
 	return str(copies)
+
+
+static func _starter_value(_id: String, copies: int) -> String:
+	var n: int = mini(copies, SUPER_STARTER_MAX_COPIES)
+	return "%d %s" % [n, "super" if n == 1 else "supers"]
 
 
 static func _every(n: int) -> String:

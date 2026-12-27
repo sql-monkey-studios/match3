@@ -111,6 +111,9 @@ func run() -> int:
 		_test_orchard_keeper,
 		_test_stonemason,
 		_test_growth_upgrades,
+		_test_jelly_starter,
+		_test_super_starter,
+		_test_color_starter,
 		_test_seed_boosters,
 		_test_harvest,
 		_test_glass_build,
@@ -2069,6 +2072,8 @@ func _sentinel(field: String, current):
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
 		"upgrade_counts":
 			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
+		"color_starter_copies":
+			return [1, 0, 2, 0, 0, 3]
 		"challenge_offers":
 			return [{"type": RunData.WIN_COLLECT_COLOR, "color": 4}, {"type": RunData.WIN_JELLY, "color": -1}]
 	match typeof(current):
@@ -2153,6 +2158,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
 	_test_printed_color_saves()
+	_test_color_starter_saves()
 	_test_ante_round_saves()
 	_test_garden_save()
 	_test_challenge_offer_saves()
@@ -2841,6 +2847,8 @@ func _test_glossary() -> void:
 			outside.append("U+%04X" % ch.unicode_at(0))
 	_check(outside.is_empty(), "glossary: the text is Latin-1 plus the coin", str(outside))
 	_check(not text.contains("%d") and not text.contains("%s"), "glossary: every number is filled in")
+	var printed: String = text.get_slice("\n[b]Printed color[/b]: ", 1).get_slice("\n", 0)
+	_check(printed.contains("Color Starter"), "glossary: Printed color covers the Color Starter card (#485)", printed)
 	var untagged: String = text.replace("[b]", "").replace("[/b]", "")
 	_check(not untagged.contains("["), "glossary: nothing but the headings reads as a tag")
 
@@ -6939,7 +6947,7 @@ func _test_growth_upgrades() -> void:
 	for i in range(60):
 		for id in Upgrades.roll_row():
 			seen[id] = true
-	_check(seen.size() == 6, "430: the first shop's row draws from six upgrades", str(seen.keys()))
+	_check(seen.size() == 9, "430: the first shop's row draws from nine upgrades", str(seen.keys()))
 	# No copies: nothing happens and no random number is drawn.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()
@@ -6982,6 +6990,553 @@ func _test_growth_upgrades() -> void:
 	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
 	_free_board_tiles(b)
 	b.free()
+
+
+# Jelly Starter (#485): a match may lay jelly under its candies, and a peeled layer scores.
+func _test_jelly_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.wax_joker_id = ""
+	RunData.round_stats["cur"] = RunData.stats_new()
+	var u: Dictionary = Upgrades.by_id("jelly_starter")
+	_check(u.get("name", "") == "Jelly Starter" and Upgrades.offerable("jelly_starter") and Upgrades.cost_of("jelly_starter", 0) == 30 and Upgrades.cost_of("jelly_starter", 1) == 45,
+		"jelly starter: on offer with nothing owned, 30 then 45")
+	_check(is_equal_approx(Upgrades.flat_chance("jelly_starter", 1), 0.10) and is_equal_approx(Upgrades.flat_chance("jelly_starter", 2), 0.15), "jelly starter: 10%, +5% per extra copy")
+	_check(Upgrades.status_line("jelly_starter", 1) == "Owned: 1 · 10% per match (next: 15%)", "jelly starter: status line", Upgrades.status_line("jelly_starter", 1))
+
+	var b: Board = _jf_board()
+	b.grid = _grid([])
+	var cells: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]
+	var group: Dictionary = {"cells": cells, "type": 0}
+	var layers: Callable = func() -> Array: return cells.map(func(c: Vector2i) -> int: return int(b.jelly_grid[c.x][c.y]))
+	var total: Callable = func() -> int:
+		var n: int = 0
+		for col in b.jelly_grid:
+			for v in col:
+				n += int(v)
+		return n
+	var set_cells: Callable = func(l: int, boss: int) -> void:
+		for c in cells:
+			b._jelly_set(c, l, boss)
+
+	# No copy: nothing laid, no random number drawn.
+	b.upgrade_chance_override = 1.0
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and total.call() == 0, "jelly starter: no copy, no jelly and no random draw")
+	# A hit lays 1 layer under every cell of the match, up to 3.
+	RunData.upgrade_counts = {"jelly_starter": 1}
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [1, 1, 1] and total.call() == 3, "jelly starter: 1 layer under every cell of the match", str(layers.call()))
+	b._apply_growth_upgrades([group, group, group])
+	_check(layers.call() == [3, 3, 3], "jelly starter: never above 3 layers", str(layers.call()))
+	_check(int(RunData.round_stats["cur"].get("starter_jelly", 0)) == 9, "jelly starter: the stat counts the layers laid", str(RunData.round_stats["cur"].get("starter_jelly")))
+	b.upgrade_chance_override = 0.0
+	set_cells.call(0, 0)
+	b._apply_growth_upgrades([group, group])
+	_check(total.call() == 0, "jelly starter: a failed roll lays nothing")
+	# Each group rolls its own 10% with one copy.
+	b.upgrade_chance_override = -1.0
+	seed(485)
+	var hits: int = 0
+	for i in range(2000):
+		set_cells.call(0, 0)
+		b._apply_growth_upgrades([group])
+		if total.call() > 0:
+			hits += 1
+	_check(absf(hits / 2000.0 - 0.10) < 0.02, "jelly starter: one copy lays on about 1 match in 10", "%d of 2000" % hits)
+
+	# Pay: 10 a layer, 4 for the Jelly boss's own, whatever the copies.
+	var a := Vector2i(0, 5)
+	var boss_cell := Vector2i(1, 5)
+	var empty := Vector2i(2, 5)
+	b._jelly_set(a, 1, 0)
+	b._jelly_set(boss_cell, 1, 1)
+	for copies in [1, 3]:
+		RunData.upgrade_counts = {"jelly_starter": copies}
+		var w: Dictionary = Board._new_wave()
+		b._apply_jelly_starter_pay([a, boss_cell, empty], w)
+		_check(w.bonus_chips == 14 and w.get("chip_parts", {}) == {"jelly_starter": 14}, "jelly starter: 10 a layer and 4 a boss layer with %d copies" % copies, str(w.bonus_chips))
+	_check(int(RunData.round_stats["cur"].get("starter_jelly_pay", 0)) == 28, "jelly starter: the pay stat")
+	_check(ScoreTrace.joker_name("jelly_starter") == "Jelly Starter", "jelly starter: its own line in the Last wave view")
+	RunData.upgrade_counts = {}
+	var none: Dictionary = Board._new_wave()
+	b._apply_jelly_starter_pay([a, boss_cell], none)
+	_check(none.bonus_chips == 0, "jelly starter: no pay without a copy")
+
+	# Jelly Farmer: a layer pays 25 per Farmer copy plus 10.
+	RunData.upgrade_counts = {"jelly_starter": 1}
+	RunData.joker_slots = ["jelly_farmer", "jelly_farmer"]
+	var both: Dictionary = Board._new_wave()
+	b._apply_jelly_farmer_pay([a], both)
+	b._apply_jelly_starter_pay([a], both)
+	_check(both.bonus_chips == 60, "jelly starter: a layer pays both, 25 a Farmer copy and 10", str(both.bonus_chips))
+	# Both can lay under one match, never above 3.
+	b.upgrade_chance_override = 1.0
+	b.jelly_farmer_chance = 1.0
+	RunData.round_stats["cur"] = RunData.stats_new()
+	set_cells.call(0, 0)
+	var lay: Dictionary = Board._new_wave()
+	b._apply_on_match_per_group({"jelly_farmer": true}, group, lay)
+	b._jelly_farmer_lay(lay)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [3, 3, 3] and int(RunData.round_stats["cur"]["starter_jelly"]) == 3, "jelly starter: lays on top of the Farmer's two", str(layers.call()))
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [3, 3, 3] and int(RunData.round_stats["cur"]["starter_jelly"]) == 3, "jelly starter: a full cell takes no more")
+
+	# A Joker Wax replay of the Farmer neither pays nor lays the starter twice.
+	RunData.joker_slots = ["jelly_farmer"]
+	RunData.wax_joker_id = "jelly_farmer"
+	b.jelly_farmer_chance = 0.0
+	set_cells.call(1, 0)
+	var waxed: Dictionary = Board._new_wave()
+	b._dispatch_on_match_effects([group], waxed)
+	b._dispatch_joker_wax_effects([group], waxed)
+	b._apply_jelly_farmer_pay(cells, waxed)
+	b._apply_jelly_starter_pay(cells, waxed)
+	_check(RunData.wax_joker_id == "" and waxed.chip_parts.get("jelly_starter", 0) == 30, "jelly starter: a Wax replay pays it once", str(waxed.chip_parts))
+	b._damage_jelly_at(cells)
+	b._jelly_farmer_lay(waxed)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [1, 1, 1], "jelly starter: a Wax replay lays it once", str(layers.call()))
+
+	# Jelly boss: its layers are at the bottom, peel last and pay 4; a laid layer is progress, never more target.
+	RunData.joker_slots = []
+	RunData.set_win_target(RunData.WIN_JELLY, 40)
+	set_cells.call(1, 1)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [2, 2, 2] and cells.all(func(c: Vector2i) -> bool: return b._boss_layers_at(c) == 1), "jelly starter: lays over a boss layer and keeps it the boss's")
+	_check(RunData.win_target(RunData.WIN_JELLY) == 40, "jelly starter: a laid layer never raises the target")
+	var peeled: Array = []
+	for i in range(3):
+		var wave: Dictionary = Board._new_wave()
+		b._apply_jelly_starter_pay(cells, wave)
+		peeled.append([wave.bonus_chips, b._damage_jelly_at(cells)])
+	_check(peeled == [[30, 3], [12, 3], [0, 0]], "jelly starter: laid layers peel first at 10, the boss's last at 4, each counting", str(peeled))
+	_free_board_tiles(b)
+	b.free()
+	RunData.win_state = {}
+	RunData.upgrade_counts = {}
+
+
+# Super Starter (#485): each round starts with a super candy per copy, or a wildcard while no
+# super joker is owned.
+func _test_super_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.polished_joker_id = ""
+	var u: Dictionary = Upgrades.by_id("super_starter")
+	_check(u.get("name", "") == "Super Starter" and Upgrades.offerable("super_starter") and Upgrades.cost_of("super_starter", 0) == 30 and Upgrades.cost_of("super_starter", 1) == 45,
+		"super starter: on offer with nothing owned, 30 then 45")
+	var lines: Array = [0, 1, 4].map(func(n: int) -> String: return Upgrades.status_line("super_starter", n))
+	_check(lines == ["Owned: 0 · next: 1 super at round start", "Owned: 1 · 1 super at round start (next: 2 supers)", "Owned: 4 · 4 supers at round start (max)"], "super starter: status lines", str(lines))
+	var gold: int = RunData.gold
+	RunData.gold = 1000
+	RunData.upgrade_counts = {"super_starter": 3}
+	_check(RunData.buy_upgrade("super_starter") and not RunData.buy_upgrade("super_starter") and RunData.upgrade_count("super_starter") == 4 and not Upgrades.offerable("super_starter"),
+		"super starter: stops at 4 copies and leaves the row")
+	RunData.gold = gold
+
+	# The Early jokers draw the same random numbers as before the starter shared their code.
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["early_four", "early_five"]
+	var e: Board = _base_board()
+	seed(485)
+	e.place_starting_supers(["early_four", "early_five"])
+	var after: int = randi()
+	_check(_wild_cells(e) == [[Vector2i(2, 2), "5+", []], [Vector2i(6, 2), "4", []]] and after == 2836261664, "super starter: the Early jokers' supers land where they did", "%s, %d" % [_wild_cells(e), after])
+	_free_board_tiles(e)
+	e.free()
+
+	# No copy: nothing placed, no random number drawn.
+	RunData.joker_slots = ["row_clearer"]
+	var z: Board = _base_board()
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	z.super_starter_round_start()
+	_check(randi() == next and _wild_cells(z).is_empty(), "super starter: no copy, nothing placed and no random draw")
+	_free_board_tiles(z)
+	z.free()
+
+	# Jokers owned, and what each placed candy must be: [shape, effects], "" for a wildcard.
+	var cases: Array = [
+		["no joker", [], [["", []]]],
+		["one shape", ["row_clearer"], [["4", ["row_clearer"]]]],
+		["two shapes", ["row_clearer", "area_bomb"], [["4", ["row_clearer"]], ["intersection", ["area_bomb"]]]],
+		["a Mirror", ["mirror", "row_clearer"], [["4", ["row_clearer", "row_clearer"]]]],
+	]
+	RunData.blackout_color = 2
+	for c in cases:
+		RunData.joker_slots = c[1]
+		var seen: Dictionary = {}
+		var bad: Array = []
+		for copies in [1, 2, 3, 4]:
+			for run in range(10):
+				seed(4850 + 10 * copies + run)
+				RunData.upgrade_counts = {"super_starter": copies}
+				RunData.round_stats = {}
+				RunData.round_stats["cur"] = RunData.stats_new()
+				# A match-free board with something of every kind no super may go on, and
+				# Blackout candies (color 2) among the rest.
+				var b: Board = _base_board()
+				for y in range(Board.GRID_HEIGHT):
+					(b.grid[0][y] as Tile).set_cotton_candy(true)
+					(b.grid[1][y] as Tile).set_stone(true, 2)
+					(b.grid[2][y] as Tile).set_bomb(true, 5)
+					(b.grid[3][y] as Tile).set_glass(true)
+				(b.grid[4][4] as Tile).mark_super("5+", [])
+				b.super_starter_round_start()
+				var placed: Array = _wild_cells(b).filter(func(w: Array) -> bool: return w[0] != Vector2i(4, 4))
+				if placed.size() != copies:
+					bad.append("%d copies placed %s" % [copies, placed])
+				for w in placed:
+					var cell: Vector2i = w[0]
+					var kind: Array = [w[1], w[2]]
+					seen[str(kind)] = true
+					if cell.x < 4 or (b.grid[cell.x][cell.y] as Tile).type == 2:
+						bad.append("on a taken cell %s" % cell)
+					if not c[2].has(kind):
+						bad.append("placed %s" % str(kind))
+				var want_supers: int = 0 if (c[1] as Array).is_empty() else copies
+				var cur: Dictionary = RunData.round_stats["cur"]
+				if int(cur.get("starter_supers", 0)) != want_supers or int(cur.get("starter_wildcards", 0)) != copies - want_supers:
+					bad.append("stats %s / %s" % [cur.get("starter_supers"), cur.get("starter_wildcards")])
+				if not BoardMatcher.find_all_matches(b.grid).is_empty():
+					bad.append("a finished match")
+				_free_board_tiles(b)
+				b.free()
+		_check(bad.is_empty() and seen.size() == (c[2] as Array).size(), "super starter: %s, 1 to 4 copies" % c[0], "%s %s" % [bad.slice(0, 4), seen.keys()])
+	RunData.blackout_color = -1
+
+	# Next to five Early supers, on random match-free boards.
+	for jokers in [["row_clearer"], []]:
+		RunData.joker_slots = jokers
+		RunData.upgrade_counts = {"super_starter": 4}
+		var bad: Array = []
+		for run in range(40):
+			seed(4900 + run)
+			var p: Board = _base_board()
+			for col in p.grid:
+				for t in col:
+					(t as Tile).set_type(randi() % 6)
+			p._break_ready_matches()
+			p.place_starting_supers(["early_four", "early_four", "early_five", "early_cross", "early_square"])
+			p.super_starter_round_start()
+			if _wild_cells(p).size() != 9 or not BoardMatcher.find_all_matches(p.grid).is_empty():
+				bad.append("run %d: %d wild, %d matched" % [run, _wild_cells(p).size(), BoardMatcher.find_all_matches(p.grid).size()])
+			_free_board_tiles(p)
+			p.free()
+		_check(bad.is_empty(), "super starter: no finished match next to five Early supers, jokers %s" % [jokers], str(bad.slice(0, 4)))
+
+	# Pairs everywhere, so any wild candy finishes a match: it is still placed, and the match broken up.
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {"super_starter": 1}
+	var crowded: Board = _base_board()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			(crowded.grid[x][y] as Tile).set_type(((x / 2) + y) % 2)
+	crowded.super_starter_round_start()
+	_check(_wild_cells(crowded).size() == 1 and BoardMatcher.find_all_matches(crowded.grid).is_empty(), "super starter: a crowded board gets its wildcard and no finished match")
+	_free_board_tiles(crowded)
+	crowded.free()
+
+	# No quiet cell, and one that would finish a match no re-roll can break: a wildcard at (0, 0),
+	# so wilding (1, 0) lines up two of them and any third candy. Wilding (6, 5) only finishes
+	# a match with the two candies beside it, which can be re-rolled. All other candies are glass.
+	for jokers in [[], ["row_clearer"]]:
+		for open in [[Vector2i(1, 0), Vector2i(6, 5)], [Vector2i(1, 0)]]:
+			RunData.joker_slots = jokers
+			RunData.upgrade_counts = {"super_starter": 1}
+			var bad: Array = []
+			for run in range(20):
+				seed(4950 + run)
+				var t: Board = _base_board()
+				(t.grid[4][5] as Tile).set_type(0)
+				(t.grid[5][5] as Tile).set_type(0)
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not open.has(Vector2i(x, y)):
+							(t.grid[x][y] as Tile).set_glass(true)
+				(t.grid[0][0] as Tile).set_glass(false)
+				(t.grid[0][0] as Tile).set_wildcard(true)
+				t.super_starter_round_start()
+				var placed: Array = _wild_cells(t).map(func(w: Array) -> Vector2i: return w[0]).filter(
+						func(c: Vector2i) -> bool: return c != Vector2i(0, 0))
+				var want: Array = [Vector2i(6, 5)] if open.has(Vector2i(6, 5)) else []
+				if placed != want or not BoardMatcher.find_all_matches(t.grid).is_empty():
+					bad.append("run %d: %s, %d matched" % [run, placed, BoardMatcher.find_all_matches(t.grid).size()])
+				_free_board_tiles(t)
+				t.free()
+			_check(bad.is_empty(), "super starter: never a finished match, jokers %s, open %s" % [jokers, open], str(bad.slice(0, 4)))
+
+	# Joker Polish places through the Early jokers' call, which the starter is no part of.
+	RunData.joker_slots = ["early_four"]
+	RunData.upgrade_counts = {"super_starter": 2}
+	var q: Board = _base_board()
+	RunData.polished_joker_id = "early_four"
+	q.place_starting_supers(["early_four"])
+	_check(_wild_cells(q).size() == 1, "super starter: a Polish used after round start places no extra super")
+	RunData.polished_joker_id = ""
+	_free_board_tiles(q)
+	q.free()
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+
+
+# The match-free (x + 2y) % 6 board, on Tiles of its own.
+func _base_board() -> Board:
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = Tile.new()
+			t.set_type((x + 2 * y) % 6)
+			b.grid[x][y] = t
+	return b
+
+
+# [cell, super shape ("" for a plain wildcard), effects] of every wild candy, column by column.
+func _wild_cells(b: Board) -> Array:
+	var out: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			var t: Tile = b.grid[x][y]
+			if t.is_wildcard:
+				out.append([Vector2i(x, y), t.shape_type if t.is_super else "", t.effects if t.is_super else []])
+	return out
+
+
+# Color Starter (#485): copies are kept per color, the card prints one color, and an owned
+# color is printed more often.
+func _test_color_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	RunData.blackout_color = -1
+	var u: Dictionary = Upgrades.by_id("color_starter")
+	_check(u.get("name", "") == "Color Starter" and Upgrades.offerable("color_starter") and RunData.upgrade_cost("color_starter") == 30, "color starter: on offer with nothing owned, for 30")
+	# With nothing owned, the row draws from exactly the nine starters.
+	var offered: Array = Upgrades.catalog().map(func(e: Dictionary) -> String: return e.id).filter(func(id: String) -> bool: return Upgrades.offerable(id))
+	offered.sort()
+	var starters: Array = ["blast", "color_starter", "crystallize", "jelly_starter", "lightning", "sow", "spark", "stone_starter", "super_starter"]
+	_check(offered == starters, "starters: nine upgrades show with nothing owned", str(offered))
+	_check(["jelly_starter", "color_starter", "super_starter"].all(func(id: String) -> bool: return RunData.upgrade_cost(id) == 30), "starters: each new one costs 30")
+	var odds: Array = [0, 1, 2, 8, 20].map(func(n: int) -> int: return roundi(Upgrades.color_chance(n) * 100.0))
+	_check(odds == [0, 20, 30, 90, 90], "color starter: 20%, +10% per extra copy, at most 90%", str(odds))
+
+	# The printed color, by copies owned of each color: [copies, share of each color].
+	var sixth: float = 1.0 / 6.0
+	for row in [
+		["none owned", [0, 0, 0, 0, 0, 0], [sixth, sixth, sixth, sixth, sixth, sixth]],
+		["one color", [1, 0, 0, 0, 0, 0], [0.60, 0.08, 0.08, 0.08, 0.08, 0.08]],
+		["3 and 1", [3, 1, 0, 0, 0, 0], [0.45, 0.15, 0.10, 0.10, 0.10, 0.10]],
+		["all six", [3, 1, 1, 1, 1, 1], [0.375, 0.125, 0.125, 0.125, 0.125, 0.125]],
+	]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 485
+		var got: Array = [0, 0, 0, 0, 0, 0]
+		for i in range(6000):
+			got[Upgrades.roll_color(row[1], rng)] += 1
+		var off: Array = range(6).filter(func(c: int) -> bool: return absf(got[c] / 6000.0 - row[2][c]) > 0.02)
+		_check(off.is_empty(), "color starter: printed colors with %s" % row[0], str(got))
+	# Its own generator: a shop roll shifts no seeded refill.
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	Upgrades.roll_color([1, 0, 0, 0, 0, 0])
+	_check(randi() == next, "color starter: the color roll draws nothing from the global generator")
+
+	# Buying keeps copies per color; the price counts them all.
+	var gold: int = RunData.gold
+	RunData.gold = 1000
+	_check(RunData.buy_upgrade("color_starter", 0) and RunData.buy_upgrade("color_starter", 1), "color starter: two colors bought")
+	_check(RunData.color_starter_copies == [1, 1, 0, 0, 0, 0] and RunData.upgrade_count("color_starter") == 2 and RunData.gold == 1000 - 30 - 45, "color starter: 1 of each, 30 then 45", str(RunData.color_starter_copies))
+	_check(RunData.upgrade_cost("color_starter") == 68 and not RunData.upgrade_counts.has("color_starter"), "color starter: the third copy costs 68, and there is one record only")
+	RunData.add_upgrade("color_starter")
+	RunData.add_upgrade("color_starter", 6)
+	_check(RunData.upgrade_count("color_starter") == 4, "color starter: a copy without a valid color gets one", str(RunData.color_starter_copies))
+	RunData.add_upgrade("blast", 3)
+	_check(RunData.upgrade_count("blast") == 1 and RunData.upgrade_count("color_starter") == 4, "color starter: other upgrades ignore the color")
+	RunData.gold = gold
+	RunData.upgrade_counts = {}
+
+	# Status lines, in the shop (with the card's color) and without one.
+	RunData.color_starter_copies = [1, 2, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 3, 0) == "Owned: 3 (1 of this color) · 20% per match (next: 30%)", "color starter: status of the printed color", Upgrades.status_line("color_starter", 3, 0))
+	_check(Upgrades.status_line("color_starter", 3, 2) == "Owned: 3 (0 of this color) · 0% per match (next: 20%)", "color starter: status of a color not owned", Upgrades.status_line("color_starter", 3, 2))
+	_check(Upgrades.status_line("color_starter", 3) == "Owned: 3 · circle 20%, square 30%", "color starter: status of the owned colors", Upgrades.status_line("color_starter", 3))
+	RunData.color_starter_copies = [8, 0, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 8, 0) == "Owned: 8 (8 of this color) · 90% per match (max)", "color starter: status at the cap", Upgrades.status_line("color_starter", 8, 0))
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 0, 4) == "Owned: 0 · 0% per match (next: 20%)", "color starter: status with nothing owned", Upgrades.status_line("color_starter", 0, 4))
+	_check(Upgrades.status_line("color_starter", 0) == "Owned: 0 · next: 20% per match", "color starter: status with no card and nothing owned", Upgrades.status_line("color_starter", 0))
+
+	# The Items lists: one icon and count per owned color, plain hover text, Blackout named.
+	_check(Upgrades.owned_lines(false).is_empty(), "color starter: nothing on the Items list without a copy")
+	RunData.color_starter_copies = [2, 0, 0, 0, 0, 1]
+	var bare: String = "".join(Upgrades.owned_lines(false))
+	_check(bare.contains("Color Starter") and bare.contains("circle.svg[/img]\u00a0×2") and bare.contains("hexagon.svg[/img]\u00a0×1") and not bare.contains("square.svg") and not bare.contains("[hint"), "color starter: one icon and count per owned color", bare)
+	var line: String = "".join(Upgrades.owned_lines())
+	var hover: String = line.get_slice("[hint=\"", 1).get_slice("\"]", 0)
+	_check(hover.contains("circle 30%") and hover.contains("hexagon 20%") and not hover.contains("[") and not hover.contains("Blackout"), "color starter: the hover text names the colors", hover)
+	RunData.blackout_color = 0
+	hover = "".join(Upgrades.owned_lines()).get_slice("[hint=\"", 1).get_slice("\"]", 0)
+	_check(hover.contains("circle does nothing this round (Blackout)") and not hover.contains("hexagon does nothing"), "color starter: the hover says which color Blackout stops", hover)
+	RunData.blackout_color = -1
+
+	# A new run owns none.
+	RunData.start_new_run()
+	_check(RunData.color_starter_copies == [0, 0, 0, 0, 0, 0] and RunData.upgrade_count("color_starter") == 0, "color starter: a new run owns none")
+
+	# Playtest and scenario setup put a copy on a named color.
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "upgrades=color_starter:5,color_starter:5,color_starter:0,blast"]))
+	var no_save: bool = PlaytestBoot.no_save
+	PlaytestBoot.apply(cfg)
+	PlaytestBoot.no_save = no_save
+	_check(RunData.color_starter_copies == [1, 0, 0, 0, 0, 2] and RunData.upgrade_count("blast") == 1, "color starter: playtest upgrades=color_starter:5 sets the color", str(RunData.color_starter_copies))
+	Scenarios.apply_setup({"color_copies": {2: 2, 4: 1}})
+	_check(RunData.color_starter_copies == [0, 0, 2, 0, 1, 0], "color starter: scenario color_copies", str(RunData.color_starter_copies))
+	_test_color_starter_repaint()
+
+
+# The effect (#485): each color owned rolls its own chance to repaint a candy next to a match.
+func _test_color_starter_repaint() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# A board all of color 2, after a 3-match across the middle was popped.
+	var b: Board = _base_board()
+	var group: Dictionary = {"cells": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)], "type": 2}
+	for c in group.cells:
+		b.grid[c.x][c.y].free()
+		b.grid[c.x][c.y] = null
+	# The cells up, down, left and right of it.
+	var around: Array = [Vector2i(2, 3), Vector2i(6, 3), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(3, 4), Vector2i(4, 4), Vector2i(5, 4)]
+	var reset: Callable = func() -> void:
+		for col in b.grid:
+			for t in col:
+				if t != null:
+					(t as Tile).set_type(2)
+	var painted: Callable = func() -> Dictionary:
+		var out: Dictionary = {}
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y]
+				if t != null and t.type != 2:
+					out[Vector2i(x, y)] = t.type
+		return out
+	reset.call()
+	b.upgrade_chance_override = 1.0
+
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and painted.call().is_empty(), "color starter: no copy, nothing repainted and no random draw")
+
+	RunData.color_starter_copies = [1, 0, 0, 0, 0, 0]
+	b._apply_growth_upgrades([group])
+	var got: Dictionary = painted.call()
+	_check(got.size() == 1 and around.has(got.keys()[0]) and got.values() == [0], "color starter: one candy next to the match takes the color", str(got))
+	_check(int(RunData.round_stats["cur"].get("color_repaints", 0)) == 1, "color starter: the stat counts the repaints")
+
+	# A candy is repainted once a wave, whatever the colors and matches.
+	reset.call()
+	RunData.round_stats["cur"] = RunData.stats_new()
+	RunData.color_starter_copies = [1, 0, 0, 0, 1, 0]
+	var groups: Array = []
+	for i in range(10):
+		groups.append(group)
+	b._apply_growth_upgrades(groups)
+	got = painted.call()
+	_check(got.size() == 8 and got.keys().all(func(c: Vector2i) -> bool: return around.has(c)) and got.values().has(0) and got.values().has(4)
+		and int(RunData.round_stats["cur"]["color_repaints"]) == 8, "color starter: no candy is repainted twice in a wave", str(got))
+	b.upgrade_chance_override = 0.0
+	reset.call()
+	b._apply_growth_upgrades(groups)
+	_check(painted.call().is_empty(), "color starter: a failed roll repaints nothing")
+	b.upgrade_chance_override = 1.0
+
+	# The same candies Paint skips: only the last of the eight is a bare candy.
+	RunData.blackout_color = 5
+	RunData.color_starter_copies = [3, 0, 0, 0, 0, 0]
+	(b.grid[2][3] as Tile).mark_super("4", [])
+	(b.grid[6][3] as Tile).set_wildcard(true)
+	(b.grid[3][2] as Tile).set_bomb(true, 5)
+	(b.grid[4][2] as Tile).set_cotton_candy(true)
+	(b.grid[5][2] as Tile).set_stone(true, 2)
+	(b.grid[3][4] as Tile).set_glass(true)
+	(b.grid[4][4] as Tile).set_type(5)   # Blackout candy
+	b._apply_growth_upgrades([group, group])
+	got = painted.call()
+	_check(got == {Vector2i(4, 4): 5, Vector2i(5, 4): 0},   # the Blackout candy itself is still color 5
+		"color starter: never a super, wildcard, bomb, cotton candy, stone, glass or Blackout candy", str(got))
+	_free_board_tiles(b)
+	b.free()
+
+	# A copy in the Blackout color does nothing.
+	b = _base_board()
+	for col in b.grid:
+		for t in col:
+			(t as Tile).set_type(2)
+	b.upgrade_chance_override = 1.0
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 2]
+	seed(485)
+	next = randi()
+	seed(485)
+	b._apply_growth_upgrades([{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}])
+	_check(randi() == next and b.grid.all(func(col: Array) -> bool: return col.all(func(t: Tile) -> bool: return t.type == 2)), "color starter: the Blackout color is never painted and draws nothing")
+	RunData.blackout_color = -1
+
+	# Each color rolls its own chance: 1 copy of one about 20%, 7 of another about 80%.
+	b.upgrade_chance_override = -1.0
+	RunData.color_starter_copies = [1, 0, 0, 0, 7, 0]
+	seed(485)
+	var hits: Array = [0, 0, 0, 0, 0, 0]
+	var row: Dictionary = {"cells": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]}
+	for i in range(2000):
+		b._apply_growth_upgrades([row])
+		for col in b.grid:
+			for t in col:
+				if (t as Tile).type != 2:
+					hits[(t as Tile).type] += 1
+					(t as Tile).set_type(2)
+	_check(absf(hits[0] / 2000.0 - 0.20) < 0.03 and absf(hits[4] / 2000.0 - 0.80) < 0.03, "color starter: each color rolls its own chance", str(hits))
+	_free_board_tiles(b)
+	b.free()
+
+
+# The saved copies per color (#485), bad data included. Runs inside _test_save_roundtrip
+# so the dev's real save is already backed up.
+func _test_color_starter_saves() -> void:
+	var none: Array = [0, 0, 0, 0, 0, 0]
+	for row in [
+		["a save without the key", {}, none],
+		["a string", {"color_starter_copies": "red"}, none],
+		["a number", {"color_starter_copies": 5}, none],
+		["a dictionary", {"color_starter_copies": {"0": 3}}, none],
+		["extra entries", {"color_starter_copies": [1, 2, 3, 4, 5, 6, 7, 8]}, [1, 2, 3, 4, 5, 6]],
+		["missing entries", {"color_starter_copies": [2]}, [2, 0, 0, 0, 0, 0]],
+		["non-numbers", {"color_starter_copies": ["3", null, true, [1], {}, 2]}, [0, 0, 0, 0, 0, 2]],
+		["out of range", {"color_starter_copies": [-4, 99, 2.9, 16, 17, 1e300]}, [0, 16, 2, 16, 16, 16]],
+		["a second record", {"color_starter_copies": [0, 1, 0, 0, 0, 0], "upgrade_counts": {"color_starter": 5, "blast": 2}}, [0, 1, 0, 0, 0, 0]],
+	]:
+		var data: Dictionary = {"save_version": 8}
+		data.merge(row[1])
+		RunData.color_starter_copies = [7, 7, 7, 7, 7, 7]
+		_load_save_dict(data)
+		var got: Array = RunData.color_starter_copies
+		_check(got == row[2] and got.all(func(n) -> bool: return typeof(n) == TYPE_INT), "color starter load: %s" % row[0], str(got))
+	_check(RunData.upgrade_count("color_starter") == 1 and not RunData.upgrade_counts.has("color_starter") and RunData.upgrade_count("blast") == 2, "color starter load: upgrade_counts keeps no second record", str(RunData.upgrade_counts))
+	_load_save_dict({"save_version": 8, "color_starter_copies": [16, 16, 16, 16, 16, 16]})
+	_check(RunData.upgrade_count("color_starter") == 96 and RunData.upgrade_cost("color_starter") > 0, "color starter load: every color at the most still has a price", str(RunData.upgrade_cost("color_starter")))
 
 
 # Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.

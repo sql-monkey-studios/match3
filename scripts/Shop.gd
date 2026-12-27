@@ -72,6 +72,7 @@ var _boss_reroll_button: Button = null
 # stack, so buying one keeps its panel and raises its price. Built in code
 # under the item cards (_build_upgrade_row).
 var current_upgrade_ids: Array = []
+var current_upgrade_color: int = -1   # the Color Starter card's color, -1 without it (#485)
 var _upgrade_header: Label = null
 var _upgrade_cards: Array = []   # [{root, name_label, desc_label, status_label, cost_label, buy_button}]
 const UPGRADE_HEADER_TOP: float = 596.0
@@ -164,16 +165,18 @@ func _ready() -> void:
 			for uid in saved_shop.upgrade_ids:
 				if not Upgrades.by_id(str(uid)).is_empty():
 					current_upgrade_ids.append(str(uid))
+			if _restore_upgrade_color(saved_shop.get("upgrade_color")):
+				padded = true   # rolled now: saved below
 		else:
 			# A shop saved before the Upgrades row existed (or with a malformed
 			# upgrade_ids): roll it once now.
-			current_upgrade_ids = Upgrades.roll_row()
+			_roll_upgrade_row()
 			_save_shop_state()
 	else:
 		current_offers = _roll_offers(RunData.effective_shop_offer_count())
 		_roll_negative_offers(current_offers)
 		_roll_printed_colors(current_offers)
-		current_upgrade_ids = Upgrades.roll_row()
+		_roll_upgrade_row()
 		# Persist the fresh roll so quit + Continue can't reroll it for free.
 		_save_shop_state()
 	if padded or RunData.voucher_rolled_on_load:
@@ -227,8 +230,29 @@ func _save_shop_state() -> void:
 		if offer.has("printed_color"):
 			mod["printed_color"] = offer["printed_color"]
 		offer_mods.append(mod)
-	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods, current_upgrade_ids)
+	RunData.set_shop_state(offer_ids, _reroll_count, offer_mods, current_upgrade_ids, current_upgrade_color)
 	RunData.save_game("shop")
+
+
+# A new Upgrades row, and the color of its Color Starter card (#485).
+func _roll_upgrade_row() -> void:
+	current_upgrade_ids = Upgrades.roll_row()
+	current_upgrade_color = -1
+	if current_upgrade_ids.has(Upgrades.UPGRADE_COLOR_STARTER):
+		current_upgrade_color = Upgrades.roll_color(RunData.color_starter_copies)
+
+
+# The saved color of the Color Starter card (#485; JSON numbers are floats). True when the
+# card is in the row without a valid one, so a color was rolled now and needs saving.
+func _restore_upgrade_color(saved) -> bool:
+	current_upgrade_color = -1
+	if not current_upgrade_ids.has(Upgrades.UPGRADE_COLOR_STARTER):
+		return false
+	if (saved is int or saved is float) and RunData.is_candy_color(int(saved)):
+		current_upgrade_color = int(saved)
+		return false
+	current_upgrade_color = Upgrades.roll_color(RunData.color_starter_copies)
+	return true
 
 
 # Cards shown: the 3 base cards, or one per offer up to the 4 Card panels
@@ -526,9 +550,10 @@ static func _consumables_line() -> String:
 	return " · ".join(parts)
 
 
-# How the Items list is set, roomiest first: [font size, what stands between two entries].
-# A full bag gets smaller text, then entries that share a line (#470).
-const ITEMS_FITS: Array = [[16, "\n"], [14, "\n"], [14, " · "], [12, " · "], [11, " · "]]
+# How the Items list is set, roomiest first: [font size, what stands between two entries,
+# line separation]. A full bag gets smaller text, then entries that share a line (#470), then
+# tighter lines: the Color Starter's six icons make the longest entry (#485).
+const ITEMS_FITS: Array = [[16, "\n", 0], [14, "\n", 0], [14, " · ", 0], [12, " · ", 0], [11, " · ", 0], [11, " · ", -3]]
 
 
 func _refresh_items_label() -> void:
@@ -538,6 +563,7 @@ func _refresh_items_label() -> void:
 	items_label.offset_right = corner.x - 8.0
 	items_label.offset_bottom = corner.y - 2.0
 	for fit in ITEMS_FITS:
+		items_label.add_theme_constant_override("line_separation", fit[2])
 		_set_items_text(fit[0], fit[1])
 		if items_label.get_content_height() <= items_label.size.y:
 			return
@@ -553,7 +579,7 @@ func _set_items_text(font_size: int, between: String) -> void:
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=accent_blue]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
-	lines.append_array(Upgrades.owned_lines(false))   # shop upgrades (#259); no hover, the cards say it (#344)
+	lines.append_array(Upgrades.owned_lines(false, mini(font_size + 6, 22)))   # shop upgrades (#259); no hover, the cards say it (#344)
 	# Jokers intentionally omitted here — the JokerSlots HUD below replaces the
 	# old inline jokers line. Keeping both would be redundant.
 
@@ -780,7 +806,7 @@ func _on_reroll_pressed() -> void:
 	current_offers = _roll_offers(RunData.effective_shop_offer_count())
 	_roll_negative_offers(current_offers)
 	_roll_printed_colors(current_offers)
-	current_upgrade_ids = Upgrades.roll_row()
+	_roll_upgrade_row()
 	_apply_voucher_layout()   # the card row always matches the offers
 	status_label.text = "Rerolled."
 	_save_shop_state()
@@ -1034,16 +1060,23 @@ func _refresh_upgrade_row() -> void:
 		var u: Dictionary = Upgrades.by_id(id)
 		var owned: int = RunData.upgrade_count(id)
 		var cost: int = RunData.upgrade_cost(id)
-		card.name_label.text = "[b]%s[/b]" % u.get("name", id)
+		# The Color Starter prints its color next to its name (#485).
+		var color: int = current_upgrade_color if id == Upgrades.UPGRADE_COLOR_STARTER else -1
+		var title: String = str(u.get("name", id))
+		card.name_label.text = "[b]%s[/b]" % title
+		if color >= 0:
+			card.name_label.text += " " + GameUI.shape_icon_bbcode(color, 18)
+			title += " (%s)" % GameUI.shape_name(color)
+		var status: String = Upgrades.status_line(id, owned, color)
 		card.desc_label.text = str(u.get("description", ""))
 		_fit_desc(card.desc_label, [13, 12, 11])   # 3-4 lines at 13pt overran the status line
-		card.status_label.text = AeroTheme.tint("[color=accent_green]%s[/color]" % Upgrades.status_line(id, owned))
+		card.status_label.text = AeroTheme.tint("[color=accent_green]%s[/color]" % status)
 		card.cost_label.text = CoinGlyph.amount(cost)
 		card.buy_button.disabled = RunData.gold < cost
 		# Hover text: the full description (the card shrinks long ones) and status.
 		card.root.tooltip_text = "%s
 %s
-%s" % [u.get("name", id), u.get("description", ""), Upgrades.status_line(id, owned)]
+%s" % [title, u.get("description", ""), status]
 
 
 func _on_upgrade_buy_pressed(i: int) -> void:
@@ -1051,10 +1084,13 @@ func _on_upgrade_buy_pressed(i: int) -> void:
 	if i >= shown.size():
 		return
 	var id: String = shown[i]
-	if not RunData.buy_upgrade(id):
+	if not RunData.buy_upgrade(id, current_upgrade_color):   # only the Color Starter reads it
 		status_label.text = "Not enough gold."
 		return
-	status_label.text = "Purchased: %s (%d owned)" % [Upgrades.by_id(id).get("name", id), RunData.upgrade_count(id)]
+	var bought: String = str(Upgrades.by_id(id).get("name", id))
+	if id == Upgrades.UPGRADE_COLOR_STARTER and current_upgrade_color >= 0:
+		bought += ", " + GameUI.shape_name(current_upgrade_color)
+	status_label.text = "Purchased: %s (%d owned)" % [bought, RunData.upgrade_count(id)]
 	FeedbackOverlay.call_event("buy", {"item": id})  # dev-call game state (#349)
 	_save_shop_state()
 	_refresh_all()

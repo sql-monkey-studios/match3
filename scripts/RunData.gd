@@ -103,6 +103,9 @@ const QUARRY_POINTS_PER_STONE: int = 1  # @balance: owner decision on #118
 const PAINT_CANDIES_PER_SWAP_PER_COPY: int = 2  # @balance: start value, tune after playtest
 # The candy colors (same as Board.NUM_TYPES; RunData never reaches into Board).
 const CANDY_COLOR_COUNT: int = 6
+# Color Starter (#485): the most copies of one color a save keeps. Copies past 8 change
+# nothing; the clamp keeps the price of the next copy a valid number.
+const COLOR_STARTER_MAX_SAVED: int = 16
 
 
 # Candies Paint repaints per swap: per copy, 0 without copies.
@@ -754,6 +757,9 @@ var _shop_state: Dictionary = {}
 # Shop upgrades owned (#259): upgrade id (Upgrades.gd) -> copies. Run-long,
 # stacks without limit. Read through upgrade_count(); never index directly.
 var upgrade_counts: Dictionary = {}
+# Color Starter copies (#485), indexed by candy color: the only record of them (upgrade_counts
+# never holds its id). upgrade_count() gives the sum.
+var color_starter_copies: Array = [0, 0, 0, 0, 0, 0]
 
 # --- Austin voucher pack state ---
 # quick_hands_available — round-scoped. Set true at round start by Main when
@@ -831,6 +837,7 @@ func start_new_run() -> void:
 	joker_modifiers.clear()
 	_shop_state = {}
 	upgrade_counts = {}
+	color_starter_copies = [0, 0, 0, 0, 0, 0]
 	current_boss_id = ""
 	ante_boss_id = ""
 	boss_rerolled_this_run = false
@@ -1511,6 +1518,9 @@ func stats_new() -> Dictionary:
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0, "crushed": 0,   # stone slams (#482)
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
+		"starter_jelly": 0, "starter_jelly_pay": 0,   # Jelly Starter (#485): layers laid, pay before multipliers
+		"starter_supers": 0, "starter_wildcards": 0,   # Super Starter (#485), at round start
+		"color_repaints": 0,   # Color Starter (#485): candies repainted
 	}
 
 
@@ -1740,10 +1750,18 @@ func spend_gold(amount: int) -> bool:
 # --- Upgrades (#259) --------------------------------------------------------
 
 func upgrade_count(id: String) -> int:
+	if id == Upgrades.UPGRADE_COLOR_STARTER:
+		return color_starter_copies.reduce(func(sum: int, n: int) -> int: return sum + n, 0)
 	return int(upgrade_counts.get(id, 0))
 
 
-func add_upgrade(id: String) -> void:
+# `color`: the candy color a Color Starter copy is for (#485); anything else is rolled.
+# Other upgrades ignore it.
+func add_upgrade(id: String, color: int = -1) -> void:
+	if id == Upgrades.UPGRADE_COLOR_STARTER:
+		var c: int = color if is_candy_color(color) else Upgrades.roll_color(color_starter_copies)
+		color_starter_copies[c] += 1
+		return
 	upgrade_counts[id] = upgrade_count(id) + 1
 
 
@@ -1754,7 +1772,7 @@ func upgrade_cost(id: String) -> int:
 
 # Buy one more copy of upgrade `id`. False (and nothing spent) when the id is
 # unknown, already at its copy limit, or the player can't afford it.
-func buy_upgrade(id: String) -> bool:
+func buy_upgrade(id: String, color: int = -1) -> bool:
 	if Upgrades.by_id(id).is_empty():
 		push_error("[RunData] buy_upgrade: unknown upgrade '%s'" % id)
 		return false
@@ -1762,7 +1780,7 @@ func buy_upgrade(id: String) -> bool:
 		return false
 	if not spend_gold(upgrade_cost(id)):
 		return false
-	add_upgrade(id)
+	add_upgrade(id, color)
 	return true
 
 
@@ -2296,12 +2314,13 @@ func peek_save_round() -> int:
 # scene_hint  — "main" or "shop": tells the start menu which scene to load.
 # round_state — optional dict from Board.serialize() + score + moves_remaining.
 #               Empty dict (default) means no mid-round state (shop / round start).
-func set_shop_state(offer_ids: Array, reroll_count: int, offer_modifiers: Array = [], upgrade_ids: Array = []) -> void:
+func set_shop_state(offer_ids: Array, reroll_count: int, offer_modifiers: Array = [], upgrade_ids: Array = [], upgrade_color: int = -1) -> void:
 	_shop_state = {
 		"offer_ids": offer_ids.duplicate(),
 		"offer_modifiers": offer_modifiers.duplicate(true),
 		"reroll_count": reroll_count,
 		"upgrade_ids": upgrade_ids.duplicate(),   # the Upgrades row (#259)
+		"upgrade_color": upgrade_color,   # the Color Starter card's color, -1 without it (#485)
 	}
 
 
@@ -2333,7 +2352,7 @@ const SAVED_FIELDS: Array = [
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
 	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches", "seed_hatches", "garden",
 	"glassblower_shatters", "quarry_stones",
-	"round_stats", "upgrade_counts",
+	"round_stats", "upgrade_counts", "color_starter_copies",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",
 	"pending_challenge_color", "challenge_offers", "challenge_rerolled",
 ]
@@ -2348,6 +2367,7 @@ const SAVE_DEFAULTS: Dictionary = {
 	"pending_win_condition_color": -1,
 	"pending_challenge_color": -1,
 	"blackout_color": -1,
+	"color_starter_copies": [0, 0, 0, 0, 0, 0],
 }
 
 # Minimum clamps applied on load.
@@ -2358,7 +2378,7 @@ const SAVE_MIN_VALUES: Dictionary = {
 # Fields filled/validated by dedicated code in load_game (not the generic path).
 const SAVE_SPECIAL_LOAD: Array = [
 	"joker_slots", "joker_colors", "joker_modifiers", "win_state",
-	"_shop_state", "upgrade_counts", "challenge_offers",
+	"_shop_state", "upgrade_counts", "color_starter_copies", "challenge_offers",
 ]
 
 
@@ -2587,6 +2607,16 @@ func _load_printed_color(raw) -> int:
 	return roll_printed_color()
 
 
+# The saved Color Starter copies (#485): always six whole numbers, whatever the file holds.
+func _load_color_copies(raw) -> Array:
+	var out: Array = [0, 0, 0, 0, 0, 0]
+	if raw is Array:
+		for i in range(mini(raw.size(), CANDY_COLOR_COUNT)):
+			if raw[i] is int or raw[i] is float:
+				out[i] = int(clampf(raw[i], 0.0, COLOR_STARTER_MAX_SAVED))
+	return out
+
+
 # The saved challenge cards, with JSON's floats made whole again. Anything that
 # is not a known challenge drops them all, and RoundIntro draws new ones.
 func _load_challenge_offers(raw) -> Array:
@@ -2679,8 +2709,10 @@ func load_game() -> String:
 	if uc is Dictionary:
 		for k in uc.keys():
 			var n: int = int(uc[k])
-			if n > 0 and not Upgrades.by_id(str(k)).is_empty():
+			# The Color Starter has its own field (#485): never a second record.
+			if n > 0 and str(k) != Upgrades.UPGRADE_COLOR_STARTER and not Upgrades.by_id(str(k)).is_empty():
 				upgrade_counts[str(k)] = n
+	color_starter_copies = _load_color_copies(data.get("color_starter_copies", null))
 
 	# Backfills only when the key is genuinely absent (saves predating per-ante
 	# vouchers / boss preview). A present-but-empty value is respected, so a

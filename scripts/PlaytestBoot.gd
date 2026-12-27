@@ -22,7 +22,8 @@ class_name PlaytestBoot
 #   round=N           absolute round number (default 1)
 #   save=1            allow saving (default: saving is off, so the real run is safe)
 #   autoplay=1        with a scenario: make its swap automatically (self-playtest)
-#   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more)
+#   upgrades=a,a,b    shop upgrade ids (Upgrades.gd), one copy each (repeat for more);
+#                     color_starter:5 gives the copy candy color 5 (#485), else one is rolled
 #   vouchers=a,b      voucher ids (Vouchers.gd) already owned, e.g. vouchers=wider_selection
 #   call=<CODE>       join that dev-call code right after boot (#349); call=env reads it
 #                     from the CALL_PROBE_CODE environment variable. Debug builds only;
@@ -162,14 +163,16 @@ static func apply(cfg: Dictionary) -> String:
 		var voucher: Dictionary = Vouchers.by_id(id)
 		if voucher.is_empty() or not RunData.apply_purchase(voucher):
 			push_warning("[Playtest] voucher '%s' skipped" % id)
-	for id in cfg.get("upgrades", []):
+	for entry in cfg.get("upgrades", []):
+		var id: String = str(entry).get_slice(":", 0)
+		var color: String = str(entry).get_slice(":", 1) if str(entry).contains(":") else ""
 		if Upgrades.by_id(id).is_empty():
 			push_warning("[Playtest] unknown upgrade id '%s' skipped" % id)
 			continue
-		RunData.add_upgrade(id)
-	print("[Playtest] %s · round %d · %dg · jokers %s colors %s · items %s · upgrades %s · saving %s" % [
+		RunData.add_upgrade(id, int(color) if color.is_valid_int() else -1)
+	print("[Playtest] %s · round %d · %dg · jokers %s colors %s · items %s · upgrades %s · color starter copies %s · saving %s" % [
 		cfg.scene, RunData.round_number, RunData.gold, RunData.joker_slots, RunData.joker_colors,
-		cfg.items, RunData.upgrade_counts, "on" if cfg.save else "off"])
+		cfg.items, RunData.upgrade_counts, RunData.color_starter_copies, "on" if cfg.save else "off"])
 	call_wanted = false
 	if str(cfg.get("call", "")) != "":
 		var code: String = OS.get_environment("CALL_PROBE_CODE") if str(cfg.call) == "env" else str(cfg.call)
