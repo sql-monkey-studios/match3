@@ -7370,6 +7370,116 @@ func _test_color_starter() -> void:
 	_check(RunData.color_starter_copies == [1, 0, 0, 0, 0, 2] and RunData.upgrade_count("blast") == 1, "color starter: playtest upgrades=color_starter:5 sets the color", str(RunData.color_starter_copies))
 	Scenarios.apply_setup({"color_copies": {2: 2, 4: 1}})
 	_check(RunData.color_starter_copies == [0, 0, 2, 0, 1, 0], "color starter: scenario color_copies", str(RunData.color_starter_copies))
+	_test_color_starter_repaint()
+
+
+# The effect (#485): each color owned rolls its own chance to repaint a candy next to a match.
+func _test_color_starter_repaint() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.round_stats["cur"] = RunData.stats_new()
+	# A board all of color 2, after a 3-match across the middle was popped.
+	var b: Board = _base_board()
+	var group: Dictionary = {"cells": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)], "type": 2}
+	for c in group.cells:
+		b.grid[c.x][c.y].free()
+		b.grid[c.x][c.y] = null
+	# The cells up, down, left and right of it.
+	var around: Array = [Vector2i(2, 3), Vector2i(6, 3), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2), Vector2i(3, 4), Vector2i(4, 4), Vector2i(5, 4)]
+	var reset: Callable = func() -> void:
+		for col in b.grid:
+			for t in col:
+				if t != null:
+					(t as Tile).set_type(2)
+	var painted: Callable = func() -> Dictionary:
+		var out: Dictionary = {}
+		for x in range(Board.GRID_WIDTH):
+			for y in range(Board.GRID_HEIGHT):
+				var t: Tile = b.grid[x][y]
+				if t != null and t.type != 2:
+					out[Vector2i(x, y)] = t.type
+		return out
+	reset.call()
+	b.upgrade_chance_override = 1.0
+
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and painted.call().is_empty(), "color starter: no copy, nothing repainted and no random draw")
+
+	RunData.color_starter_copies = [1, 0, 0, 0, 0, 0]
+	b._apply_growth_upgrades([group])
+	var got: Dictionary = painted.call()
+	_check(got.size() == 1 and around.has(got.keys()[0]) and got.values() == [0], "color starter: one candy next to the match takes the color", str(got))
+	_check(int(RunData.round_stats["cur"].get("color_repaints", 0)) == 1, "color starter: the stat counts the repaints")
+
+	# A candy is repainted once a wave, whatever the colors and matches.
+	reset.call()
+	RunData.round_stats["cur"] = RunData.stats_new()
+	RunData.color_starter_copies = [1, 0, 0, 0, 1, 0]
+	var groups: Array = []
+	for i in range(10):
+		groups.append(group)
+	b._apply_growth_upgrades(groups)
+	got = painted.call()
+	_check(got.size() == 8 and got.keys().all(func(c: Vector2i) -> bool: return around.has(c)) and got.values().has(0) and got.values().has(4)
+		and int(RunData.round_stats["cur"]["color_repaints"]) == 8, "color starter: no candy is repainted twice in a wave", str(got))
+	b.upgrade_chance_override = 0.0
+	reset.call()
+	b._apply_growth_upgrades(groups)
+	_check(painted.call().is_empty(), "color starter: a failed roll repaints nothing")
+	b.upgrade_chance_override = 1.0
+
+	# The same candies Paint skips: only the last of the eight is a bare candy.
+	RunData.blackout_color = 5
+	RunData.color_starter_copies = [3, 0, 0, 0, 0, 0]
+	(b.grid[2][3] as Tile).mark_super("4", [])
+	(b.grid[6][3] as Tile).set_wildcard(true)
+	(b.grid[3][2] as Tile).set_bomb(true, 5)
+	(b.grid[4][2] as Tile).set_cotton_candy(true)
+	(b.grid[5][2] as Tile).set_stone(true, 2)
+	(b.grid[3][4] as Tile).set_glass(true)
+	(b.grid[4][4] as Tile).set_type(5)   # Blackout candy
+	b._apply_growth_upgrades([group, group])
+	got = painted.call()
+	_check(got == {Vector2i(4, 4): 5, Vector2i(5, 4): 0},   # the Blackout candy itself is still color 5
+		"color starter: never a super, wildcard, bomb, cotton candy, stone, glass or Blackout candy", str(got))
+	_free_board_tiles(b)
+	b.free()
+
+	# A copy in the Blackout color does nothing.
+	b = _base_board()
+	for col in b.grid:
+		for t in col:
+			(t as Tile).set_type(2)
+	b.upgrade_chance_override = 1.0
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 2]
+	seed(485)
+	next = randi()
+	seed(485)
+	b._apply_growth_upgrades([{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}])
+	_check(randi() == next and b.grid.all(func(col: Array) -> bool: return col.all(func(t: Tile) -> bool: return t.type == 2)), "color starter: the Blackout color is never painted and draws nothing")
+	RunData.blackout_color = -1
+
+	# Each color rolls its own chance: 1 copy of one about 20%, 7 of another about 80%.
+	b.upgrade_chance_override = -1.0
+	RunData.color_starter_copies = [1, 0, 0, 0, 7, 0]
+	seed(485)
+	var hits: Array = [0, 0, 0, 0, 0, 0]
+	var row: Dictionary = {"cells": [Vector2i(3, 3), Vector2i(4, 3), Vector2i(5, 3)]}
+	for i in range(2000):
+		b._apply_growth_upgrades([row])
+		for col in b.grid:
+			for t in col:
+				if (t as Tile).type != 2:
+					hits[(t as Tile).type] += 1
+					(t as Tile).set_type(2)
+	_check(absf(hits[0] / 2000.0 - 0.20) < 0.03 and absf(hits[4] / 2000.0 - 0.80) < 0.03, "color starter: each color rolls its own chance", str(hits))
+	_free_board_tiles(b)
+	b.free()
 
 
 # The saved copies per color (#485), bad data included. Runs inside _test_save_roundtrip

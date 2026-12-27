@@ -518,6 +518,7 @@ func run() -> int:
 		_report("joker_pickers", "a long joker list stays on screen and every row can be reached; No polishable jokers shows (#468)", await _run_joker_pickers())
 		_report("seed_garden", "Perennials keeps the seeds over the shop, a reload and Skip Token, and none pays twice (#483)", await _run_seed_garden())
 		_report("glass_build", "a board full of glass settles with every glass upgrade, items leave refracted glass, a reload adds none (#484)", await _run_glass_build())
+		_report("starter_cascades", "Jelly, Color and Super Starter with every chance forced settle cleanly next to Freeze Frame, Drought and Tile Freeze (#485)", await _run_starter_cascades())
 		_report("stone_slams", "stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482)", await _run_stone_slams())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
@@ -3692,6 +3693,98 @@ func _run_color_card() -> Array[String]:
 	if seen.size() < 2 or without == 0:
 		fails.append("rerolls: colors %s, %d rows without the card" % [str(seen.keys()), without])
 	await _close_shop(shop)
+	return fails
+
+
+# --- starter_cascades (#485) ---------------------------------------------------
+# Jelly, Color (all six colors) and Super Starter with every chance forced, ten swaps each
+# next to what holds candies back: Freeze Frame, Drought and Tile Freeze. Every swap must
+# settle with no finished match, a valid move and no hole but the ones Drought leaves.
+
+func _run_starter_cascades() -> Array[String]:
+	var fails: Array[String] = []
+	var cells: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			cells.append(Vector2i(x, y))
+	for way in ["freeze_frame", "drought", "tile_freeze"]:
+		var drought: bool = way == "drought"
+		var main: Node = await _play_on_main({"round": 3 if drought else 1, "challenge": {},
+			"jokers": ["freeze_frame"] if way == "freeze_frame" else [],
+			"color_copies": {0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1},
+			"upgrades": {Upgrades.UPGRADE_JELLY_STARTER: 1, Upgrades.UPGRADE_SUPER_STARTER: 4}},
+			Bosses.BOSS_WAVE if drought else "")
+		main.target_score = 1 << 40
+		RunData.moves_remaining = 99
+		RunData.win_condition_type = RunData.WIN_SCORE   # a boss round rolls its own; this one must not end
+		var board: Board = main.board
+		var start: Dictionary = RunData.round_stats.cur
+		if int(start.starter_supers) + int(start.starter_wildcards) != 4 or (drought and RunData.current_boss_id != Bosses.BOSS_WAVE):
+			fails.append("%s: round start placed %d supers and %d wildcards, boss '%s'" % [way, start.starter_supers, start.starter_wildcards, RunData.current_boss_id])
+		var repaints: int = 0
+		var jelly: int = 0
+		var supers: int = 0
+		var deepest: int = 0
+		var most_holes: int = 0
+		var slowest: int = 0
+		var swaps: int = 0
+		var failed_before: int = fails.size()
+		# Board._ready reseeds, so start from a fixed board, with the supers placed on it again.
+		board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH}))
+		await tree.process_frame
+		seed(SEED)
+		board.super_starter_round_start()
+		for i in range(10):
+			seed(SEED + i)
+			if way == "freeze_frame":   # a Freeze Frame super in every swap's match
+				board.deserialize(Scenarios.board_data({"cells": PLAY_ON_SUPER, "super_shape": BoardMatcher.SHAPE_SQUARE}))
+				await tree.process_frame
+			elif way == "tile_freeze":
+				for j in range(6):
+					var t: Tile = board.grid[randi() % Board.GRID_WIDTH][randi() % Board.GRID_HEIGHT]
+					if t != null:
+						t.set_freeze(3)
+			board.upgrade_chance_override = 1.0
+			var move: Dictionary = BoardMatcher.find_best_swap(board.grid)
+			if way == "freeze_frame":
+				move = {"a": PLAY_ON_SWAP[0], "b": PLAY_ON_SWAP[1]}
+			if move.is_empty():
+				fails.append("%s: swap %d: no move to make" % [way, i])
+				break
+			RunData.round_stats["cur"] = RunData.stats_new()
+			var before: int = Time.get_ticks_msec()
+			await board._try_swap(move.a, move.b)
+			await _play_on_idle(board)
+			swaps += 1
+			slowest = maxi(slowest, Time.get_ticks_msec() - before)
+			var cur: Dictionary = RunData.round_stats.cur
+			repaints += int(cur.color_repaints)
+			jelly += int(cur.starter_jelly)
+			supers += int(cur.supers)
+			deepest = maxi(deepest, int(cur.cascades))
+			if not BoardMatcher.find_all_matches(board.grid).is_empty():
+				fails.append("%s: swap %d left a finished match" % [way, i])
+			if not BoardMatcher.has_valid_move(board.grid):
+				fails.append("%s: swap %d left no valid move" % [way, i])
+			# Drought leaves holes, but above the candies only: gravity still ran.
+			var holes: int = 0
+			for x in range(Board.GRID_WIDTH):
+				var seen_candy: bool = false
+				for y in range(Board.GRID_HEIGHT):
+					if board.grid[x][y] != null:
+						seen_candy = true
+						continue
+					holes += 1
+					if not drought or seen_candy:
+						fails.append("%s: swap %d left a hole at (%d, %d)" % [way, i, x, y])
+			most_holes = maxi(most_holes, holes)
+			if fails.size() > failed_before:
+				break
+		if swaps != 10 or repaints == 0 or jelly == 0 or (way == "freeze_frame" and supers == 0) or (drought and most_holes == 0):
+			fails.append("%s: %d swaps, %d repaints, %d jelly laid, %d supers, %d holes" % [way, swaps, repaints, jelly, supers, most_holes])
+		print("      MEASURE starter_cascades %s: %d repaints and %d jelly in %d swaps, at most %d cascades and %d holes, slowest swap %d ms at 0.01x animation" % [way, repaints, jelly, swaps, deepest, most_holes, slowest])
+		await _play_on_free(main)
+	RunData.start_new_run()
 	return fails
 
 

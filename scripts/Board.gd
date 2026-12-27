@@ -3058,15 +3058,16 @@ func _flat_upgrade_hits(id: String) -> bool:
 	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
 
 
-# Crystallize, Sow (#430) and Jelly Starter (#485): each match group of the wave rolls once
-# for each. Runs after the wave's pops, shatters, watering and super spawns, so new glass
-# cannot shatter, a new seed is not watered and new jelly is not peeled in the wave that
-# made it. Not jokers: Polish,
-# Mirror and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
+# Crystallize, Sow (#430), Jelly Starter and Color Starter (#485): each match group of the
+# wave rolls once for each (the Color Starter once per color owned). Runs after the wave's
+# pops, shatters, watering and super spawns, so new glass cannot shatter, a new seed is not
+# watered and new jelly is not peeled in the wave that made it. Not jokers: Polish, Mirror
+# and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
 # `direction` is the way the wave falls.
 func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 	var stone_every: int = Upgrades.stone_interval(RunData.upgrade_count(Upgrades.UPGRADE_STONE_STARTER), RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE))
 	var jelly_laid: int = 0
+	var repainted: Dictionary = {}   # Color Starter: a candy is repainted once a wave
 	for g in groups:
 		if stone_every > 0:
 			_stone_match_count += 1
@@ -3088,9 +3089,34 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 				RunData.stat_add("upgrade_seeds", 1)
 		if _flat_upgrade_hits(Upgrades.UPGRADE_JELLY_STARTER):
 			jelly_laid += _lay_starter_jelly(g.cells)
+		_color_starter_repaint(g.cells, repainted)
 	if jelly_laid > 0:
 		RunData.stat_add("starter_jelly", jelly_laid)
 		_refresh_jelly_overlay()
+
+
+# Color Starter (#485): each color owned rolls its own chance to repaint one candy up, down,
+# left or right of the match, among what Paint may repaint (_paint_eligible_cells) on the board
+# the pop left. No random number is drawn for a color without a copy, or for the Blackout
+# color. `repainted`: the cells of this wave so far.
+func _color_starter_repaint(cells: Array, repainted: Dictionary) -> void:
+	for color in range(NUM_TYPES):
+		var copies: int = RunData.color_starter_copies[color]
+		if copies <= 0 or color == RunData.blackout_color:
+			continue
+		if randf() >= (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.color_chance(copies)):
+			continue
+		var near: Array = _paint_eligible_cells(color).filter(func(c: Vector2i) -> bool:
+			return not repainted.has(c) and cells.any(func(m: Vector2i) -> bool: return absi(c.x - m.x) + absi(c.y - m.y) == 1))
+		if near.is_empty():
+			continue
+		var cell: Vector2i = near[randi() % near.size()]
+		var t: Tile = grid[cell.x][cell.y]
+		var old_type: int = t.type
+		t.set_type(color)
+		t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Paint's
+		repainted[cell] = true
+		RunData.stat_add("color_repaints", 1)
 
 
 # Jelly Starter (#485): 1 layer under every cell of a match, up to the limit. Returns the

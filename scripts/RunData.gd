@@ -1520,6 +1520,7 @@ func stats_new() -> Dictionary:
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
 		"starter_jelly": 0, "starter_jelly_pay": 0,   # Jelly Starter (#485): layers laid, pay before multipliers
 		"starter_supers": 0, "starter_wildcards": 0,   # Super Starter (#485), at round start
+		"color_repaints": 0,   # Color Starter (#485): candies repainted
 	}
 
 
