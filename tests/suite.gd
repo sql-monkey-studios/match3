@@ -7380,7 +7380,7 @@ func _test_color_starter() -> void:
 	_check(Upgrades.owned_lines(false).is_empty(), "color starter: nothing on the Items list without a copy")
 	RunData.color_starter_copies = [2, 0, 0, 0, 0, 1]
 	var bare: String = "".join(Upgrades.owned_lines(false))
-	_check(bare.contains("Color Starter") and bare.contains("circle.svg[/img] ×2") and bare.contains("hexagon.svg[/img] ×1") and not bare.contains("square.svg") and not bare.contains("[hint"), "color starter: one icon and count per owned color", bare)
+	_check(bare.contains("Color Starter") and bare.contains("circle.svg[/img]\u00a0×2") and bare.contains("hexagon.svg[/img]\u00a0×1") and not bare.contains("square.svg") and not bare.contains("[hint"), "color starter: one icon and count per owned color", bare)
 	var line: String = "".join(Upgrades.owned_lines())
 	var hover: String = line.get_slice("[hint=\"", 1).get_slice("\"]", 0)
 	_check(hover.contains("circle 30%") and hover.contains("hexagon 20%") and not hover.contains("[") and not hover.contains("Blackout"), "color starter: the hover text names the colors", hover)

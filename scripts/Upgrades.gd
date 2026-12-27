@@ -754,7 +754,7 @@ static func _owned_colors() -> Array:
 # [hint] takes no icons, so the hover text names the colors.
 static func _color_owned_line(u: Dictionary, with_hint: bool, icon_size: int) -> String:
 	var parts: Array = _owned_colors().map(func(c: int) -> String:
-		return "%s ×%d" % [GameUI.shape_icon_bbcode(c, icon_size), RunData.color_starter_copies[c]])
+		return "%s\u00a0×%d" % [GameUI.shape_icon_bbcode(c, icon_size), RunData.color_starter_copies[c]])
 	var line: String = "[color=accent_green]%s[/color] %s" % [u.name, " ".join(parts)]
 	if not with_hint:
 		return line
