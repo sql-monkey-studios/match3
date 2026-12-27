@@ -521,6 +521,8 @@ func run() -> int:
 		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
 		_report("virus_live", "with nothing owned and the real chance, matches soon leave a Virus (#153)", await _run_virus_live())
+		_report("virus_routes", "a match, Blast, Cherry Pick, Detonator, a hatch explosion and a bomb blast each spread a Virus; Barrel Roll off the board does not (#153)", await _run_virus_routes())
+		_report("virus_boards", "a Virus on every match group settles cleanly on a plain board, with Freeze Frame and under four bosses (#153)", await _run_virus_boards())
 		_report("tile_freeze", "gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156)", await _run_tile_freeze())
 		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
 		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
@@ -3832,6 +3834,8 @@ func _run_virus_live() -> Array[String]:
 	var waves: Array[int] = [0]
 	board.tiles_scored.connect(func(_counts: Dictionary) -> void: waves[0] += 1)
 	RunData.round_stats["cur"] = RunData.stats_new()
+	board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH}))   # a fixed start, so it replays
+	await tree.process_frame
 	board._virus_rng.seed = SEED   # once: the same stream all the way
 	seed(SEED)
 	while int(RunData.round_stats.cur.viruses) == 0 and waves[0] < 100:
@@ -3844,6 +3848,157 @@ func _run_virus_live() -> Array[String]:
 	if int(RunData.round_stats.cur.viruses) == 0 or board.virus_chance_override >= 0.0:
 		fails.append("no Virus after %d scored waves (forced chance %s)" % [waves[0], board.virus_chance_override])
 	await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# Every way a candy leaves the board spreads a Virus; a push off the board is no pop.
+func _run_virus_routes() -> Array[String]:
+	var fails: Array[String] = []
+	# [route, setup, board, the act]
+	var routes: Array = [
+		["match", {}, {"cells": PLAY_ON_MATCH, "viruses": [Vector2i(3, 4)]},
+			func(b: Board) -> void: await b._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])],
+		["blast", {"upgrades": {Upgrades.UPGRADE_BLAST: 1}},
+			{"cells": PLAY_ON_MATCH, "viruses": [Vector2i(4, 3)], "board_state": {"upgrade_chance": 1.0}},
+			func(b: Board) -> void: await b._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])],
+		["cherry_pick", {"items": ["cherry_pick"]}, {"viruses": [Vector2i(3, 4)]},
+			func(b: Board) -> void: await b._handle_cherry_pick_click(Vector2i(3, 4))],
+		["detonator", {"items": ["detonator"]}, {"viruses": [Vector2i(4, 4)]},
+			func(b: Board) -> void: await b._handle_detonator_click(Vector2i(3, 4))],
+		["hatch explosion", {}, {"cells": PLAY_ON_MATCH, "viruses": [Vector2i(4, 2)],
+				"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]]}},
+			func(b: Board) -> void: await b._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])],
+		["bomb blast", {}, {"bombs": {Vector2i(1, 1): 1}, "viruses": [Vector2i(2, 1)]},
+			func(b: Board) -> void: await b.tick_bomb_timers()],
+		["barrel_roll", {"items": ["barrel_roll"]}, {"viruses": [Vector2i(0, 4)]},
+			func(b: Board) -> void: await b._handle_barrel_roll_click(Vector2i(0, 3))],
+	]
+	for route in routes:
+		var label: String = route[0]
+		var setup: Dictionary = {"challenge": {}}
+		setup.merge(route[1])
+		var main: Node = await _play_on_main(setup)
+		main.target_score = 1 << 40
+		var board: Board = main.board
+		board.deserialize(Scenarios.board_data(route[2]))
+		await tree.process_frame
+		RunData.round_stats["cur"] = RunData.stats_new()
+		seed(SEED)
+		board._virus_rng.seed = SEED
+		if route[1].has("items"):
+			main.item_button(label).pressed.emit()
+		await route[3].call(board)
+		await _play_on_idle(board)
+		var cur: Dictionary = RunData.round_stats.cur
+		var recolors: int = int(cur.virus_recolors)
+		if label == "barrel_roll":
+			if recolors != 0 or _virus_cells(board).size() != 0 or RunData.count_consumable(label) != 0:
+				fails.append("%s: %d recolors, Viruses left at %s" % [label, recolors, _virus_cells(board)])
+		elif recolors < 1:
+			fails.append("%s: spread nothing" % label)
+		# The lone pop: left, right and the fallen upper neighbour make three (V3a).
+		if label == "cherry_pick" and int(cur.big_pop) < 3:
+			fails.append("cherry_pick: popping a lone Virus set off no match (big_pop %d)" % cur.big_pop)
+		fails.append_array(_virus_board_problems(board, label, false))
+		await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+func _virus_cells(board: Board) -> Array:
+	var out: Array = []
+	for x in range(Board.GRID_WIDTH):
+		for y in range(Board.GRID_HEIGHT):
+			if board.grid[x][y] != null and (board.grid[x][y] as Tile).is_virus:
+				out.append(Vector2i(x, y))
+	return out
+
+
+# A finished match, no move, or a hole (Drought leaves them, above the candies only).
+func _virus_board_problems(board: Board, label: String, drought: bool) -> Array[String]:
+	var fails: Array[String] = []
+	if not BoardMatcher.find_all_matches(board.grid).is_empty():
+		fails.append("%s: a finished match is left" % label)
+	if not BoardMatcher.has_valid_move(board.grid):
+		fails.append("%s: no valid move" % label)
+	for x in range(Board.GRID_WIDTH):
+		var seen_candy: bool = false
+		for y in range(Board.GRID_HEIGHT):
+			if board.grid[x][y] != null:
+				seen_candy = true
+			elif not drought or seen_candy:
+				fails.append("%s: a hole at (%d, %d)" % [label, x, y])
+	return fails
+
+
+# Ten swaps each with a Virus for every match group.
+func _run_virus_boards() -> Array[String]:
+	var fails: Array[String] = []
+	var bosses: Dictionary = {"drought": Bosses.BOSS_WAVE, "blackout": Bosses.BOSS_BLACKOUT,
+			"minefield": Bosses.BOSS_BOMB_TILES, "gravity shift": Bosses.BOSS_GRAVITY_SHIFT}
+	for way in ["plain", "freeze_frame", "drought", "blackout", "minefield", "gravity shift"]:
+		var boss: String = bosses.get(way, "")
+		var main: Node = await _play_on_main({"round": 3 if boss != "" else 1, "challenge": {},
+				"jokers": ["freeze_frame"] if way == "freeze_frame" else []}, boss)
+		main.target_score = 1 << 40
+		RunData.moves_remaining = 99
+		RunData.win_condition_type = RunData.WIN_SCORE   # a boss round rolls its own; this one must not end
+		var board: Board = main.board
+		if boss != "" and RunData.current_boss_id != boss:
+			fails.append("%s: the boss is '%s'" % [way, RunData.current_boss_id])
+		var hints: Array = []
+		board.virus_appeared.connect(func() -> void:
+			hints.append([main.hint_label.text, main.hint_label.get_minimum_size().x]))
+		# Board._ready dealt a random board: start from a fixed one, so a failure replays.
+		var start: Dictionary = {"cells": PLAY_ON_MATCH}
+		if way == "minefield":
+			start["bombs"] = {Vector2i(1, 1): 5, Vector2i(6, 2): 5}
+		if way == "gravity shift":
+			start["board_state"] = {"pending_gravity": "left"}
+		if way == "blackout":
+			RunData.blackout_color = 2   # Main rolled it after Board._ready reseeded
+		board.deserialize(Scenarios.board_data(start))
+		await tree.process_frame
+		board._virus_rng.seed = SEED   # once: the same stream all the way
+		var viruses: int = 0
+		var recolors: int = 0
+		var deepest: int = 0
+		var swaps: int = 0
+		var failed_before: int = fails.size()
+		for i in range(10):
+			if way == "freeze_frame":   # a Freeze Frame super in every swap's match, a Virus beside it
+				board.deserialize(Scenarios.board_data({"cells": PLAY_ON_SUPER, "super_shape": BoardMatcher.SHAPE_SQUARE,
+						"viruses": [Vector2i(4, 4)]}))
+				await tree.process_frame
+			board.virus_chance_override = 1.0
+			var move: Dictionary = BoardMatcher.find_best_swap(board.grid)
+			if way == "freeze_frame":
+				move = {"a": PLAY_ON_SWAP[0], "b": PLAY_ON_SWAP[1]}
+			if move.is_empty():
+				fails.append("%s: swap %d: no move to make" % [way, i])
+				break
+			RunData.round_stats["cur"] = RunData.stats_new()
+			seed(SEED + i)
+			await board._try_swap(move.a, move.b)
+			await _play_on_idle(board)
+			swaps += 1
+			var cur: Dictionary = RunData.round_stats.cur
+			viruses += int(cur.viruses)
+			recolors += int(cur.virus_recolors)
+			deepest = maxi(deepest, int(cur.cascades))
+			fails.append_array(_virus_board_problems(board, "%s: swap %d" % [way, i], way == "drought"))
+			for c in _virus_cells(board):
+				if (board.grid[c.x][c.y] as Tile).type == RunData.blackout_color:
+					fails.append("%s: swap %d: a Virus in the Blackout color at %s" % [way, i, c])
+			if fails.size() > failed_before:
+				break
+		if swaps != 10 or viruses == 0 or recolors == 0:
+			fails.append("%s: %d swaps, %d Viruses, %d recolors" % [way, swaps, viruses, recolors])
+		if hints.is_empty() or not str(hints[0][0]).begins_with("A Virus!") or float(hints[0][1]) > 576.0:
+			fails.append("%s: the hint as a Virus appeared: %s" % [way, hints.slice(0, 1)])
+		print("      MEASURE virus_boards %s: %d Viruses and %d recolors in %d swaps, at most %d cascades" % [way, viruses, recolors, swaps, deepest])
+		await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
 

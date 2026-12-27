@@ -103,6 +103,7 @@ func run() -> int:
 		_test_glass,
 		_test_virus_tile,
 		_test_virus_appears,
+		_test_virus_spreads,
 		_test_shard_seeker,
 		_test_geode,
 		_test_gold_seam,
@@ -10216,6 +10217,149 @@ func _test_virus_appears() -> void:
 		"virus: with no plain candy nothing happens")
 	_free_board_tiles(b)
 	b.free()
+
+
+# Pops `cells` as a match, an item or a blast does. No frame runs for the pop tween
+# here, so the popped tiles are freed by hand.
+func _virus_pop(b: Board, cells: Array, keep: Dictionary = {}) -> void:
+	var gone: Array = []
+	for c in cells:
+		if not keep.has(c) and b.grid[c.x][c.y] != null:
+			gone.append(b.grid[c.x][c.y])
+	b._pop_matches(cells, keep)
+	for t in gone:
+		(t as Tile).free()
+
+
+# A full board of colors 3 to 5 with a Virus of each given color.
+func _virus_board(viruses: Dictionary) -> Board:
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b.jelly_grid = []
+	for x in range(8):
+		var col: Array = []
+		col.resize(8)
+		col.fill(0)
+		b.jelly_grid.append(col)
+	for c in viruses:
+		(b.grid[c.x][c.y] as Tile).set_type(int(viruses[c]))
+		(b.grid[c.x][c.y] as Tile).set_virus(true)
+	return b
+
+
+func _virus_colors(b: Board, cells: Array) -> Array:
+	return cells.map(func(c: Vector2i) -> int: return (b.grid[c.x][c.y] as Tile).type)
+
+
+func _virus_done(b: Board) -> void:
+	_free_board_tiles(b)
+	b.free()
+
+
+# When a Virus pops, the candies up, down, left and right of it take its color.
+func _test_virus_spreads() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	var v := Vector2i(3, 3)
+	var beside: Array = [Vector2i(3, 2), Vector2i(3, 4), Vector2i(2, 3), Vector2i(4, 3)]
+	var diagonal: Array = [Vector2i(2, 2), Vector2i(4, 4), Vector2i(2, 4), Vector2i(4, 2)]
+	var b: Board = _virus_board({v: 0})
+	(b.grid[3][2] as Tile).set_shiny(true)
+	(b.grid[3][2] as Tile).set_charged(true)
+	(b.grid[3][4] as Tile).set_freeze(3)
+	b.jelly_grid[2][3] = 2
+	b.seeds[Vector2i(2, 3)] = {"rarity": "common", "timer": 3}
+	var across: Array = _virus_colors(b, diagonal)
+	var scored: Array = [0]
+	b.tiles_scored.connect(func(_counts: Dictionary) -> void: scored[0] += 1)
+	seed(153)
+	var next: int = randi()
+	seed(153)
+	_virus_pop(b, [v])
+	_check(randi() == next, "virus: spreading draws nothing from the game's random numbers")
+	_check(b.grid[v.x][v.y] == null and _virus_colors(b, beside) == [0, 0, 0, 0], "virus: the four candies next to it take its color")
+	_check(_virus_colors(b, diagonal) == across, "virus: the diagonals do not change")
+	var shiny: Tile = b.grid[3][2]
+	_check(shiny.is_shiny and shiny.is_charged and (b.grid[3][4] as Tile).freeze_left == 3 and b.jelly_grid[2][3] == 2
+		and b.seeds.has(Vector2i(2, 3)) and not shiny.is_virus, "virus: a recolored candy keeps its shine, charge, freeze, jelly and seed")
+	_check(int(RunData.round_stats.cur.virus_recolors) == 4, "virus: each recolor is counted", str(RunData.round_stats.cur.virus_recolors))
+	_check(scored[0] == 0 and b._count_colors([Vector2i(4, 3)]) == {0: 1}, "virus: a recolor gives no credit, the candy counts in its new color")
+	_virus_done(b)
+
+	# What Paint skips is skipped, and so is another Virus.
+	RunData.blackout_color = 2
+	var kinds: Array = [
+		func(t: Tile) -> void: t.mark_super("4", []),
+		func(t: Tile) -> void: t.set_wildcard(true),
+		func(t: Tile) -> void: t.set_bomb(true, 4),
+		func(t: Tile) -> void: t.set_cotton_candy(true),
+		func(t: Tile) -> void: t.set_stone(true, 1),
+		func(t: Tile) -> void: t.set_glass(true),
+		func(t: Tile) -> void: t.set_type(2),
+		func(t: Tile) -> void: t.set_virus(true),
+	]
+	b = _virus_board({Vector2i(1, 1): 0, Vector2i(5, 5): 0})
+	var skipped: Array = []
+	for i in range(kinds.size()):
+		var at: Vector2i = (Vector2i(1, 1) if i < 4 else Vector2i(5, 5)) + [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT][i % 4]
+		(kinds[i] as Callable).call(b.grid[at.x][at.y])
+		skipped.append(at)
+	var before: Array = _virus_colors(b, skipped)
+	RunData.round_stats = {}
+	_virus_pop(b, [Vector2i(1, 1), Vector2i(5, 5)])
+	_check(_virus_colors(b, skipped) == before and int(RunData.round_stats.get("cur", {}).get("virus_recolors", 0)) == 0,
+		"virus: supers, wildcards, bombs, cotton candy, stones, glass, Blackout candy and Viruses are skipped",
+		"%s, was %s" % [_virus_colors(b, skipped), before])
+	_virus_done(b)
+	b = _virus_board({Vector2i(3, 3): 2})   # the Blackout color spreads nothing
+	before = _virus_colors(b, beside)
+	_virus_pop(b, [v])
+	_check(_virus_colors(b, beside) == before, "virus: nothing is turned into the Blackout color")
+	_virus_done(b)
+	RunData.blackout_color = -1
+
+	RunData.round_stats = {}
+	b = _virus_board({Vector2i(0, 0): 1})
+	_virus_pop(b, [Vector2i(0, 0)])
+	_check(_virus_colors(b, [Vector2i(1, 0), Vector2i(0, 1)]) == [1, 1] and int(RunData.round_stats.cur.virus_recolors) == 2,
+		"virus: in a corner it reaches the two candies there are")
+	_virus_done(b)
+	RunData.round_stats = {}
+	b = _virus_board({Vector2i(2, 3): 0, Vector2i(4, 3): 1})
+	_virus_pop(b, [Vector2i(2, 3), Vector2i(4, 3)])
+	_check((b.grid[3][3] as Tile).type == 0 and int(RunData.round_stats.cur.virus_recolors) == 7,
+		"virus: two Viruses recolor a shared neighbour once", str(RunData.round_stats.cur.virus_recolors))
+	_virus_done(b)
+
+	# One used up by making a super is not popped, spreads all the same, and only once.
+	RunData.round_stats = {}
+	b = _virus_board({v: 0})
+	var keep: Dictionary = {v: true, Vector2i(4, 3): true}
+	var held: int = (b.grid[4][3] as Tile).type
+	_virus_pop(b, [v, Vector2i(4, 3)], keep)
+	_check(b.grid[v.x][v.y] != null and not (b.grid[v.x][v.y] as Tile).is_virus and _virus_colors(b, beside.slice(0, 3)) == [0, 0, 0]
+		and (b.grid[4][3] as Tile).type == held, "virus: used up by a super it still spreads, but not onto what the match leaves")
+	(b.grid[3][2] as Tile).set_type(5)
+	_virus_pop(b, [v])
+	_check((b.grid[3][2] as Tile).type == 5 and int(RunData.round_stats.cur.virus_recolors) == 3, "virus: it spreads once")
+	_virus_done(b)
+
+	# Another joker's recolor ends it, and so it pops as an ordinary candy.
+	b = _virus_board({v: 0})
+	b._apply_transmute_now(0, 1)
+	_check(not (b.grid[v.x][v.y] as Tile).is_virus, "virus: a Transmute ends it")
+	_virus_done(b)
+
+	# A bomb blast's cleanup re-rolls plain candies before it takes a Virus.
+	seed(153)
+	b = _virus_board({Vector2i(1, 0): 0})
+	(b.grid[0][0] as Tile).set_type(0)
+	(b.grid[2][0] as Tile).set_type(0)
+	b._break_blast_matches()
+	_check(BoardMatcher.find_all_matches(b.grid).is_empty() and (b.grid[1][0] as Tile).is_virus and (b.grid[1][0] as Tile).type == 0,
+		"virus: the cleanup after a blast leaves it")
+	_virus_done(b)
+	RunData.round_stats = {}
 
 
 # --- Glass (#122) ------------------------------------------------------------

@@ -4609,7 +4609,14 @@ func _show_score(cells: Array, gained: int, hot: bool = false) -> void:
 func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
+	var viruses: Array = []   # [cell, color] of each Virus popping here (#153)
 	for c in cells:
+		# Before the keep_plan skip: a Virus used up by making a super spreads too. The flag
+		# comes off here, so a later pop of the same wave cannot spread it again.
+		var held: Tile = grid[c.x][c.y] as Tile
+		if held != null and held.is_virus:
+			viruses.append([c, held.type])
+			held.set_virus(false)
 		if keep_plan.has(c):
 			continue
 		var tile: Node2D = grid[c.x][c.y]
@@ -4622,11 +4629,32 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
+	_spread_viruses(viruses, keep_plan)   # before the await: not every caller waits
 	if any:
 		Sfx.pop()   # one per pop event, never one per tile (#426)
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Virus (#153): each popped one gives its color to the candies up, down, left and right of
+# it, among what Paint may repaint (_paint_eligible_cells), so never another Virus. Not what
+# the match leaves behind (keep_plan), and one candy is recolored once a pop.
+func _spread_viruses(found: Array, keep_plan: Dictionary) -> void:
+	var recolored: Dictionary = {}
+	for virus in found:
+		var at: Vector2i = virus[0]
+		var color: int = virus[1]
+		for c in _paint_eligible_cells(color):
+			if absi(c.x - at.x) + absi(c.y - at.y) != 1 or keep_plan.has(c) or recolored.has(c):
+				continue
+			var t: Tile = grid[c.x][c.y]
+			var old_type: int = t.type
+			t.set_type(color)
+			t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Paint's
+			recolored[c] = true
+	if not recolored.is_empty():
+		RunData.stat_add("virus_recolors", recolored.size())
 
 
 # Gravity slides tiles in the given direction and returns when the tween is
@@ -5269,14 +5297,14 @@ func _settle_unscored() -> void:
 
 # Neither a blast nor a defuse scores, so a match the falling candies land as would sit there
 # unpopped and let the next swap through for free (#408): recolor it away. Glass,
-# charged and shiny candies keep their color unless a match has nothing else to change;
-# they keep what makes them special either way.
+# charged and shiny candies and Viruses keep their color unless a match has nothing else
+# to change; they keep what makes them special either way, but a recolored Virus is over.
 func _break_blast_matches() -> void:
 	var special: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t: Tile = grid[x][y] as Tile
-			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
+			if t != null and (t.is_glass or t.is_charged or t.is_shiny or t.is_virus):
 				special.append(Vector2i(x, y))
 	if _break_ready_matches(special) or _break_ready_matches():
 		return

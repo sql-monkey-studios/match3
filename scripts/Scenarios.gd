@@ -192,6 +192,19 @@ static func all() -> Array:
 			"expect_viruses_min": 1,
 		},
 		{
+			# Row 7 is colors 2, 3, 4, 5, ... : the swap brings a 0 down to (2,7), next to the
+			# 0 at (3,7) and the Virus at (4,7). It turns (5,7) and, above it, (4,6), which falls.
+			"name": "virus_spread",
+			"about": "Virus: popping it gives its color to the candies next to it (#153).",
+			"try": "Swap the highlighted candies: the spiky candy pops with the 3-match, and the candies above and to its right take its color.",
+			"jokers": [],
+			"cells": {Vector2i(2, 6): 0, Vector2i(3, 7): 0, Vector2i(4, 7): 0},
+			"viruses": [Vector2i(4, 7)],
+			"swap": [Vector2i(2, 6), Vector2i(2, 7)],
+			"expect": {"virus_recolors_min": 2, "big_pop_min": 3},
+			"expect_cells": {Vector2i(4, 7): 0, Vector2i(5, 7): 0},
+		},
+		{
 			"name": "row_clearer_baseline",
 			"about": "Row Clearer alone: activating its super clears one row.",
 			"try": "Swap the two highlighted candies; the super clears its row (8 tiles).",
