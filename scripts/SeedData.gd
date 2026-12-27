@@ -14,7 +14,7 @@ const COMMON: String = "common"
 const UNCOMMON: String = "uncommon"
 const RARE: String = "rare"
 
-# Starting tuning (ticket #111): rarer seeds take longer.
+# Waterings to hatch, before Rainfall (timer_for). Starting tuning (ticket #111): rarer seeds take longer.
 const TIMERS: Dictionary = {COMMON: 6, UNCOMMON: 10, RARE: 15}
 
 # Hatch pools: [kind, weight]. Kinds: gold, explosion_small, explosion_big,
@@ -22,7 +22,7 @@ const TIMERS: Dictionary = {COMMON: 6, UNCOMMON: 10, RARE: 15}
 const POOLS: Dictionary = {
 	COMMON: [["gold", 60], ["explosion_small", 40]],
 	UNCOMMON: [["consumable", 40], ["super", 30], ["explosion_big", 30]],
-	RARE: [["super", 35], ["item", 35], ["joker", 30]],
+	RARE: [["super", 48], ["item", 47], ["joker", 5]],   # @balance: jokers stay a rare find (#483)
 }
 
 const GOLD_BY_RARITY: Dictionary = {COMMON: 5, UNCOMMON: 10, RARE: 20}
@@ -41,13 +41,20 @@ static func make_seed(rarity: String) -> Dictionary:
 
 
 static func timer_for(rarity: String) -> int:
-	return int(TIMERS.get(rarity, TIMERS[COMMON]))
+	return Upgrades.seed_timer(int(TIMERS.get(rarity, TIMERS[COMMON])), RunData.upgrade_count(Upgrades.UPGRADE_RAINFALL))
 
 
 # Which growth icon a seed shows (#391): 0 seed, 1 shoot, 2 sprout, 3 bud.
 static func growth_stage(rarity: String, timer: int) -> int:
 	var total: int = timer_for(rarity)
 	return clampi(BLOOM_STAGE * (total - timer) / total, 0, BLOOM_STAGE - 1)
+
+
+# How much of its waterings a seed has had, 0 to 1. The frame shows it (#483): with only
+# four icons, many waterings changed nothing on screen and looked as if they did not count.
+static func growth_share(rarity: String, timer: int) -> float:
+	var total: int = timer_for(rarity)
+	return clampf(float(total - timer) / total, 0.0, 1.0)
 
 
 # What a finished hatch gave, for the player (#391). ASCII, the coin and catalog names only.

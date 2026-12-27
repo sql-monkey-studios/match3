@@ -161,7 +161,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
-const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once
+const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once, before Bigger Garden (_seed_room)
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -356,8 +356,10 @@ var _spread_cc_match_count: int = 0
 var _spark_match_count: int = 0
 # Boulder upgrade (#482): match groups counted toward the next stone, the same way.
 var _stone_match_count: int = 0
-# Dense Ore (#482): cell -> base points of the stones that broke and have not scored yet.
-var _ore_pending: Dictionary = {}
+# Upgrade id -> {cell: base points} of the stones that broke (Dense Ore, #482) and the
+# seeds that hatched (Harvest, #483) and have not scored yet. See _score_late.
+var _late_points: Dictionary = {}
+const LATE_STATS: Dictionary = {Upgrades.UPGRADE_DENSE_ORE: "ore_points", Upgrades.UPGRADE_HARVEST: "harvest_points"}
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
@@ -1051,6 +1053,7 @@ func _refresh_jelly_overlay() -> void:
 
 
 func _refresh_seed_overlay() -> void:
+	RunData._stats_cur()["seeds_left"] = seeds.size()
 	if has_node("SeedLayer"):
 		$SeedLayer.queue_redraw()
 	if has_node("SeedBadgeLayer"):
@@ -1198,29 +1201,71 @@ func place_seed(cell: Vector2i, rarity: String) -> bool:
 	return true
 
 
-# Gardener (passive): a refilled cell may plant a common seed, while fewer than
-# GARDENER_SEED_CAP seeds are on the board. Returns true when a seed was planted.
+# Is there room for another planted seed? Bigger Garden (#483) raises the limit.
+func _seed_room() -> bool:
+	return seeds.size() < Upgrades.seed_cap(RunData.upgrade_count(Upgrades.UPGRADE_BIGGER_GARDEN))
+
+
+# The rarity of a seed the board plants itself: common, unless Rich Soil (#483) is
+# owned. No copy, no random number.
+func _planted_rarity() -> String:
+	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_RICH_SOIL)
+	if copies <= 0:
+		return SeedData.COMMON
+	var odds: Array = Upgrades.rich_odds(copies)
+	var roll: float = randf()
+	if roll >= odds[0] + odds[1]:
+		return SeedData.COMMON
+	RunData.stat_add("rich_seeds", 1)
+	return SeedData.RARE if roll < odds[1] else SeedData.UNCOMMON
+
+
+# Gardener (passive): a refilled cell may plant a seed while there is room.
+# Returns true when a seed was planted.
 func _gardener_roll(cell: Vector2i) -> bool:
 	if not _player_has_joker("gardener"):
 		return false
-	if seeds.size() >= GARDENER_SEED_CAP or randf() >= GARDENER_SEED_CHANCE:
+	if not _seed_room() or randf() >= GARDENER_SEED_CHANCE or seeds.has(cell):
 		return false
-	return place_seed(cell, SeedData.COMMON)
+	return place_seed(cell, _planted_rarity())
 
 
-# Round start (fresh-grid path, next to spawn_jelly_tiles): scatter the round's
-# seeds. RunData.seed_count_for_round() is 0 until a spawn source is decided.
+# Round start (fresh-grid path, next to spawn_jelly_tiles), #483: Perennials puts the last
+# round's seeds back where they were, then Seedbed plants new ones while there is room.
 func spawn_seed_tiles() -> void:
-	var n: int = RunData.seed_count_for_round()
-	if n <= 0:
+	if RunData.upgrade_count(Upgrades.UPGRADE_PERENNIALS) > 0:
+		for row in RunData.garden:
+			if not (row is Array and row.size() == 4 and SeedData.TIMERS.has(str(row[2]))):
+				continue
+			var cell := Vector2i(int(row[0]), int(row[1]))
+			if place_seed(cell, str(row[2])):   # false off the board or on another seed
+				seeds[cell].timer = maxi(1, int(seeds[cell].timer) - maxi(0, int(row[3])))
+				RunData.stat_add("garden_kept")
+		_refresh_seed_overlay()
+	var fresh: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_SEEDBED), Upgrades.SEEDBED_MAX_COPIES)
+	if fresh <= 0:
 		return
-	var all_cells: Array = []
+	var free: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
-			all_cells.append(Vector2i(x, y))
-	all_cells.shuffle()
-	for i in range(mini(n, all_cells.size())):
-		place_seed(all_cells[i], RunData.seed_rarity_roll())
+			if not seeds.has(Vector2i(x, y)):
+				free.append(Vector2i(x, y))
+	free.shuffle()
+	for i in range(mini(fresh, free.size())):
+		if not _seed_room():
+			return
+		place_seed(free[i], _planted_rarity())
+		RunData.stat_add("seedbed_seeds")
+
+
+# The seeds on the board as RunData.garden keeps them. Growth is counted in waterings
+# received, so a Rainfall bought before the next round helps these too.
+func garden_snapshot() -> Array:
+	var cells: Array = seeds.keys()
+	cells.sort()
+	return cells.map(func(c: Vector2i) -> Array:
+		var rarity: String = str(seeds[c].rarity)
+		return [c.x, c.y, rarity, maxi(0, SeedData.timer_for(rarity) - int(seeds[c].timer))])
 
 
 # Seed Packets (#112): delegates to BoardConsumables.
@@ -2041,12 +2086,12 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		# gravity_direction, not the wave's: a Gravity Flip in this wave already turned it (#482).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct, wave.get("impact_owner", {}), gravity_direction)
-		var ore: int = _score_ore(wave)   # Dense Ore: part of this wave and this chain (#482)
-		if ore > 0:
-			cascade_score_total += ore
-			RunData.stat_max("best_wave", gained + ore)
+		var late: int = _score_late(wave)   # Dense Ore, Harvest: part of this wave and this chain (#482)
+		if late > 0:
+			cascade_score_total += late
+			RunData.stat_max("best_wave", gained + late)
 			if RunData.tracks_win(RunData.WIN_WAVE_SCORE):
-				RunData.update_best_wave_score(gained + ore)
+				RunData.update_best_wave_score(gained + late)
 		if not spawn_plan.is_empty():
 			Sfx.clink()   # a super candy forms (#426)
 		for cell in spawn_plan.keys():
@@ -3054,9 +3099,9 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 					if _fx != null:
 						_fx.sparkle(_grid_to_pos(c.x, c.y))
 					break
-		if seeds.size() < GARDENER_SEED_CAP and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
+		if _seed_room() and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
 			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
-			if not free.is_empty() and place_seed(free[randi() % free.size()], SeedData.COMMON):
+			if not free.is_empty() and place_seed(free[randi() % free.size()], _planted_rarity()):
 				RunData.stat_add("upgrade_seeds", 1)
 
 
@@ -3738,7 +3783,7 @@ func _break_stones(cells: Array) -> void:
 			continue
 		grid[c.x][c.y] = null
 		if dense > 0:
-			_ore_pending[c] = Upgrades.ore_points((tile as Tile).stone_max, dense)   # see _score_ore
+			_add_late(Upgrades.UPGRADE_DENSE_ORE, c, Upgrades.ore_points((tile as Tile).stone_max, dense))
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		removed.append(c)
@@ -3754,30 +3799,41 @@ func _break_stones(cells: Array) -> void:
 		tween.kill()
 
 
-# Dense Ore (#482): the stones broken since the last call score now, as flat points through
-# the multipliers of `wave` (an item without a wave has none of its own). First Strike is
-# for matches and stays unused. Returns the points.
-func _score_ore(wave: Dictionary) -> int:
-	if _ore_pending.is_empty():
+func _add_late(id: String, cell: Vector2i, points: int) -> void:
+	_late_points.get_or_add(id, {})[cell] = points
+
+
+# Dense Ore (#482) and Harvest (#483): the stones broken and seeds hatched since the last
+# call score now, as flat points through the multipliers of `wave` (an item without a wave
+# has none of its own). First Strike is for matches and stays unused. Returns the points.
+func _score_late(wave: Dictionary) -> int:
+	if _late_points.is_empty():
 		return 0
-	var base: int = _ore_pending.values().reduce(func(sum: int, p: int) -> int: return sum + p, 0)
-	var ore_wave: Dictionary = {"score_mirror_mult": 1.0, "virtual_depth": 0}.merged(wave, true)
-	ore_wave.merge({"bonus_chips": 0, "chip_parts": {}, "touch": true}, true)
-	_add_chips(ore_wave, base, Upgrades.UPGRADE_DENSE_ORE)
-	var gained: int = _score_wave([], ore_wave)
-	score += gained
-	RunData.stat_add("ore_points", base)
-	# In the Last wave view it joins the candies of its own wave (or item); a wave that broke
-	# only stones shows the ore alone.
+	var total: int = 0
+	# In the Last wave view they join the candies of their own wave (or item); a wave
+	# without a scored candy shows them alone.
 	var own: ScoreTrace = wave.get("trace", last_trace)
-	if own != null and own.candies > 0:
-		own.add_later(Upgrades.UPGRADE_DENSE_ORE, gained)
-	else:
-		last_trace = ore_wave.trace
-	_show_score(_ore_pending.keys(), gained)
-	_ore_pending = {}
+	if own != null and own.candies == 0:
+		own = null
+	for id in _late_points:
+		var points: Dictionary = _late_points[id]
+		var base: int = points.values().reduce(func(sum: int, p: int) -> int: return sum + p, 0)
+		var late_wave: Dictionary = {"score_mirror_mult": 1.0, "virtual_depth": 0}.merged(wave, true)
+		late_wave.merge({"bonus_chips": 0, "chip_parts": {}, "touch": true}, true)
+		_add_chips(late_wave, base, id)
+		var gained: int = _score_wave([], late_wave)
+		total += gained
+		RunData.stat_add(LATE_STATS[id], base)
+		if own != null:
+			own.add_later(id, gained)
+		else:
+			own = late_wave.trace
+		_show_score(points.keys(), gained)
+	last_trace = own
+	score += total
+	_late_points = {}
 	score_changed.emit(score)
-	return gained
+	return total
 
 
 # Quarry (#118): `count` stones just broke. While the joker is owned each one adds to the
@@ -3836,7 +3892,7 @@ func _geode_drop(cell: Vector2i) -> void:
 	if kind == "":
 		return
 	if kind == "seed":
-		place_seed(cell, SeedData.COMMON)
+		place_seed(cell, _planted_rarity())
 		RunData.stat_add("geode_seeds", 1)
 		return
 	# Blackout candy takes no effects (#310), so the candy under the shell is never
@@ -3993,7 +4049,7 @@ func _jelly_farmer_lay(wave: Dictionary) -> void:
 # step. This helper centralises both — call right after _pop_matches at any
 # consumable destroy site so cleared cells peel a jelly layer like normal matches do.
 # `direction` is the way the caller's gravity pass will fall (digging under a stone, #482);
-# `wave` is what the item scored through, if it has one (Dense Ore pays through it too).
+# `wave` is what the item scored through, if it has one (Dense Ore and Harvest pay through it too).
 func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = [], direction: String = "down", wave: Dictionary = {}) -> void:
 	var count: int = _damage_jelly_at(cleared_cells)
 	if count > 0:
@@ -4009,7 +4065,7 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 	# cell, a hatch blast). The grid is updated before the first await inside, so
 	# the callers' gravity pass right after sees the final grid.
 	_hit_stones(cleared_cells, direct, {}, direction)
-	_score_ore(wave)
+	_score_late(wave)
 
 
 # Seeds (#111): water every seed touched by `cleared_cells` once (cell or
@@ -4019,7 +4075,7 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 # the cells this wave is about to turn into super candies: a hatched super never lands
 # there, nor on a cell a hatch explosion of the same wave clears (#423).
 func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
-	if seeds.is_empty():
+	if seeds.is_empty() or closed:   # after the round (Skip Token mid-swap) the garden is already kept (#483)
 		return []
 	var hatched: Array = SeedData.water(seeds, cleared_cells)
 	# Roll every hatch first, so a super knows which cells the explosions take.
@@ -4034,6 +4090,7 @@ func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
 			for c in SeedData.explosion_cells(h.cell, str(roll.kind) == "explosion_big", GRID_WIDTH, GRID_HEIGHT):
 				blast[c] = true
 	var taken: Dictionary = spawn_plan.merged(blast)
+	var harvest: int = RunData.upgrade_count(Upgrades.UPGRADE_HARVEST)
 	for i in range(hatched.size()):
 		var cell: Vector2i = hatched[i].cell
 		var res: Dictionary = SeedData.grant(rolls[i])
@@ -4041,6 +4098,10 @@ func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
 			res = _hatch_super(res, taken)
 		if RunData.has_active_joker("orchard_keeper"):
 			RunData.orchard_hatches += 1   # Orchard Keeper (#114): 1 per hatch, not per copy
+		if harvest > 0:
+			_add_late(Upgrades.UPGRADE_HARVEST, cell, Upgrades.harvest_points(harvest, RunData.seed_hatches))
+		RunData.seed_hatches += 1   # after its own points: only earlier hatches count
+		RunData.stat_add("seeds_hatched")
 		_show_hatch(cell, res)
 		seed_hatched.emit(cell, res)
 	_refresh_seed_overlay()
@@ -5031,7 +5092,7 @@ func _detonate_bomb_at(cell: Vector2i) -> void:
 	# Pop without scoring — pass empty spawn plan, do NOT call _score_wave.
 	await _pop_matches(blast_cells, {})
 	await _hit_stones(blast_cells, blast_stones)
-	_ore_pending = {}   # a bomb's blast never scores, so Dense Ore pays nothing (#482)
+	_late_points = {}   # a bomb's blast never scores, so Dense Ore pays nothing (#482)
 	bomb_detonated.emit(BOMB_DETONATE_MOVES_LOST)
 	# Let tiles fall into the cleared space but don't cascade into scoring.
 	await _apply_gravity("down", false)

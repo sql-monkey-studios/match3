@@ -198,7 +198,7 @@ static func _build_catalog() -> Array:
 	list.append(_make("shiny_candy",    "Shiny Candy",      "~12% of newly spawned tiles are shiny. Matching a shiny tile earns +5" + CoinGlyph.CHAR + ".",
 			50,  "passive", "common"))
 	list.append(_make("gardener",       "Gardener",
-			"About 1 in 10 newly refilled candies plants a common seed in its cell. At most 3 seeds on the board at once.",
+			"About 1 in 10 newly refilled candies plants a common seed in its cell (rarer with Rich Soil). At most 3 seeds on the board at once (more with Bigger Garden).",
 			90,  "passive", "uncommon"))
 	list.append(_make("reckless",       "Reckless",         "Matchless swaps succeed without reverting instead of being cancelled, but cost 1 extra swap (2 total). A banked swap absorbs the full cost.",
 			100, "passive", "uncommon"))

@@ -51,10 +51,6 @@ const TARGET_COLOR_TILES_PER_ANTE: int = 3
 const BASE_COTTON_CANDY_COUNT: int = 8
 const COTTON_CANDY_PER_ANTE: int = 1
 const BASE_JELLY_COUNT: int = 12
-# Seed tiles (#111): how many seeds a fresh round scatters. 0 until the owner
-# decides where seeds come from (ante gate, win condition, shop); the layer,
-# watering and hatching are all live and reachable via Board.place_seed.
-const SEEDS_PER_ROUND: int = 0
 const JELLY_PER_ANTE: int = 2
 const JELLY_LAYERS_DEFAULT: int = 1
 # Layers per jelly cell during the Layered Jelly boss. Each layer requires one
@@ -802,6 +798,11 @@ var trickle_match_counter: int = 0
 # Orchard Keeper (#114): seeds hatched while the joker was owned this run.
 # Run-scoped like trickle_match_counter: reset only in start_new_run, saved.
 var orchard_hatches: int = 0
+# Every seed that hatched this run (#483, Harvest), whatever is owned. Saved, reset in start_new_run.
+var seed_hatches: int = 0
+# The seeds left on the board at the last round win (#483), [x, y, rarity, waterings received]
+# each. Perennials plants them again. Kept without it too, so buying it saves the round just played.
+var garden: Array = []
 # Glassblower (#124): glass shells shattered while the joker was owned this run.
 # Run-scoped like orchard_hatches: reset only in start_new_run, saved.
 var glassblower_shatters: int = 0
@@ -864,6 +865,8 @@ func start_new_run() -> void:
 	max_cascade_depth_this_round = 0
 	trickle_match_counter = 0
 	orchard_hatches = 0
+	seed_hatches = 0
+	garden = []
 	glassblower_shatters = 0
 	quarry_stones = 0
 	_roll_ante_voucher()
@@ -1499,6 +1502,9 @@ func stats_new() -> Dictionary:
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
+		# Seed build (#483): seeds hatched, Harvest before multipliers, planted seeds Rich Soil made uncommon
+		# or rare, kept by Perennials, planted by Seedbed, and on the board now (or at the round's end)
+		"seeds_hatched": 0, "harvest_points": 0, "rich_seeds": 0, "garden_kept": 0, "seedbed_seeds": 0, "seeds_left": 0,
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0, "crushed": 0,   # stone slams (#482)
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
@@ -1583,8 +1589,15 @@ func round_stats_summary(n: int = 3) -> String:
 			int(rec.get("supers", 0)), int(rec.get("big_pop", 0)),
 			int(rec.get("best_wave", 0)), int(rec.get("best_cascade", 0)),
 			int(rec.get("swaps", 0)), int(rec.get("jelly", 0)), int(rec.get("cotton", 0)),
-		] + slam_note(rec))
+		] + slam_note(rec) + seed_note(rec))
 	return " | ".join(parts)
+
+
+# " seed<hatched>/<still on the board>" (#483), or "" for a round without seeds.
+func seed_note(rec: Dictionary) -> String:
+	var hatched: int = int(rec.get("seeds_hatched", 0))
+	var left: int = int(rec.get("seeds_left", 0))
+	return " seed%d/%d" % [hatched, left] if hatched + left > 0 else ""
 
 
 # " slam<slams>/<most pieces from one>/<longest fall>" for the Feedback screen (#482), or
@@ -1692,22 +1705,6 @@ func consume_pending_bonus_moves() -> void:
 # Called by Main at round start to apply Banked Swaps purchased in the shop.
 func consume_pending_banked_swaps() -> void:
 	pending_banked_swaps = 0
-
-
-# --- Seeds (#111) -----------------------------------------------------------
-
-func seed_count_for_round() -> int:
-	return SEEDS_PER_ROUND
-
-
-# Rarity of a freshly spawned seed: mostly common.
-func seed_rarity_roll() -> String:
-	var r: int = randi() % 100
-	if r < 70:
-		return SeedData.COMMON
-	if r < 93:
-		return SeedData.UNCOMMON
-	return SeedData.RARE
 
 
 # --- Gold -------------------------------------------------------------------
@@ -2306,7 +2303,7 @@ const SAVED_FIELDS: Array = [
 	# Tommy's items pack
 	"sugar_rush_charges", "first_strike_used", "echo_used", "apprentice_used",
 	"wax_joker_id", "gravity_wedge_armed", "sticky_candy_armed",
-	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches",
+	"max_cascade_depth_this_round", "trickle_match_counter", "orchard_hatches", "seed_hatches", "garden",
 	"glassblower_shatters", "quarry_stones",
 	"round_stats", "upgrade_counts",
 	"challenge_type", "challenge_tier", "pending_challenge_type", "pending_challenge_tier",

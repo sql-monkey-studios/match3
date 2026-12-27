@@ -28,7 +28,9 @@ class_name Scenarios
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
-#                (#482) and place_starting_supers() (#157) on the laid-out board
+#                (#482), spawn_seed_tiles() (#483) and place_starting_supers() (#157) on the
+#                laid-out board
+#   garden       optional RunData.garden rows, the seeds Perennials puts back (#483)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
@@ -58,6 +60,7 @@ class_name Scenarios
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_seed_timers  optional {Vector2i: waterings left} for some of them (#483)
 #   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
@@ -1145,6 +1148,46 @@ static func all() -> Array:
 			"expect_no_holes": true,
 		},
 		{
+			"name": "seed_rainfall",
+			"about": "Rainfall: two copies, so a new common seed needs 4 waterings instead of 6 (#483).",
+			"try": "Make the highlighted swap: the stone breaks and leaves a seed that hatches after 4 matches next to it.",
+			"jokers": [],
+			"items": ["geode"],
+			"upgrades": {Upgrades.UPGRADE_RAINFALL: 2},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1, "rich_seeds_max": 0},
+			"expect_seeds": [Vector2i(4, 5)],
+			"expect_seed_timers": {Vector2i(4, 5): 4},
+		},
+		{
+			"name": "seed_rich_soil",
+			"about": "Rich Soil: with four copies a planted seed is never common (#483).",
+			"try": "Make the highlighted swap: the stone breaks and leaves an uncommon or rare seed.",
+			"jokers": [],
+			"items": ["geode"],
+			"upgrades": {Upgrades.UPGRADE_RICH_SOIL: 4},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1, "rich_seeds_min": 1, "rich_seeds_max": 1},
+			"expect_seeds": [Vector2i(4, 5)],
+		},
+		{
+			"name": "seed_bigger_garden",
+			"about": "Bigger Garden: with one copy Sow (chance forced to 100%) plants a fourth seed, and no fifth (#483).",
+			"try": "Make the highlighted swap: a fourth seed appears in the match.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SOW: 1, Upgrades.UPGRADE_BIGGER_GARDEN: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0, "seeds": [[0, 0, "rare", 15], [7, 0, "rare", 15], [0, 7, "rare", 15]]},
+			"expect": {"upgrade_seeds_min": 1, "upgrade_seeds_max": 1},
+		},
+		{
 			"name": "stone_ignores_far_match",
 			"about": "A stone two cells away from a match is untouched (#116).",
 			"try": "Make the highlighted swap: the stone does not crack.",
@@ -1325,6 +1368,56 @@ static func all() -> Array:
 			"expect_seeds": [],
 		},
 		{
+			"name": "seed_harvest",
+			"about": "Harvest: two seeds hatch in one wave for 50 and 60 points, part of that wave's score (#483).",
+			"try": "Make the highlighted swap: both seeds above the match hatch, and their points show next to the reward.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_HARVEST: 1},
+			"cells": paint_board,
+			"board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1], [5, 3, "common", 1]]},
+			"swap": swap_row4,
+			"expect": {"harvest_points_min": 110, "harvest_points_max": 110, "seeds_hatched_min": 2, "seeds_hatched_max": 2, "best_wave_min": 140, "best_wave_max": 140, "best_cascade_min": 140},
+			"expect_seeds": [],
+		},
+		{
+			"name": "seed_harvest_bomb",
+			"about": "Harvest: a bomb's blast neither waters a seed nor scores one (#483).",
+			"try": "Swap the highlighted candies: the bombs go off and the seed next to them is still there.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"upgrades": {Upgrades.UPGRADE_HARVEST: 1},
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 4): 1, Vector2i(2, 1): 1},
+			"board_state": {"seeds": [[1, 5, "common", 1]]},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"harvest_points_max": 0, "seeds_hatched_max": 0},
+			"expect_seeds": [Vector2i(1, 5)],
+		},
+		{
+			"name": "seed_perennials",
+			"about": "Perennials: last round's seeds are back with their growth, and the match waters one of them (#483).",
+			"try": "Look at the board before swapping: two seeds are already growing. The swap grows the one above the match.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_PERENNIALS: 1},
+			"garden": [[3, 3, "common", 2], [0, 7, "rare", 9]],
+			"round_start": true,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"garden_kept_min": 2, "garden_kept_max": 2, "seeds_left_min": 2, "seeds_left_max": 2},
+			"expect_seeds": [Vector2i(3, 3), Vector2i(0, 7)],
+			"expect_seed_timers": {Vector2i(3, 3): 3, Vector2i(0, 7): 6},
+		},
+		{
+			"name": "seed_seedbed",
+			"about": "Seedbed x2: the round starts with 2 seeds (#483).",
+			"try": "Look at the board before swapping: 2 seeds in random cells.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SEEDBED: 2},
+			"round_start": true,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"seedbed_seeds_min": 2, "seedbed_seeds_max": 2, "seeds_left_min": 2, "seeds_left_max": 2},
+		},
+		{
 			"name": "seed_blast_keeps_new_super",
 			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
 			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
@@ -1426,6 +1519,7 @@ static func apply_setup(sc: Dictionary) -> void:
 			continue
 		for _i in range(int(ups[id])):
 			RunData.add_upgrade(id)
+	RunData.garden = Array(sc.get("garden", [])).duplicate(true)
 	var ch: Dictionary = sc.get("challenge", {})
 	if not ch.is_empty():
 		RunData.pending_challenge_type = str(ch["type"])
@@ -1466,6 +1560,7 @@ static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
 		board.bedrock_round_start()
+		board.spawn_seed_tiles()
 		board.place_starting_supers(RunData.active_jokers())
 
 

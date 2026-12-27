@@ -3,8 +3,8 @@ class_name SeedLayer
 
 # Draws seeds (#111). Two instances sit under / over the tiles, like the jelly
 # pair: the under layer (overlay = false) draws the soil patch below the candies,
-# the over layer (overlay = true) draws the rarity frame and the growth icon on
-# top, so a seed shows on any candy (#391).
+# the over layer (overlay = true) draws the rarity frame, filled as far as the seed
+# has grown, and the growth icon on top, so a seed shows on any candy (#391).
 
 var board: Board
 var overlay: bool = false
@@ -35,11 +35,31 @@ func _draw() -> void:
 		if not overlay:
 			draw_rect(rect, Color(0.32, 0.20, 0.10, 0.55), true)
 		else:
-			draw_rect(rect, OUTLINE, false, 4.0)
-			draw_rect(rect, col, false, 2.0)
+			draw_rect(rect, OUTLINE, false, 6.0)
+			draw_rect(rect, col.darkened(0.6), false, 3.0)
+			var grown: PackedVector2Array = frame_line(rect, SeedData.growth_share(str(s.rarity), int(s.timer)))
+			if grown.size() > 1:
+				draw_polyline(grown, col.lightened(0.15), 4.0)
 			var corner: float = board.TILE_SIZE * 0.5 - 1.0
 			var at: Vector2 = pos + Vector2(-corner + ICON_SIZE * 0.5, corner - ICON_SIZE * 0.5)
 			draw_plant(self, at, ICON_SIZE, SeedData.growth_stage(str(s.rarity), int(s.timer)), col)
+
+
+# The first `share` (0 to 1) of the frame, clockwise from the top left corner: it fills up
+# as the seed grows, a step for every watering.
+static func frame_line(rect: Rect2, share: float) -> PackedVector2Array:
+	var line := PackedVector2Array()
+	var left: float = clampf(share, 0.0, 1.0) * 4.0   # in sides
+	if left <= 0.0:
+		return line
+	var corners: Array[Vector2] = [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y), rect.position]
+	line.append(corners[0])
+	for i in range(4):
+		line.append(corners[i].lerp(corners[i + 1], minf(left, 1.0)))
+		left -= 1.0
+		if left <= 0.0:
+			break
+	return line
 
 
 # A growth icon in a `size` square centred on `at`: 0 seed, 1 shoot, 2 sprout,

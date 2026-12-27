@@ -578,6 +578,7 @@ func _end_round(won: bool) -> void:
 			leftover_banked += 1
 		if leftover_banked > 0:
 			RunData.pending_banked_swaps += leftover_banked
+		RunData.garden = board.garden_snapshot()   # Perennials (#483)
 		RunData.save_game("shop")
 		var result_text: String = "Round %d cleared!\n+%s (%d swaps left)" % [
 			RunData.round_number, CoinGlyph.amount(earned), RunData.moves_remaining,

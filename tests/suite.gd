@@ -109,6 +109,10 @@ func run() -> int:
 		_test_orchard_keeper,
 		_test_stonemason,
 		_test_growth_upgrades,
+		_test_seed_boosters,
+		_test_harvest,
+		_test_seed_frame,
+		_test_garden,
 		_test_glassblower,
 		_test_glassblower_mult,
 		_test_quarry,
@@ -2132,6 +2136,7 @@ func _test_save_roundtrip() -> void:
 	_test_save_migration()
 	_test_printed_color_saves()
 	_test_ante_round_saves()
+	_test_garden_save()
 	_test_challenge_offer_saves()
 	_test_round_stats()  # saves/loads: must run while the real save is backed up
 	_test_win_state_migration()
@@ -5370,12 +5375,12 @@ func _test_dense_ore() -> void:
 		break_stones.call(b)
 		var wave: Dictionary = _lightning_wave()
 		wave.score_mirror_mult = 2.0
-		var got: int = b._score_ore(wave)
+		var got: int = b._score_late(wave)
 		_check(got == 460 * copies and b.score == got, "dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (%d copies)" % copies, "%d, %d" % [got, b.score])
 		_check(int(RunData._stats_cur().ore_points) == 230 * copies, "dense ore: the stat holds the base points")
 		var last: Array = b.last_trace.rows().back()
 		_check(b.last_trace.gained == 10 + got and (copies == 0 or last.slice(0, 2) == ["Dense Ore", "+%d" % got]), "dense ore: a line of its own in the Last wave view", str(last))
-		_check(b._score_ore(wave) == 0 and wave.bonus_chips == 0, "dense ore: each stone pays once, and the wave is left as it was")
+		_check(b._score_late(wave) == 0 and wave.bonus_chips == 0, "dense ore: each stone pays once, and the wave is left as it was")
 		_check(not RunData.first_strike_used, "dense ore: does not use up First Strike")
 		_free_board_tiles(b)
 		b.free()
@@ -5388,7 +5393,7 @@ func _test_dense_ore() -> void:
 	ob._score_wave([], only_stones)
 	ob.spawn_stone(Vector2i(1, 1), 1)
 	ob._break_stones([Vector2i(1, 1)])
-	ob._score_ore(only_stones)
+	ob._score_late(only_stones)
 	_check(before.gained == 10 and ob.last_trace != before and ob.last_trace.gained == 20 and ob.last_trace.rows() == [["Dense Ore", "+20", 20.0]], "dense ore: a wave of stones alone does not add to the wave before it", str(ob.last_trace.rows()))
 	_free_board_tiles(ob)
 	ob.free()
@@ -5402,7 +5407,7 @@ func _test_dense_ore() -> void:
 	ib.spawn_stone(Vector2i(5, 5), 3)
 	_drop_stone(ib, Vector2i(5, 5), 2)
 	ib._crumble_all_stones()
-	_check(ib._score_ore(_lightning_wave()) == 0 and ib.score == 20 and ib._impact_sources().is_empty(), "stone build: the no-moves crumble pays nothing and slams nothing")
+	_check(ib._score_late(_lightning_wave()) == 0 and ib.score == 20 and ib._impact_sources().is_empty(), "stone build: the no-moves crumble pays nothing and slams nothing")
 	ib.free()
 	RunData.permanent_items = []
 	RunData.upgrade_counts = {}
@@ -6933,6 +6938,276 @@ func _test_growth_upgrades() -> void:
 	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
 	_free_board_tiles(b)
 	b.free()
+
+
+# Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.
+func _test_seed_boosters() -> void:
+	var ids: Array = ["harvest", "rich_soil", "rainfall", "bigger_garden", "seedbed", "perennials"]
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	_check(ids.all(func(id): return not Upgrades.offerable(id)), "483: no seed booster without Sow or the Gardener")
+	RunData.upgrade_counts = {"sow": 1}
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "483: Sow opens the seed boosters")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["gardener"]
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "483: the Gardener opens the seed boosters")
+	RunData.joker_slots = []
+	_check(ids.all(func(id): return Upgrades.cost_of(id, 0) == (90 if id == "perennials" else 45)), "483: the boosters start at 45, Perennials at 90")
+	_check(Upgrades.status_line("perennials", 0) == "Owned: 0 · next: seeds stay" and Upgrades.status_line("perennials", 1) == "Owned: 1 · seeds stay (max)", "483: Perennials status line", Upgrades.status_line("perennials", 1))
+	RunData.upgrade_counts = {"sow": 1, "perennials": 1}
+	_check(not Upgrades.offerable("perennials"), "483: one Perennials is all there is")
+	RunData.upgrade_counts = {}
+	_check(Upgrades.status_line("rich_soil", 1) == "Owned: 1 · 20% / 5% uncommon / rare (next: 40% / 10%)", "483: Rich Soil status line", Upgrades.status_line("rich_soil", 1))
+	_check(Upgrades.status_line("rainfall", 4) == "Owned: 4 · 2 / 6 / 11 matches by rarity (max)", "483: Rainfall status line", Upgrades.status_line("rainfall", 4))
+	_check(Upgrades.status_line("bigger_garden", 0) == "Owned: 0 · next: up to 4 seeds", "483: Bigger Garden status line", Upgrades.status_line("bigger_garden", 0))
+
+	# Rainfall: 1 less per copy, never under 2, and the growth icon still runs from seed to bud.
+	for row in [[0, [6, 10, 15]], [1, [5, 9, 14]], [4, [2, 6, 11]], [20, [2, 2, 2]]]:
+		RunData.upgrade_counts = {"rainfall": row[0]}
+		for i in range(3):
+			var rarity: String = SeedData.TIMERS.keys()[i]
+			var planted: int = SeedData.make_seed(rarity).timer
+			_check(planted == row[1][i], "483: a %s seed with %d Rainfall" % [rarity, row[0]], str(planted))
+			_check(SeedData.growth_stage(rarity, planted) == 0 and SeedData.growth_stage(rarity, 1) >= 2, "483: its icon with %d Rainfall" % row[0])
+	RunData.upgrade_counts = {}
+
+	# The rare pool: a joker 5% of the time, and the weights are percentages.
+	var weights: int = 0
+	for e in SeedData.POOLS[SeedData.RARE]:
+		weights += int(e[1])
+	_check(weights == 100, "483: the rare pool adds up to 100", str(weights))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 483
+	var jokers: int = 0
+	for _i in range(10000):
+		if SeedData.roll_hatch(SeedData.RARE, rng).kind == "joker":
+			jokers += 1
+	_check(jokers > 400 and jokers < 600, "483: a rare seed hatches a joker about 5% of the time", "%d of 10000" % jokers)
+
+	# Rich Soil: no copy draws nothing, then the odds, for every seed the board plants itself.
+	var b: Board = _stone_board()
+	b.jelly_grid = _empty_board_grid()
+	seed(483)
+	var next: int = randi()
+	seed(483)
+	_check(b._planted_rarity() == "common" and randi() == next, "483: no Rich Soil, a common seed and no random draw")
+	for copies in [1, 2, 4]:
+		RunData.upgrade_counts = {"rich_soil": copies}
+		RunData.round_stats["cur"] = RunData.stats_new()
+		var got: Dictionary = {"common": 0, "uncommon": 0, "rare": 0}
+		for _i in range(4000):
+			got[b._planted_rarity()] += 1
+		_check(absf(got.uncommon / 4000.0 - 0.20 * copies) < 0.04 and absf(got.rare / 4000.0 - 0.05 * copies) < 0.02 and (copies < 4 or got.common == 0),
+			"483: Rich Soil odds with %d copies" % copies, str(got))
+		_check(int(RunData.round_stats["cur"]["rich_seeds"]) == got.uncommon + got.rare, "483: rich seeds are counted")
+	# With 4 copies nothing planted is common, wherever it comes from. A packet keeps its rarity.
+	b.upgrade_chance_override = 1.0
+	RunData.upgrade_counts = {"rich_soil": 4, "sow": 1}
+	b._apply_growth_upgrades([{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}])
+	b.geode_kind_override = "seed"
+	b._geode_rolls[Vector2i(5, 5)] = "seed"
+	b._geode_drop(Vector2i(5, 5))
+	RunData.joker_slots = ["gardener"]
+	for _i in range(400):
+		b._gardener_roll(Vector2i(7, 7))
+	_check(b.seeds.size() == 3 and b.seeds.values().all(func(s): return s.rarity != "common"), "483: Sow, Geode and Gardener seeds use Rich Soil", str(b.seeds))
+	RunData.consumables = ["seed_packet_common"]
+	for col in b.jelly_grid:
+		col.fill(0)
+	b.arm_seed_packet("common")
+	b._dispatch_armed_click(Vector2i(3, 6))
+	_check(b.seeds.has(Vector2i(3, 6)) and b.seeds[Vector2i(3, 6)].rarity == "common", "483: a common packet stays common")
+
+	# Bigger Garden: the limit Sow and the Gardener share. A Geode drop ignores it.
+	var far: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	var near: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	var mid: Dictionary = {"cells": [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]}
+	for row in [[0, 3], [1, 4], [5, 8], [9, 8]]:
+		b.seeds.clear()
+		RunData.upgrade_counts = {"sow": 1, "bigger_garden": row[0]}
+		b._apply_growth_upgrades([far, far, far, near, near, near, mid, mid, mid])
+		_check(b.seeds.size() == row[1], "483: Sow stops at %d seeds with %d Bigger Garden" % [row[1], row[0]], str(b.seeds.size()))
+		for i in range(300):
+			b._gardener_roll(Vector2i(4 + i % 4, i % 8))
+		_check(b.seeds.size() == row[1], "483: the Gardener shares that limit", str(b.seeds.size()))
+	b._geode_rolls[Vector2i(5, 5)] = "seed"
+	b._geode_drop(Vector2i(5, 5))
+	_check(b.seeds.has(Vector2i(5, 5)) and b.seeds.size() == 9, "483: a Geode still drops at the limit")
+	_free_board_tiles(b)
+	b.free()
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = []
+	RunData.consumables = []
+
+
+# Harvest (#483): a hatch scores, more for each earlier hatch of the run, through the
+# multipliers of the wave (or item) that hatched it.
+func _test_harvest() -> void:
+	RunData.blackout_color = -1
+	RunData.joker_slots = []
+	RunData.permanent_items = ["first_strike"]
+	RunData.first_strike_used = false
+	RunData.sugar_rush_charges = 0
+	RunData.seed_hatches = 3
+	_check(Upgrades.status_line("harvest", 1) == "Owned: 1 · 80 points a hatch now (next: 160)", "harvest: status line", Upgrades.status_line("harvest", 1))
+	var ripe: Callable = func(b: Board, cells: Array) -> void:
+		for c in cells:
+			b.seeds[c] = {"rarity": "common", "timer": 1}
+	for copies in [0, 1, 2]:
+		RunData.round_stats = {}
+		RunData.seed_hatches = 0
+		RunData.upgrade_counts = {"harvest": copies}
+		var b: Board = _stone_board()
+		b.seed_hatch_override = "gold"
+		b._score_wave([Vector2i(0, 0)], _lightning_wave().merged({"touch": true}, true))
+		ripe.call(b, [Vector2i(1, 1), Vector2i(5, 5)])
+		b._water_seeds([Vector2i(1, 1), Vector2i(5, 5)])
+		var wave: Dictionary = _lightning_wave()
+		wave.score_mirror_mult = 2.0
+		var got: int = b._score_late(wave)
+		_check(got == 220 * copies and b.score == got, "harvest: two hatches in one wave pay 50 and 60 a copy, x2 for the wave (%d copies)" % copies, "%d, %d" % [got, b.score])
+		_check(RunData.seed_hatches == 2 and int(RunData._stats_cur().seeds_hatched) == 2 and int(RunData._stats_cur().harvest_points) == 110 * copies, "harvest: hatches are counted with %d copies" % copies)
+		var last: Array = b.last_trace.rows().back()
+		_check(b.last_trace.gained == 10 + got and (copies == 0 or last.slice(0, 2) == ["Harvest", "+%d" % got]), "harvest: a line of its own in the Last wave view", str(last))
+		_check(b._score_late(wave) == 0 and not RunData.first_strike_used, "harvest: pays once and leaves First Strike")
+		_free_board_tiles(b)
+		b.free()
+	# Dense Ore in the same wave: both are paid, each with its own line, also without a scored candy.
+	RunData.upgrade_counts = {"harvest": 1, "dense_ore": 1}
+	for candies in [1, 0]:
+		RunData.seed_hatches = 0
+		var b: Board = _stone_board()
+		b.seed_hatch_override = "gold"
+		var wave: Dictionary = _lightning_wave().merged({"touch": true}, true)
+		b._score_wave([Vector2i(0, 0)] if candies else [], wave)
+		ripe.call(b, [Vector2i(1, 1)])
+		b._water_seeds([Vector2i(1, 1)])
+		b.spawn_stone(Vector2i(5, 5), 1)
+		b._break_stones([Vector2i(5, 5)])
+		_check(b._score_late(wave) == 70 and b.score == 70, "harvest: scores next to Dense Ore", str(b.score))
+		var rows: Array = b.last_trace.rows()
+		_check(rows.slice(-2).map(func(r: Array) -> String: return r[0]) == ["Harvest", "Dense Ore"] and b.last_trace.gained == 70 + 10 * candies, "harvest: both lines show (%d candies)" % candies, str(rows))
+		_free_board_tiles(b)
+		b.free()
+	# A seed an item hatches pays too, and the count is part of the run.
+	RunData.upgrade_counts = {"harvest": 1}
+	var ib: Board = _stone_board()
+	ib.jelly_grid = range(Board.GRID_WIDTH).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+	ib.seed_hatch_override = "gold"
+	ripe.call(ib, [Vector2i(3, 3)])
+	ib._damage_jelly_for_consumable([Vector2i(2, 3)])
+	_check(ib.score == 60 and RunData.seed_hatches == 2, "harvest: a hatch from an item scores", "%d, %d" % [ib.score, RunData.seed_hatches])
+	_free_board_tiles(ib)
+	ib.free()
+	_check(RunData.SAVED_FIELDS.has("seed_hatches"), "harvest: the count is saved")
+	RunData.start_new_run()
+	_check(RunData.seed_hatches == 0, "harvest: a new run counts from 0")
+	RunData.permanent_items = []
+	RunData.upgrade_counts = {}
+
+
+# Every watering shows on the board (#483): the frame moves on each one, for each rarity.
+func _test_seed_frame() -> void:
+	RunData.upgrade_counts = {}
+	var rect := Rect2(10, 20, 100, 100)
+	var length: Callable = func(line: PackedVector2Array) -> float:
+		var sum: float = 0.0
+		for i in range(1, line.size()):
+			sum += line[i - 1].distance_to(line[i])
+		return sum
+	for rainfall in [0, 4]:
+		RunData.upgrade_counts = {"rainfall": rainfall}
+		for rarity in SeedData.TIMERS:
+			var total: int = SeedData.timer_for(rarity)
+			for given in range(total + 1):
+				var line: PackedVector2Array = SeedLayer.frame_line(rect, SeedData.growth_share(rarity, total - given))
+				_check(is_equal_approx(length.call(line), 400.0 * given / total), "seed frame: %s, %d of %d waterings (Rainfall %d)" % [rarity, given, total, rainfall], str(line))
+	RunData.upgrade_counts = {}
+	_check(SeedLayer.frame_line(rect, 0.375) == PackedVector2Array([Vector2(10, 20), Vector2(110, 20), Vector2(110, 70)]), "seed frame: fills clockwise from the top left")
+	# A match on any side of the seed grows it, whichever way the match runs; a corner does not.
+	for m in [[[1, 4], [2, 4], [3, 4]], [[5, 4], [6, 4], [7, 4]], [[3, 3], [3, 4], [3, 5]], [[5, 4], [5, 5], [5, 6]], [[4, 1], [4, 2], [4, 3]], [[3, 5], [4, 5], [5, 5]], [[4, 3], [4, 4], [4, 5]]]:
+		var seeds: Dictionary = {Vector2i(4, 4): {"rarity": "common", "timer": 6}}
+		SeedData.water(seeds, m.map(func(c): return Vector2i(c[0], c[1])))
+		_check(seeds[Vector2i(4, 4)].timer == 5, "seed: a match on its side grows it", str(m))
+	var corner: Dictionary = {Vector2i(4, 4): {"rarity": "common", "timer": 6}}
+	SeedData.water(corner, [Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5)])
+	_check(corner[Vector2i(4, 4)].timer == 6, "seed: a match that only touches its corner does not")
+
+
+# Perennials and Seedbed (#483): what is on the board when a round starts.
+func _test_garden() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.round_stats = {}
+	var b: Board = _stone_board()
+	b.seeds = {Vector2i(6, 1): {"rarity": "rare", "timer": 4}, Vector2i(2, 3): {"rarity": "common", "timer": 5}}
+	RunData.garden = b.garden_snapshot()
+	_check(RunData.garden == [[2, 3, "common", 1], [6, 1, "rare", 11]], "garden: cell, rarity and waterings are kept", str(RunData.garden))
+	var plant: Callable = func(upgrades: Dictionary) -> Dictionary:
+		b.seeds.clear()
+		RunData.upgrade_counts = upgrades
+		b.spawn_seed_tiles()
+		return b.seeds
+	seed(483)
+	var next: int = randi()
+	seed(483)
+	_check(plant.call({}).is_empty() and randi() == next, "garden: nothing is planted without the upgrades, and no random draw")
+	_check(plant.call({"perennials": 1}) == {Vector2i(2, 3): {"rarity": "common", "timer": 5}, Vector2i(6, 1): {"rarity": "rare", "timer": 4}},
+		"garden: the seeds come back with their growth", str(b.seeds))
+	_check(RunData.garden.size() == 2, "garden: planting does not empty it")
+	_check(int(RunData._stats_cur().seeds_left) == 2 and RunData.seed_note(RunData._stats_cur()) == " seed0/2" and RunData.seed_note({}) == "", "garden: the round note")
+	plant.call({"perennials": 1, "rainfall": 4})
+	_check(b.seeds[Vector2i(2, 3)].timer == 1 and b.seeds[Vector2i(6, 1)].timer == 1, "garden: Rainfall bought in between helps, but a seed needs 1 more", str(b.seeds))
+	# From a save the numbers are floats; anything broken is left out.
+	RunData.garden = [[2.0, 3.0, "common", 1.0], [2, 3, "rare", 0], [9, 1, "common", 0], [-1, 0, "common", 0], [1, 1, "golden", 0], [1, 1], "x", null, {}, [4, 4, "uncommon", -5]]
+	_check(plant.call({"perennials": 1}) == {Vector2i(2, 3): {"rarity": "common", "timer": 5}, Vector2i(4, 4): {"rarity": "uncommon", "timer": 10}}, "garden: bad rows are skipped", str(b.seeds))
+	# Seedbed: 1 a copy, up to the limit, after the kept seeds.
+	RunData.garden = [[2, 3, "common", 1], [6, 1, "rare", 11]]
+	for row in [[{"seedbed": 1}, 1], [{"seedbed": 3}, 3], [{"seedbed": 4}, 3], [{"seedbed": 4, "bigger_garden": 1}, 4], [{"seedbed": 9, "bigger_garden": 5}, 4], [{"seedbed": 4, "perennials": 1}, 3]]:
+		RunData.round_stats = {}
+		plant.call(row[0])
+		_check(b.seeds.size() == row[1] and b.seeds.values().all(func(s): return row[0].has("perennials") or s == {"rarity": "common", "timer": 6}), "garden: Seedbed with %s" % str(row[0]), str(b.seeds))
+	_check(b.seeds.has(Vector2i(2, 3)) and b.seeds.has(Vector2i(6, 1)) and int(RunData._stats_cur().seedbed_seeds) == 1, "garden: Seedbed fills up behind the kept seeds")
+	RunData.garden = [[0, 0, "common", 0], [1, 0, "common", 0], [2, 0, "common", 0], [3, 0, "common", 0]]
+	_check(plant.call({"perennials": 1, "seedbed": 2}).size() == 4, "garden: kept seeds may be over the limit, then Seedbed adds none")
+	# Once the round is over nothing grows: the garden is already put away.
+	b.seeds = {Vector2i(2, 3): {"rarity": "common", "timer": 1}}
+	RunData.seed_hatches = 0
+	b.closed = true
+	b._water_seeds([Vector2i(2, 3)])
+	_check(b.seeds.size() == 1 and RunData.seed_hatches == 0, "garden: no seed hatches after the round")
+	_free_board_tiles(b)
+	b.free()
+	RunData.start_new_run()
+	_check(RunData.garden.is_empty(), "garden: a new run starts without one")
+	RunData.upgrade_counts = {}
+
+
+# Inside _test_save_roundtrip, where the real save is backed up.
+func _test_garden_save() -> void:
+	RunData.start_new_run()
+	RunData.garden = [[2, 3, "common", 1], [6, 1, "rare", 11]]
+	RunData.seed_hatches = 4
+	RunData.add_upgrade("perennials")
+	RunData.save_game("shop")
+	RunData.garden = []
+	RunData.seed_hatches = 0
+	RunData.upgrade_counts = {}
+	RunData.load_game()
+	var b: Board = _stone_board()
+	b.spawn_seed_tiles()
+	_check(b.garden_snapshot() == [[2, 3, "common", 1], [6, 1, "rare", 11]] and RunData.seed_hatches == 4, "garden: survives the save file", str(b.seeds))
+	_free_board_tiles(b)
+	b.free()
+	# A save from before #483 has neither.
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RunData.SAVE_PATH))
+	old.erase("garden")
+	old.erase("seed_hatches")
+	var f: FileAccess = FileAccess.open(RunData.SAVE_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	RunData.load_game()
+	_check(RunData.garden == [] and RunData.seed_hatches == 0, "garden: an older save loads without one")
 
 
 func _glass_count(b: Board) -> int:
