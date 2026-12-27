@@ -13,3 +13,5 @@ Godot 4.6.2, Windows, headless. Built on part 1 (2e1dd68).
    not end rounds, so round-end interest rests on the code and the tests.
 
 No screenshot: nothing on screen is meant to change.
+
+After merging main (ef78e36): 2977 passed, 0 failed; 156 scenarios passed.
