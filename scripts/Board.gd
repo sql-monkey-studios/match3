@@ -1053,6 +1053,7 @@ func _refresh_jelly_overlay() -> void:
 
 
 func _refresh_seed_overlay() -> void:
+	RunData._stats_cur()["seeds_left"] = seeds.size()
 	if has_node("SeedLayer"):
 		$SeedLayer.queue_redraw()
 	if has_node("SeedBadgeLayer"):
@@ -1229,19 +1230,42 @@ func _gardener_roll(cell: Vector2i) -> bool:
 	return place_seed(cell, _planted_rarity())
 
 
-# Round start (fresh-grid path, next to spawn_jelly_tiles): scatter the round's
-# seeds. RunData.seed_count_for_round() is 0 until a spawn source is decided.
+# Round start (fresh-grid path, next to spawn_jelly_tiles), #483: Perennials puts the last
+# round's seeds back where they were, then Seedbed plants new ones while there is room.
 func spawn_seed_tiles() -> void:
-	var n: int = RunData.seed_count_for_round()
-	if n <= 0:
+	if RunData.upgrade_count(Upgrades.UPGRADE_PERENNIALS) > 0:
+		for row in RunData.garden:
+			if not (row is Array and row.size() == 4 and SeedData.TIMERS.has(str(row[2]))):
+				continue
+			var cell := Vector2i(int(row[0]), int(row[1]))
+			if place_seed(cell, str(row[2])):   # false off the board or on another seed
+				seeds[cell].timer = maxi(1, int(seeds[cell].timer) - maxi(0, int(row[3])))
+				RunData.stat_add("garden_kept")
+		_refresh_seed_overlay()
+	var fresh: int = mini(RunData.upgrade_count(Upgrades.UPGRADE_SEEDBED), Upgrades.SEEDBED_MAX_COPIES)
+	if fresh <= 0:
 		return
-	var all_cells: Array = []
+	var free: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
-			all_cells.append(Vector2i(x, y))
-	all_cells.shuffle()
-	for i in range(mini(n, all_cells.size())):
-		place_seed(all_cells[i], RunData.seed_rarity_roll())
+			if not seeds.has(Vector2i(x, y)):
+				free.append(Vector2i(x, y))
+	free.shuffle()
+	for i in range(mini(fresh, free.size())):
+		if not _seed_room():
+			return
+		place_seed(free[i], _planted_rarity())
+		RunData.stat_add("seedbed_seeds")
+
+
+# The seeds on the board as RunData.garden keeps them. Growth is counted in waterings
+# received, so a Rainfall bought before the next round helps these too.
+func garden_snapshot() -> Array:
+	var cells: Array = seeds.keys()
+	cells.sort()
+	return cells.map(func(c: Vector2i) -> Array:
+		var rarity: String = str(seeds[c].rarity)
+		return [c.x, c.y, rarity, maxi(0, SeedData.timer_for(rarity) - int(seeds[c].timer))])
 
 
 # Seed Packets (#112): delegates to BoardConsumables.
@@ -4051,7 +4075,7 @@ func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Arra
 # the cells this wave is about to turn into super candies: a hatched super never lands
 # there, nor on a cell a hatch explosion of the same wave clears (#423).
 func _water_seeds(cleared_cells: Array, spawn_plan: Dictionary = {}) -> Array:
-	if seeds.is_empty():
+	if seeds.is_empty() or closed:   # after the round (Skip Token mid-swap) the garden is already kept (#483)
 		return []
 	var hatched: Array = SeedData.water(seeds, cleared_cells)
 	# Roll every hatch first, so a super knows which cells the explosions take.

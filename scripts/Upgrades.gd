@@ -38,6 +38,8 @@ const UPGRADE_HARVEST: String = "harvest"
 const UPGRADE_RICH_SOIL: String = "rich_soil"
 const UPGRADE_RAINFALL: String = "rainfall"
 const UPGRADE_BIGGER_GARDEN: String = "bigger_garden"
+const UPGRADE_SEEDBED: String = "seedbed"
+const UPGRADE_PERENNIALS: String = "perennials"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -58,6 +60,7 @@ const CHARGE_RATE_COST: int = 45      # @balance
 const STONE_BOOST_COST: int = 45      # @balance
 const HEAVY_STONES_COST: int = 90     # @balance: a build multiplier, like Forked Bolt
 const SEED_BOOST_COST: int = 45       # @balance
+const PERENNIALS_COST: int = 90       # @balance: doubles the build with one copy
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
@@ -95,6 +98,7 @@ const RICH_SOIL_MAX_COPIES: int = 4      # no planted seed is common any more
 const SEED_MIN_TIMER: int = 2            # waterings a new seed always needs
 const RAINFALL_MAX_COPIES: int = 4       # a common seed is at SEED_MIN_TIMER
 const BIGGER_GARDEN_MAX_COPIES: int = 5  # 8 seeds
+const SEEDBED_MAX_COPIES: int = 4
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
@@ -321,6 +325,26 @@ static func _build_catalog() -> Array:
 			"max_copies": BIGGER_GARDEN_MAX_COPIES,
 			"base_cost": SEED_BOOST_COST,
 			"description": "1 more seed fits on the board at once.",
+		},
+		{
+			"id": UPGRADE_SEEDBED,
+			"name": "Seedbed",
+			"kind": KIND_SEED,
+			"requires_any_joker": SEED_GATE_JOKERS,
+			"requires_any_upgrade": SEED_GATE_UPGRADES,
+			"max_copies": SEEDBED_MAX_COPIES,
+			"base_cost": SEED_BOOST_COST,
+			"description": "Each round starts with 1 seed per copy already planted, while there is room.",
+		},
+		{
+			"id": UPGRADE_PERENNIALS,
+			"name": "Perennials",
+			"kind": KIND_SEED,
+			"requires_any_joker": SEED_GATE_JOKERS,
+			"requires_any_upgrade": SEED_GATE_UPGRADES,
+			"max_copies": 1,
+			"base_cost": PERENNIALS_COST,
+			"description": "Seeds that have not hatched when a round ends stay for the next one and keep their growth. Works for the round you just played too.",
 		},
 	]
 
@@ -674,6 +698,8 @@ const SEED_STATUS: Dictionary = {
 	UPGRADE_RICH_SOIL: "%s uncommon / rare",
 	UPGRADE_RAINFALL: "%s matches by rarity",
 	UPGRADE_BIGGER_GARDEN: "up to %s seeds",
+	UPGRADE_SEEDBED: "%s at round start",
+	UPGRADE_PERENNIALS: "seeds %s",
 }
 
 
@@ -688,6 +714,8 @@ static func _seed_value(id: String, copies: int) -> String:
 			return " / ".join(SeedData.TIMERS.values().map(func(base: int) -> String: return str(seed_timer(base, copies))))
 		UPGRADE_BIGGER_GARDEN:
 			return str(seed_cap(copies))
+		UPGRADE_PERENNIALS:
+			return "stay"
 	return str(copies)
 
 

@@ -516,6 +516,7 @@ func run() -> int:
 		_report("item_free_swaps", "swaps banked by an item are in the bank, and in the save, when the item is done (#468)", await _run_item_free_swaps())
 		_report("cash_cascade_result", "the round result names the Cash Cascade gold, and the ante 8 box holds its text (#468)", await _run_cash_cascade_result())
 		_report("joker_pickers", "a long joker list stays on screen and every row can be reached; No polishable jokers shows (#468)", await _run_joker_pickers())
+		_report("seed_garden", "Perennials keeps the seeds over the shop, a reload and Skip Token, and none pays twice (#483)", await _run_seed_garden())
 		_report("stone_slams", "stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482)", await _run_stone_slams())
 	if _shop_checks:
 		var shop_fails: Array[String] = await _run_wider_selection_shop()
@@ -3483,6 +3484,69 @@ func _screen_after(from: Node, press: Callable) -> Node:
 	await _wait_for("a press on %s to open another screen" % path.get_file(),
 			func() -> bool: return tree.current_scene != null and tree.current_scene.scene_file_path != path)
 	return tree.current_scene
+
+
+# --- seed_garden (#483) --------------------------------------------------------
+
+func _run_seed_garden() -> Array[String]:
+	var fails: Array[String] = []
+	var timers: Callable = func(board: Board) -> Dictionary:
+		var out: Dictionary = {}
+		for c in board.seeds:
+			out[c] = [board.seeds[c].rarity, int(board.seeds[c].timer)]
+		return out
+	# Win a round with two seeds left, buy Perennials in the shop, and find them again.
+	var main: Node = await _play_on_main({"round": 2, "challenge": {}, "upgrades": {Upgrades.UPGRADE_SOW: 1}}, Bosses.BOSS_TIGHT_DEADLINE)
+	main.board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH, "board_state": {"upgrade_chance": 0.0, "seeds": [[0, 7, "common", 4], [7, 0, "rare", 9]]}}))
+	await tree.process_frame
+	seed(SEED)
+	await main.board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
+	var want: Dictionary = timers.call(main.board)
+	if not main.won_this_round or want.size() != 2 or RunData.garden.size() != 2:
+		fails.append("round 2: won %s, seeds %s, kept %s" % [main.won_this_round, str(want), str(RunData.garden)])
+	await _play_on_free(main)
+	RunData.gold = 500
+	var shop: Node = await _open_shop()
+	shop.current_upgrade_ids = [Upgrades.UPGRADE_PERENNIALS]
+	shop._on_upgrade_buy_pressed(0)
+	if RunData.upgrade_count(Upgrades.UPGRADE_PERENNIALS) != 1:
+		fails.append("shop: Perennials was not bought")
+	var next: Node = await _screen_after(shop, func() -> void: shop.next_round_button.pressed.emit())
+	while next._joker_hud == null:
+		await tree.process_frame
+	await _play_on_idle(next.board)
+	if timers.call(next.board) != want:
+		fails.append("round 3: seeds %s, want %s" % [str(timers.call(next.board)), str(want)])
+	# Continue that round from its save.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(next._round_state()))
+	tree.current_scene = null
+	await _play_on_free(next)
+	RunData.set_saved_round_state(saved)
+	main = await _round_screen()
+	await _play_on_idle(main.board)
+	if timers.call(main.board) != want:
+		fails.append("continued: seeds %s, want %s" % [str(timers.call(main.board)), str(want)])
+	await _play_on_free(main)
+
+	# Skip Token while the swap that would hatch a seed is playing: kept, so not paid too.
+	main = await _play_on_main({"challenge": {}, "upgrades": {Upgrades.UPGRADE_PERENNIALS: 1, Upgrades.UPGRADE_HARVEST: 1}})
+	var board: Board = main.board
+	board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH, "board_state": {"seed_hatch": "gold", "seeds": [[3, 3, "common", 1]]}}))
+	await tree.process_frame
+	var swap_done: Array[bool] = [false]
+	var play: Callable = func() -> void:
+		await board._try_swap(PLAY_ON_SWAP[0], PLAY_ON_SWAP[1])
+		swap_done[0] = true
+	play.call()
+	if swap_done[0]:
+		fails.append("Skip Token: the swap should still be playing")
+	main._on_skip_token_pressed()
+	var gold: int = RunData.gold
+	await _wait_for("the swap behind the result to end", func() -> bool: return swap_done[0])
+	if board.grid[3][4] == null or RunData.gold != gold or RunData.seed_hatches != 0 or board.seeds.size() != 1 or RunData.garden != [[3, 3, "common", 5]]:
+		fails.append("Skip Token: gold %d -> %d, hatches %d, seeds %s, kept %s" % [gold, RunData.gold, RunData.seed_hatches, str(board.seeds), str(RunData.garden)])
+	await _play_on_free(main)
+	return fails
 
 
 # --- play_on (#387) ------------------------------------------------------------

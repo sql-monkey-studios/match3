@@ -28,7 +28,9 @@ class_name Scenarios
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
 #   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
-#                (#482) and place_starting_supers() (#157) on the laid-out board
+#                (#482), spawn_seed_tiles() (#483) and place_starting_supers() (#157) on the
+#                laid-out board
+#   garden       optional RunData.garden rows, the seeds Perennials puts back (#483)
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
@@ -1378,6 +1380,44 @@ static func all() -> Array:
 			"expect_seeds": [],
 		},
 		{
+			"name": "seed_harvest_bomb",
+			"about": "Harvest: a bomb's blast neither waters a seed nor scores one (#483).",
+			"try": "Swap the highlighted candies: the bombs go off and the seed next to them is still there.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			"upgrades": {Upgrades.UPGRADE_HARVEST: 1},
+			"cells": MINEFIELD_CELLS,
+			"bombs": {Vector2i(1, 4): 1, Vector2i(2, 1): 1},
+			"board_state": {"seeds": [[1, 5, "common", 1]]},
+			"swap": [Vector2i(7, 5), Vector2i(6, 5)],
+			"expect": {"harvest_points_max": 0, "seeds_hatched_max": 0},
+			"expect_seeds": [Vector2i(1, 5)],
+		},
+		{
+			"name": "seed_perennials",
+			"about": "Perennials: last round's seeds are back with their growth, and the match waters one of them (#483).",
+			"try": "Look at the board before swapping: two seeds are already growing. The swap grows the one above the match.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_PERENNIALS: 1},
+			"garden": [[3, 3, "common", 2], [0, 7, "rare", 9]],
+			"round_start": true,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"garden_kept_min": 2, "garden_kept_max": 2, "seeds_left_min": 2, "seeds_left_max": 2},
+			"expect_seeds": [Vector2i(3, 3), Vector2i(0, 7)],
+			"expect_seed_timers": {Vector2i(3, 3): 3, Vector2i(0, 7): 6},
+		},
+		{
+			"name": "seed_seedbed",
+			"about": "Seedbed x2: the round starts with 2 seeds (#483).",
+			"try": "Look at the board before swapping: 2 seeds in random cells.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SEEDBED: 2},
+			"round_start": true,
+			"cells": paint_board,
+			"swap": swap_row4,
+			"expect": {"seedbed_seeds_min": 2, "seedbed_seeds_max": 2, "seeds_left_min": 2, "seeds_left_max": 2},
+		},
+		{
 			"name": "seed_blast_keeps_new_super",
 			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
 			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
@@ -1479,6 +1519,7 @@ static func apply_setup(sc: Dictionary) -> void:
 			continue
 		for _i in range(int(ups[id])):
 			RunData.add_upgrade(id)
+	RunData.garden = Array(sc.get("garden", [])).duplicate(true)
 	var ch: Dictionary = sc.get("challenge", {})
 	if not ch.is_empty():
 		RunData.pending_challenge_type = str(ch["type"])
@@ -1519,6 +1560,7 @@ static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
 		board.bedrock_round_start()
+		board.spawn_seed_tiles()
 		board.place_starting_supers(RunData.active_jokers())
 
 
