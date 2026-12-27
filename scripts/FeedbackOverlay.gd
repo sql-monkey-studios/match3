@@ -61,7 +61,6 @@ const TOAST_SECONDS: float = 3.0
 # hub through a CallLink child. This autoload owns the UI (modal section and a
 # small indicator), the scene watch, the 30 s snapshot timer and the state
 # builder; Main and Shop call `call_event` from one appended line each.
-const HIVE_HUB_URL: String = "https://hive-hub.fly.dev"
 const CALL_IND_W: float = 172.0
 const CALL_IND_H: float = 26.0
 const CALL_IND_GAP: float = 6.0
@@ -80,7 +79,6 @@ const RECORD_TYPED_NOTE: String = " Typing here is recorded too."
 const RECORD_TEXT: String = "Also record the game screen (only the game, no sound). Studio members can watch it for 30 days."
 const REC_IND_W: float = 172.0
 const REC_IND_H: float = 22.0
-const REC_IND_GAP: float = 6.0
 const TOAST_W: float = 240.0
 const TOAST_H: float = 22.0
 const REC_LAYER: int = 105           # above the pickers (100) so Stop always works, below the modal (110)
@@ -545,7 +543,6 @@ func use_call_link(link: CallLink) -> void:
 		call_link.queue_free()
 	call_link = link
 	if link != null:
-		link.hub_url = HIVE_HUB_URL
 		link.status_changed.connect(_on_call_status)
 		link.state_changed.connect(_on_call_state_changed)
 		add_child(link)

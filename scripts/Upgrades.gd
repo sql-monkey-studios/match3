@@ -354,11 +354,6 @@ static func by_id(id: String) -> Dictionary:
 	return _cached_by_id.get(id, {})
 
 
-# Price of the next copy when `owned` copies are already owned (default base price).
-static func cost(owned: int) -> int:
-	return roundi(BASE_COST * pow(COST_GROWTH, maxi(owned, 0)))
-
-
 # Price of the next copy of upgrade `id` (#323): its own base_cost, else BASE_COST.
 static func cost_of(id: String, owned: int) -> int:
 	var base: int = int(by_id(id).get("base_cost", BASE_COST))

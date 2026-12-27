@@ -509,17 +509,6 @@ static func by_id(id: String) -> Dictionary:
 	return _cached_by_id.get(id, {})
 
 
-# Fresh array (so shuffling won't reorder the cached catalog) but the dicts
-# inside are shared cache references — read-only.
-static func random_selection(n: int) -> Array:
-	var all: Array = catalog().duplicate()
-	all.shuffle()
-	var out: Array = []
-	for i in range(min(n, all.size())):
-		out.append(all[i])
-	return out
-
-
 # Shape-multiplier lookup for Board scoring. Given a tile type (int),
 # returns the item id that multiplies matches of that type, or "" if none.
 # Hot path — called once per scored tile per cascade wave.

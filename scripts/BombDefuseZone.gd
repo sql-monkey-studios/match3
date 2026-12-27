@@ -6,11 +6,8 @@ class_name BombDefuseZone
 # Active during Minefield (bombs defuse here) and Blackout (blackout-color
 # tiles auto-pop here via Board._pop_blackout_bottom_row).
 #
-# Pre-EA fix (Jory 2026-05-19) — Minefield defuse zone now widens at early
-# antes (Board.minefield_defuse_top_row()). The overlay strip resizes to
-# match so the visual matches the gameplay. Blackout keeps the single
-# bottom-row strip since blackout tiles don't have a timer / stuck-state
-# problem.
+# Both zones are wider at early antes (Board.minefield_defuse_top_row(),
+# Board.blackout_defuse_top_row()); the strip resizes to match.
 
 const TILE_SIZE: int = 72
 const GRID_WIDTH: int = 8

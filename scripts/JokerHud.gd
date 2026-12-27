@@ -27,6 +27,7 @@ class_name JokerHud
 # `set_enabled(false)` hides the tooltip and makes update_tooltip() a no-op
 # until re-enabled. Main uses this when round_over flips true.
 
+const EMPTY_SLOT_FONT_SIZE: int = 11   # the dash in a slot without a joker
 const LAYOUT_GRID:         String = "grid"
 const LAYOUT_ROW_CENTERED: String = "row_centered"
 const PREFER_ABOVE:        String = "above"
@@ -162,6 +163,7 @@ func refresh_slots() -> void:
 				slot.modulate = slot.modulate.darkened(0.45)
 		else:
 			name_label.text = "—"
+			name_label.add_theme_font_size_override("font_size", EMPTY_SLOT_FONT_SIZE)
 			cat_label.text = ""
 			slot.modulate = Color.WHITE
 			slot.add_theme_stylebox_override("panel", AeroStyle.slot_box("", false, AeroTheme.mood))

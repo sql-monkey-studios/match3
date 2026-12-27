@@ -1733,9 +1733,7 @@ func _check_catalog(label: String, list: Array, required: Array) -> void:
 
 
 # Catalog ids with no handler reference outside their catalog file, each with its
-# reason; a listed id that DOES have a handler fails (stale entry). The scaffolded
-# VOUCHER_SKIP_INSURANCE const is not a catalog entry, so it never reaches this
-# check.
+# reason; a listed id that DOES have a handler fails (stale entry).
 const NO_HANDLER_ALLOWLIST: Dictionary = {
 }
 
@@ -1775,8 +1773,6 @@ func _test_handlers() -> void:
 			var keys: Array = ["\"" + id + "\""]
 			if entry.has("effect"):
 				keys.append("\"" + str(entry.effect) + "\"")
-			if entry.has("modifier_type"):
-				keys.append("\"" + str(entry.modifier_type) + "\"")
 			for k in keys.duplicate():
 				for c in _consts_for(src, k.trim_prefix("\"").trim_suffix("\"")):
 					keys.append(c)
@@ -1799,7 +1795,7 @@ func _test_catalogs() -> void:
 	_check_catalog("jokers", Jokers.catalog(), base + ["rarity"])
 	_check_catalog("items", Items.catalog(), base + ["rarity"])
 	_check_catalog("vouchers", Vouchers.catalog(), base)
-	_check_catalog("bosses", Bosses.catalog(), ["id", "name", "description", "modifier_type"])
+	_check_catalog("bosses", Bosses.catalog(), ["id", "name", "description"])
 	var all_colors: bool = true
 	for t in range(6):
 		if Items.shape_multiplier_id_for_type(t) == "":
@@ -1810,18 +1806,15 @@ func _test_catalogs() -> void:
 # --- #168 colorblind accessibility: every candy type has its own shape ------
 
 # Colour alone must never be the only difference between candy types: each type
-# keeps a distinct shape name, glyph and HUD icon, a distinct colour and a
+# keeps a distinct shape name and HUD icon, a distinct colour and a
 # distinct outline on the board.
 func _test_candy_shapes_distinct() -> void:
 	var names: Dictionary = {}
-	var symbols: Dictionary = {}
 	var icons: Dictionary = {}
 	for t in range(6):
 		names[GameUI.shape_name(t)] = true
-		symbols[GameUI.shape_symbol(t)] = true
 		icons[GameUI.shape_icon_path(t)] = true
 	_check(names.size() == 6 and not names.has("candy"), "candy shapes: six distinct shape names")
-	_check(symbols.size() == 6 and not symbols.has("?"), "candy shapes: six distinct shape glyphs")
 	_check(icons.size() == 6 and not icons.has("") and _all_files_exist(icons.keys()), "candy shapes: six distinct HUD icons that exist")
 	var colors_ok: bool = Tile.COLORS.size() == 6
 	for i in range(Tile.COLORS.size()):
@@ -2702,8 +2695,6 @@ func _same_swap(found: Dictionary, wanted: Dictionary) -> bool:
 	return found.a == wanted.a and found.b == wanted.b and found.size == wanted.size
 
 
-# --- Settings page (#159) -----------------------------------------------------
-
 # --- Aero theme foundation (#364) -------------------------------------------
 
 func _test_aero_theme() -> void:
@@ -2716,7 +2707,7 @@ func _test_aero_theme() -> void:
 	_check(theme != null and theme.resource_path == "res://assets/theme/aero_theme.tres", "aero: project theme is loaded")
 	var bases: Dictionary = {
 		"PrimaryButton": "Button", "SecondaryButton": "Button", "QuietButton": "Button",
-		"GlassPanel": "Panel", "GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
+		"GlassPanelContainer": "PanelContainer", "GlassText": "RichTextLabel",
 		"SheetPanelContainer": "PanelContainer", "GlassToggle": "CheckButton",
 		"SheetPanel": "Panel", "HudPanel": "Panel", "WellPanel": "Panel", "BannerText": "RichTextLabel",
 		"GoalText": "RichTextLabel", "HudGold": "Label", "HudButton": "Button", "BuyButton": "Button", "BareButton": "Button",
@@ -3525,7 +3516,7 @@ func _test_mirror() -> void:
 # duplicate() copies node metadata, so wiring must not be tracked in metadata
 # or the copies never get a gui_input connection and cannot be dragged (#245).
 func _test_joker_hud_bonus_slots_wired() -> void:
-	RunData.joker_slots = []
+	RunData.joker_slots = ["edge_case"]   # filled, so the copies start from a joker's look
 	RunData.bonus_joker_slots = 2
 	var root := Control.new()
 	var template := Panel.new()
@@ -3553,6 +3544,11 @@ func _test_joker_hud_bonus_slots_wired() -> void:
 		if slot == null or slot.gui_input.get_connections().size() != 1:
 			all_wired = false
 	_check(all_wired, "joker hud: every slot, bonus slots included, has exactly one gui_input connection")
+	var dash_sizes: Array = [(root.get_node("Slot2/NameLabel") as Label).get_theme_font_size("font_size")]
+	RunData.joker_slots = []
+	hud.refresh_slots()
+	dash_sizes.append((root.get_node("Slot1/NameLabel") as Label).get_theme_font_size("font_size"))
+	_check(dash_sizes == [JokerHud.EMPTY_SLOT_FONT_SIZE, JokerHud.EMPTY_SLOT_FONT_SIZE], "joker hud: an empty slot's dash has its own size, copied or emptied (#467)", str(dash_sizes))
 	hud._drag_from = 1
 	hud.set_enabled(false)
 	_check(hud._drag_from == -1, "joker hud: disabling the HUD drops a pending drag")
@@ -3893,7 +3889,7 @@ func _test_hot_upgrades() -> void:
 	_check(Upgrades.hot_cap(0) == 4 and Upgrades.hot_cap(1) == 6 and Upgrades.hot_cap(2) == 8, "hot upgrades: cap 4,6,8")
 	_check(Upgrades.hot_spawn_room(3, 0) == 1 and Upgrades.hot_spawn_room(4, 0) == 0 and Upgrades.hot_spawn_room(0, 1) == 3 and Upgrades.hot_spawn_room(9, 0) == 0 and Upgrades.hot_spawn_room(0, 0) == 2, "hot upgrades: spawn room fills to the cap")
 	_check(Upgrades.hot_payout(0) == 75 and Upgrades.hot_payout(1) == 100 and Upgrades.hot_payout(2) == 125, "hot upgrades: payout 75 + 25 per Searing")
-	_check(Upgrades.cost(0) == 30 and RunData.upgrade_cost(Upgrades.UPGRADE_HOTTER) == 30, "hot upgrades: price formula unchanged")
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_HOTTER, 0) == 30 and RunData.upgrade_cost(Upgrades.UPGRADE_HOTTER) == 30, "hot upgrades: price formula unchanged")
 	for id in [Upgrades.UPGRADE_HOTTER, Upgrades.UPGRADE_QUICKER, Upgrades.UPGRADE_SEARING]:
 		var u: Dictionary = Upgrades.by_id(id)
 		var latin1: bool = true
@@ -4497,8 +4493,6 @@ func _test_feedback_payload() -> void:
 	_check(overlay_script.hive_result_text(HTTPRequest.RESULT_CANT_CONNECT, 0).contains("Couldn't reach"), "feedback: network error uses the result")
 
 
-# --- Leftover-swap taper (#258) -------------------------------------------------
-
 # --- Shop upgrades row (#259) and Blast (#260) -------------------------------
 
 func _test_upgrades() -> void:
@@ -4524,7 +4518,7 @@ func _test_upgrades() -> void:
 	_check(Upgrades.status_line("blast", 1) == "Owned: 1 · 20% per match (next: 30%)", "upgrades: chance status line")
 	_check(Upgrades.status_line("blast", 8) == "Owned: 8 · 90% per match (max)", "upgrades: chance status at cap")
 	# Price: 30g, +50% per copy owned.
-	_check(Upgrades.cost(0) == 30 and Upgrades.cost(1) == 45 and Upgrades.cost(2) == 68,
+	_check(Upgrades.cost_of(Upgrades.UPGRADE_BLAST, 0) == 30 and Upgrades.cost_of(Upgrades.UPGRADE_BLAST, 1) == 45 and Upgrades.cost_of(Upgrades.UPGRADE_BLAST, 2) == 68,
 		"upgrades: cost 30 / 45 / 68")
 	# #323: Lightning-build upgrades cost more; Blast and the rest keep 30g.
 	_check(Upgrades.cost_of(Upgrades.UPGRADE_BLAST, 0) == 30, "323: Blast still starts at 30g")
@@ -4663,7 +4657,7 @@ func _test_wider_selection() -> void:
 	var saved_vouchers: Array = RunData.purchased_vouchers
 	var v: Dictionary = Vouchers.by_id(Vouchers.VOUCHER_WIDER_SELECTION)
 	_check(not v.is_empty() and v.id == "wider_selection" and v.name == "Wider Selection", "143: Wider Selection is in the voucher catalog")
-	_check(int(v.get("cost", 0)) == 150 and v.get("category", "") == "voucher" and v.get("is_voucher", false) == true,
+	_check(int(v.get("cost", 0)) == 150 and v.get("category", "") == "voucher",
 		"143: Wider Selection costs 150 and is a voucher")
 	_check(Vouchers.available([]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is offered while unowned")
 	_check(not Vouchers.available(["wider_selection"]).any(func(x): return x.id == "wider_selection"), "143: Wider Selection is not offered once owned")
@@ -6394,8 +6388,6 @@ func _test_arm_another_item() -> void:
 	RunData.consumables = saved_cons
 
 
-# Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
-# at most GARDENER_SEED_CAP seeds on the board.
 # Charger (#186): refilled candies roll to be charged.
 func _test_charger() -> void:
 	RunData.round_stats["cur"] = RunData.stats_new()
@@ -7296,6 +7288,8 @@ func _test_orchard_keeper() -> void:
 	_check(RunData.SAVED_FIELDS.has("orchard_hatches"), "orchard keeper: counter is a saved field")
 
 
+# Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
+# at most GARDENER_SEED_CAP seeds on the board.
 func _test_gardener() -> void:
 	var b: Board = Board.new()
 	RunData.joker_slots = []

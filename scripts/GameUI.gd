@@ -9,17 +9,6 @@ class_name GameUI
 const NEGATIVE_HEX: String = "#c87df0"
 
 
-static func shape_symbol(tile_type: int) -> String:
-	match tile_type:
-		0: return "●"
-		1: return "■"
-		2: return "▲"
-		3: return "◆"
-		4: return "✚"
-		5: return "⬢"
-	return "?"
-
-
 # Plain-text shape name (singular). Used by Label widgets that don't support
 # BBCode [img] tags — e.g. the round-result overlay.
 static func shape_name(tile_type: int) -> String:

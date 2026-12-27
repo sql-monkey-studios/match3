@@ -13,7 +13,6 @@ class_name Vouchers
 #   description — one-liner shown on the voucher card
 #   cost        — gold price
 #   effect      — dispatch key used in RunData.apply_purchase() / effect sites
-#   is_voucher  — always true (distinguishes from items/jokers in shop pool)
 
 # Voucher ID constants — used as discriminators in RunData.purchased_vouchers
 # and dispatch keys in apply_purchase. Reference these instead of raw strings
@@ -21,13 +20,6 @@ class_name Vouchers
 const VOUCHER_EXTRA_JOKER_SLOT:    String = "extra_joker_slot"
 const VOUCHER_HALF_PRICE_REROLLS:  String = "half_price_rerolls"
 const VOUCHER_RAISED_INTEREST_CAP: String = "raised_interest_cap"
-
-# --- Voucher pack constants (scaffolded 2026-05-13, catalog entries pending) ---
-# These IDs are pre-declared so RunData helpers + cross-file checks can reference
-# them. Catalog entries (the actual dicts in _build_catalog) are added by the
-# voucher-pack PRs — until then, by_id() returns {} for these IDs which is safe
-# (purchased_vouchers.has() still works, and the offer pool can't surface them).
-# See IMPLEMENTATION_PLAN.md for ownership.
 
 # Tommy's voucher pack
 const VOUCHER_STABLE_REROLLS:    String = "stable_rerolls"
@@ -41,7 +33,6 @@ const VOUCHER_CASCADE_BOOST:     String = "cascade_boost"
 const VOUCHER_SHAPE_LIBRARY:     String = "shape_library"
 const VOUCHER_LUCKY_SPAWN:       String = "lucky_spawn"
 const VOUCHER_ANTE_STIPEND:      String = "ante_stipend"
-const VOUCHER_SKIP_INSURANCE:    String = "skip_insurance"
 
 # Austin's voucher pack
 const VOUCHER_CRYSTAL_BALL:      String = "crystal_ball"
@@ -78,7 +69,6 @@ static func _build_catalog() -> Array:
 		"cost": 175,
 		"category": "voucher",
 		"effect": VOUCHER_EXTRA_JOKER_SLOT,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_HALF_PRICE_REROLLS,
@@ -87,7 +77,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_HALF_PRICE_REROLLS,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_RAISED_INTEREST_CAP,
@@ -96,7 +85,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_RAISED_INTEREST_CAP,
-		"is_voucher": true,
 	})
 	# --- Tommy's voucher pack ---
 	list.append({
@@ -106,7 +94,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_STABLE_REROLLS,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_RARE_MAGNET,
@@ -115,7 +102,6 @@ static func _build_catalog() -> Array:
 		"cost": 175,
 		"category": "voucher",
 		"effect": VOUCHER_RARE_MAGNET,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_NEGATIVE_MIRROR,
@@ -124,7 +110,6 @@ static func _build_catalog() -> Array:
 		"cost": 175,
 		"category": "voucher",
 		"effect": VOUCHER_NEGATIVE_MIRROR,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_GENEROUS_PENSION,
@@ -133,7 +118,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_GENEROUS_PENSION,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_PAWN_SHOP,
@@ -142,7 +126,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_PAWN_SHOP,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_BRANCHING_PATH,
@@ -151,7 +134,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_BRANCHING_PATH,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_MODEST_GOALS,
@@ -160,7 +142,6 @@ static func _build_catalog() -> Array:
 		"cost": 300,
 		"category": "voucher",
 		"effect": VOUCHER_MODEST_GOALS,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_CASCADE_BOOST,
@@ -169,7 +150,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_CASCADE_BOOST,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_SHAPE_LIBRARY,
@@ -178,7 +158,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_SHAPE_LIBRARY,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_LUCKY_SPAWN,
@@ -187,7 +166,6 @@ static func _build_catalog() -> Array:
 		"cost": 100,
 		"category": "voucher",
 		"effect": VOUCHER_LUCKY_SPAWN,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_ANTE_STIPEND,
@@ -196,7 +174,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_ANTE_STIPEND,
-		"is_voucher": true,
 	})
 	# --- Austin's voucher pack ---
 	list.append({
@@ -206,7 +183,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_CRYSTAL_BALL,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_FORESIGHT_PERMIT,
@@ -215,7 +191,6 @@ static func _build_catalog() -> Array:
 		"cost": 100,  # @balance
 		"category": "voucher",
 		"effect": VOUCHER_FORESIGHT_PERMIT,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_BARGAIN_HUNTER,
@@ -224,7 +199,6 @@ static func _build_catalog() -> Array:
 		"cost": 175,
 		"category": "voucher",
 		"effect": VOUCHER_BARGAIN_HUNTER,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_COMPOUND_INTEREST,
@@ -233,7 +207,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_COMPOUND_INTEREST,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_ENDOWMENT,
@@ -242,7 +215,6 @@ static func _build_catalog() -> Array:
 		"cost": 325,
 		"category": "voucher",
 		"effect": VOUCHER_ENDOWMENT,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_FREE_REROLL,
@@ -251,7 +223,6 @@ static func _build_catalog() -> Array:
 		"cost": 75,
 		"category": "voucher",
 		"effect": VOUCHER_FREE_REROLL,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_QUICK_HANDS,
@@ -260,7 +231,6 @@ static func _build_catalog() -> Array:
 		"cost": 125,
 		"category": "voucher",
 		"effect": VOUCHER_QUICK_HANDS,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_SAVING_GRACE,
@@ -269,7 +239,6 @@ static func _build_catalog() -> Array:
 		"cost": 200,
 		"category": "voucher",
 		"effect": VOUCHER_SAVING_GRACE,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_SKIP_TOKEN,
@@ -278,7 +247,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_SKIP_TOKEN,
-		"is_voucher": true,
 	})
 	list.append({
 		"id": VOUCHER_WIDER_SELECTION,
@@ -287,7 +255,6 @@ static func _build_catalog() -> Array:
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_WIDER_SELECTION,
-		"is_voucher": true,
 	})
 	return list
 
