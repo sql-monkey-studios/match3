@@ -514,7 +514,7 @@ func _refresh_all() -> void:
 	_refresh_upgrade_row()
 
 
-# The consumables you hold, on one wrapping line so a full bag stays short.
+# The consumables you hold, on one wrapping line.
 static func _consumables_line() -> String:
 	var parts: Array = []
 	for item in Items.catalog():
@@ -524,8 +524,22 @@ static func _consumables_line() -> String:
 	return " · ".join(parts)
 
 
+# How the Items list is set, roomiest first: [font size, what stands between two entries].
+# A full bag gets smaller text, then entries that share a line (#470).
+const ITEMS_FITS: Array = [[16, "\n"], [14, "\n"], [14, " · "], [12, " · "], [11, " · "]]
+
+
 func _refresh_items_label() -> void:
-	var lines: Array = GameUI.owned_item_lines(22)
+	for fit in ITEMS_FITS:
+		_set_items_text(fit[0], fit[1])
+		if items_label.get_content_height() <= items_label.size.y:
+			return
+
+
+func _set_items_text(font_size: int, between: String) -> void:
+	items_label.add_theme_font_size_override("normal_font_size", font_size)
+	items_label.add_theme_font_size_override("bold_font_size", font_size)
+	var lines: Array = GameUI.owned_item_lines(mini(font_size + 6, 22))
 	var held: String = _consumables_line()
 	if held != "":
 		lines.append(held)
@@ -539,7 +553,7 @@ func _refresh_items_label() -> void:
 	if lines.is_empty():
 		items_label.text = AeroTheme.tint("[color=ink_soft]Items:\n(none yet)[/color]")
 	else:
-		items_label.text = AeroTheme.tint("[color=ink_soft]Items:[/color]\n" + "\n".join(lines))
+		items_label.text = AeroTheme.tint("[color=ink_soft]Items:[/color]" + ("\n" if between == "\n" else " ") + between.join(lines))
 
 
 func _current_reroll_cost() -> int:

@@ -15,7 +15,7 @@ script = ExtResource("1_shop")
 theme_type_variation = &"HudPanel"
 offset_left = 10.0
 offset_top = 12.0
-offset_right = 332.0
+offset_right = 378.0
 offset_bottom = 196.0
 mouse_filter = 2
 
@@ -89,9 +89,9 @@ text = "Debug Menu"
 [node name="ItemsLabel" type="RichTextLabel" parent="."]
 theme_type_variation = &"GlassText"
 offset_left = 24.0
-offset_top = 20.0
-offset_right = 320.0
-offset_bottom = 190.0
+offset_top = 18.0
+offset_right = 370.0
+offset_bottom = 194.0
 mouse_filter = 0
 bbcode_enabled = true
 hint_underlined = false

@@ -2105,6 +2105,31 @@ func _run_shop_look() -> Array[String]:
 		for item in Items.catalog():
 			if item.category == "consumable" and not owned_text.contains(item.name):
 				fails.append("%s: the Items list leaves out %s" % [mood, item.name])
+		# It fits its panel without scrolling, whatever you hold: a short list in the usual
+		# size, a full bag in small text.
+		var held: Array = RunData.consumables.duplicate()
+		var passives: Array = RunData.permanent_items.duplicate()
+		var bags: Array = [
+			["two items", held.slice(0, 1), passives.slice(0, 1), {}, 0, 16],
+			["every consumable", held, [], {}, 0, 12],
+			["two of every consumable and more", held + held, passives.slice(0, 4), {"sow": 2, "blast": 1, "spark": 3, "stone_starter": 1}, 2, 11],
+		]
+		for bag in bags:
+			RunData.consumables.assign(bag[1])
+			RunData.permanent_items.assign(bag[2])
+			RunData.upgrade_counts = bag[3]
+			RunData.pending_banked_swaps = bag[4]
+			shop._refresh_items_label()
+			var il: RichTextLabel = shop.items_label
+			var font: int = il.get_theme_font_size("normal_font_size")
+			if il.get_content_height() > il.size.y or font < bag[5]:
+				fails.append("%s: the Items list with %s is %d px high in %d, at text size %d" % [mood, bag[0], il.get_content_height(), il.size.y, font])
+		var strip: Rect2 = Rect2()
+		for slot in shop.get_node("JokerSlots").get_children():
+			if slot is Control and slot.visible:
+				strip = slot.get_global_rect() if strip.size == Vector2.ZERO else strip.merge(slot.get_global_rect())
+		if shop.get_node("ItemsPanel").get_global_rect().intersects(strip):
+			fails.append("%s: the Items panel runs into the joker slots %s" % [mood, str(strip)])
 		if shop.find_children("*", "ColorRect", false, false).size() > 0:
 			fails.append("%s: a full-screen background hides the sky" % mood)
 		# Every button keeps its round ends (40 px), stays in its card and off the others.
