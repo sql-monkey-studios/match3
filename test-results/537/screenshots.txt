@@ -1,0 +1,6 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+OpenGL API 4.1 Metal - 90.5 - Compatibility - Using Device: Apple - Apple M1
+
+bonus_slots=0 banner_content_h=60 box_h=64
+bonus_slots=6 banner_content_h=64 box_h=64
+bonus_slots=7 banner_content_h=64 box_h=64

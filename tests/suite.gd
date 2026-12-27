@@ -9911,15 +9911,16 @@ func _devotion_case(b: Board, cells: Array, want: int, label: String) -> void:
 func _test_537_card_texts() -> void:
 	var ci_text: String = str(Vouchers.by_id(Vouchers.VOUCHER_COMPOUND_INTEREST).description)
 	RunData.purchased_vouchers = []
-	var plain_divisor: int = RunData.effective_interest_divisor()
-	_check(ci_text.contains("per full %d" % plain_divisor), "537: Compound Interest text names the vanilla divisor", "divisor %d: %s" % [plain_divisor, ci_text])
+	var plain: int = RunData.effective_interest_divisor()
 	RunData.purchased_vouchers = [Vouchers.VOUCHER_COMPOUND_INTEREST]
-	var ci_divisor: int = RunData.effective_interest_divisor()
-	_check(ci_text.contains("per full %d" % ci_divisor), "537: Compound Interest text names the owned divisor", "divisor %d: %s" % [ci_divisor, ci_text])
+	var owned: int = RunData.effective_interest_divisor()
+	var c: String = CoinGlyph.CHAR
+	var want: String = "Interest pays 10%s per full %d%s held, instead of per full %d%s." % [c, owned, c, plain, c]
+	_check(ci_text == want, "537: Compound Interest text states the payout and both divisors", ci_text)
 
 	var bl_text: String = str(Bosses.by_id(Bosses.BOSS_BLACKOUT).description)
-	_check(bl_text.contains("2 rows in antes 1-4, 1 row after that"), "537: Blackout text states the green zone depth per ante", bl_text)
-	var b: Board = load("res://scripts/Board.gd").new()
+	_check(bl_text.contains("2 rows in antes 1-4, then 1 row"), "537: Blackout text states the green zone depth per ante", bl_text)
+	var b: Board = Board.new()
 	var rule_ok: bool = true
 	var rule_detail: String = ""
 	for case in [[1, 2], [4, 2], [5, 1]]:
@@ -9930,7 +9931,7 @@ func _test_537_card_texts() -> void:
 			rule_ok = false
 		rule_detail += "ante %d: got %d want %d; " % [case[0], got_top, want_top]
 	b.free()
-	_check(rule_ok, "537: Blackout text matches blackout_defuse_top_row per ante", rule_detail)
+	_check(rule_ok, "537: blackout_defuse_top_row has the depths the Blackout text states", rule_detail)
 
 	var latin1: bool = true
 	for d in [ci_text, bl_text]:
