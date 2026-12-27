@@ -695,8 +695,8 @@ static func all() -> Array:
 			"jokers": [],
 			"upgrades": {Upgrades.UPGRADE_BEDROCK: 2},
 			"round_start": true,
-			"cells": plain_match_board,
-			"swap": swap_row4,
+			"cells": {Vector2i(5, 0): 3, Vector2i(6, 0): 3},
+			"swap": [Vector2i(7, 0), Vector2i(7, 1)],   # top right corner: no stone falls or is hit
 			"expect": {"bedrock_stones_min": 2, "bedrock_stones_max": 2},
 			"expect_stone_count": 2,
 		},

@@ -88,6 +88,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 	if not changed.is_empty():
 		fails.append("the board changed after the scenario laid it out, at %s" % str(changed.slice(0, 6)))
 	RunData.round_stats["cur"] = RunData.stats_new()   # count only what the swap does
+	seed(SEED)   # what a round start places lands in the same cells on every run
 	Scenarios.apply_round_start(sc, board)   # after the reset, so its stats count
 	var hist_before: int = (RunData.round_stats.get("hist", []) as Array).size()
 	var gold_before: int = RunData.gold
@@ -2099,6 +2100,54 @@ func _run_shop_look() -> Array[String]:
 			var shown: String = label.get_parsed_text()
 			if shown.contains("[hint") or shown.contains("[color") or shown.contains("[/"):
 				fails.append("%s: %s shows a raw tag: %s" % [mood, label.name, shown.left(60)])
+		# Every item you own is on the Items list, consumables too (#470).
+		var owned_text: String = shop.items_label.get_parsed_text()
+		for item in Items.catalog():
+			if item.category == "consumable" and not owned_text.contains(item.name):
+				fails.append("%s: the Items list leaves out %s" % [mood, item.name])
+		# It fits its panel without scrolling, whatever you hold: a short list in the usual
+		# size, a full bag in small text.
+		var held: Array = RunData.consumables.duplicate()
+		var passives: Array = RunData.permanent_items.duplicate()
+		var bags: Array = [
+			["two items", held.slice(0, 1), passives.slice(0, 1), {}, 0, 16],
+			["every consumable", held, [], {}, 0, 12],
+			["two of every consumable and more", held + held, passives.slice(0, 4), {"sow": 2, "blast": 1, "spark": 3, "stone_starter": 1}, 2, 11],
+		]
+		for bag in bags:
+			RunData.consumables.assign(bag[1])
+			RunData.permanent_items.assign(bag[2])
+			RunData.upgrade_counts = bag[3]
+			RunData.pending_banked_swaps = bag[4]
+			shop._refresh_items_label()
+			var il: RichTextLabel = shop.items_label
+			var font: int = il.get_theme_font_size("normal_font_size")
+			if il.get_content_height() > il.size.y or font < bag[5]:
+				fails.append("%s: the Items list with %s is %d px high in %d, at text size %d" % [mood, bag[0], il.get_content_height(), il.size.y, font])
+		# The joker row grows with bonus slots; the panel makes room and every consumable still fits.
+		RunData.consumables.assign(held)
+		RunData.permanent_items.clear()
+		RunData.upgrade_counts = {}
+		RunData.pending_banked_swaps = 0
+		var bonus: int = RunData.bonus_joker_slots
+		for extra in range(0, 16):
+			RunData.bonus_joker_slots = extra
+			shop._refresh_all()
+			var strip: Rect2 = Rect2()
+			for slot in shop.get_node("JokerSlots").get_children():
+				if slot is Control and slot.visible:
+					strip = slot.get_global_rect() if strip.size == Vector2.ZERO else strip.merge(slot.get_global_rect())
+			var slots: int = RunData.JOKER_SLOT_LIMIT + extra
+			var il: RichTextLabel = shop.items_label
+			var panel: Rect2 = shop.get_node("ItemsPanel").get_global_rect()
+			if absf(strip.size.x - JokerHud.row_width(slots)) > 1.0:
+				fails.append("%s: the joker row is %d px wide with %d slots" % [mood, int(strip.size.x), slots])
+			if panel.intersects(strip) or not panel.encloses(il.get_global_rect()):
+				fails.append("%s: with %d joker slots the Items panel %s runs into them %s, or its text %s leaves it" % [mood, slots, panel, strip, il.get_global_rect()])
+			if il.get_content_height() > il.size.y:
+				fails.append("%s: with %d joker slots every consumable is %d px high in %d" % [mood, slots, il.get_content_height(), il.size.y])
+		RunData.bonus_joker_slots = bonus
+		shop._refresh_all()
 		if shop.find_children("*", "ColorRect", false, false).size() > 0:
 			fails.append("%s: a full-screen background hides the sky" % mood)
 		# Every button keeps its round ends (40 px), stays in its card and off the others.
