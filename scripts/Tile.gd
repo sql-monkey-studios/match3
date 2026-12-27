@@ -75,7 +75,8 @@ func set_glass(on: bool) -> void:
 # A Virus (#153) is a plain candy with spikes: it swaps, matches and falls like
 # the candy, and when it pops Board gives its color to the candies next to it.
 # The color is fixed: set_type to another one ends it. Never on a super, wildcard,
-# stone, bomb, cotton candy or glass candy: becoming any of those ends it too.
+# stone, bomb, cotton candy or glass candy. Becoming a super, wildcard, stone, bomb
+# or cotton candy ends it; a Virus takes no glass shell.
 # Visual: spikes behind the candy and two dots on it. It stays still.
 var is_virus: bool = false
 

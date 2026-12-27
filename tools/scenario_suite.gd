@@ -3936,8 +3936,9 @@ func _virus_board_problems(board: Board, label: String, drought: bool) -> Array[
 func _run_virus_boards() -> Array[String]:
 	var fails: Array[String] = []
 	var bosses: Dictionary = {"drought": Bosses.BOSS_WAVE, "blackout": Bosses.BOSS_BLACKOUT,
-			"minefield": Bosses.BOSS_BOMB_TILES, "gravity shift": Bosses.BOSS_GRAVITY_SHIFT}
-	for way in ["plain", "freeze_frame", "drought", "blackout", "minefield", "gravity shift"]:
+			"minefield": Bosses.BOSS_BOMB_TILES, "gravity shift": Bosses.BOSS_GRAVITY_SHIFT,
+			"gold drain": Bosses.BOSS_GOLD_DRAIN}
+	for way in ["plain", "freeze_frame", "drought", "blackout", "minefield", "gravity shift", "gold drain"]:
 		var boss: String = bosses.get(way, "")
 		var main: Node = await _play_on_main({"round": 3 if boss != "" else 1, "challenge": {},
 				"jokers": ["freeze_frame"] if way == "freeze_frame" else []}, boss)
@@ -3972,6 +3973,10 @@ func _run_virus_boards() -> Array[String]:
 						"viruses": [Vector2i(4, 4)]}))
 				await tree.process_frame
 			board.virus_chance_override = 1.0
+			if way == "gold drain":
+				RunData.gold = 1000
+				if i == 1:
+					board.virus_chance_override = 0.0   # the drain hint comes back
 			var move: Dictionary = BoardMatcher.find_best_swap(board.grid)
 			if way == "freeze_frame":
 				move = {"a": PLAY_ON_SWAP[0], "b": PLAY_ON_SWAP[1]}
@@ -3984,6 +3989,11 @@ func _run_virus_boards() -> Array[String]:
 			await _play_on_idle(board)
 			swaps += 1
 			var cur: Dictionary = RunData.round_stats.cur
+			# The Virus hint outlasts the drain's on the swap that made it, and only then.
+			if way == "gold drain" and i < 2:
+				var want: String = "A Virus!" if i == 0 else "Gold Drain"
+				if RunData.gold >= 1000 or not main.hint_label.text.begins_with(want):
+					fails.append("gold drain: swap %d: gold %d, the hint is '%s'" % [i, RunData.gold, main.hint_label.text])
 			viruses += int(cur.viruses)
 			recolors += int(cur.virus_recolors)
 			deepest = maxi(deepest, int(cur.cascades))

@@ -20,6 +20,7 @@ var _moves_since_bomb_spawn: int = 0
 # GOLD_DRAIN_ROUND_CAP so the boss can't bottom-out a player's whole bank in
 # a long round. Reset at round start (Main._ready scope = per-round scene).
 var _gold_drain_this_round: int = 0
+var _virus_hint_fresh: bool = false   # a Virus appeared since the last swap was counted (#153)
 const GOLD_DRAIN_ROUND_CAP: int = 50
 const GOLD_DRAIN_PER_SWAP: int = 5
 var won_this_round: bool = false
@@ -417,7 +418,9 @@ func _on_move_made() -> void:
 		if drain > 0:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
-			hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
+			if not _virus_hint_fresh:   # said once; the drain says itself again next swap
+				hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
+	_virus_hint_fresh = false
 	# Not on the swap that won the round: its bombs no longer matter.
 	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
 		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
@@ -495,6 +498,7 @@ func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
 func _on_virus_appeared() -> void:
 	if round_over:
 		return
+	_virus_hint_fresh = true
 	hint_label.text = "A Virus! When it pops, the candies next to it take its color."
 
 

@@ -328,7 +328,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "super_converter",
 		"name": "Super Converter",
-		"description": "Arm it, then click a plain candy: it becomes a super candy with the power of your rightmost joker that makes super candies. Costs no swap.",
+		"description": "Arm it, then click a plain candy (not a Virus): it becomes a super candy with the power of your rightmost joker that makes super candies. Costs no swap.",
 		"cost": 75,
 		"category": "consumable",
 		"effect": "super_converter",

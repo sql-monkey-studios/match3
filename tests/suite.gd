@@ -10130,7 +10130,7 @@ func _test_virus_save() -> void:
 	for y in range(refused.size()):
 		var tile: Tile = b.grid[0][y]
 		_check(not tile.is_virus, "virus: bad save data is refused on %s" % str(refused[y].keys()[0]))
-		kinds.append([tile.is_super, tile.is_wildcard, tile.is_stone, tile.is_bomb, tile.is_cotton_candy, tile.is_glass].count(true) > 0)
+		kinds.append([tile.is_super, tile.is_wildcard, tile.is_stone, tile.is_bomb, tile.is_cotton_candy, tile.is_glass][y])   # the order of `refused`
 	_check(not kinds.has(false), "virus: the refused cell still loads as what it is", str(kinds))
 	_free_board_tiles(a)
 	_free_board_tiles(b)
@@ -10287,7 +10287,7 @@ func _test_virus_spreads() -> void:
 	_check(shiny.is_shiny and shiny.is_charged and (b.grid[3][4] as Tile).freeze_left == 3 and b.jelly_grid[2][3] == 2
 		and b.seeds.has(Vector2i(2, 3)) and not shiny.is_virus, "virus: a recolored candy keeps its shine, charge, freeze, jelly and seed")
 	_check(int(RunData.round_stats.cur.virus_recolors) == 4, "virus: each recolor is counted", str(RunData.round_stats.cur.virus_recolors))
-	_check(scored[0] == 0 and b._count_colors([Vector2i(4, 3)]) == {0: 1}, "virus: a recolor gives no credit, the candy counts in its new color")
+	_check(scored[0] == 0 and b.score == 0 and b._count_colors([Vector2i(4, 3)]) == {0: 1}, "virus: a recolor gives no credit, the candy counts in its new color")
 	_virus_done(b)
 
 	# What Paint skips is skipped, and so is another Virus.

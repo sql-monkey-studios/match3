@@ -291,7 +291,7 @@ static func _build_catalog() -> Array:
 
 	# Paint (#136): repaints candies to its printed color (#135) after each match swap (Board._paint_repaint).
 	list.append(_make("paint",           "Paint",
-			"After every swap that makes a match, each copy repaints 2 random plain candies to its printed color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone or glass candies; a copy printed in the Blackout color does nothing.",
+			"After every swap that makes a match, each copy repaints 2 random plain candies to its printed color. A repaint can complete a match, and it scores like any other. Never touches super, wild, bomb, cotton candy, stone, glass or Virus candies; a copy printed in the Blackout color does nothing.",
 			65,  "passive", "uncommon"))
 
 	# Quarry (#118): every stone broken adds to every scored tile for the rest of the run
