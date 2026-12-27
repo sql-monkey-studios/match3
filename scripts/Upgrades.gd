@@ -274,7 +274,7 @@ static func _build_catalog() -> Array:
 			"name": "Jelly Starter",
 			"kind": KIND_FLAT_CHANCE,
 			"per": "match",
-			"description": "Each match has a chance to lay jelly under its candies, up to 3 layers. Peeling a layer scores %d points (%d for the Jelly boss's own)." % [JELLY_STARTER_PAY, JELLY_STARTER_BOSS_PAY],
+			"description": "Each match has a chance to lay jelly under its candies, up to %d layers. Peeling a layer scores %d points (%d for the Jelly boss's own), on top of Jelly Farmer." % [RunData.JELLY_MAX_LAYERS, JELLY_STARTER_PAY, JELLY_STARTER_BOSS_PAY],
 		},
 		{
 			"id": UPGRADE_COLOR_STARTER,
@@ -287,7 +287,7 @@ static func _build_catalog() -> Array:
 			"name": "Super Starter",
 			"kind": KIND_STARTER,
 			"max_copies": SUPER_STARTER_MAX_COPIES,
-			"description": "Each round starts with 1 super candy per copy, firing your jokers for one random match shape. With no super joker it is a wildcard candy instead.",
+			"description": "Each round starts with 1 super candy per copy, firing your jokers for one random match shape. With no super joker it is a wildcard candy instead. Echo can double a starter super.",
 		},
 		{
 			"id": UPGRADE_PICKAXE,

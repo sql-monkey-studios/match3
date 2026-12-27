@@ -3055,7 +3055,12 @@ func _flat_upgrade_hits(id: String) -> bool:
 	var copies: int = RunData.upgrade_count(id)
 	if copies <= 0:
 		return false
-	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
+	return _rolls(Upgrades.flat_chance(id, copies))
+
+
+# One roll at `chance`, or at the forced one (scenarios).
+func _rolls(chance: float) -> bool:
+	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else chance)
 
 
 # Crystallize, Sow (#430), Jelly Starter and Color Starter (#485): each match group of the
@@ -3104,7 +3109,7 @@ func _color_starter_repaint(cells: Array, repainted: Dictionary) -> void:
 		var copies: int = RunData.color_starter_copies[color]
 		if copies <= 0 or color == RunData.blackout_color:
 			continue
-		if randf() >= (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.color_chance(copies)):
+		if not _rolls(Upgrades.color_chance(copies)):
 			continue
 		var near: Array = _paint_eligible_cells(color).filter(func(c: Vector2i) -> bool:
 			return not repainted.has(c) and cells.any(func(m: Vector2i) -> bool: return absi(c.x - m.x) + absi(c.y - m.y) == 1))

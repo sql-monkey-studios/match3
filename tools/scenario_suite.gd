@@ -3677,11 +3677,15 @@ func _run_color_card() -> Array[String]:
 	RunData.gold = 1000000
 	var seen: Dictionary = {}
 	var without: int = 0
-	for i in range(200):
+	var owned_shown: int = 0   # cards printed with the one color owned (60%, not 1 in 6)
+	var shown: int = 0
+	for i in range(400):
 		shop._reroll_count = 0
 		shop._on_reroll_pressed()
 		if shop.current_upgrade_ids.has(color_id):
 			seen[shop.current_upgrade_color] = true
+			shown += 1
+			owned_shown += int(shop.current_upgrade_color == 4)
 			if not RunData.is_candy_color(shop.current_upgrade_color) or saved_color.call() != shop.current_upgrade_color:
 				fails.append("reroll %d: card color %d, saved %d" % [i, shop.current_upgrade_color, saved_color.call()])
 		else:
@@ -3692,6 +3696,16 @@ func _run_color_card() -> Array[String]:
 			break
 	if seen.size() < 2 or without == 0:
 		fails.append("rerolls: colors %s, %d rows without the card" % [str(seen.keys()), without])
+	if owned_shown < shown * 0.38:
+		fails.append("rerolls: the owned color on %d of %d cards" % [owned_shown, shown])
+	# A shop saved without a color rolls one from the owned copies too.
+	shop.current_upgrade_ids = [color_id]
+	owned_shown = 0
+	for i in range(400):
+		shop._restore_upgrade_color(null)
+		owned_shown += int(shop.current_upgrade_color == 4)
+	if owned_shown < 400 * 0.38:
+		fails.append("restore without a color: the owned color %d of 400 times" % owned_shown)
 	await _close_shop(shop)
 	return fails
 
