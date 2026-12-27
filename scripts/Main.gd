@@ -195,7 +195,6 @@ func _ready() -> void:
 	board.detonator_used.connect(_on_consumable_used)
 	board.color_convert_used.connect(_on_consumable_used)
 	# Tommy's items pack signals
-	board.sugar_rush_used.connect(_on_consumable_used)
 	board.sticky_candy_used.connect(_on_sticky_candy_used)
 	board.swap_anywhere_used.connect(_on_consumable_used)
 	board.sugar_crusher_used.connect(_on_consumable_used)
@@ -406,6 +405,7 @@ func _on_move_made() -> void:
 	# move_refunded(+1) before this move_made fires, so net cost is 0 there too.
 	RunData.moves_remaining = maxi(RunData.moves_remaining - 1, 0)   # Reckless costs 2
 	moves_label.text = "Swaps: %d" % RunData.moves_remaining
+	_refresh_item_buttons()   # a swap uses up a Sugar Rush charge (#457)
 	if (RunData.current_boss_id == Bosses.BOSS_GOLD_DRAIN \
 			or RunData.current_boss_id == Bosses.BOSS_MULTI_DEBUFF) \
 			and RunData.gold > 0 and _gold_drain_this_round < GOLD_DRAIN_ROUND_CAP:
@@ -831,71 +831,7 @@ func _refresh_wave_view() -> void:
 
 
 func _refresh_items_label() -> void:
-	var counts: Dictionary = {}
-	for id in RunData.permanent_items:
-		counts[id] = counts.get(id, 0) + 1
-
-	# Build shape-multiplier rows with hints. Each row covers one tile_type and
-	# folds contributions from that color's Boost item + Sweet Glaze.
-	var lines: Array = []
-	var global_count: int = counts.get("global_boost", 0)
-	var shown_types: Dictionary = {}
-	var shape_entries: Array = []
-	for id in counts.keys():
-		var item: Dictionary = Items.by_id(id)
-		if item.get("effect", "") != "shape_multiplier":
-			continue
-		var tile_type: int = item.get("tile_type", -1)
-		shown_types[tile_type] = true
-		var mult: float = 1.0 + float(counts[id]) * 0.25 + float(global_count) * 0.05
-		shape_entries.append({"mult": mult, "tile_type": tile_type, "boost_id": id, "boost_n": counts[id]})
-	if global_count > 0:
-		for tile_type in range(6):
-			if shown_types.has(tile_type):
-				continue
-			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": tile_type, "boost_id": "", "boost_n": 0})
-	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
-	for e in shape_entries:
-		var line_body: String = "%s [font_size=26]×%.2f[/font_size]" % [
-			GameUI.shape_icon_bbcode(e.tile_type, 26), e.mult,
-		]
-		var hint_parts: Array = []
-		if e.boost_id != "":
-			var bd: Dictionary = Items.by_id(e.boost_id)
-			hint_parts.append("%s ×%d: %s" % [bd.get("name", e.boost_id), e.boost_n, bd.get("description", "")])
-		if global_count > 0:
-			var gd: Dictionary = Items.by_id("global_boost")
-			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
-		# Godot's [hint=...] attribute is single-line — joining hint_parts with
-		# a literal "\n" breaks BBCode parsing on the Sweet-Glaze + shape-boost
-		# combo and the raw [hint=...]...[/hint] markup renders as visible text.
-		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
-
-	for id in counts.keys():
-		var item: Dictionary = Items.by_id(id)
-		var line: String = ""
-		match item.get("effect", ""):
-			"shape_multiplier", "global_shape_multiplier":
-				continue  # already rendered in the shape rows above
-			"cascade_multiplier":
-				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
-			"spawn_tilt":
-				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
-				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
-			_:
-				var nm: String = item.get("name", id)
-				if int(counts[id]) > 1:
-					line = "%s ×%d" % [nm, int(counts[id])]
-				else:
-					line = nm
-		var desc: String = String(item.get("description", ""))
-		var note: String = Jokers.copy_note(id)
-		if note != "":
-			desc += " · " + note   # [hint=] must stay single-line
-		if desc != "":
-			lines.append(GameUI.hint(desc, line))
-		else:
-			lines.append(line)
+	var lines: Array = GameUI.owned_item_lines(26)
 	lines.append_array(Upgrades.owned_lines())   # shop upgrades (#259)
 
 	if lines.is_empty():

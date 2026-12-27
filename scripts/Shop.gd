@@ -62,6 +62,9 @@ const BOSS_BANNER_LEFT: float = 24.0
 const BOSS_BANNER_MAX_RIGHT: float = 470.0
 const BOSS_BANNER_GAP: float = 8.0       # clear space between banner text and the joker row
 const JOKER_ROW_LEFT: float = 482.0      # JokerSlots container left edge in Shop.tscn
+const JOKER_ROW_TOP: float = 156.0       # and its top edge
+const ITEMS_PANEL_CORNER: Vector2 = Vector2(378.0, 196.0)   # bottom right of ItemsPanel, with room to spare
+const ITEMS_PANEL_MIN_RIGHT: float = 270.0
 var _boss_reroll_button: Button = null
 
 # Upgrades row (#259): up to Upgrades.ROW_SIZE upgrade ids for this visit,
@@ -514,81 +517,40 @@ func _refresh_all() -> void:
 	_refresh_upgrade_row()
 
 
+# The consumables you hold, on one wrapping line.
+static func _consumables_line() -> String:
+	var parts: Array = []
+	for item in Items.catalog():
+		var n: int = RunData.count_consumable(item.id) if item.category == "consumable" else 0
+		if n > 0:
+			parts.append(GameUI.hint(item.description, "[color=accent_orange]%s[/color] ×%d" % [item.name, n]))
+	return " · ".join(parts)
+
+
+# How the Items list is set, roomiest first: [font size, what stands between two entries].
+# A full bag gets smaller text, then entries that share a line (#470).
+const ITEMS_FITS: Array = [[16, "\n"], [14, "\n"], [14, " · "], [12, " · "], [11, " · "]]
+
+
 func _refresh_items_label() -> void:
-	var counts: Dictionary = {}
-	for id in RunData.permanent_items:
-		counts[id] = counts.get(id, 0) + 1
+	var corner: Vector2 = items_panel_corner(RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots)
+	$ItemsPanel.offset_right = corner.x
+	$ItemsPanel.offset_bottom = corner.y
+	items_label.offset_right = corner.x - 8.0
+	items_label.offset_bottom = corner.y - 2.0
+	for fit in ITEMS_FITS:
+		_set_items_text(fit[0], fit[1])
+		if items_label.get_content_height() <= items_label.size.y:
+			return
 
-	# Shape multipliers (with Sweet Glaze fold-in). Build with hover hints so
-	# the user can read each contributing item's description from the panel.
-	var lines: Array = []
-	var global_count: int = counts.get("global_boost", 0)
-	var shown_types: Dictionary = {}
-	var shape_entries: Array = []
-	for sid in counts.keys():
-		var sitem: Dictionary = Items.by_id(sid)
-		if sitem.get("effect", "") != "shape_multiplier":
-			continue
-		var stt: int = sitem.get("tile_type", -1)
-		shown_types[stt] = true
-		var smult: float = 1.0 + float(counts[sid]) * 0.25 + float(global_count) * 0.05
-		shape_entries.append({"mult": smult, "tile_type": stt, "boost_id": sid, "boost_n": counts[sid]})
-	if global_count > 0:
-		for stt in range(6):
-			if shown_types.has(stt):
-				continue
-			shape_entries.append({"mult": 1.0 + float(global_count) * 0.05, "tile_type": stt, "boost_id": "", "boost_n": 0})
-	shape_entries.sort_custom(func(a, b): return a.mult > b.mult)
-	for se in shape_entries:
-		var line_body: String = "%s [font_size=22]×%.2f[/font_size]" % [
-			GameUI.shape_icon_bbcode(se.tile_type, 22), se.mult,
-		]
-		var hint_parts: Array = []
-		if se.boost_id != "":
-			var bd: Dictionary = Items.by_id(se.boost_id)
-			hint_parts.append("%s ×%d: %s" % [bd.get("name", se.boost_id), se.boost_n, bd.get("description", "")])
-		if global_count > 0:
-			var gd: Dictionary = Items.by_id("global_boost")
-			hint_parts.append("Sweet Glaze ×%d: %s" % [global_count, gd.get("description", "")])
-		# See Main._refresh_items_label() — newline in [hint=...] attribute
-		# breaks BBCode parsing.
-		lines.append(GameUI.hint(" · ".join(hint_parts), line_body))
 
-	for id in counts.keys():
-		var item: Dictionary = Items.by_id(id)
-		var line: String = ""
-		match item.get("effect", ""):
-			"shape_multiplier", "global_shape_multiplier":
-				continue
-			"cascade_multiplier":
-				line = "[color=accent_blue]Cascade[/color] +%.2f×/chain" % (float(counts[id]) * 0.25)
-			"spawn_tilt":
-				var tilt_icon: String = GameUI.shape_icon_bbcode(int(item.get("tile_type", -1)), 22)
-				line = "%s Tilt +%d%% spawn" % [tilt_icon, int(counts[id]) * 5]
-			_:
-				var nm: String = item.get("name", id)
-				if int(counts[id]) > 1:
-					line = "%s ×%d" % [nm, int(counts[id])]
-				else:
-					line = nm
-		var desc: String = String(item.get("description", ""))
-		var note: String = Jokers.copy_note(id)
-		if note != "":
-			desc += " · " + note   # [hint=] must stay single-line
-		if desc != "":
-			lines.append(GameUI.hint(desc, line))
-		else:
-			lines.append(line)
-
-	var consumables_count: int = RunData.count_consumable("score_burst")
-	if consumables_count > 0:
-		lines.append("[color=gold_text]Score Burst[/color] ×%d" % consumables_count)
-	var cherry_count: int = RunData.count_consumable("cherry_pick")
-	if cherry_count > 0:
-		lines.append("[color=accent_orange]Cherry Pick[/color] ×%d" % cherry_count)
-	var super_cherry_count: int = RunData.count_consumable("super_cherry_pick")
-	if super_cherry_count > 0:
-		lines.append("[color=accent_red]Super Cherry Pick[/color] ×%d" % super_cherry_count)
+func _set_items_text(font_size: int, between: String) -> void:
+	items_label.add_theme_font_size_override("normal_font_size", font_size)
+	items_label.add_theme_font_size_override("bold_font_size", font_size)
+	var lines: Array = GameUI.owned_item_lines(mini(font_size + 6, 22))
+	var held: String = _consumables_line()
+	if held != "":
+		lines.append(held)
 	if RunData.pending_banked_swaps > 0:
 		lines.append("[color=accent_blue]Banked Swaps (pending): %d[/color]" % RunData.pending_banked_swaps)
 
@@ -599,7 +561,7 @@ func _refresh_items_label() -> void:
 	if lines.is_empty():
 		items_label.text = AeroTheme.tint("[color=ink_soft]Items:\n(none yet)[/color]")
 	else:
-		items_label.text = AeroTheme.tint("[color=ink_soft]Items:[/color]\n" + "\n".join(lines))
+		items_label.text = AeroTheme.tint("[color=ink_soft]Items:[/color]" + ("\n" if between == "\n" else " ") + between.join(lines))
 
 
 func _current_reroll_cost() -> int:
@@ -905,11 +867,23 @@ func _build_boss_preview() -> void:
 	add_child(_boss_reroll_button)
 
 
-# Right edge of the boss banner (#327): the joker row is centered and grows with
-# bonus (Negative) slots, so the banner stops short of the row's left edge.
+# Left edge of the joker row, which is centered and grows with bonus (Negative) slots.
+static func _joker_row_left(slot_limit: int) -> float:
+	return JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(slot_limit)) / 2.0
+
+
+# Right edge of the boss banner (#327): it stops short of the joker row.
 static func boss_banner_right(slot_limit: int) -> float:
-	var row_left: float = JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(slot_limit)) / 2.0
-	return clampf(row_left - BOSS_BANNER_GAP, BOSS_BANNER_LEFT + 100.0, BOSS_BANNER_MAX_RIGHT)
+	return clampf(_joker_row_left(slot_limit) - BOSS_BANNER_GAP, BOSS_BANNER_LEFT + 100.0, BOSS_BANNER_MAX_RIGHT)
+
+
+# Bottom right corner of the Items panel (#470). It stops short of the joker row too;
+# where that would leave it too narrow, it keeps its width and ends above the row.
+static func items_panel_corner(slot_limit: int) -> Vector2:
+	var right: float = _joker_row_left(slot_limit) - BOSS_BANNER_GAP
+	if right < ITEMS_PANEL_MIN_RIGHT:
+		return Vector2(ITEMS_PANEL_CORNER.x, JOKER_ROW_TOP - BOSS_BANNER_GAP)
+	return Vector2(minf(right, ITEMS_PANEL_CORNER.x), ITEMS_PANEL_CORNER.y)
 
 
 # Banner shows this ante's boss in every shop before the boss round (free for
