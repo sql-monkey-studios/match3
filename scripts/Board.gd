@@ -319,7 +319,9 @@ var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
 var _glass_overlay: GlassOverlay = null
 # Glass shatters left in this move (#122): restored when the move's cascade ends
 # (and when a consumable use starts), never saved.
-var _glass_budget: int = Glass.SHATTERS_PER_MOVE
+var _glass_budget: int = _shatter_limit()   # the round's first move uses this value
+# Refraction (#484): cells whose candy turns into glass once this wave's pops are done.
+var _refracted: Dictionary = {}
 var _slam_overlay: SlamOverlay = null
 # Stone slams (#482), both empty / full between moves and never saved: how many cells each
 # stone fell so far in this move (tile instance id -> cells), and the slams left.
@@ -356,10 +358,12 @@ var _spread_cc_match_count: int = 0
 var _spark_match_count: int = 0
 # Boulder upgrade (#482): match groups counted toward the next stone, the same way.
 var _stone_match_count: int = 0
-# Upgrade id -> {cell: base points} of the stones that broke (Dense Ore, #482) and the
-# seeds that hatched (Harvest, #483) and have not scored yet. See _score_late.
+# Upgrade id -> {cell: base points} of the stones that broke (Dense Ore, #482), the seeds
+# that hatched (Harvest, #483) and the shells that shattered (Shatterstorm, #484) and have
+# not scored yet. See _score_late.
 var _late_points: Dictionary = {}
-const LATE_STATS: Dictionary = {Upgrades.UPGRADE_DENSE_ORE: "ore_points", Upgrades.UPGRADE_HARVEST: "harvest_points"}
+const LATE_STATS: Dictionary = {Upgrades.UPGRADE_DENSE_ORE: "ore_points", Upgrades.UPGRADE_HARVEST: "harvest_points",
+	Upgrades.UPGRADE_SHATTERSTORM: "shatter_points"}
 # Hot Cells joker (#132): cells that glow (Vector2i), kept for the round, and the
 # committed swaps counted toward the next spawn. Round-scoped, saved mid-round.
 var hot_cells: Array = []
@@ -2043,6 +2047,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			Sfx.chime(cascade_depth)   # climbs with each follow-on wave (#426)
 		await _pop_matches(pop_cells, spawn_plan)
 		_place_spark_wildcards(spark_cells)
+		_place_refracted()
 		# Win conditions pack — May 14 2026: track best single resolution destroy count.
 		# pop_cells includes score_cells + void_destroys (super clears, etc.) — the
 		# full count for this resolution, matching the Big Pop design spec.
@@ -2084,7 +2089,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Stones: one hit per stone per wave (adjacent to a cleared cell, or blasted).
 		# gravity_direction, not the wave's: a Gravity Flip in this wave already turned it (#482).
 		await _hit_stones(_layer_cells(pop_cells, wave), stone_direct, wave.get("impact_owner", {}), gravity_direction)
-		var late: int = _score_late(wave)   # Dense Ore, Harvest: part of this wave and this chain (#482)
+		var late: int = _score_late(wave)   # Dense Ore, Harvest, Shatterstorm: part of this wave and this chain (#482)
 		if late > 0:
 			cascade_score_total += late
 			RunData.stat_max("best_wave", gained + late)
@@ -2211,7 +2216,7 @@ static func _new_wave(cascade_depth: int = 0, virtual_depth: int = 0) -> Diction
 
 # The move is over: glass shatters (#122) and stone slams (#482) start fresh.
 func _reset_move_limits() -> void:
-	_glass_budget = Glass.SHATTERS_PER_MOVE
+	_glass_budget = _shatter_limit()
 	_impact_budget = IMPACTS_PER_MOVE
 	_stone_falls.clear()
 	_stone_ways.clear()
@@ -3090,21 +3095,37 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 				else:
 					_stone_match_count = stone_every   # no room: this one stone is owed
 		if _flat_upgrade_hits(Upgrades.UPGRADE_CRYSTALLIZE):
-			var cells: Array = []
-			for x in range(GRID_WIDTH):
-				for y in range(GRID_HEIGHT):
-					cells.append(Vector2i(x, y))
-			cells.shuffle()
-			for c in cells:
-				if spawn_glass(c):   # refuses anything but a plain candy
-					RunData.stat_add("upgrade_glass", 1)
-					if _fx != null:
-						_fx.sparkle(_grid_to_pos(c.x, c.y))
-					break
+			var c: Vector2i = _glass_on_random_candy()
+			if c.x >= 0:
+				RunData.stat_add("upgrade_glass", 1)
+				if _fx != null:
+					_fx.sparkle(_grid_to_pos(c.x, c.y))
 		if _seed_room() and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
 			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
 			if not free.is_empty() and place_seed(free[randi() % free.size()], _planted_rarity()):
 				RunData.stat_add("upgrade_seeds", 1)
+
+
+# Wrap one random candy that can take a shell in glass. Returns its cell, or (-1, -1)
+# when there is none.
+func _glass_on_random_candy() -> Vector2i:
+	var cells: Array = []
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			cells.append(Vector2i(x, y))
+	cells.shuffle()
+	for c in cells:
+		if spawn_glass(c):   # refuses anything but a plain candy
+			return c
+	return Vector2i(-1, -1)
+
+
+# Glassworks (#484), the last step of a fresh round's start: nothing after it replaces the glass.
+func glassworks_round_start() -> void:
+	for _i in range(Upgrades.glassworks_glass(RunData.upgrade_count(Upgrades.UPGRADE_GLASSWORKS))):
+		if _glass_on_random_candy().x < 0:
+			return
+		RunData.stat_add("glassworks_glass")
 
 
 # Lightning upgrade (#262): each match group rolls Upgrades.chance(copies) and on
@@ -3188,6 +3209,8 @@ func _is_shard_target(cell: Vector2i, blocked: Dictionary) -> bool:
 # Shard hits join wave.extra_destroys, so they score like matched tiles and reach
 # stones, jelly and seeds through the wave. skip_supers: for consumables, which
 # pop without setting supers off. Adds wave.shattered and wave.shard_paths.
+# Refraction (#484): a candy a shard turns into glass is no hit. It waits in _refracted,
+# out of reach of this wave's other shards, for _place_refracted.
 # Returns the new hits.
 func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false) -> Array:
 	if not wave.has("shattered"):
@@ -3206,6 +3229,7 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 				origins.append(c)
 	for c in wave.void_destroys.keys():
 		blocked[c] = true
+	blocked.merge(_refracted)
 	if origins.is_empty() or _glass_budget <= 0:
 		return []
 	var is_target: Callable = func(c: Vector2i) -> bool:
@@ -3216,10 +3240,17 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 	# Shard Seeker (#125): each copy adds a shard to every shatter, and shards
 	# prefer neighbouring glass.
 	var seekers: int = RunData.count_permanent("shard_seeker")
-	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget, Callable(), seekers, seekers > 0)
+	var res: Dictionary = Glass.resolve(origins, is_target, is_glass, _glass_budget, Callable(), seekers, seekers > 0,
+			_shard_refracts if RunData.upgrade_count(Upgrades.UPGRADE_REFRACTION) > 0 else Callable())
+	var storm: int = RunData.upgrade_count(Upgrades.UPGRADE_SHATTERSTORM)
 	for c in res.shattered:
 		shattered[c] = true
+		if storm > 0:
+			_add_late(Upgrades.UPGRADE_SHATTERSTORM, c, Upgrades.SHATTERSTORM_POINTS * storm)
+	for c in res.refracted:
+		_refracted[c] = true
 	_glass_budget -= res.shattered.size()
+	RunData.stat_max("shatter_best", _shatter_limit() - _glass_budget)
 	if not res.shattered.is_empty():
 		Sfx.clink()   # Sfx plays one per frame, so a chain of shells clinks once (#426)
 	for h in res.hits:
@@ -3234,12 +3265,34 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 	return res.hits
 
 
+# Shatters allowed per move: 10, more with Shatterstorm (#484).
+func _shatter_limit() -> int:
+	return Glass.shatter_limit(RunData.upgrade_count(Upgrades.UPGRADE_SHATTERSTORM))
+
+
+# Refraction (#484): does the shard that picked `cell` leave glass there? Only a candy that
+# can take a shell, and not one on a seed: that shard waters the seed.
+func _shard_refracts(cell: Vector2i) -> bool:
+	return not seeds.has(cell) and _is_bare_candy(grid[cell.x][cell.y] as Tile) and _flat_upgrade_hits(Upgrades.UPGRADE_REFRACTION)
+
+
+# The wave's pops are done: the refracted candies still there get their shell. One that a
+# blast or bolt of the same wave popped is gone.
+func _place_refracted() -> void:
+	for c in _refracted:
+		if spawn_glass(c):
+			RunData.stat_add("refracted")
+			if _fx != null:
+				_fx.sparkle(_grid_to_pos(c.x, c.y))
+	_refracted.clear()
+
+
 # Glass for the consumables that destroy candies themselves, outside the cascade
 # resolver. A use is a move, so it starts a fresh cap (the cascade that follows
 # shares it). Returns {"cells": `cells` plus the shard pops, "stones": stones the
 # shards hit (pass to _damage_jelly_for_consumable), "paths": for the overlay}.
 func _shatter_for_consumable(cells: Array) -> Dictionary:
-	_glass_budget = Glass.SHATTERS_PER_MOVE
+	_glass_budget = _shatter_limit()
 	var wave: Dictionary = {"extra_destroys": {}, "void_destroys": {}}
 	var out: Array = cells.duplicate()
 	out.append_array(_shatter_glass(cells, wave, true))
@@ -3793,9 +3846,10 @@ func _add_late(id: String, cell: Vector2i, points: int) -> void:
 	_late_points.get_or_add(id, {})[cell] = points
 
 
-# Dense Ore (#482) and Harvest (#483): the stones broken and seeds hatched since the last
-# call score now, as flat points through the multipliers of `wave` (an item without a wave
-# has none of its own). First Strike is for matches and stays unused. Returns the points.
+# Dense Ore (#482), Harvest (#483) and Shatterstorm (#484): the stones broken, seeds hatched
+# and shells shattered since the last call score now, as flat points through the multipliers
+# of `wave` (an item without a wave has none of its own). First Strike is for matches and
+# stays unused. Returns the points.
 func _score_late(wave: Dictionary) -> int:
 	if _late_points.is_empty():
 		return 0
@@ -4036,8 +4090,9 @@ func _jelly_farmer_lay(wave: Dictionary) -> void:
 # cascade resolver, so they used to skip the jelly-damage + overlay-refresh
 # step. This helper centralises both; `BoardConsumables._destroy` calls it right after the pop.
 # `direction` is the way the caller's gravity pass will fall (digging under a stone, #482);
-# `wave` is what the item scored through, if it has one (Dense Ore and Harvest pay through it too).
+# `wave` is what the item scored through, if it has one (the points of _score_late pay through it too).
 func _damage_jelly_for_consumable(cleared_cells: Array, direct_stone_cells: Array = [], direction: String = "down", wave: Dictionary = {}) -> void:
+	_place_refracted()
 	var count: int = _damage_jelly_at(cleared_cells)
 	if count > 0:
 		jelly_layer_destroyed.emit(count)

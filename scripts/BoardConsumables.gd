@@ -137,7 +137,7 @@ func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	var tile := board.grid[cell.x][cell.y] as Tile
 	var wave: Dictionary = Board._new_wave()
-	board._glass_budget = Glass.SHATTERS_PER_MOVE   # a use is a move (#122)
+	board._glass_budget = board._shatter_limit()   # a use is a move (#122)
 	board._activate_super_candy(tile, cell, wave)
 	# Chain: extra_destroys that hit other super candies activate them too.
 	var activated: Dictionary = {cell: true}

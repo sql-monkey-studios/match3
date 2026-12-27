@@ -113,6 +113,9 @@ func run() -> int:
 		_test_growth_upgrades,
 		_test_seed_boosters,
 		_test_harvest,
+		_test_glass_build,
+		_test_shatterstorm,
+		_test_refraction,
 		_test_seed_frame,
 		_test_garden,
 		_test_glassblower,
@@ -7137,6 +7140,232 @@ func _test_harvest() -> void:
 	_check(RunData.seed_hatches == 0, "harvest: a new run counts from 0")
 	RunData.permanent_items = []
 	RunData.upgrade_counts = {}
+
+
+# --- Glass build (#484) ---------------------------------------------------------
+
+# The gate, the numbers, the status lines, Fine Crystal and Glassworks.
+func _test_glass_build() -> void:
+	var ids: Array = ["fine_crystal", "refraction", "shatterstorm", "glassworks"]
+	RunData.start_new_run()
+	RunData.blackout_color = -1
+	var shown: Callable = func() -> int: return ids.filter(func(id: String) -> bool: return Upgrades.offerable(id)).size()
+	RunData.permanent_items = ["geode", "shard_seeker"]
+	_check(shown.call() == 0, "glass build: closed without Crystallize or the Glassblower, a Geode or Shard Seeker included")
+	RunData.permanent_items = []
+	RunData.upgrade_counts = {"crystallize": 1}
+	_check(shown.call() == 4, "glass build: Crystallize opens all four")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["glassblower"]
+	_check(shown.call() == 4, "glass build: the Glassblower opens all four")
+	_check(ids.map(func(id: String) -> int: return Upgrades.cost_of(id, 0)) == [45, 90, 90, 45], "glass build: prices")
+	RunData.upgrade_counts = {"fine_crystal": 30, "refraction": 4, "shatterstorm": 5, "glassworks": 4}
+	_check(ids.filter(func(id: String) -> bool: return Upgrades.offerable(id)) == ["fine_crystal"], "glass build: copy limits 4, 5 and 4; Fine Crystal has none")
+	RunData.joker_slots = []
+	var lines: Dictionary = {
+		"fine_crystal": ["Owned: 0 · next: glass scores ×3", "Owned: 1 · glass scores ×3 (next: 4)", "Owned: 9 · glass scores ×11 (next: 12)"],
+		"refraction": ["Owned: 0 · 0% per shard (next: 20%)", "Owned: 1 · 20% per shard (next: 30%)", "Owned: 4 · 50% per shard (max)"],
+		"shatterstorm": ["Owned: 0 · next: 20 points, 12 a swap", "Owned: 1 · 20 points, 12 a swap (next: 40 points, 14)", "Owned: 5 · 100 points, 20 a swap (max)"],
+		"glassworks": ["Owned: 0 · next: 3 at round start", "Owned: 1 · 3 at round start (next: 6)", "Owned: 4 · 12 at round start (max)"],
+	}
+	for id in lines:
+		var got: Array = [0, 1, 9 if id == "fine_crystal" else int(Upgrades.by_id(id).max_copies)].map(func(n: int) -> String: return Upgrades.status_line(id, n))
+		_check(got == lines[id], "glass build: %s status lines" % id, str(got))
+	_check(range(7).map(func(n: int) -> int: return Glass.shatter_limit(n)) == [10, 12, 14, 16, 18, 20, 20], "shatterstorm: 2 more shatters a copy, at most 20")
+	_check(is_equal_approx(Upgrades.flat_chance("refraction", 9), 0.5), "refraction: never above 50%")
+
+	# Fine Crystal: matches, items and the cascade share glass_mult.
+	for copies in [0, 1, 2]:
+		RunData.upgrade_counts = {"fine_crystal": copies}
+		var b: Board = _stone_board()
+		b.spawn_glass(Vector2i(0, 0))
+		var wave_score: int = b._score_wave([Vector2i(0, 0), Vector2i(1, 0)], _lightning_wave())
+		var item_score: int = int(b._consumables._tally([Vector2i(0, 0), Vector2i(1, 0)]).gained)
+		_check(wave_score == 30 + 10 * copies and item_score == wave_score, "fine crystal: glass scores ×%d with %d copies, a plain candy stays at 10" % [2 + copies, copies], "%d, %d" % [wave_score, item_score])
+		_free_board_tiles(b)
+		b.free()
+
+	# Glassworks: 3 a copy, only on candies that can take a shell.
+	for copies in [0, 1, 4, 9]:
+		RunData.round_stats = {}
+		RunData.upgrade_counts = {"glassworks": copies}
+		RunData.blackout_color = 0
+		var b: Board = _stone_board()
+		b.spawn_stone(Vector2i(1, 1), 2)
+		(b.grid[2][2] as Tile).mark_super("4", [])
+		b.glassworks_round_start()
+		var want: int = 3 * mini(copies, 4)
+		var blacked: int = 0
+		for x in range(8):
+			for y in range(8):
+				var t: Tile = b.grid[x][y]
+				if t.is_glass and (t.type == 0 or t.is_super or t.is_stone):
+					blacked += 1
+		_check(b.count_glass() == want and int(RunData._stats_cur().glassworks_glass) == want and blacked == 0, "glassworks: %d copies start with %d glass" % [copies, want], str(b.count_glass()))
+		_free_board_tiles(b)
+		b.free()
+	RunData.blackout_color = -1
+	var full: Board = _stone_board()
+	for x in range(8):
+		for y in range(8):
+			if x + y > 0:
+				full.spawn_stone(Vector2i(x, y), 1)
+	full.glassworks_round_start()
+	_check(full.count_glass() == 1, "glassworks: stops when no plain candy is left")
+	_free_board_tiles(full)
+	full.free()
+	_check(RunData.glass_note({"shatters": 7, "refracted": 2, "shatter_best": 5}) == " glass7/2/5" and RunData.glass_note({}) == "", "glass build: the Feedback note")
+	RunData.upgrade_counts = {}
+	RunData.round_stats = {}
+
+
+# Shatterstorm: the limit in every place that starts a move, and the points.
+func _test_shatterstorm() -> void:
+	RunData.start_new_run()
+	RunData.blackout_color = -1
+	RunData.permanent_items = ["first_strike"]
+	for copies in [0, 1, 2]:
+		RunData.round_stats = {}
+		RunData.upgrade_counts = {"shatterstorm": copies}
+		var b: Board = _stone_board()
+		_check(b._glass_budget == 10 + 2 * copies, "shatterstorm: the round's first move may shatter %d" % (10 + 2 * copies), str(b._glass_budget))
+		b._glass_budget = 0
+		b._reset_move_limits()
+		_check(b._glass_budget == 10 + 2 * copies, "shatterstorm: the next moves too (%d copies)" % copies)
+		# Two lone shells, their neighbours stones, so that nothing else can shatter.
+		for c in [Vector2i(0, 0), Vector2i(7, 7)]:
+			b.spawn_glass(c)
+		var wave: Dictionary = _lightning_wave()
+		wave.score_mirror_mult = 2.0
+		b._score_wave([Vector2i(4, 4)], wave.merged({"touch": true}))
+		b._shatter_glass([Vector2i(0, 0), Vector2i(7, 7)], wave)
+		var got: int = b._score_late(wave)
+		_check(got == 80 * copies and b.score == got, "shatterstorm: two shells pay 20 each a copy, x2 for the wave (%d copies)" % copies, str(got))
+		_check(int(RunData._stats_cur().shatter_points) == 40 * copies and int(RunData._stats_cur().shatter_best) == 2, "shatterstorm: stats (%d copies)" % copies)
+		_check(not RunData.first_strike_used and b._score_late(wave) == 0, "shatterstorm: pays once and leaves First Strike")
+		if copies > 0:
+			_check(b.last_trace.rows().any(func(r: Array) -> bool: return r[0] == "Shatterstorm"), "shatterstorm: a line in the Last wave view", str(b.last_trace.rows()))
+		# Past the limit a shell pops without a shatter, so without points.
+		b.spawn_glass(Vector2i(3, 0))
+		b._glass_budget = 0
+		b._shatter_glass([Vector2i(3, 0)], _lightning_wave())
+		_check(b._score_late(_lightning_wave()) == 0, "shatterstorm: a shell past the limit scores nothing extra")
+		# An item starts its own move and pays too.
+		b.jelly_grid = range(8).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+		b.score = 0
+		var used: Dictionary = b._shatter_for_consumable([Vector2i(3, 0)])
+		_check(b._glass_budget == 9 + 2 * copies, "shatterstorm: an item use has the raised limit")
+		b._damage_jelly_for_consumable(used.cells, used.stones)
+		_check(b.score == 20 * copies, "shatterstorm: an item's shatter scores (%d copies)" % copies, str(b.score))
+		_free_board_tiles(b)
+		b.free()
+	RunData.upgrade_counts = {}
+	RunData.permanent_items = []
+	RunData.round_stats = {}
+
+
+# Refraction, chance forced to 100% where the outcome matters.
+func _test_refraction() -> void:
+	RunData.start_new_run()
+	RunData.blackout_color = -1
+	var never: Callable = func(_c: Vector2i) -> bool: return false
+	var three: Callable = func() -> int: return 3
+	var origin := Vector2i(3, 3)
+	# The pure core: refracted cells are no hits, keep their path and are asked once each.
+	var asked: Array = []
+	var res: Dictionary = Glass.resolve([origin], _all_neighbours_plain, func(c: Vector2i) -> bool: return c == Vector2i(4, 4),
+		10, three, 5, false, func(c: Vector2i) -> bool: asked.append(c); return true)
+	_check(res.shattered == [origin, Vector2i(4, 4)] and res.hits == [Vector2i(4, 4)] and res.refracted == asked
+		and res.paths.size() == res.hits.size() + res.refracted.size(), "refraction: glass still breaks, every other pick is refracted once", str(res))
+	var same: bool = true
+	for sd in range(1, 30):
+		seed(sd)
+		var plain: Dictionary = Glass.resolve([origin], _all_neighbours_plain, never, 10)
+		var next: int = randi()
+		seed(sd)
+		same = same and Glass.resolve([origin], _all_neighbours_plain, never, 10, Callable(), 0, false, never) == plain and randi() == next
+	_check(same, "refraction: a shard that does not refract changes nothing")
+
+	# On the board. The shards of (3, 3) hit its 8 neighbours (Shard Seeker x7: 8 shards or more).
+	var ring: Array = Lightning.DIRS8.map(func(d: Vector2i) -> Vector2i: return origin + d)
+	var fill: Callable = func() -> Board:
+		RunData.permanent_items = range(7).map(func(_i: int) -> String: return "shard_seeker")
+		RunData.upgrade_counts = {"refraction": 1}
+		RunData.round_stats = {}
+		var b: Board = _stone_board()
+		b.jelly_grid = range(8).map(func(_x: int) -> Array: return [0, 0, 0, 0, 0, 0, 0, 0])
+		b.upgrade_chance_override = 1.0
+		b.spawn_glass(origin)
+		return b
+	var b: Board = fill.call()
+	var wave: Dictionary = _lightning_wave()
+	var hits: Array = b._shatter_glass([origin], wave)
+	_check(hits.is_empty() and wave.extra_destroys.is_empty() and b._refracted.size() == 8 and b.count_glass() == 1
+		and int(RunData._stats_cur().get("shard_pops", 0)) == 0, "refraction: 8 candies wait, none pops, scores or has a shell yet", str(hits))
+	# A blast over one of them in the same wave: it pops as a plain candy, and its neighbour is not hit again.
+	wave.extra_destroys[ring[0]] = true
+	_check(b._shatter_glass([origin], wave).is_empty() and wave.shattered.size() == 1, "refraction: a waiting candy cannot shatter in the wave that made it")
+	(b.grid[ring[0].x][ring[0].y] as Tile).free()
+	b.grid[ring[0].x][ring[0].y] = null
+	(b.grid[origin.x][origin.y] as Tile).set_glass(false)
+	b._place_refracted()
+	_check(b.count_glass() == 7 and int(RunData._stats_cur().refracted) == 7 and b._refracted.is_empty(), "refraction: those still there turn into glass", str(b.count_glass()))
+	b.upgrade_chance_override = 0.0
+	wave = _lightning_wave()
+	b._shatter_glass([ring[1]], wave)
+	_check(wave.shattered.has(ring[1]), "refraction: the new glass shatters in a later wave")
+	b.grid[ring[0].x][ring[0].y] = Tile.new()
+	_free_board_tiles(b)
+	b.free()
+
+	# A second shatter of the same wave does not hit a waiting candy.
+	b = fill.call()
+	wave = _lightning_wave()
+	b._shatter_glass([origin], wave)
+	b.upgrade_chance_override = 0.0
+	b.spawn_glass(Vector2i(5, 3))
+	wave.extra_destroys[Vector2i(5, 3)] = true
+	hits = b._shatter_glass([origin], wave)
+	_check(not hits.is_empty() and not hits.any(func(c: Vector2i) -> bool: return ring.has(c)), "refraction: later shards of the wave pass over a waiting candy", str(hits))
+	_free_board_tiles(b)
+	b.free()
+
+	# Special candies are hit as without the upgrade.
+	b = fill.call()
+	b.spawn_glass(ring[0])
+	b.spawn_stone(ring[1], 2)
+	(b.grid[ring[2].x][ring[2].y] as Tile).mark_super("4", [])
+	(b.grid[ring[3].x][ring[3].y] as Tile).set_wildcard(true)
+	(b.grid[ring[4].x][ring[4].y] as Tile).set_bomb(3)
+	(b.grid[ring[5].x][ring[5].y] as Tile).set_cotton_candy(true)
+	b.place_seed(ring[6], "common")
+	# Only the ring counts: the shell at ring[0] throws shards of its own.
+	b._shatter_glass([origin], _lightning_wave())
+	var in_ring: Array = ring.filter(func(c: Vector2i) -> bool: return b._refracted.has(c))
+	_check(in_ring == [ring[7]], "refraction: glass, stone, super, wildcard, bomb, cotton candy and a candy on a seed never refract", str(in_ring))
+	_free_board_tiles(b)
+	b.free()
+	# Blackout candy in the zone pops as today.
+	b = fill.call()
+	b.spawn_glass(Vector2i(3, 7))
+	RunData.blackout_color = (b.grid[2][7] as Tile).type
+	wave = _lightning_wave()
+	b._shatter_glass([Vector2i(3, 7)], wave)
+	_check(wave.extra_destroys.has(Vector2i(2, 7)) and not b._refracted.has(Vector2i(2, 7)), "refraction: Blackout candy never refracts")
+	RunData.blackout_color = -1
+	_free_board_tiles(b)
+	b.free()
+	# Items: the shells go on in the step every item runs after its pop.
+	b = fill.call()
+	var used: Dictionary = b._shatter_for_consumable([origin])
+	_check(used.cells == [origin] and b._refracted.size() == 8, "refraction: an item's shards refract too", str(used.cells))
+	b._damage_jelly_for_consumable(used.cells, used.stones)
+	_check(b._refracted.is_empty() and int(RunData._stats_cur().refracted) == 8, "refraction: an item leaves the glass behind")
+	_free_board_tiles(b)
+	b.free()
+	RunData.upgrade_counts = {}
+	RunData.permanent_items = []
+	RunData.round_stats = {}
 
 
 # Every watering shows on the board (#483): the frame moves on each one, for each rarity.

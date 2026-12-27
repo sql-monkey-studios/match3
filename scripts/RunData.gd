@@ -1501,6 +1501,9 @@ func stats_new() -> Dictionary:
 		"upgrade_glass": 0, "upgrade_seeds": 0, "stone_double_hits": 0,
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
 		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
+		# Glass build (#484): candies turned into glass, Shatterstorm before multipliers, most shatters in
+		# one move, and glass from Glassworks
+		"refracted": 0, "shatter_points": 0, "shatter_best": 0, "glassworks_glass": 0,
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		# Seed build (#483): seeds hatched, Harvest before multipliers, planted seeds Rich Soil made uncommon
 		# or rare, kept by Perennials, planted by Seedbed, and on the board now (or at the round's end)
@@ -1589,7 +1592,7 @@ func round_stats_summary(n: int = 3) -> String:
 			int(rec.get("supers", 0)), int(rec.get("big_pop", 0)),
 			int(rec.get("best_wave", 0)), int(rec.get("best_cascade", 0)),
 			int(rec.get("swaps", 0)), int(rec.get("jelly", 0)), int(rec.get("cotton", 0)),
-		] + slam_note(rec) + seed_note(rec))
+		] + slam_note(rec) + seed_note(rec) + glass_note(rec))
 	return " | ".join(parts)
 
 
@@ -1598,6 +1601,13 @@ func seed_note(rec: Dictionary) -> String:
 	var hatched: int = int(rec.get("seeds_hatched", 0))
 	var left: int = int(rec.get("seeds_left", 0))
 	return " seed%d/%d" % [hatched, left] if hatched + left > 0 else ""
+
+
+# " glass<shatters>/<refracted>/<most shatters in a move>" (#484), or "" for a round without a shatter.
+func glass_note(rec: Dictionary) -> String:
+	if int(rec.get("shatters", 0)) <= 0:
+		return ""
+	return " glass%d/%d/%d" % [int(rec.shatters), int(rec.get("refracted", 0)), int(rec.get("shatter_best", 0))]
 
 
 # " slam<slams>/<most pieces from one>/<longest fall>" for the Feedback screen (#482), or

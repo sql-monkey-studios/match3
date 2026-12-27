@@ -441,7 +441,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "shard_seeker",
 		"name": "Shard Seeker",
-		"description": "Glass shards prefer neighbouring glass, so chains grow. Each copy adds one more shard to every shatter. Glass comes from Glassblower and Geode.",
+		"description": "Glass shards prefer neighbouring glass, so chains grow. Each copy adds one more shard to every shatter. Glass comes from Crystallize, Glassblower and Geode.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "shard_seeker",
