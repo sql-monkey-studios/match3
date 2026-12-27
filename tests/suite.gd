@@ -128,6 +128,7 @@ func run() -> int:
 		_test_early_jokers,
 		_test_worn_path,
 		_test_score_trace,
+		_test_connoisseur_colors_saved,
 		_test_super_converter,
 		_test_spark_touch,
 		_test_blackout_wildcard_survives,
@@ -427,6 +428,24 @@ func _test_super_converter() -> void:
 	RunData.consumables = []
 
 
+# Connoisseur counts the colors matched this round, also after a save and a reload (#467).
+func _test_connoisseur_colors_saved() -> void:
+	RunData.joker_slots = ["connoisseur"]
+	var b: Board = _stone_board()
+	b.deserialize({})   # sets up the jelly grid serialize() reads
+	for type in [1, 1, 3, -1]:   # -1: only wildcards, no color
+		b._track_match_colors({"type": type})
+	var loaded: Board = _stone_board()
+	loaded.deserialize(JSON.parse_string(JSON.stringify(b.serialize())))
+	loaded._track_match_colors({"type": 3})   # seen before the save: not a new color
+	for board in [b, loaded]:
+		board.grid[0][0] = _grid([])[0][0]
+		board._score_wave([Vector2i(0, 0)], _lightning_wave())
+		var steps: Array = board.last_trace.rows().map(func(r: Array) -> Array: return [r[0].get_slice("\n", 0), r[1]])
+		_check(steps.has(["Cascade", "×1.1"]) or steps.has(["Connoisseur", "×1.1"]), "connoisseur: two colors give +0.10, %s" % ("after a reload" if board == loaded else "before a save"), str(steps))
+		board.free()
+
+
 # The Last wave view (#167): its lines are the score's own steps and end at the score.
 func _test_score_trace() -> void:
 	RunData.round_stats = {}
@@ -441,7 +460,7 @@ func _test_score_trace() -> void:
 	b.cell_levels = {Vector2i(0, 0): 4}
 	(b.grid[3][3] as Tile).set_glass(true)
 	(b.grid[5][5] as Tile).mark_super(BoardMatcher.SHAPE_4, [])
-	b._connoisseur_colors_seen = {1: true, 2: true}
+	b._color_match_count = {1: 1, 2: 1}
 	var wave: Dictionary = _lightning_wave()
 	b._add_chips(wave, 30, "edge_case")
 	b._add_chips(wave, 10, "edge_case")

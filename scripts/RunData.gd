@@ -1906,10 +1906,8 @@ func apply_purchase(item: Dictionary) -> bool:
 
 # --- Voucher effect helpers -------------------------------------------------
 #
-# Scaffolded 2026-05-13 for the voucher-pack PRs. Each helper returns the
-# *effective* value of a knob the vouchers tune, defaulting to vanilla
-# behavior. The voucher-pack agents fill in their branch(es) — see
-# IMPLEMENTATION_PLAN.md for ownership.
+# Each helper returns the *effective* value of a knob the vouchers tune,
+# defaulting to vanilla behavior.
 #
 # Callers should prefer these helpers over inline `purchased_vouchers.has()`
 # checks so all voucher logic for a given knob lives in one place.

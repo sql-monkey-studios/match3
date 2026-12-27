@@ -131,7 +131,7 @@ func _populate_score_card() -> void:
 
 
 func _fill_alt_card(card: Panel, alt_type: String, alt_color: int) -> void:
-	# Titles and goal lines come from the RunData.WIN_CONDITIONS table.
+	# The title comes from the RunData.WIN_CONDITIONS table; the goals are on the tier buttons.
 	var title: String = str(RunData.win_card_texts(alt_type, alt_color)["name"])
 	(card.get_node("NameLabel") as RichTextLabel).text = title.replace("[center]", "[center][b]").replace("[/center]", "[/b][/center]")
 	(card.get_node("TargetLabel") as Label).text = "Optional challenge"

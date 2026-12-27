@@ -160,11 +160,10 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
-const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
+const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a seed
 const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once, before Bigger Garden (_seed_room)
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
-const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
 const PORTFOLIO_CHIPS_DIVISOR: int = 10        # portfolio: chips = other joker sell total / this
 const LAST_STAND_THRESHOLD: int = 5            # last stand: bonus kicks in at <= this many swaps remaining
 const LAST_STAND_PER_MOVE: float = 0.10        # last stand: cascade mult bonus per swap below threshold
@@ -276,8 +275,8 @@ var _freeze_tick_due: bool = false
 # Values: "" or the item's id.
 var _armed_consumable: String = ""
 # Wildcard Candy: counts down from 3 → 0 across the 3 placements that make up
-# a single use of the item. Decremented per click; on reaching 0, the item is
-# consumed and _armed_consumable clears.
+# a single use of the item. Decremented per click. The first placement consumes
+# the item; on reaching 0, _armed_consumable clears.
 const WILDCARD_PLACEMENTS_PER_USE: int = 3
 var _wildcard_charges_remaining: int = 0
 # Consumable handlers (issue #90): bodies live in BoardConsumables.gd; the
@@ -285,12 +284,10 @@ var _wildcard_charges_remaining: int = 0
 var _consumables: BoardConsumables = BoardConsumables.new(self)
 
 # --- Austin content-pack joker state (per-round, resets on Board reload) ---
-# Color Hoarder: per-color match count this round. Once a color has been
-# matched ≥5 times, every additional match of that color adds +20 base chips.
+# Matches of each color this round. Color Hoarder: from a color's 5th match on, each
+# match of it adds COLOR_HOARDER_MULT to the wave's mult_bonus. Connoisseur: each color
+# in here adds +0.05× to the cascade multiplier (cap +0.30× at all 6 colors).
 var _color_match_count: Dictionary = {}
-# Connoisseur: distinct colors matched this round. Each unique color adds
-# +0.05× to cascade multiplier (cap +0.30× at all 6 colors).
-var _connoisseur_colors_seen: Dictionary = {}
 var _gravity_flip_carry: int = 0   # Polished Gravity Flip: flips the NEXT cascade too
 
 # --- Tommy's items pack state (per-round, resets on Board reload) ---
@@ -707,7 +704,6 @@ func _dispatch_armed_click(cell: Vector2i) -> void:
 		"color_convert":     _handle_color_convert_click(cell)
 		"sugar_crusher":     _handle_sugar_crusher_click(cell)
 		"super_converter":   _handle_super_converter_click(cell)
-		"joker_wax":         _handle_joker_wax_click(cell)
 		"swap_anywhere":     _handle_swap_anywhere_click(cell)
 		"seed_packet_common", "seed_packet_uncommon", "seed_packet_rare": _handle_seed_packet_click(cell)
 		"tile_freeze":       _handle_tile_freeze_click(cell)
@@ -1429,7 +1425,7 @@ func use_reshuffle() -> void:
 # --- Detonator --------------------------------------------------------------
 # Click any tile → destroy the 5-tile "+" shape (center + 4 cardinals) and score
 # normally. Bombs and cotton candy inside the + are skipped (no defuse, no spread).
-# Supers in the + pop and let their cascade effects fire via _resolve_cascade.
+# Supers in the + pop like any candy; their effects do not fire.
 
 func is_detonator_armed() -> bool:
 	return _armed_consumable == "detonator"
@@ -1537,9 +1533,8 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 
 
 # --- Joker Wax ----------------------------------------------------------------
-# Pick a joker by clicking a board tile (we use the ShapeColorPicker approach
-# in Main.gd via JokerPicker — Board just exposes arm/is-armed helpers).
-# The actual doubling fires in _dispatch_on_match_effects.
+# Main picks the joker (JokerPicker), so no board click is needed: Board only has the
+# arm / is-armed helpers. The doubling fires in _dispatch_joker_wax_effects.
 
 func arm_joker_wax(joker_id: String) -> bool:
 	if RunData.count_consumable("joker_wax") <= 0:
@@ -1551,13 +1546,6 @@ func arm_joker_wax(joker_id: String) -> bool:
 
 func is_joker_wax_armed() -> bool:
 	return RunData.wax_joker_id != ""
-
-
-# Joker Wax is NOT an _armed_consumable (no board click needed); it fires
-# transparently on the next _dispatch_on_match_effects call. This is a stub
-# for completeness — kept so Board signal routing is self-consistent.
-func _handle_joker_wax_click(_cell: Vector2i) -> void:
-	pass
 
 
 # --- Idle hint ----------------------------------------------------------------
@@ -1652,10 +1640,6 @@ func arm_gravity_wedge() -> bool:
 	RunData.consume("gravity_wedge")
 	RunData.gravity_wedge_armed = true
 	return true
-
-
-func is_gravity_wedge_armed() -> bool:
-	return RunData.gravity_wedge_armed
 
 
 # Called by Main to freeze the board at round end.
@@ -2265,13 +2249,6 @@ func _plan_super_candy_spawns(groups: Array) -> Dictionary:
 	return plan
 
 
-# Dispatch every attached joker effect on a super candy being activated. The
-# tile is still at grid[cell.x][cell.y] and is about to be popped as part of
-# the match wave. Effects mutate `wave` (chip bonuses, extra_destroys, gold,
-# move refunds) and `score`/`RunData` for effects that apply immediately.
-#
-# Effects not yet implemented (Phase 3 shape categories — intersection / 5+,
-# plus Jackpot / Transmute / etc.) print a log and no-op.
 # Relay (#141): once per wave, each Relay whose left neighbour fired this wave
 # fires its right neighbour. "Fired" for an on-match joker is the same test
 # Apprentice uses (_on_match_would_fire); for a super joker, that a super
@@ -2305,7 +2282,6 @@ func _dispatch_relays(groups: Array, wave: Dictionary) -> void:
 			if not fired_supers.has(left):
 				continue
 			anchor = fired_supers[left]
-		wave["relays_fired"] = int(wave.get("relays_fired", 0)) + 1
 		if Jokers.by_id(right).get("category", "") == "on_match":
 			_dispatch_on_match_effects_for_joker(right, groups, wave)
 		elif anchor.x >= 0 and anchor.x < GRID_WIDTH and anchor.y >= 0 and anchor.y < GRID_HEIGHT:
@@ -2314,6 +2290,10 @@ func _dispatch_relays(groups: Array, wave: Dictionary) -> void:
 				_dispatch_super_effect(right, t as Tile, anchor, wave)
 
 
+# Dispatch every attached joker effect on a super candy being activated. The
+# tile is still at grid[cell.x][cell.y] and is about to be popped as part of
+# the match wave. Effects mutate `wave` (chip bonuses, extra_destroys, gold,
+# move refunds) and `score`/`RunData` for effects that apply immediately.
 func _activate_super_candy(tile: Tile, cell: Vector2i, wave: Dictionary) -> void:
 	# Win conditions pack — May 14 2026: Super Activation — single chokepoint.
 	# Increments once per activation regardless of Joker Polish doubling or how
@@ -2483,7 +2463,7 @@ func _dispatch_super_effect(eid: String, tile: Tile, cell: Vector2i, wave: Dicti
 
 
 # Joker Wax: fire a single joker's on_match effect twice for one match, then clear.
-# Called from _dispatch_on_match_effects after the normal per-group pass when
+# Called from _resolve_cascade after _dispatch_on_match_effects; does nothing unless
 # wax_joker_id is set. Consumes the wax after the first wave that uses it.
 func _dispatch_joker_wax_effects(groups: Array, wave: Dictionary) -> void:
 	if RunData.wax_joker_id == "" or groups.is_empty():
@@ -2536,7 +2516,6 @@ func _track_match_colors(group: Dictionary) -> void:
 	var count: int = int(_color_match_count.get(group_color, 0)) + 1
 	_color_match_count[group_color] = count
 	group["color_count_after"] = count
-	_connoisseur_colors_seen[group_color] = true
 
 
 # Swaps left once this swap is paid for. moves_remaining hasn't been decremented
@@ -3927,9 +3906,10 @@ func _geode_roll(cell: Vector2i) -> String:
 
 
 # Geode (#120): a stone just broke at `cell`, which is now empty. With the item,
-# roll to leave a glass candy (it falls like any candy) or a common seed (it stays
-# in the cell). A cell that already holds a seed gets glass instead. Only real
-# breaks come here: the deadlock crumble (_crumble_all_stones) does not.
+# roll to leave a glass candy (it falls like any candy) or a seed (common unless Rich
+# Soil makes it rarer; it stays in the cell). A cell that already holds a seed gets
+# glass instead. Only real breaks come here: the deadlock crumble
+# (_crumble_all_stones) does not.
 func _geode_drop(cell: Vector2i) -> void:
 	var kind: String = _geode_rolls[cell] if _geode_rolls.has(cell) else _geode_roll(cell)
 	_geode_rolls.erase(cell)
@@ -3954,9 +3934,9 @@ func _geode_drop(cell: Vector2i) -> void:
 		create_tween().tween_property(tile, "scale", Vector2.ONE, _anim(POP_TIME))
 
 
-# Turn the plain candy at `cell` into a stone with `hp` hit points (1 to 3). Producers
-# (jokers, bosses) and the debug menu call this. False when the cell is empty or holds
-# something that must not become a stone (super, wildcard, bomb, cotton candy, stone).
+# Turn the plain candy at `cell` into a stone with `hp` hit points (1 to 3). Boulder and
+# Bedrock use it, and the tests. False when the cell is empty or holds something that
+# must not become a stone (super, wildcard, bomb, cotton candy, stone).
 func spawn_stone(cell: Vector2i, hp: int = 1) -> bool:
 	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
 		return false
@@ -4392,7 +4372,7 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 	# cascade multiplier — Connoisseur respects the freeze (same as Last Stand).
 	if _player_has_joker("connoisseur"):
 		if _round_mult_lock <= 0.0:
-			var unique: int = _connoisseur_colors_seen.size()
+			var unique: int = _color_match_count.size()
 			var per_copy: float = min(0.3, float(unique) * 0.05)
 			mult += per_copy * float(RunData.count_joker_copies("connoisseur"))
 			if unique > 0:
@@ -4781,7 +4761,6 @@ func serialize() -> Dictionary:
 		"wave_cleared":   _wave_cleared,
 		"gflip_carry":    _gravity_flip_carry,
 		"color_matches":  _color_match_count.duplicate(),
-		"conn_colors":    _connoisseur_colors_seen.keys(),
 		"spread_cc":      _spread_cc_match_count,
 		"spark_count":    _spark_match_count,
 		"stone_count":    _stone_match_count,
@@ -4885,12 +4864,7 @@ func deserialize(data: Dictionary) -> void:
 	# Boss layers (#127): a save without the key loads as all zeros (no boss tint,
 	# full pay); each value is clamped to 0..that cell's layers by _jelly_set.
 	var boss_flat: Array = Array(data.get("jelly_boss", []))
-	jelly_boss_grid.clear()
-	for x in range(GRID_WIDTH):
-		var boss_col: Array = []
-		for y in range(GRID_HEIGHT):
-			boss_col.append(0)
-		jelly_boss_grid.append(boss_col)
+	jelly_boss_grid.clear()   # _jelly_set builds it again
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var bidx: int = x * GRID_HEIGHT + y
@@ -4937,15 +4911,13 @@ func deserialize(data: Dictionary) -> void:
 	_wave_cleared   = int(data.get("wave_cleared", 0))
 	# Round-scoped joker/consumable state. Old saves lack these keys -> defaults.
 	# JSON turns int dict keys into strings, so re-int them on load.
-	# Old saves may carry "buffer_used" (the pre-#248 Buffer joker charge); it is ignored.
+	# Old saves may carry "buffer_used" (the pre-#248 Buffer joker charge) and "conn_colors"
+	# (Connoisseur's colors, now the keys of color_matches, #467); both are ignored.
 	_gravity_flip_carry = int(data.get("gflip_carry", 0))
 	_color_match_count.clear()
 	var cm: Dictionary = data.get("color_matches", {})
 	for k in cm:
 		_color_match_count[int(k)] = int(cm[k])
-	_connoisseur_colors_seen.clear()
-	for c in Array(data.get("conn_colors", [])):
-		_connoisseur_colors_seen[int(c)] = true
 	_spread_cc_match_count = int(data.get("spread_cc", 0))
 	_spark_match_count = int(data.get("spark_count", 0))
 	_stone_match_count = maxi(0, int(data.get("stone_count", 0)))
