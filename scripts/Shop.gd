@@ -360,33 +360,26 @@ func _offer_from_id(id: String) -> Dictionary:
 	var item: Dictionary = Items.by_id(id)
 	if not item.is_empty():
 		var out: Dictionary = item.duplicate(true)
-		_apply_shape_library_discount(out)
-		_apply_bargain_hunter_discount(out)
+		_apply_voucher_discounts(out)
 		return out
 	var joker: Dictionary = Jokers.by_id(id)
 	if joker.is_empty():
 		return {}
 	var jout: Dictionary = joker.duplicate(true)
-	_apply_bargain_hunter_discount(jout)
+	_apply_voucher_discounts(jout)
 	return jout
 
 
-# Shape Library: halve the cost of shape_multiplier / spawn_tilt items in-place.
-func _apply_shape_library_discount(offer: Dictionary) -> void:
-	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY):
-		return
-	var eff: String = offer.get("effect", "")
-	if eff == "shape_multiplier" or eff == "spawn_tilt":
+# The discounts an item or joker offer gets from owned vouchers, in place. Shape Library
+# halves shape_multiplier / spawn_tilt items, then Bargain Hunter takes 25% off anything;
+# each rounds down. A Negative joker's 2x comes after this. Only `cost` changes: sell_price
+# is computed from the catalog at sell time, so selling pays the same with or without them.
+func _apply_voucher_discounts(offer: Dictionary) -> void:
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY) \
+			and offer.get("effect", "") in ["shape_multiplier", "spawn_tilt"]:
 		offer["cost"] = int(offer.get("cost", 0)) / 2
-
-
-# Bargain Hunter: 25% off non-voucher offers (items + jokers). Discounts
-# the cost only — sell_price is computed from the catalog at sell time, so
-# selling refunds the catalog price untouched by the voucher.
-func _apply_bargain_hunter_discount(offer: Dictionary) -> void:
-	if not RunData.purchased_vouchers.has(Vouchers.VOUCHER_BARGAIN_HUNTER):
-		return
-	offer["cost"] = int(float(offer.get("cost", 0)) * 0.75)
+	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_BARGAIN_HUNTER):
+		offer["cost"] = int(float(offer.get("cost", 0)) * 0.75)
 
 
 # --- Pool & weighted random -------------------------------------------------
@@ -419,25 +412,14 @@ func _roll_offers(n: int, exclude_ids: Array = []) -> Array:
 	var pool: Array = _combined_pool()
 	if not exclude_ids.is_empty():
 		pool = pool.filter(func(e): return not exclude_ids.has(e.get("id", "")))
-	# Shape Library: halve cost of shape_multiplier / spawn_tilt items (round down).
 	# Pool entries are fresh duplicates so mutation is safe.
-	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_SHAPE_LIBRARY):
-		for entry in pool:
-			var eff: String = entry.get("effect", "")
-			if eff == "shape_multiplier" or eff == "spawn_tilt":
-				entry["cost"] = int(entry.get("cost", 0)) / 2
+	for entry in pool:
+		_apply_voucher_discounts(entry)
 	# Rare Magnet: double the weight of rare entries before rolling.
 	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_RARE_MAGNET):
 		for entry in pool:
 			if entry.get("rarity", "") == "rare":
 				entry["weight"] = int(entry.get("weight", 1)) * 2
-	# Bargain Hunter: 25% off all item/joker offers (rounded down). Stacks
-	# multiplicatively with Shape Library. Negative modifier applies on top
-	# (in _roll_negative_offers) so the 2× negative cost is taken AFTER the
-	# discount — same order as Shape Library.
-	if RunData.purchased_vouchers.has(Vouchers.VOUCHER_BARGAIN_HUNTER):
-		for entry in pool:
-			entry["cost"] = int(float(entry.get("cost", 0)) * 0.75)
 	var out: Array = []
 	for i in range(min(n, pool.size())):
 		var total_weight: int = 0

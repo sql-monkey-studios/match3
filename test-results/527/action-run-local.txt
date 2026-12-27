@@ -1,0 +1,29 @@
+The action's run block (${{ github.sha }} substituted), run with bash --noprofile --norc -eo pipefail.
+wget, unzip and butler are stand-ins; BUTLER_PUSH_WAIT=0.
+
+wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+unzip butler.zip
+chmod +x butler
+bash tools/butler_push.sh ./butler push "$BUILD_PATH" "pookman4/match3:$CHANNEL" --userversion "9b5358d57037de6c44eafe7d598924f4c90854e7"
+
+== FAKE_MODE=busy
+stand-in wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+stand-in unzip butler.zip
+fake butler push build/web pookman4/match3:web --userversion 9b5358d57037de6c44eafe7d598924f4c90854e7
+creating build on remote server: itch.io API error (400): /wharf/builds: channel web's latest build is still processing, try again later
+itch.io is still processing the previous build; try 1 of 10, waiting 0s
+fake butler push build/web pookman4/match3:web --userversion 9b5358d57037de6c44eafe7d598924f4c90854e7
+creating build on remote server: itch.io API error (400): /wharf/builds: channel web's latest build is still processing, try again later
+itch.io is still processing the previous build; try 2 of 10, waiting 0s
+fake butler push build/web pookman4/match3:web --userversion 9b5358d57037de6c44eafe7d598924f4c90854e7
+build pushed
+exit=0
+butler calls=3
+
+== FAKE_MODE=other
+stand-in wget -O butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+stand-in unzip butler.zip
+fake butler push build/web pookman4/match3:web --userversion 9b5358d57037de6c44eafe7d598924f4c90854e7
+itch.io API error (403): invalid key
+exit=3
+butler calls=1
