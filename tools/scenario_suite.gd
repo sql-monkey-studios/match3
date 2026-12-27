@@ -2602,6 +2602,10 @@ func _run_candy_redraw() -> Array[String]:
 		["frozen", func() -> void: tile.set_freeze(3), ["gold"]],
 		["a swap off the freeze", func() -> void: tile.set_freeze(2), ["gold"]],
 		["thawed", func() -> void: tile.set_freeze(0), ["gold"]],
+		["a virus", func() -> void:
+			tile.set_shiny(false)
+			tile.set_virus(true), []],
+		["cured", func() -> void: tile.set_virus(false), []],
 	]
 	for step in steps:
 		var before: int = draws[0]

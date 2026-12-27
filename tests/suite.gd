@@ -98,6 +98,7 @@ func run() -> int:
 		_test_minefield_timers,
 		_test_blast_no_ready_match,
 		_test_glass,
+		_test_virus_tile,
 		_test_shard_seeker,
 		_test_geode,
 		_test_gold_seam,
@@ -10012,6 +10013,119 @@ func _test_gold_seam() -> void:
 	rb.free()
 
 	_free_board_tiles(b)
+	b.free()
+
+
+# --- Virus (#153) ------------------------------------------------------------
+
+# A Virus is a plain candy with spikes. Its color is fixed: giving it another one
+# makes it an ordinary candy again.
+func _test_virus_tile() -> void:
+	RunData.blackout_color = -1
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	_check(not t.is_virus, "virus: tiles start without it")
+	t.set_type(2)
+	t.set_virus(true)
+	_check(t.is_virus and not Board._is_unswappable(t), "virus: a Virus can still be swapped")
+	var g: Array = _grid(["000"])
+	(g[1][0] as Tile).set_virus(true)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "virus: a Virus matches like its color")
+	t.set_type(2)
+	_check(t.is_virus, "virus: the same color again leaves it a Virus")
+	t.set_type(4)
+	_check(not t.is_virus, "virus: another color ends it")
+	var ends: Dictionary = {
+		"super": func(x: Tile) -> void: x.mark_super("4", []),
+		"wildcard": func(x: Tile) -> void: x.set_wildcard(true),
+		"stone": func(x: Tile) -> void: x.set_stone(true, 1),
+		"bomb": func(x: Tile) -> void: x.set_bomb(true, 5),
+		"cotton candy": func(x: Tile) -> void: x.set_cotton_candy(true),
+	}
+	for kind in ends.keys():
+		var d: Tile = Tile.new()
+		_tiles.append(d)
+		d.set_virus(true)
+		(ends[kind] as Callable).call(d)
+		_check(not d.is_virus, "virus: becoming a %s ends it" % kind)
+		d.set_virus(true)
+		_check(not d.is_virus, "virus: a %s cannot become one" % kind)
+	var glass: Tile = Tile.new()
+	_tiles.append(glass)
+	glass.set_glass(true)
+	glass.set_virus(true)
+	_check(glass.is_glass and not glass.is_virus, "virus: a glass candy cannot become one")
+	glass.set_glass(false)
+	glass.set_virus(true)
+	glass.set_glass(true)
+	_check(glass.is_virus and not glass.is_glass, "virus: a Virus takes no glass shell")
+
+	# Everything that picks a bare candy passes over it: Paint and Color Starter,
+	# new glass, supers.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var v := Vector2i(1, 0)
+	(b.grid[v.x][v.y] as Tile).set_virus(true)
+	var color: int = (b.grid[v.x][v.y] as Tile).type
+	_check(not b._paint_eligible_cells((color + 1) % 6).has(v) and not b._free_candy_cells().has(v) and not b.spawn_glass(v),
+		"virus: Paint, new supers and new glass pass over it")
+	(b.grid[0][1] as Tile).set_virus(true)
+	RunData.color_starter_copies.fill(1)
+	b.upgrade_chance_override = 1.0
+	var near: Array = [(b.grid[1][0] as Tile).type, (b.grid[0][1] as Tile).type]
+	b._color_starter_repaint([Vector2i(0, 0)], {})
+	_check([(b.grid[1][0] as Tile).type, (b.grid[0][1] as Tile).type] == near
+		and (b.grid[1][0] as Tile).is_virus and (b.grid[0][1] as Tile).is_virus, "virus: Color Starter never repaints one")
+	RunData.color_starter_copies.fill(0)
+
+	# A shuffle can give it another color (it ends) or the same one (it stays).
+	seed(153)
+	var tiles: Array = []
+	var first: Dictionary = {}
+	for x in range(8):
+		for y in range(8):
+			var tile: Tile = b.grid[x][y]
+			tiles.append(tile)
+			tile.set_virus(true)
+			first[tile] = tile.type
+	b._shuffle_types(tiles)
+	var left: Array = tiles.filter(func(x: Tile) -> bool: return x.is_virus)
+	_check(left.size() < 64 and left.all(func(x: Tile) -> bool: return x.type == first[x]),
+		"virus: after a shuffle every Virus left still has its first color", "%d left" % left.size())
+	_free_board_tiles(b)
+	b.free()
+	_test_virus_save()
+
+
+func _test_virus_save() -> void:
+	var a: Board = Board.new()
+	a.grid = _empty_board_grid()
+	a.deserialize(Scenarios.board_data({}))
+	(a.grid[2][3] as Tile).set_virus(true)
+	var color: int = (a.grid[2][3] as Tile).type
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(a.serialize()))
+	_check(saved.grid[2][3].get("vi", false) == true and not (saved.grid[2][4] as Dictionary).has("vi"), "virus: only a Virus is saved as one")
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	b.deserialize(saved)
+	_check((b.grid[2][3] as Tile).is_virus and (b.grid[2][3] as Tile).type == color, "virus: it survives save and load with its color")
+	_check(not (b.grid[2][4] as Tile).is_virus, "virus: a cell without the key loads as a plain candy")
+	var refused: Array = [{"su": true, "st": "4"}, {"wc": true}, {"sn": 2, "sm": 2}, {"bm": true, "bt": 4}, {"cc": true}, {"gl": true}]
+	var col: Array = []
+	for extra in refused:
+		var cell: Dictionary = {"t": 1, "vi": true}
+		cell.merge(extra)
+		col.append(cell)
+	b.deserialize(JSON.parse_string(JSON.stringify({"grid": [col]})))
+	var kinds: Array = []
+	for y in range(refused.size()):
+		var tile: Tile = b.grid[0][y]
+		_check(not tile.is_virus, "virus: bad save data is refused on %s" % str(refused[y].keys()[0]))
+		kinds.append([tile.is_super, tile.is_wildcard, tile.is_stone, tile.is_bomb, tile.is_cotton_candy, tile.is_glass].count(true) > 0)
+	_check(not kinds.has(false), "virus: the refused cell still loads as what it is", str(kinds))
+	_free_board_tiles(a)
+	_free_board_tiles(b)
+	a.free()
 	b.free()
 
 

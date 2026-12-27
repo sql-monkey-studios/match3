@@ -4203,9 +4203,9 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
-# A plain candy with no glass shell that is not Blackout candy.
+# A plain candy with no glass shell that is not Blackout candy and not a Virus (#153).
 func _is_bare_candy(t: Tile) -> bool:
-	return _is_plain(t) and not (t.is_glass or _is_blackout_tile(t))
+	return _is_plain(t) and not (t.is_glass or t.is_virus or _is_blackout_tile(t))
 
 
 # A bare candy (_is_bare_candy), free to be turned into a super (a hatch, an Early joker).
@@ -4868,6 +4868,8 @@ func serialize() -> Dictionary:
 					cell["ch"] = true
 				if t.is_glass:
 					cell["gl"] = true
+				if t.is_virus:
+					cell["vi"] = true   # Virus (#153); its color is "t"
 				if t.is_frozen():
 					cell["fz"] = t.freeze_left   # Tile Freeze swaps left (#156)
 				if t.is_stone:
@@ -4981,9 +4983,11 @@ func deserialize(data: Dictionary) -> void:
 			if cell.has("sn"):
 				var sn_hp: int = int(cell.get("sn", 1))
 				(tile as Tile).set_stone_state(sn_hp, int(cell.get("sm", sn_hp)))
-			# Last, so set_glass can refuse a save that puts a shell on a non-candy.
+			# Last, so set_glass and set_virus can refuse a save that puts one on a non-candy.
 			if cell.get("gl", false):
 				(tile as Tile).set_glass(true)
+			if cell.get("vi", false):
+				(tile as Tile).set_virus(true)
 			var fz = cell.get("fz", 0)
 			if typeof(fz) == TYPE_INT or typeof(fz) == TYPE_FLOAT:
 				(tile as Tile).set_freeze(int(fz))   # clamped, and refused on an obstacle
