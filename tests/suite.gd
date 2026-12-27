@@ -2819,6 +2819,7 @@ func _test_glossary() -> void:
 		if ch.unicode_at(0) > 0xFF and ch != CoinGlyph.CHAR:
 			outside.append("U+%04X" % ch.unicode_at(0))
 	_check(outside.is_empty(), "glossary: the text is Latin-1 plus the coin", str(outside))
+	_check(not text.contains("%d") and not text.contains("%s"), "glossary: every number is filled in")
 	var untagged: String = text.replace("[b]", "").replace("[/b]", "")
 	_check(not untagged.contains("["), "glossary: nothing but the headings reads as a tag")
 

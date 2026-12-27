@@ -1,0 +1,3267 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+PASS  script errors: script errors and scripts that don't load count, once each; pushed ones don't
+PASS  script errors: taking them starts a fresh list
+PASS  matcher: 3-in-a-row
+PASS  matcher: 3-run classified as 3
+PASS  matcher: 4-in-a-row
+PASS  matcher: 5-in-a-row
+PASS  matcher: vertical 3
+PASS  matcher: L intersection
+PASS  matcher: T intersection
+PASS  matcher: 2-run does not match
+PASS  matcher: wildcard pivot X S + + joins right run
+PASS  matcher: wildcard bridges two same-color tiles
+PASS  matcher: all-wildcard run does not match
+PASS  matcher: blackout color excluded
+PASS  matcher: blackout tiles cannot anchor a wildcard run
+PASS  matcher: non-blackout color still matches
+PASS  matcher: cotton candy blocks match
+PASS  matcher: bomb blocks match
+PASS  matcher: has_valid_move finds a swap
+PASS  squares: a 2x2 is a match with no joker
+PASS  squares: a 2x2 is classified as a square
+PASS  squares: the hint points at a swap that only makes a 2x2
+PASS  squares: no starting board holds a 2x2
+PASS  squares: no shuffled board holds a 2x2
+PASS  squares: no super candy without a Square joker
+PASS  squares: a Square joker makes a super candy from a 2x2
+PASS  hint: finds a swap
+PASS  hint: prefers the largest match
+PASS  hint: swap cells are the 5-run swap
+PASS  hint: cells include the whole match
+PASS  hint: grid left unmodified
+PASS  hint: empty result when no swap matches
+PASS  hint: color_sense not in item catalog
+PASS  hint: strip_removed_consumables drops + refunds
+PASS  hint: setting defaults to on
+PASS  hint: setting persists across reload
+PASS  scorer: BASE_SCORE_PER_TILE is 10
+PASS  scorer: shape_multiplier baseline 1.0
+PASS  scorer: neutral shape_multiplier 1.0
+PASS  scorer: sweet_spot no copies
+PASS  scorer: cascade_multiplier no stacks
+PASS  scorer: shape boost item exists for type 0
+PASS  scorer: shape_multiplier 1 + 0.25*2 + 0.05*1
+PASS  scorer: other color gets only Sweet Glaze
+PASS  scorer: neutral gets Sweet Glaze only
+PASS  scorer: sweet_spot inner corner 1 + 0.25*2
+PASS  scorer: sweet_spot outside inner 4x4 (x=1)
+PASS  scorer: sweet_spot outside inner 4x4 (x=6)
+PASS  scorer: depth 0 never bonused
+PASS  scorer: cascade 1 + 0.25*stacks*depth
+PASS  scorer: mult lock overrides
+PASS  scorer: live multiplier can exceed the lock (2 stacks, depth 6)
+PASS  scorer: mult_lock_value 2 stacks depth 2 = 2.0
+PASS  scorer: mult_lock_value depth 0 no stacks = 1.5
+PASS  scorer: mult_lock_value depth 1 no stacks = 1.75
+PASS  scorer: mult_lock_value depth 3 no stacks = 2.25
+PASS  scorer: lock floor holds without Cascade Bonus
+PASS  scorer: mult_lock_value depth 0 3 stacks = 1.5
+PASS  scorer: mult_lock_value depth 3 3 stacks = live 3.25
+PASS  scorer: mult_lock_value 1 stack depth 2 = floor 2.0
+PASS  scorer: mult_lock_value >= live at depth 0
+PASS  scorer: mult_lock_value >= live at depth 1
+PASS  scorer: mult_lock_value >= live at depth 2
+PASS  scorer: mult_lock_value >= live at depth 3
+PASS  scorer: mult_lock_value >= live at depth 4
+PASS  scorer: mult_lock_value >= live at depth 5
+PASS  scorer: mult_lock_value >= live at depth 6
+PASS  scorer: mult_lock_value >= live at depth 7
+PASS  scorer: grizzled round 9, 1 copy = 1.3
+PASS  scorer: grizzled replay compounds below the cap
+PASS  scorer: grizzled 3 copies capped at 2.0
+PASS  scorer: grizzled cap applies to the total
+PASS  scorer: grizzled round 0 = 1.0
+PASS  scorer: risk taker fires at <= 3 swaps
+PASS  scorer: dual match gate (depth 0, 2+ groups)
+PASS  scorer: lone_wolf_bonus solo = 0.5
+PASS  scorer: lone_wolf_bonus 1 other = 0.4
+PASS  scorer: lone_wolf_bonus full slots = 0.1
+PASS  scorer: lone_wolf_bonus floors at 0
+PASS  scorer: joker mult bonus cap is 3.0
+PASS  scorer: mult bucket caps at x4.0
+PASS  scorer: Dual Match alone is x2.5
+PASS  scorer: compound wave 0 no bonus
+PASS  scorer: compound works without cascade bonus
+PASS  scorer: compound wave index capped
+PASS  scorer: Cascade Boost depth 0 = 1.0
+PASS  scorer: Cascade Boost depth 1 = 1.5 without the item
+PASS  scorer: Cascade Boost is flat at depth 3
+PASS  scorer: cascade_flat_bonus 0.5 with voucher
+PASS  scorer: Cascade Boost additive with 2 Cascade Bonus (2.5)
+PASS  scorer: cascade_flat_bonus 0 without voucher
+PASS  modest goals: 3 x 0.9 rounds to 3
+PASS  modest goals: 18 x 0.9 = 16
+PASS  ante rounds: only round 2 of an ante has a challenge
+PASS  steady_hand: gone from the voucher catalog
+PASS  steady hand: an owner gets the 175 back and keeps the rest
+PASS  steady hand: another voucher on offer stays
+PASS  steady hand: input not mutated
+PASS  steady hand: refunded only once
+PASS  steady hand: a save without it gets no gold and no new offer
+PASS  steady hand: a save without voucher fields gains none
+PASS  win table: entry for score
+PASS  win table: entry for collect_color
+PASS  win table: entry for cotton_candy
+PASS  win table: entry for jelly
+PASS  win table: entry for cascade_chain
+PASS  win table: entry for super_activation
+PASS  win table: entry for long_match
+PASS  win table: entry for rainbow
+PASS  win table: entry for wave_score
+PASS  win table: entry for big_pop
+PASS  win table: entry for cascade_score
+PASS  win table: entry for defuse_bombs
+PASS  win table: 12 entries (11 + defuse_bombs)
+PASS  win table: compute_target_for(score) matches the frozen table
+PASS  win table: compute_target_for(collect_color) matches the frozen table
+PASS  win table: compute_target_for(cotton_candy) matches the frozen table
+PASS  win table: compute_target_for(jelly) matches the frozen table
+PASS  win table: compute_target_for(cascade_chain) matches the frozen table
+PASS  win table: compute_target_for(super_activation) matches the frozen table
+PASS  win table: compute_target_for(long_match) matches the frozen table
+PASS  win table: compute_target_for(rainbow) matches the frozen table
+PASS  win table: compute_target_for(wave_score) matches the frozen table
+PASS  win table: compute_target_for(big_pop) matches the frozen table
+PASS  win table: compute_target_for(cascade_score) matches the frozen table
+PASS  win table: defuse_bombs has no computed target
+PASS  win table: targets under modest_goals match the frozen table
+PASS  win table: big_pop target at ante 2
+PASS  win table: big_pop HUD text at progress 0
+PASS  win table: big_pop HUD text at progress 7
+PASS  win table: big_pop HUD text at progress 8
+PASS  win table: big_pop not won at 0
+PASS  win table: big_pop not won at target-1
+PASS  win table: big_pop won at target
+PASS  win table: big_pop won above target
+PASS  win table: big_pop zero target never wins
+PASS  win table: cascade_chain target at ante 2
+PASS  win table: cascade_chain HUD text at progress 0
+PASS  win table: cascade_chain HUD text at progress 9
+PASS  win table: cascade_chain HUD text at progress 10
+PASS  win table: cascade_chain not won at 0
+PASS  win table: cascade_chain not won at target-1
+PASS  win table: cascade_chain won at target
+PASS  win table: cascade_chain won above target
+PASS  win table: cascade_chain zero target never wins
+PASS  win table: cascade_score target at ante 2
+PASS  win table: cascade_score HUD text at progress 0
+PASS  win table: cascade_score HUD text at progress 449
+PASS  win table: cascade_score HUD text at progress 450
+PASS  win table: cascade_score not won at 0
+PASS  win table: cascade_score not won at target-1
+PASS  win table: cascade_score won at target
+PASS  win table: cascade_score won above target
+PASS  win table: cascade_score zero target never wins
+PASS  win table: collect_color target at ante 2
+PASS  win table: collect_color HUD text at progress 0
+PASS  win table: collect_color HUD text at progress 20
+PASS  win table: collect_color HUD text at progress 21
+PASS  win table: collect_color not won at 0
+PASS  win table: collect_color not won at target-1
+PASS  win table: collect_color won at target
+PASS  win table: collect_color won above target
+PASS  win table: cotton_candy target at ante 2
+PASS  win table: cotton_candy HUD text at progress 0
+PASS  win table: cotton_candy HUD text at progress 8
+PASS  win table: cotton_candy HUD text at progress 9
+PASS  win table: cotton_candy not won at 0
+PASS  win table: cotton_candy not won at target-1
+PASS  win table: cotton_candy won at target
+PASS  win table: cotton_candy won above target
+PASS  win table: defuse_bombs target at ante 2
+PASS  win table: defuse_bombs HUD text at progress 0
+PASS  win table: defuse_bombs HUD text at progress 5
+PASS  win table: defuse_bombs HUD text at progress 6
+PASS  win table: defuse_bombs not won at 0
+PASS  win table: defuse_bombs not won at target-1
+PASS  win table: defuse_bombs won at target
+PASS  win table: defuse_bombs won above target
+PASS  win table: jelly target at ante 2
+PASS  win table: jelly HUD text at progress 0
+PASS  win table: jelly HUD text at progress 13
+PASS  win table: jelly HUD text at progress 14
+PASS  win table: jelly not won at 0
+PASS  win table: jelly not won at target-1
+PASS  win table: jelly won at target
+PASS  win table: jelly won above target
+PASS  win table: long_match target at ante 2
+PASS  win table: long_match HUD text at progress 0
+PASS  win table: long_match HUD text at progress 4
+PASS  win table: long_match HUD text at progress 5
+PASS  win table: long_match not won at 0
+PASS  win table: long_match not won at target-1
+PASS  win table: long_match won at target
+PASS  win table: long_match won above target
+PASS  win table: long_match zero target never wins
+PASS  win table: rainbow target at ante 2
+PASS  win table: rainbow HUD text at progress 0
+PASS  win table: rainbow HUD text at progress 3
+PASS  win table: rainbow HUD text at progress 4
+PASS  win table: rainbow not won at 0
+PASS  win table: rainbow not won at target-1
+PASS  win table: rainbow won at target
+PASS  win table: rainbow won above target
+PASS  win table: rainbow zero target never wins
+PASS  win table: super_activation target at ante 2
+PASS  win table: super_activation HUD text at progress 0
+PASS  win table: super_activation HUD text at progress 3
+PASS  win table: super_activation HUD text at progress 4
+PASS  win table: super_activation not won at 0
+PASS  win table: super_activation not won at target-1
+PASS  win table: super_activation won at target
+PASS  win table: super_activation won above target
+PASS  win table: super_activation zero target never wins
+PASS  win table: wave_score target at ante 2
+PASS  win table: wave_score HUD text at progress 0
+PASS  win table: wave_score HUD text at progress 224
+PASS  win table: wave_score HUD text at progress 225
+PASS  win table: wave_score not won at 0
+PASS  win table: wave_score not won at target-1
+PASS  win table: wave_score won at target
+PASS  win table: wave_score won above target
+PASS  win table: wave_score zero target never wins
+PASS  win table: bump_cascade_events accumulates
+PASS  win table: wave score keeps the best
+PASS  win table: rainbow incomplete after color 0
+PASS  win table: rainbow incomplete after color 1
+PASS  win table: rainbow incomplete after color 2
+PASS  win table: rainbow incomplete after color 3
+PASS  win table: rainbow incomplete after color 4
+PASS  win table: rainbow complete once all 6 colors reach target
+PASS  win table: collect color override kept
+PASS  win table: apply resets the previous condition's state
+PASS  win table: collect win line
+PASS  win table: collect loss text
+PASS  win table: collect debug text
+PASS  win table: collect card text
+PASS  win table: cotton_candy win line
+PASS  win table: cotton_candy loss text
+PASS  win table: cotton_candy card text
+PASS  win table: jelly win line
+PASS  win table: jelly loss text
+PASS  win table: jelly card text
+PASS  win table: defuse_bombs win line
+PASS  win table: defuse_bombs loss text
+PASS  win table: cascade_chain win line
+PASS  win table: cascade_chain loss text
+PASS  win table: cascade_chain card text
+PASS  win table: super_activation win line
+PASS  win table: super_activation loss text
+PASS  win table: super_activation card text
+PASS  win table: long_match win line
+PASS  win table: long_match loss text
+PASS  win table: long_match card text
+PASS  win table: rainbow win line
+PASS  win table: rainbow loss text
+PASS  win table: rainbow card text
+PASS  win table: wave_score win line
+PASS  win table: wave_score loss text
+PASS  win table: wave_score card text
+PASS  win table: big_pop win line
+PASS  win table: big_pop loss text
+PASS  win table: big_pop card text
+PASS  win table: cascade_score win line
+PASS  win table: cascade_score loss text
+PASS  win table: cascade_score card text
+PASS  win table: score uses the generic loss text
+PASS  win table: ante 1 pool
+PASS  win table: wave score offered from ante 4
+PASS  win table: no rainbow under Blackout
+PASS  win table: no rainbow under Multi-Debuff
+PASS  win table: ante 4 pool with a super source
+PASS  objective tooltip: score is explained with its target
+PASS  objective tooltip: score takes the round's target
+PASS  objective tooltip: collect_color is explained with its target
+PASS  objective tooltip: collect_color carries the live target
+PASS  objective tooltip: cotton_candy is explained with its target
+PASS  objective tooltip: cotton_candy carries the live target
+PASS  objective tooltip: jelly is explained with its target
+PASS  objective tooltip: jelly carries the live target
+PASS  objective tooltip: defuse_bombs is explained with its target
+PASS  objective tooltip: defuse_bombs carries the live target
+PASS  objective tooltip: cascade_chain is explained with its target
+PASS  objective tooltip: cascade_chain carries the live target
+PASS  objective tooltip: super_activation is explained with its target
+PASS  objective tooltip: super_activation carries the live target
+PASS  objective tooltip: long_match is explained with its target
+PASS  objective tooltip: long_match carries the live target
+PASS  objective tooltip: rainbow is explained with its target
+PASS  objective tooltip: rainbow carries the live target
+PASS  objective tooltip: wave_score is explained with its target
+PASS  objective tooltip: wave_score carries the live target
+PASS  objective tooltip: big_pop is explained with its target
+PASS  objective tooltip: big_pop carries the live target
+PASS  objective tooltip: cascade_score is explained with its target
+PASS  objective tooltip: cascade_score carries the live target
+PASS  objective tooltip: collect names the color
+PASS  objective tooltip: rainbow lists the colors still short
+PASS  objective tooltip: rainbow says when all colors are done
+PASS  objective tooltip: a preview lists no short colors
+PASS  objective tooltip: no challenge, no text
+PASS  objective tooltip: the challenge row explains its goal
+PASS  objective tooltip: Minefield's bombs
+PASS  objective tooltip: Layered Jelly's layers
+PASS  objective tooltip: Spreading Cotton Candy
+PASS  objective tooltip: a boss that forces nothing has no objective text
+PASS  objective tooltip: the boss preview text
+PASS  rebalance: 16 starting swaps with items []
+PASS  rebalance: 17 starting swaps with items ["loose_pockets"]
+PASS  rebalance: 15 starting swaps with items ["spice_up"]
+PASS  rebalance: 14 starting swaps with items ["greed_token"]
+PASS  rebalance: ante base targets
+PASS  rebalance: every ante asks more than the one before
+PASS  rebalance: no ante asks less than before #388
+PASS  foresight: a reroll replaces every card with a new, eligible condition
+PASS  foresight: a second reroll in the round does nothing
+PASS  foresight: cards already drawn are kept
+PASS  foresight: needs the voucher
+PASS  foresight: available with it
+PASS  foresight: only in the challenge round
+PASS  foresight: the next challenge round has a new reroll and new cards
+PASS  challenge targets: collect_color table (#389)
+PASS  challenge targets: collect_color raised at ante 1
+PASS  challenge targets: collect_color never below the condition or falling
+PASS  challenge targets: cotton_candy table (#389)
+PASS  challenge targets: cotton_candy raised at ante 1
+PASS  challenge targets: cotton_candy never below the condition or falling
+PASS  challenge targets: jelly table (#389)
+PASS  challenge targets: jelly raised at ante 1
+PASS  challenge targets: jelly never below the condition or falling
+PASS  challenge targets: cascade_chain table (#389)
+PASS  challenge targets: cascade_chain raised at ante 1
+PASS  challenge targets: cascade_chain never below the condition or falling
+PASS  challenge targets: super_activation table (#389)
+PASS  challenge targets: super_activation raised at ante 1
+PASS  challenge targets: super_activation never below the condition or falling
+PASS  challenge targets: long_match table (#389)
+PASS  challenge targets: long_match raised at ante 1
+PASS  challenge targets: long_match never below the condition or falling
+PASS  challenge targets: rainbow table (#389)
+PASS  challenge targets: rainbow raised at ante 1
+PASS  challenge targets: rainbow never below the condition or falling
+PASS  challenge targets: big_pop table (#389)
+PASS  challenge targets: big_pop raised at ante 1
+PASS  challenge targets: big_pop never below the condition or falling
+PASS  challenge targets: cascade_score table (#389)
+PASS  challenge targets: cascade_score raised at ante 1
+PASS  challenge targets: cascade_score never below the condition or falling
+PASS  challenge targets: wave_score table (#389)
+PASS  challenge targets: wave_score raised at ante 1
+PASS  challenge targets: wave_score never below the condition or falling
+PASS  challenge targets: none for defuse_bombs
+PASS  challenge targets: Modest Goals takes 10% off
+PASS  challenge targets: collect_color stays at the cap
+PASS  challenge targets: cotton_candy stays at the cap
+PASS  challenge targets: jelly stays at the cap
+PASS  challenge targets: cascade_chain stays at the cap
+PASS  challenge targets: super_activation stays at the cap
+PASS  challenge targets: long_match stays at the cap
+PASS  challenge targets: rainbow stays at the cap
+PASS  challenge targets: big_pop stays at the cap
+PASS  targets: cotton candy and jelly never pass their cap
+PASS  targets: cotton candy and jelly unchanged below the cap
+PASS  targets: a cotton candy board at ante 100 has a move and all its pieces
+PASS  challenge: Gold tier = full target
+PASS  challenge: Bronze = half
+PASS  challenge: unknown tier has no target
+PASS  challenge: ante 1 gold
+PASS  challenge: gold grows 25% per ante
+PASS  challenge: Score is not a challenge
+PASS  challenge: tier 0 refused
+PASS  challenge: boss-only type refused
+PASS  challenge: boss round refused
+PASS  challenge: Silver Long Match starts
+PASS  challenge: Score stays the objective
+PASS  challenge: tracks_win both
+PASS  challenge: other types not tracked
+PASS  challenge: not met at 0
+PASS  challenge: unfinished one is open (#387)
+PASS  challenge: HUD names the tier
+PASS  challenge: met at target
+PASS  challenge: a met one is not open (#387)
+PASS  challenge: Silver pays 30g
+PASS  challenge: cleared after settle
+PASS  challenge: missed pays nothing
+PASS  challenge: Gold tier grants a Joker
+PASS  challenge: Gold tier gold alongside the Joker
+PASS  challenge: full Joker bar pays fallback gold
+PASS  challenge: rainbow shows progress per color with icons
+PASS  challenge: a finished rainbow color drops off
+PASS  challenge: rainbow says when all colors are done
+PASS  challenge: pending consumed
+PASS  challenge: pending cleared
+PASS  challenge: clear drops its win_state entry
+PASS  challenge: none accepted is not open (#387)
+PASS  challenge: advance_round clears
+PASS  handlers: source files readable
+PASS  handlers: every jokers entry has a handler
+PASS  handlers: every items entry has a handler
+PASS  handlers: every vouchers entry has a handler
+PASS  handlers: every bosses entry has a handler
+PASS  catalog jokers: non-empty
+PASS  catalog jokers: unique non-empty ids
+PASS  catalog jokers: required keys present
+PASS  catalog jokers: by_id resolves every entry
+PASS  catalog items: non-empty
+PASS  catalog items: unique non-empty ids
+PASS  catalog items: required keys present
+PASS  catalog items: by_id resolves every entry
+PASS  catalog vouchers: non-empty
+PASS  catalog vouchers: unique non-empty ids
+PASS  catalog vouchers: required keys present
+PASS  catalog vouchers: by_id resolves every entry
+PASS  catalog bosses: non-empty
+PASS  catalog bosses: unique non-empty ids
+PASS  catalog bosses: required keys present
+PASS  catalog bosses: by_id resolves every entry
+PASS  catalog items: shape boost for every tile color
+PASS  82: bomb_diffuser removed from item catalog
+PASS  82: bomb_diffuser has a refund entry
+PASS  82: antidote removed from item catalog
+PASS  82: antidote has a refund entry
+PASS  82: blackout_buster removed from item catalog
+PASS  82: blackout_buster has a refund entry
+PASS  82: jelly_solvent removed from item catalog
+PASS  82: jelly_solvent has a refund entry
+PASS  82: cotton_spinner removed from item catalog
+PASS  82: cotton_spinner has a refund entry
+PASS  82: lucky_spawn still in voucher catalog
+PASS  82: lucky_spawn not in the offer pool
+PASS  82 migrate: removed consumables stripped and refunded
+PASS  82 migrate: stamped v8, unpurchased lucky_spawn offer erased
+PASS  82 migrate: input not mutated
+PASS  82 migrate: idempotent on v3
+PASS  248 migrate: Buffer jokers become Buffer items
+PASS  248 migrate: stamped v8, idempotent, input not mutated
+PASS  248 migrate: saves without Buffer unchanged
+PASS  248 migrate: stale polished Buffer id cleared
+PASS  248: Buffer is an item, not a joker
+PASS  248: no Buffer = 0% free swap chance
+PASS  248: one Buffer = per-copy chance
+PASS  248: Buffer copies stack
+PASS  248: Buffer chance is capped
+PASS  248: Buffer never rolls when Free Lookahead/Quick Hands already refunded the swap
+PASS  248: Buffer still rolls when no other refund fired
+PASS  82 migrate: purchased lucky_spawn stays
+PASS  82 migrate: absent keys stay absent
+PASS  83 migrate: match_mulligan becomes sticky_candy
+PASS  83 migrate: mulligan_armed folds into sticky_candy_armed
+PASS  83 migrate: stamped v8 and idempotent
+PASS  83 migrate: input not mutated
+PASS  83 migrate: existing sticky_candy_armed kept
+PASS  83 catalog: match_mulligan removed, sticky_candy kept
+PASS  83 gravity flip: spin order
+PASS  83 gravity flip: first step equals the old single flip
+PASS  83 gravity flip: spin covers down
+PASS  83 gravity flip: spin covers up
+PASS  83 gravity flip: spin covers left
+PASS  83 gravity flip: spin covers right
+PASS  82 polish: excluded id 'stonks' exists in joker catalog
+PASS  82 polish: excluded id 'mult_lock' exists in joker catalog
+PASS  82 polish: excluded id 'reckless' exists in joker catalog
+PASS  82 polish: excluded id 'diagonal_hop' exists in joker catalog
+PASS  82 polish: excluded id 'long_reach' exists in joker catalog
+PASS  82 polish: excluded id 'shiny_candy' exists in joker catalog
+PASS  82 polish: excluded id 'magpie' exists in joker catalog
+PASS  82 polish: excluded id 'sniper' exists in joker catalog
+PASS  82 polish: excluded id 'free_lookahead' exists in joker catalog
+PASS  82 polish: excluded id 'freeze_frame' exists in joker catalog
+PASS  82 polish: excluded id 'spark_touch' exists in joker catalog
+PASS  82 polish: excluded id 'mirror' exists in joker catalog
+PASS  82 polish: excluded id 'relay' exists in joker catalog
+PASS  82 polish: freeze_frame excluded
+PASS  82 polish: 'row_clearer' polishable with polish_text
+PASS  82 polish: 'column_clearer' polishable with polish_text
+PASS  82 polish: 'full_cross' polishable with polish_text
+PASS  82 polish: 'area_bomb' polishable with polish_text
+PASS  82 polish: 'demolisher' polishable with polish_text
+PASS  82 polish: 'color_sweep' polishable with polish_text
+PASS  82 polish: 'color_bomb' polishable with polish_text
+PASS  82 polish: 'void' polishable with polish_text
+PASS  82 polish: 'gravity_flip' polishable with polish_text
+PASS  82 shapes: adjacent_index
+PASS  82 shapes: row/column lengths
+PASS  82 shapes: row/column cells
+PASS  82 shapes: area 3x3 / 5x5
+PASS  82 shapes: area clipped at the corner
+PASS  82 shapes: diamond_arms count (clipped at the corner)
+PASS  82 shapes: clipped_manhattan(3,4) = 37 cells
+PASS  82 shapes: clipped_manhattan fewer at an edge
+PASS  82 shapes: clipped_manhattan trims corners
+PASS  crystal ball: catalog entry kept
+PASS  crystal ball: description mentions reroll
+PASS  boss pool: ante 1 excludes endless-only
+PASS  boss pool: ante 9 includes endless-only
+PASS  pick_different_boss: never current, never empty
+PASS  pick_different_boss: respects endless-only gate at ante 1
+PASS  pick_different_boss: deterministic with seed
+PASS  pick_different_boss: foreign current ok
+PASS  reroll gate: needs Crystal Ball
+PASS  reroll gate: owned, unused, before boss round
+PASS  reroll gate: closed in the post-boss shop
+PASS  reroll gate: open after round 2
+PASS  reroll: succeeds
+PASS  reroll: new boss, flag set
+PASS  reroll: only once per run
+PASS  reroll gate: no boss, no reroll
+PASS  boss tooltip: names ante and boss
+PASS  boss tooltip: includes the description
+PASS  boss tooltip: live boss is not marked defeated
+PASS  boss tooltip: post-boss shop marks it defeated
+PASS  boss tooltip: no boss, no tooltip
+PASS  boss tooltip: unknown boss, no tooltip
+PASS  upgrade hover: outline uses the joker slot's hover colour, no fill
+PASS  upgrade hover: frame starts hidden and never takes the mouse
+PASS  upgrade hover: outline shows while the mouse is over the panel
+PASS  upgrade hover: outline hides when the mouse leaves
+PASS  upgrade hover: a hidden panel never shows the outline
+PASS  save: reflected RunData fields (54)
+PASS  save: load_game returns scene hint
+PASS  save: allowlisted 'animation_speed_multiplier' really is unsaved
+PASS  save: field 'gold' round-trips
+PASS  save: field 'round_number' round-trips
+PASS  save: field 'permanent_items' round-trips
+PASS  save: field 'consumables' round-trips
+PASS  save: field 'pending_bonus_moves' round-trips
+PASS  save: field 'pending_banked_swaps' round-trips
+PASS  save: field 'joker_slots' round-trips
+PASS  save: field 'joker_modifiers' round-trips
+PASS  save: field 'current_boss_id' round-trips
+PASS  save: field 'ante_boss_id' round-trips
+PASS  save: field 'boss_rerolled_this_run' round-trips
+PASS  save: field 'purchased_vouchers' round-trips
+PASS  save: field 'ante_voucher_id' round-trips
+PASS  save: field 'bonus_joker_slots' round-trips
+PASS  save: field 'blackout_color' round-trips
+PASS  save: allowlisted 'moves_remaining' really is unsaved
+PASS  save: field 'polished_joker_id' round-trips
+PASS  save: field 'pending_win_condition' round-trips
+PASS  save: field 'pending_win_condition_color' round-trips
+PASS  save: allowlisted 'debug_win_condition' really is unsaved
+PASS  save: field 'ante_alt_offers_used' round-trips
+PASS  save: field 'challenge_offers' round-trips
+PASS  save: field 'challenge_rerolled' round-trips
+PASS  save: field 'challenge_type' round-trips
+PASS  save: field 'challenge_tier' round-trips
+PASS  save: field 'pending_challenge_type' round-trips
+PASS  save: field 'pending_challenge_tier' round-trips
+PASS  save: field 'pending_challenge_color' round-trips
+PASS  save: field 'win_condition_type' round-trips
+PASS  save: field 'win_state' round-trips
+PASS  save: field 'round_stats' round-trips
+PASS  save: field 'stonks_value' round-trips
+PASS  save: field '_shop_state' round-trips
+PASS  save: field 'upgrade_counts' round-trips
+PASS  save: field 'quick_hands_available' round-trips
+PASS  save: field 'saving_grace_used' round-trips
+PASS  save: field 'skip_tokens_used_this_ante' round-trips
+PASS  save: field 'sugar_rush_charges' round-trips
+PASS  save: field 'first_strike_used' round-trips
+PASS  save: field 'echo_used' round-trips
+PASS  save: field 'apprentice_used' round-trips
+PASS  save: field 'wax_joker_id' round-trips
+PASS  save: field 'gravity_wedge_armed' round-trips
+PASS  save: field 'sticky_candy_armed' round-trips
+PASS  save: field 'max_cascade_depth_this_round' round-trips
+PASS  save: field 'trickle_match_counter' round-trips
+PASS  save: field 'orchard_hatches' round-trips
+PASS  save: field 'glassblower_shatters' round-trips
+PASS  save: field 'quarry_stones' round-trips
+PASS  save: field 'joker_colors' round-trips
+PASS  save: allowlisted 'voucher_rolled_on_load' really is unsaved
+PASS  save: allowlisted '_spawn_tilt_id_by_type' really is unsaved
+PASS  save: allowlisted '_saved_round_state' really is unsaved
+PASS  save: round_state blob round-trips
+PASS  save: removed color_sense consumable dropped on load
+PASS  save: removed color_sense refunded 15g each
+PASS  migrate: input dict not mutated
+PASS  migrate: v0 stamped with current version
+PASS  migrate: free_swap renamed to reckless
+PASS  migrate: original joker_slots untouched
+PASS  migrate: idempotent on current version
+PASS  migrate: v0 file loads with extra keys
+PASS  migrate: v0 scalar fields load
+PASS  migrate: v0 file joker renamed on load
+PASS  migrate: JSON string keys become int keys
+PASS  migrate: saved boss not re-rolled
+PASS  migrate: unknown keys ignored
+PASS  migrate: empty boss/voucher present in save not re-rolled
+PASS  migrate: missing boss/voucher keys are backfilled
+PASS  migrate: joker_modifiers key renamed too
+PASS  minimal save: 'gold' defaults correctly
+PASS  minimal save: 'round_number' defaults correctly
+PASS  minimal save: 'permanent_items' defaults correctly
+PASS  minimal save: 'consumables' defaults correctly
+PASS  minimal save: 'pending_bonus_moves' defaults correctly
+PASS  minimal save: 'pending_banked_swaps' defaults correctly
+PASS  minimal save: 'joker_slots' defaults correctly
+PASS  minimal save: 'joker_colors' defaults correctly
+PASS  minimal save: 'joker_modifiers' defaults correctly
+PASS  minimal save: '_shop_state' defaults correctly
+PASS  minimal save: 'win_condition_type' defaults correctly
+PASS  minimal save: 'win_state' defaults correctly
+PASS  minimal save: 'stonks_value' defaults correctly
+PASS  minimal save: 'polished_joker_id' defaults correctly
+PASS  minimal save: 'current_boss_id' defaults correctly
+PASS  minimal save: 'boss_rerolled_this_run' defaults correctly
+PASS  minimal save: 'purchased_vouchers' defaults correctly
+PASS  minimal save: 'bonus_joker_slots' defaults correctly
+PASS  minimal save: 'blackout_color' defaults correctly
+PASS  minimal save: 'pending_win_condition' defaults correctly
+PASS  minimal save: 'pending_win_condition_color' defaults correctly
+PASS  minimal save: 'ante_alt_offers_used' defaults correctly
+PASS  minimal save: 'quick_hands_available' defaults correctly
+PASS  minimal save: 'saving_grace_used' defaults correctly
+PASS  minimal save: 'skip_tokens_used_this_ante' defaults correctly
+PASS  minimal save: 'sugar_rush_charges' defaults correctly
+PASS  minimal save: 'first_strike_used' defaults correctly
+PASS  minimal save: 'echo_used' defaults correctly
+PASS  minimal save: 'apprentice_used' defaults correctly
+PASS  minimal save: 'wax_joker_id' defaults correctly
+PASS  minimal save: 'gravity_wedge_armed' defaults correctly
+PASS  minimal save: 'sticky_candy_armed' defaults correctly
+PASS  minimal save: 'max_cascade_depth_this_round' defaults correctly
+PASS  minimal save: 'trickle_match_counter' defaults correctly
+PASS  minimal save: 'orchard_hatches' defaults correctly
+PASS  minimal save: 'glassblower_shatters' defaults correctly
+PASS  minimal save: 'quarry_stones' defaults correctly
+PASS  minimal save: 'round_stats' defaults correctly
+PASS  minimal save: 'upgrade_counts' defaults correctly
+PASS  minimal save: 'challenge_type' defaults correctly
+PASS  minimal save: 'challenge_tier' defaults correctly
+PASS  minimal save: 'pending_challenge_type' defaults correctly
+PASS  minimal save: 'pending_challenge_tier' defaults correctly
+PASS  minimal save: 'pending_challenge_color' defaults correctly
+PASS  minimal save: 'challenge_offers' defaults correctly
+PASS  minimal save: 'challenge_rerolled' defaults correctly
+PASS  printed color migrate: Paint keeps its run color, others are left to roll
+PASS  printed color migrate: input not mutated
+PASS  printed color migrate: a second run changes nothing
+PASS  printed color migrate: colors line up after the Buffer jokers leave
+PASS  printed color migrate: no slots, no colors key
+PASS  printed color migrate: only the version of a v6 save changes
+PASS  printed color load: a v5 file keeps Paint's color and rolls the rest
+WARNING: [RunData] Dropping unknown joker IDs from save: ["not_a_joker"]
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] load_game (res://scripts/RunData.gd:2637)
+       [1] _load_save_dict (res://tests/suite.gd:2308)
+       [2] _test_printed_color_saves (res://tests/suite.gd:2293)
+       [3] _test_save_roundtrip (res://tests/suite.gd:2133)
+       [4] _run_tests (res://tests/suite.gd:169)
+       [5] run (res://tests/suite.gd:29)
+       [6] _initialize (res://tests/run.gd:25)
+PASS  printed color load: dropping an unknown joker drops its color
+PASS  printed color load: float, string, null, 9 and a short list all become 0..5
+PASS  printed color load: extra colors are cut
+PASS  printed color load: a non-array is rolled
+PASS  ante saves: an intro saved for round 1 continues in the round
+PASS  ante saves: that round starts with nothing pending
+PASS  ante saves: an intro saved for round 2 stays an intro
+PASS  ante saves: that intro keeps what was pending
+PASS  ante saves: round 2 opens the intro
+PASS  ante saves: round 1 goes to the board
+PASS  ante saves: a round 1 challenge in progress is kept
+PASS  ante saves: a save with repeat picks loads with first-pick targets
+PASS  ante saves: the pick counts are gone
+PASS  ante saves: an unbought Steady Hand offer becomes another voucher
+PASS  ante saves: the Shop is told to save the new voucher
+PASS  ante saves: a v6 Steady Hand is refunded
+PASS  ante saves: ... and another voucher is on offer (v6)
+PASS  ante saves: a v7 Steady Hand is refunded
+PASS  ante saves: ... and another voucher is on offer (v7)
+PASS  ante saves: saving and loading again refunds nothing more
+PASS  challenge saves: continuing shows the same card
+PASS  challenge saves: a used reroll stays used
+PASS  challenge saves: <null> draws a new card
+PASS  challenge saves: jelly draws a new card
+PASS  challenge saves: [7] draws a new card
+PASS  challenge saves: [{ "type": "score" }] draws a new card
+PASS  challenge saves: [{ "type": "gone" }] draws a new card
+PASS  challenge saves: [{ "type": "collect_color", "color": 9 }] draws a new card
+PASS  challenge saves: [{ "type": "collect_color", "color": "red" }] draws a new card
+PASS  challenge saves: quitting on the intro keeps its 1 card(s)
+PASS  challenge saves: quitting after a reroll keeps the new card(s) and the reroll used
+PASS  challenge saves: quitting on the intro keeps its 2 card(s)
+PASS  challenge saves: quitting after a reroll keeps the new card(s) and the reroll used
+PASS  stats: add accumulates
+PASS  stats: max keeps the largest
+PASS  stats: per-colour accumulates, bad colour ignored
+PASS  stats: missing keys tolerated
+PASS  stats: roll-over keeps only the last 24
+PASS  stats: roll clears current
+PASS  stats: finish stamps and rolls a record
+PASS  stats: summary is one ASCII line
+PASS  stats: real-shaped round_stats survives save/load
+PASS  win migrate: v1 stamped current (8)
+PASS  win migrate: v1 fields become win_state
+PASS  win migrate: legacy keys dropped
+PASS  win migrate: input not mutated
+PASS  win migrate: idempotent on v2
+PASS  win migrate: collect color + zero progress kept
+PASS  win migrate: type loads
+PASS  win migrate: cotton candy progress/target load
+PASS  win migrate: cascade chain loads
+PASS  win migrate: rainbow counts get int keys
+PASS  settings page: toggle starts on (default)
+PASS  settings page: toggling off flips Settings
+PASS  settings page: toggle persists to disk
+PASS  settings page: has Back button
+PASS  settings page: back scene exists
+ERROR: Parameter "data.tree" is null.
+   at: get_tree (scene/main/node.h:549)
+   GDScript backtrace (most recent call first):
+       [0] _ready (res://scripts/StartMenu.gd:36)
+       [1] _test_settings_page (res://tests/suite.gd:3233)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  start menu: has Settings button
+PASS  start menu: settings scene exists
+PASS  aero: ink has a value for every mood
+PASS  aero: ink_soft has a value for every mood
+PASS  aero: gold_text has a value for every mood
+PASS  aero: accent_pink has a value for every mood
+PASS  aero: accent_blue has a value for every mood
+PASS  aero: accent_green has a value for every mood
+PASS  aero: accent_red has a value for every mood
+PASS  aero: accent_orange has a value for every mood
+PASS  aero: accent_violet has a value for every mood
+PASS  aero: hud_top has a value for every mood
+PASS  aero: hud_bottom has a value for every mood
+PASS  aero: slot has a value for every mood
+PASS  aero: slot_empty has a value for every mood
+PASS  aero: slot_line has a value for every mood
+PASS  aero: glass_top has a value for every mood
+PASS  aero: glass_bottom has a value for every mood
+PASS  aero: glass_rim has a value for every mood
+PASS  aero: well_top has a value for every mood
+PASS  aero: well_hover has a value for every mood
+PASS  aero: well_bottom has a value for every mood
+PASS  aero: sky_top has a value for every mood
+PASS  aero: sky_mid has a value for every mood
+PASS  aero: sky_low has a value for every mood
+PASS  aero: sky_horizon has a value for every mood
+PASS  aero: star has a value for every mood
+PASS  aero: aurora_green has a value for every mood
+PASS  aero: aurora_blue has a value for every mood
+PASS  aero: firefly has a value for every mood
+PASS  aero: firefly_core has a value for every mood
+PASS  aero: sparkle has a value for every mood
+PASS  aero: gold_shine has a value for every mood
+PASS  aero: popup has a value for every mood
+PASS  aero: popup_hot has a value for every mood
+PASS  aero: popup_edge has a value for every mood
+PASS  aero: field has a value for every mood
+PASS  aero: field_line has a value for every mood
+PASS  aero: field_select has a value for every mood
+PASS  aero: rec_dot has a value for every mood
+PASS  aero: ring has a value for every mood
+PASS  aero: ring_edge has a value for every mood
+PASS  aero: modal_dim has a value for every mood
+PASS  aero: sun has a value for every mood
+PASS  aero: hill_far_top has a value for every mood
+PASS  aero: hill_far_low has a value for every mood
+PASS  aero: hill_near_top has a value for every mood
+PASS  aero: hill_near_low has a value for every mood
+PASS  aero: hill_rim has a value for every mood
+PASS  aero: water_top has a value for every mood
+PASS  aero: water_low has a value for every mood
+PASS  aero: water_glint has a value for every mood
+PASS  aero: dolphin has a value for every mood
+PASS  aero: dolphin_belly has a value for every mood
+PASS  aero: dolphin_edge has a value for every mood
+PASS  aero: dolphin_eye has a value for every mood
+PASS  aero: dolphin_glow has a value for every mood
+PASS  aero: splash has a value for every mood
+PASS  aero: sheet_top has a value for every mood
+PASS  aero: sheet_bottom has a value for every mood
+PASS  aero: sheet_rim has a value for every mood
+PASS  aero: rarity_common has a value for every mood
+PASS  aero: rarity_uncommon has a value for every mood
+PASS  aero: rarity_rare has a value for every mood
+PASS  aero: rarity_legendary has a value for every mood
+PASS  aero: negative has a value for every mood
+PASS  aero: upgrade_rim has a value for every mood
+PASS  aero: day and night differ
+PASS  aero: project theme is loaded
+PASS  aero: variation PrimaryButton is registered
+PASS  aero: variation SecondaryButton is registered
+PASS  aero: variation QuietButton is registered
+PASS  aero: variation GlassPanel is registered
+PASS  aero: variation GlassPanelContainer is registered
+PASS  aero: variation GlassText is registered
+PASS  aero: variation SheetPanelContainer is registered
+PASS  aero: variation GlassToggle is registered
+PASS  aero: variation SheetPanel is registered
+PASS  aero: variation HudPanel is registered
+PASS  aero: variation WellPanel is registered
+PASS  aero: variation BannerText is registered
+PASS  aero: variation GoalText is registered
+PASS  aero: variation HudGold is registered
+PASS  aero: variation HudButton is registered
+PASS  aero: variation BuyButton is registered
+PASS  aero: variation BareButton is registered
+PASS  aero: variation ScreenTitle is registered
+PASS  aero: variation HudTitle is registered
+PASS  aero: variation HudValue is registered
+PASS  aero: variation GlassLabel is registered
+PASS  aero: variation SoftLabel is registered
+PASS  aero: variation SmallButton is registered
+PASS  aero: variation StripPanel is registered
+PASS  aero: variation StripLabel is registered
+PASS  aero: variation SheetLine is registered
+PASS  aero: variation AeroField is registered
+PASS  aero: variation AeroTextBox is registered
+PASS  aero: variation AeroSpin is registered
+PASS  aero: variation AeroOption is registered
+PASS  aero: variation AeroMenu is registered
+PASS  aero: variation AeroCheck is registered
+PASS  aero: variation AeroScroll is registered
+PASS  aero: plain Label keeps its look
+PASS  aero: plain Button keeps its look
+PASS  aero: plain Panel keeps its look
+PASS  aero: plain PanelContainer keeps its look
+PASS  aero: plain CheckButton keeps its look
+PASS  aero: plain LineEdit keeps its look
+PASS  aero: plain TextEdit keeps its look
+PASS  aero: plain OptionButton keeps its look
+PASS  aero: plain PopupMenu keeps its look
+PASS  aero: plain CheckBox keeps its look
+PASS  aero: unknown mood falls back to day
+PASS  aero: PrimaryButton text contrast
+PASS  aero: SecondaryButton text contrast
+PASS  aero: QuietButton text contrast
+PASS  aero: disabled text contrast
+PASS  aero: gel texture is a rounded shape
+PASS  aero: bold text is bolder
+PASS  aero: the font covers Latin-1
+PASS  coin: every theme font draws the coin at every size
+PASS  coin: an amount is the number and the coin
+PASS  coin: a coin does not make its line taller
+PASS  coin: no amount is written with the word gold
+PASS  glossary: every term has an entry
+PASS  glossary: the text is Latin-1 plus the coin
+PASS  glossary: every number is filled in
+PASS  glossary: nothing but the headings reads as a tag
+PASS  aero: day text on sky_top
+PASS  aero: day text on sky_mid
+PASS  aero: day text on sky_low
+PASS  aero: day text on sky_horizon
+PASS  aero: day text on hill_far_top
+PASS  aero: day text on hill_far_low
+PASS  aero: day text on hill_near_top
+PASS  aero: day text on hill_near_low
+PASS  aero: day text on sheet_top
+PASS  aero: day text on sheet_bottom
+PASS  aero: a modal's sheet is solid (day)
+PASS  aero: a modal's sheet is solid (day)
+PASS  aero: night text on sky_top
+PASS  aero: night text on sky_mid
+PASS  aero: night text on sky_low
+PASS  aero: night text on sky_horizon
+PASS  aero: night text on hill_far_top
+PASS  aero: night text on hill_far_low
+PASS  aero: night text on hill_near_top
+PASS  aero: night text on hill_near_low
+PASS  aero: night text on sheet_top
+PASS  aero: night text on sheet_bottom
+PASS  aero: a modal's sheet is solid (night)
+PASS  aero: a modal's sheet is solid (night)
+PASS  aero: day ink on field
+PASS  aero: day ink_soft on field
+PASS  aero: day ink on field_select
+PASS  aero: day accent_green on sheet_top
+PASS  aero: day accent_orange on sheet_bottom
+PASS  aero: day ink_soft on sheet_bottom
+PASS  aero: day field outline on field
+PASS  aero: day field outline on sheet_top
+PASS  aero: day field outline on sheet_bottom
+PASS  aero: day recording dot on its strip
+PASS  aero: night ink on field
+PASS  aero: night ink_soft on field
+PASS  aero: night ink on field_select
+PASS  aero: night accent_green on sheet_top
+PASS  aero: night accent_orange on sheet_bottom
+PASS  aero: night ink_soft on sheet_bottom
+PASS  aero: night field outline on field
+PASS  aero: night field outline on sheet_top
+PASS  aero: night field outline on sheet_bottom
+PASS  aero: night recording dot on its strip
+PASS  aero: day ink is readable on the HUD
+PASS  aero: day ink_soft is readable on the HUD
+PASS  aero: day gold_text is readable on the HUD
+PASS  aero: day accent_pink is readable on the HUD
+PASS  aero: day accent_blue is readable on the HUD
+PASS  aero: day accent_green is readable on the HUD
+PASS  aero: day accent_red is readable on the HUD
+PASS  aero: day accent_orange is readable on the HUD
+PASS  aero: day accent_violet is readable on the HUD
+PASS  aero: night ink is readable on the HUD
+PASS  aero: night ink_soft is readable on the HUD
+PASS  aero: night gold_text is readable on the HUD
+PASS  aero: night accent_pink is readable on the HUD
+PASS  aero: night accent_blue is readable on the HUD
+PASS  aero: night accent_green is readable on the HUD
+PASS  aero: night accent_red is readable on the HUD
+PASS  aero: night accent_orange is readable on the HUD
+PASS  aero: night accent_violet is readable on the HUD
+PASS  aero: day joker outline ink shows on sheet_top
+PASS  aero: day joker outline ink shows on sheet_bottom
+PASS  aero: day joker outline accent_orange shows on sheet_top
+PASS  aero: day joker outline accent_orange shows on sheet_bottom
+PASS  aero: day colour picker outline shows
+PASS  aero: night joker outline ink shows on sheet_top
+PASS  aero: night joker outline ink shows on sheet_bottom
+PASS  aero: night joker outline accent_orange shows on sheet_top
+PASS  aero: night joker outline accent_orange shows on sheet_bottom
+PASS  aero: night colour picker outline shows
+PASS  aero: tint fills in token names only
+PASS  aero: common has a readable text colour
+PASS  aero: uncommon has a readable text colour
+PASS  aero: rare has a readable text colour
+PASS  aero: legendary has a readable text colour
+PASS  aero: a Negative card has its own rim
+PASS  aero: every panel has its own look in each mood
+PASS  aero: a panel's picture is drawn once
+PASS  aero: a button's text has a colour in every state
+PASS  hint: quotes and apostrophes don't break the tag
+PASS  backdrop: leaves the game's random numbers alone
+PASS  backdrop: draws behind the screen
+PASS  backdrop: bubbles move and always come back into view
+PASS  title: the scene file adds nothing under the menu
+PASS  flare: the sun has bokeh and rays
+PASS  flare: the same bokeh and rays every time
+PASS  flare: no circle reaches the titles and panels
+PASS  flare: rays show past the glow and stop short of the middle
+PASS  flare: stars, bubbles and fireflies are where they were
+PASS  dolphin: a leap never comes near the board
+PASS  dolphin: it leaps on both sides of the board
+PASS  dolphin: a leap starts and ends at the water line and rises above it
+PASS  dolphin: the first leap comes soon
+PASS  dolphin: then one now and then
+PASS  dolphin: a leap is in the air
+PASS  dolphin: Reduce motion switched on mid-leap clears it
+PASS  dolphin: Reduce motion draws no leap
+PASS  text fit: every joker name fits its slot
+PASS  mood: day by default
+PASS  mood: saved next to the other settings
+PASS  mood: an unknown value is day
+[Playtest] settings · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+PASS  playtest: scene=settings mood=night
+PASS  playtest: mood= is never saved
+PASS  playtest: scene main exists
+PASS  playtest: scene shop exists
+PASS  playtest: scene menu exists
+PASS  playtest: scene settings exists
+PASS  playtest: scene intro exists
+PASS  playtest: scene debug exists
+PASS  playtest: unknown scene opens a round
+PASS  sfx: on by default
+PASS  sfx: 'quiet' is saved next to the other settings
+PASS  sfx: 'off' is saved next to the other settings
+PASS  sfx: 'on' is saved next to the other settings
+PASS  sfx: an unknown value is on
+PASS  sfx: a bad value in the file is on
+PASS  sfx: the Settings row starts on the saved level
+PASS  sfx: picking Off in Settings saves it
+PASS  sfx: plip has a 16-bit stream
+PASS  sfx: plip is soft but not silent
+PASS  sfx: plip is short
+PASS  sfx: plip is built once
+PASS  sfx: pop has a 16-bit stream
+PASS  sfx: pop is soft but not silent
+PASS  sfx: pop is short
+PASS  sfx: pop is built once
+PASS  sfx: clink has a 16-bit stream
+PASS  sfx: clink is soft but not silent
+PASS  sfx: clink is short
+PASS  sfx: clink is built once
+PASS  sfx: chime has a 16-bit stream
+PASS  sfx: chime is soft but not silent
+PASS  sfx: chime is short
+PASS  sfx: chime is built once
+PASS  sfx: four different sounds
+PASS  sfx: the first follow-on wave chimes at the base note
+PASS  sfx: chimes climb a pentatonic ladder
+PASS  sfx: each wave is higher, up to a ceiling
+PASS  fx: motion is on by default
+PASS  fx: leaves the game's random numbers alone
+PASS  fx: every kind stops at its cap
+PASS  fx: the newest score is the one kept
+PASS  fx: two scores in one place don't overprint
+PASS  fx: no popup for a wave that scored nothing
+PASS  fx: a long cascade's scores do not evict a reward
+PASS  fx: the count includes rewards
+PASS  fx: rewards stop at their cap, newest kept
+PASS  fx: a sparkle on its own counts no popped candy
+PASS  fx: rewards leave the game's random numbers alone
+PASS  fx: a long reward stays on the board
+PASS  fx: a long reward stays on the board
+PASS  fx: rewards and scores in one place don't overprint
+PASS  fx: Reduce motion is saved
+PASS  fx: Reduce motion stops the pops and sparkles
+PASS  fx: Reduce motion keeps the score
+PASS  fx: Reduce motion stops the reward sparkles
+PASS  fx: Reduce motion keeps the reward
+PASS  hint underline: Main.tscn/ItemsLabel hides dotted underline
+PASS  hint underline: Main.tscn/LeftItemsLabel hides dotted underline
+PASS  hint underline: Shop.tscn/ItemsLabel hides dotted underline
+PASS  hint underline: Main wraps an item line in a hover tag that parses
+PASS  boss banner: pop-up swallows clicks
+PASS  boss banner: pop-up auto-dismisses on a timer
+PASS  debug win: the pick applies on the first entry
+PASS  debug win: the pick applies on Restart Round
+PASS  debug win: nothing forced when unset
+PASS  single: no swaps -> empty
+PASS  single: constructed a one-swap board
+PASS  single: one swap highlights immediately (no idle timer)
+PASS  single: hint toggle off suppresses it
+PASS  single: 2+ swaps -> empty
+PASS  single: 2+ swaps does not highlight immediately
+PASS  disable: highlight shown before disable
+PASS  disable: clears hint highlight
+PASS  single+touch: the lone matching swap still exists
+PASS  single+touch: a Spark Touch move exists
+PASS  single+touch: the lone matching swap is not highlighted as the only move
+PASS  swap search: the random boards cover no move and one move
+PASS  swap search: has_valid_move agrees with the match finder
+PASS  swap search: find_best_swap picks the full search's swap
+PASS  swap search: find_only_swap agrees with the full search
+PASS  swap search: three wildcards and a candy are a square
+PASS  swap search: four wildcards are not
+PASS  swap search: two colors are not a square
+PASS  swap search: a click restarts the idle timer
+PASS  swap search: a click on an unchanged board does not search again
+PASS  swap search: a board that was busy is searched again
+PASS  swap search: a super placed on a still board is searched for
+PASS  drag: defaults to off (click mode)
+PASS  drag: setting persists across reload
+PASS  drag: setting leaves idle hint alone
+PASS  drag: settings page toggle reflects setting
+PASS  drag: settings page toggle persists
+PASS  drag: a few pixels are not a swipe yet
+PASS  drag: a click that slips does not swap
+PASS  drag: a short swipe left swaps at once, still inside its own cell
+PASS  drag: the rest of the same swipe does nothing
+PASS  drag: a long swipe (300.0, 40.0) goes one cell that way
+PASS  drag: a long swipe (-900.0, 90.0) goes one cell that way
+PASS  drag: a long swipe (-60.0, 400.0) goes one cell that way
+PASS  drag: a long swipe (60.0, -400.0) goes one cell that way
+PASS  drag: a swipe off the board does nothing
+PASS  drag: stray release ignored
+PASS  drag: Diagonal Hop does not swap before the release
+PASS  drag: Diagonal Hop swipes diagonally
+PASS  drag: long_reach from (146.0, 180.0) takes the cell at (284.0, 180.0)
+PASS  drag: long_reach from (214.0, 180.0) takes the cell at (292.0, 180.0)
+PASS  drag: diagonal_hop from (212.0, 180.0) takes the cell at (220.0, 250.0)
+PASS  drag: diagonal_hop from (180.0, 180.0) takes the cell at (220.0, 220.0)
+PASS  drag: Long Reach does not swap before the release
+PASS  drag: Long Reach over 80 px
+PASS  drag: Long Reach does not swap before the release
+PASS  drag: Long Reach over 150 px
+PASS  drag: Long Reach does not swap before the release
+PASS  drag: Long Reach over 900 px
+PASS  drag: Long Reach takes one cell when two would leave the board
+PASS  drag: both jokers reach two cells diagonally
+PASS  drag: no swap while the board is busy
+PASS  drag: armed consumable resolves on click
+PASS  drag: armed consumable does not swap on release
+PASS  click mode: first click selects
+PASS  click mode: second adjacent click swaps
+PASS  click mode: release does nothing
+PASS  reorder: catalog has shape_4, on_match and passive jokers
+PASS  reorder: add_joker keeps buy order (no auto-sort)
+PASS  reorder: move last to first
+PASS  reorder: others shift right
+PASS  reorder: move first to last
+PASS  reorder: others shift left
+PASS  reorder: same slot is a no-op
+PASS  reorder: out of range refused
+PASS  reorder: refused moves leave the order alone
+PASS  reorder: slot order is a saved field
+PASS  mirror: in the catalog
+PASS  mirror: Polish can't target it
+PASS  mirror: copies the joker to its right
+PASS  mirror: counts as one more copy
+PASS  mirror: copy shows up in category lookups
+PASS  mirror: target is the right neighbour
+PASS  mirror: rightmost copies nothing
+PASS  mirror: rightmost has no target
+PASS  mirror: a chain of mirrors copies the same joker
+PASS  mirror: Polish-excluded neighbour is incompatible
+PASS  mirror: incompatible copy adds nothing
+PASS  mirror: no mirror leaves the list unchanged
+PASS  copy note: Mirror lists excluded jokers
+PASS  copy note: Mirror doesn't list itself
+PASS  copy note: Joker Polish lists Mirror too
+PASS  copy note: excluded joker says it can't be copied
+PASS  copy note: normal joker has none
+PASS  copy note: single line, no BBCode (safe in [hint=])
+PASS  mirror: super spawn carries the copied effect twice
+PASS  mirror: copied Row Clearer clears an extra row
+PASS  mirror: a single Row Clearer still clears one row
+PASS  playtest: off without --playtest
+PASS  playtest: scene, gold, round parsed
+PASS  playtest: jokers parsed in order, trimmed
+PASS  playtest: repeated items kept
+PASS  playtest: saving off by default
+PASS  playtest: defaults
+PASS  playtest: saving stays on when the game wasn't booted for a playtest
+PASS  playtest: never boots in a release build
+PASS  playtest: first claim boots
+PASS  playtest: later menu loads don't re-boot
+[Playtest] shop · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+PASS  playtest: scene=shop flags the shop shot
+[Playtest] main · round 1 · 500g · jokers [] colors [] · items [] · upgrades {  } · saving off
+PASS  playtest: scene=main never takes the shop shot
+WARNING: [Scenarios] unknown upgrade 'no_such_upgrade' skipped
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_setup (res://scripts/Scenarios.gd:1425)
+       [1] _test_playtest_boot (res://tests/suite.gd:3598)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  scenario: upgrades add copies and skip unknown ids
+PASS  playtest: delete_save leaves the real save alone
+PASS  playtest: round=N rolls a boss from that ante's pool
+PASS  relay: in the catalog, Polish/Mirror can't copy it
+PASS  relay: wires left to right
+PASS  relay: needs a joker on its left
+PASS  relay: needs a joker on its right
+PASS  relay: passive left can't trigger it
+PASS  relay: won't fire a Polish-excluded joker
+PASS  relay: next to another Relay is inert (no loops)
+PASS  relay: a Mirror neighbour counts as what it copies
+PASS  relay: tooltip says what it can't fire
+PASS  edge/corner: 28 edge cells, 4 corners
+PASS  edge/corner: spot checks
+PASS  edge_points: top-row run = 30
+PASS  edge_points: corner run = 50
+PASS  edge_points: interior = 0
+PASS  edge_points: 2 copies doubles
+PASS  catalog: edge_case is on_match with Latin-1 text
+PASS  catalog: corner_pocket is on_match with Latin-1 text
+PASS  edge case: +30 for a top-row group
+PASS  edge case: nothing for an interior group
+PASS  edge case: Mirror doubles it
+PASS  edge case: edge_points stat counts
+PASS  corner pocket: depth 0 corner refunds 1
+PASS  corner pocket: cascade wave refunds nothing
+PASS  corner pocket: non-corner refunds nothing
+PASS  corner pocket: two corner groups still refund once
+PASS  corner pocket: Mirror doubles it
+PASS  would_fire: edge_case needs an edge cell
+PASS  would_fire: corner_pocket needs depth 0 and a corner
+PASS  stats_new has edge_points and corner_refunds
+PASS  deep pockets: no gold, no chips
+PASS  deep pockets: negative gold, no chips
+PASS  deep pockets: 1 gold = 1
+PASS  deep pockets: 99 gold = 14 (rounds down)
+PASS  deep pockets: 100 gold = 15
+PASS  deep pockets: 225 gold = 22
+PASS  deep pockets: each copy rounds down by itself
+PASS  deep pockets: 400 gold = 30
+PASS  deep pockets: 400 gold, 2 copies = 60
+PASS  deep pockets: no copies, no chips
+PASS  catalog: deep_pockets costs 100
+PASS  catalog: deep_pockets is a rare on_match joker with Latin-1 text
+PASS  deep pockets: +15 chips at 100 gold
+PASS  deep pockets: its points are noted under its name
+PASS  deep pockets: adds no gold
+PASS  deep pockets: pocket_points stat counts
+PASS  deep pockets: nothing at 0 gold
+PASS  deep pockets: two match groups pay twice
+PASS  deep pockets: Joker Polish doubles it
+PASS  deep pockets: hover text shows the current points
+PASS  deep pockets: Mirror doubles it
+PASS  deep pockets: Penny pays before it reads gold
+PASS  would_fire: deep_pockets with gold
+PASS  would_fire: deep_pockets without gold does not
+PASS  stats_new has pocket_points
+PASS  bottom line: 8 cells for down
+PASS  lane cells: 16 for down
+PASS  bottom line: 8 cells for up
+PASS  lane cells: 16 for up
+PASS  bottom line: 8 cells for left
+PASS  lane cells: 16 for left
+PASS  bottom line: 8 cells for right
+PASS  lane cells: 16 for right
+PASS  bottom line: row 7 / row 0 / column 0 / column 7
+PASS  bottom line: neighbours are not it
+PASS  lane run: vertical run in column 3 for up/down
+PASS  lane run: vertical run is no lane run when falling sideways
+PASS  lane run: column 2 is not a middle lane
+PASS  lane run: horizontal run crossing the lane does not count falling down
+PASS  lane run: row 3 run counts for left/right only
+PASS  floor_points: bottom 3-run = 45
+PASS  floor_points: run ending on the bottom = 15
+PASS  floor_points: row 6 = 0
+PASS  floor_points: 2 copies doubles
+PASS  floor_points: follows the direction
+PASS  catalog: ground_floor is on_match with Latin-1 text
+PASS  catalog: plumb_line is on_match with Latin-1 text
+PASS  ground floor: +45 for a bottom-row group
+PASS  ground floor: nothing for a row-6 group
+PASS  ground floor: row 7 is not the bottom when gravity is up
+PASS  ground floor: column 7 is the bottom when gravity is right
+PASS  ground floor: Mirror doubles it
+PASS  ground floor: floor_points stat counts
+PASS  plumb line: depth 0 vertical run in a middle column refunds 1
+PASS  plumb line: cascade wave refunds nothing
+PASS  plumb line: horizontal run refunds nothing when falling down
+PASS  plumb line: column 2 refunds nothing
+PASS  plumb line: two lane groups still refund once
+PASS  plumb line: a vertical run does not count when gravity is left
+PASS  plumb line: a row-3 run counts when gravity is left
+PASS  plumb line: Mirror doubles it
+PASS  would_fire: ground_floor needs a bottom-line cell
+PASS  would_fire: plumb_line needs depth 0 and a lane run
+PASS  stats_new has floor_points and lane_refunds
+PASS  hot upgrades: interval 3,2,1,1
+PASS  hot upgrades: per spawn 2,3,4
+PASS  hot upgrades: cap 4,6,8
+PASS  hot upgrades: spawn room fills to the cap
+PASS  hot upgrades: payout 75 + 25 per Searing
+PASS  hot upgrades: price formula unchanged
+PASS  hot upgrades: hotter is in the catalog with Latin-1 text
+PASS  hot upgrades: quicker is in the catalog with Latin-1 text
+PASS  hot upgrades: searing is in the catalog with Latin-1 text
+PASS  hot gating: none offered without the joker
+PASS  hot gating: Blast is always offered
+PASS  hot gating: 100 rolls without the joker never show a Hot Cells upgrade
+PASS  hot gating: with the joker all three can roll
+PASS  hot gating: shown_ids keeps all with the joker, order kept
+PASS  hot gating: Quicker leaves the row at its floor
+PASS  hot gating: a maxed Quicker never rolls
+PASS  hot gating: shown_ids drops them after the joker is sold, order kept
+PASS  hot gating: owned upgrades survive a sale
+PASS  hot gating: owned line says it needs the joker
+PASS  hot gating: no note with the joker
+PASS  hot status: Hotter 0
+PASS  hot status: Hotter 1
+PASS  hot status: Quicker 0
+PASS  hot status: Quicker 1
+PASS  hot status: Quicker floor
+PASS  hot status: Searing 0
+PASS  hot status: Searing 1
+PASS  long bolt: in the catalog
+PASS  long bolt: hops 3 + copies, capped at 9
+PASS  long bolt: no copies, base 3 hops
+PASS  long bolt: 2 copies hop 5 times, forks unchanged
+PASS  long bolt: 6 copies hop 9 times
+PASS  long bolt gating: not offered with neither
+PASS  long bolt gating: offered with the Charger joker
+PASS  long bolt gating: offered with the Lightning upgrade
+PASS  long bolt gating: it rolls once the gate is open
+PASS  long bolt gating: never rolls with the gate closed
+PASS  long bolt limit: 5 copies still offered
+PASS  long bolt limit: the 6th copy buys
+PASS  long bolt limit: leaves the row at 6 copies
+PASS  long bolt limit: a 7th copy is refused and costs nothing
+PASS  long bolt limit: shown_ids drops it at the limit
+PASS  long bolt status: 0
+PASS  long bolt status: 2
+PASS  long bolt status: max
+PASS  long bolt: Latin-1 text
+PASS  long bolt: owned line says what it needs
+PASS  long bolt: no note with the Charger joker
+PASS  fork: catalog entry, gates and limit
+PASS  charge rate: catalog entry, Charger gate and limit
+PASS  fork / charge rate: ASCII name and description
+PASS  fork: bolts 1 + copies, capped at 5
+PASS  fork: no copies, 1 bolt
+PASS  fork: 3 copies fire 4 bolts, hops unchanged
+PASS  fork gating: not offered with neither
+PASS  fork gating: offered with Charger
+PASS  fork gating: offered with the Lightning upgrade
+PASS  fork limit: 3 copies still offered
+PASS  fork limit: 4th copy buys, 5th refused
+PASS  fork: status lines
+PASS  charge rate gating: the Lightning upgrade alone does not open it
+PASS  charge rate gating: offered with Charger
+PASS  charge rate limit: not offered at 10
+PASS  charge rate: 3% per copy, capped at 30%
+PASS  charge rate: status lines
+PASS  charge rate: no bonus without Charger
+PASS  charge rate: Charger + 10 copies charge about 38% (got 385/1000)
+PASS  charge round start: 4 distinct plain candies
+PASS  charge round start: capped at 10, 0 gives none
+PASS  charge round start: 4 newly charged (plus the 1 already), stat counts them
+PASS  charge round start: nothing without Charger
+PASS  needs note: charge rate names the Charger
+PASS  needs note: hotter still names Hot Cells
+PASS  hot_points: 75 per hit per copy
+PASS  catalog: hot_cells is on_match, common, 40g, Latin-1
+PASS  stats_new has the hot cell keys
+PASS  hot: a fresh Board starts empty
+PASS  hot: without the joker nothing ticks or spawns
+PASS  hot: no round-start batch without the joker
+PASS  hot: the round starts with a batch of 2
+PASS  hot: no spawn before the Nth swap
+PASS  hot: the 3rd swap adds 2 more
+PASS  hot: 30 more ticks never pass the cap, stay distinct and in bounds
+PASS  hot: at 3 of 4 a spawn of 2 adds only 1
+PASS  hot: Quicker 2 + Hotter 1 spawns 3 on every swap
+PASS  hot: Hotter 1 caps at 6
+PASS  hot: a Mirror copy does not change the spawn count
+PASS  hot payoff: a miss pays 0
+PASS  hot payoff: +75 for a matched hot candy
+PASS  hot payoff: a candy in two groups pays once
+PASS  hot payoff: paid cells are used up, unpaid stay
+PASS  hot payoff: two hot candies pay 150
+PASS  hot replay: a replay in the same wave pays again
+PASS  hot replay: the cells are used up once, after the replay
+PASS  hot replay: consuming twice is harmless
+PASS  hot cascade: the used-up cell does not pay again
+PASS  hot cascade: a later wave pays a different hot cell
+PASS  hot payoff: extra destroys pay nothing and leave the glow
+PASS  hot copies: Mirror doubles the points
+PASS  hot copies: Searing 2 and a copy pay (75 + 50) x 2
+PASS  hot: hot_points stat counts
+PASS  would_fire: hot_cells needs a hot group cell
+PASS  hot save: serialize has the cells and the counter
+PASS  hot save: survives the JSON round trip
+PASS  hot save: missing keys give an empty set and counter 0
+PASS  hot save: duplicates, out-of-bounds and wrong shapes are dropped, negative counter -> 0
+PASS  hot save: a non-array 'hot' loads clean
+PASS  hot save: truncated to the cap
+PASS  jelly farmer: catalog entry (on_match, uncommon, 65g)
+PASS  jelly_farmer_pay: 3 normal + 2 boss = 95
+PASS  jelly_farmer_pay: 2 copies double
+PASS  jelly_farmer_pay: no layers = 0
+PASS  peel preview: regular layer on top
+PASS  peel order: two regular layers go first, boss layer stays
+PASS  peel preview: last layer is the boss's
+PASS  peel order: boss layer peels last
+PASS  peel preview: all-boss cell pays boss; empty cell nothing
+PASS  jelly_set clamps to 3 layers and boss <= layers
+PASS  jelly_set clamps boss to the cell's layers
+PASS  farmer: rolling does not lay until the wave's peel is done
+PASS  farmer: lay adds 1, a 3-layer cell stays at 3
+PASS  farmer: laid stat counts layers actually laid
+PASS  farmer: a failed roll lays nothing
+PASS  farmer: two copies roll twice
+PASS  farmer pay: +25 regular, +10 per boss layer (b and c are boss)
+PASS  farmer pay: nothing without the joker
+PASS  would_fire: jelly_farmer needs a cell under 3 layers
+PASS  fuzz: boss <= layers <= 3 over 200 random lay/peel steps
+PASS  save: boss layers restore
+PASS  save: boss layers clamp to the cell's layers
+PASS  save: boss layers round-trip through JSON
+PASS  save: an old save without jelly_boss loads as all regular layers
+PASS  catalog: name
+PASS  stats_new has the jelly farmer stats
+PASS  feedback: payload carries game, type, text, name
+PASS  feedback: payload carries version and context
+PASS  feedback: payload is valid JSON
+PASS  feedback: hive URL empty or https
+PASS  feedback: payload has exactly the hub's keys
+PASS  feedback: types match the hub's list
+PASS  feedback: version is <series>.<build>
+PASS  feedback: button clears Main's bottom-right buttons
+PASS  feedback: shop button clears Start Round
+PASS  feedback: limits fit within the hub (claude-hive feedback.ts)
+PASS  feedback: hive URL is the match3 feedback route
+PASS  feedback: context capped at the game's limit
+PASS  feedback: 201 is sent
+PASS  feedback: a redirect is not sent
+PASS  feedback: 429 says rate limited
+PASS  feedback: timeout has its own text
+PASS  feedback: network error uses the result
+PASS  call: normalize_code trims and upper-cases
+PASS  call: normalize_code refuses bad characters and lengths
+PASS  call: normalize_code takes every alphabet character
+PASS  call: a blank name becomes player
+PASS  call: names are trimmed and cut to 40
+PASS  call: prune drops events older than 9 minutes
+PASS  call: prune keeps the newest 200
+PASS  call: next_batch is oldest first and at most 50
+PASS  call: next_batch keeps the whole body under 15000 bytes
+PASS  call: next_batch returns a short queue whole
+PASS  call: next_batch stops at 50 events
+PASS  call: body has exactly the hub's keys
+PASS  call: sentAt and every at are integers
+PASS  call: an event from a later clock is clamped to sentAt
+PASS  call: body text has plain integers and parses back
+PASS  call: sentAt is written as an epoch-ms integer
+PASS  call: 200 is ok
+PASS  call: 404 before confirmation is not_found
+PASS  call: 404 after confirmation is ended
+PASS  call: 410 is always ended
+PASS  call: 429 waits the Retry-After seconds
+PASS  call: network error, timeout and 5xx back off
+PASS  call: 400, 413 and other statuses drop the batch
+PASS  call: a 400 on the join batch refuses the join
+PASS  call: accepted 0 on the join batch is a full call, later it is ignored
+PASS  call: backoff is 5, 10, 20, 40, 60, 60 seconds
+PASS  call: Retry-After is read case-insensitively
+PASS  call: a missing or garbled Retry-After is 10 seconds
+PASS  call: every queued state passes the hub's key and value rules
+PASS  call: every event kind the game sends matches the hub's pattern
+PASS  call node: join sends one batch to the code's URL
+PASS  call node: the join batch holds the join event and the player name
+PASS  call node: joined but not confirmed, status says Joining...
+PASS  call node: nothing more is sent while a request is in flight
+PASS  call node: a 200 empties the queue, confirms and signals
+PASS  call node: a snapshot waits for the next tick
+PASS  call node: the tick sends the waiting snapshot
+PASS  call node: a scene is sent at once when idle
+PASS  call node: a round_end is sent at once when idle
+PASS  call node: 429 keeps the events
+PASS  call node: still waiting 5 s into a 7 s Retry-After
+PASS  call node: sends again once Retry-After has passed
+PASS  call node: errors hold the next send 5, then 10, then 20 seconds
+PASS  call node: a 200 resets the backoff to 5 seconds
+WARNING: [CallLink] a batch was refused with HTTP 400 and dropped
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply (res://scripts/CallLink.gd:409)
+       [1] _deliver (res://scripts/CallLink.gd:382)
+       [2] _call_reply (res://tests/suite.gd:7575)
+       [3] _test_call_link_node (res://tests/suite.gd:7677)
+       [4] _run_tests (res://tests/suite.gd:169)
+       [5] run (res://tests/suite.gd:29)
+       [6] _initialize (res://tests/run.gd:25)
+PASS  call node: 400 drops that batch and carries on
+WARNING: [CallLink] a batch was refused with HTTP 413 and dropped
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply (res://scripts/CallLink.gd:409)
+       [1] _deliver (res://scripts/CallLink.gd:382)
+       [2] _call_reply (res://tests/suite.gd:7575)
+       [3] _test_call_link_node (res://tests/suite.gd:7677)
+       [4] _run_tests (res://tests/suite.gd:169)
+       [5] run (res://tests/suite.gd:29)
+       [6] _initialize (res://tests/run.gd:25)
+PASS  call node: 413 drops that batch and carries on
+PASS  call node: 404 on join stops with a code-not-found message
+PASS  call node: nothing queues once the join was refused
+PASS  call node: 410 after confirmation says call ended
+PASS  call node: 404 after confirmation says call ended
+PASS  call node: leave sends one one-shot batch ending round_end, leave
+PASS  call node: leave ends the session at once
+PASS  call node: a late answer after leave is ignored
+PASS  call node: a join answered accepted 0 says the call is full
+PASS  call node: a 400 on join says to check the clock
+PASS  call node: 30 idle seconds send an empty liveness batch
+PASS  call node: accepted 0 to a liveness batch keeps the call
+PASS  call node: 410 to a liveness batch ends the call
+PASS  call state: exactly the 11 contract keys
+PASS  call state: gold, boss, build and win are read from the run
+PASS  call state: numbers are integers, scene is a string
+PASS  call state: twelve jokers send nine ids and +3 more
+PASS  call state: a short joker list is sent whole
+PASS  call state: call_event records nothing while not joined
+PASS  call state: a joined call_event queues a flushing scene
+PASS  call state: a confirmed link counts as in a call
+PASS  call state: round_end carries result and the final score and flushes
+PASS  call state: buy carries the item id
+PASS  call state: a snapshot does not flush
+PASS  call state: with no link, call_event does nothing and does not error
+PASS  call state: an equal base state is not a snapshot
+PASS  call state: a gold change is a snapshot
+PASS  call state: the first snapshot is due
+PASS  call state: a null scene queues nothing
+PASS  call state: the same scene twice queues nothing
+PASS  call state: a new scene name queues one scene event
+PASS  call: playtest parses call= and name=
+PASS  call: playtest has no call by default
+PASS  version: series, a dot, then the build
+PASS  version: the committed build is "dev" (a number would conflict between PRs)
+SKIP  version: stamp_version.sh needs bash
+PASS  call layout: every modal control sits inside the panel
+PASS  call layout: no two modal controls overlap
+PASS  call layout: the indicator is on screen and clear of the Feedback button and Main/Shop buttons
+PASS  call layout: call texts use only characters up to U+00FF
+PASS  taper: 0 swaps pay 0
+PASS  taper: 3 swaps pay 10g each
+PASS  taper: 5 swaps pay 50g
+PASS  taper: 10 swaps pay 50g + 5x1g
+PASS  taper: 20 swaps pay 50g + 15x1g
+PASS  taper: Generous Pension adds +2 to every swap (5x12 + 5x3)
+PASS  upgrades: 0 copies never fire
+PASS  upgrades: 1 copy = 20% (#302)
+PASS  upgrades: 2 copies = 30%
+PASS  upgrades: 5 copies = 60%
+PASS  upgrades: 8 copies reach the 90% cap
+PASS  314: no copies, no cascade blast
+PASS  314: one copy blasts 5% on a cascade wave
+PASS  314: cascade chance scales the capped chance
+PASS  314: cascade chance is lower than the match chance
+PASS  upgrades: capped at 90%, never 100%
+PASS  325: a 3-match keeps the normal chance
+PASS  325: a 4-match rolls 50%
+PASS  325: a 5+ match always fires
+PASS  325: copies above the floor still count on a 4-match
+PASS  325: no copies owned, no proc even on a 5-match
+PASS  325: cascade waves keep the quarter factor on the match-length chance
+PASS  upgrades: chance status line
+PASS  upgrades: chance status at cap
+PASS  upgrades: cost 30 / 45 / 68
+PASS  323: Blast still starts at 30g
+PASS  323: Lightning 45g, then +50% per copy
+PASS  323: Long Bolt starts at 45g
+PASS  323: Forked Bolt is the priciest, 90g then 135g
+PASS  323: Overcharge starts at 45g
+PASS  323: other upgrades keep the default price
+PASS  upgrades: row size
+PASS  upgrades: row has no repeats
+PASS  upgrades: first Blast costs 30g
+PASS  upgrades: second Blast costs 45g and stacks
+PASS  upgrades: can't buy when broke
+PASS  upgrades: inventory line shows the count
+PASS  upgrades: Main inventory line keeps the hover (#344)
+PASS  upgrades: shop inventory line has the count and no hover (#344)
+PASS  spark: 0 copies never fire
+PASS  spark: 12 / 11 / 8 at 1 / 2 / 5 copies
+PASS  spark: floor of 4
+PASS  spark: in the catalog
+PASS  lightning upgrade: in the catalog
+PASS  lightning upgrade: no copies, no origins
+PASS  lightning upgrade: each rolling group gives one origin in its own cells
+PASS  lightning upgrade: skips super spawn cells
+PASS  lightning upgrade: no free cell, no origin
+PASS  325: a 5-match always becomes a bolt origin
+PASS  spark: no copies, no count
+PASS  spark: 2 of 4 matches, no wildcard yet
+PASS  spark: 4th match leaves one wildcard, skipping super spawn cells
+PASS  spark: no free cell carries the spark to the next group
+PASS  spark: places a wildcard, never the Blackout color
+PASS  spark: an occupied cell is left alone
+PASS  spark: each placement counts a spark
+PASS  spark: counter saved mid-round
+PASS  spark: counter restored on load
+PASS  143: Wider Selection is in the voucher catalog
+PASS  143: Wider Selection costs 150 and is a voucher
+PASS  143: Wider Selection is offered while unowned
+PASS  143: Wider Selection is not offered once owned
+PASS  143: Wider Selection text has no glyph above U+00FF
+PASS  143: a shop offers 3 items without the voucher
+PASS  143: a shop offers 4 items with the voucher
+PASS  143: other vouchers leave the shop at 3 items
+PASS  143: three cards keep the old layout
+PASS  143: 3 cards + the voucher card fit side by side
+PASS  143: 4 cards + the voucher card fit side by side
+PASS  143: Shop.tscn has Card4 with the card child nodes
+PASS  lightning: base is 3 hops, 1 bolt
+PASS  lightning: cap is 24 pops per swap
+PASS  lightning: walks are 3 hops, 8-adjacent, no revisits
+PASS  lightning: all 8 directions are used
+PASS  lightning: boxed-in origin hits nothing
+PASS  lightning: corridor walk runs exactly its chain length
+PASS  lightning: a walk that runs out of cells ends early
+PASS  lightning: forks fire fork_count bolts from the origin
+PASS  lightning: a charged hit fires its own bolt
+PASS  lightning: a plain hit does not recurse
+PASS  lightning: a bolt stops when the budget runs out
+PASS  lightning: zero budget fires nothing
+PASS  lightning: an all-charged board stops at exactly 24 hits
+PASS  charged: tiles start uncharged
+PASS  charged: set_charged turns the flag and the flicker on
+PASS  charged: clearing shiny does not stop a charged tile's flicker
+PASS  charged: clearing the last flag stops processing
+PASS  charged: deselecting a shiny tile keeps it processing
+PASS  charged: becoming a bomb clears the charge
+PASS  charged: becoming cotton candy clears the charge
+PASS  charged: a super keeps its charge
+PASS  charged: a charged candy still matches
+PASS  charged: deserialize restores the flag, missing key = uncharged
+PASS  charged: serialize writes ch only for charged tiles
+PASS  charged: round-trips through JSON
+PASS  bolt target: a plain candy is valid
+PASS  bolt target: a Blackout-colour candy above the zone is immune (#311)
+PASS  bolt target: a Blackout-colour candy in the zone is valid (#311)
+PASS  bolt target: an empty cell is not
+PASS  bolt target: a bomb is not
+PASS  bolt target: cotton candy is not
+PASS  bolt target: a super is not
+PASS  bolt target: a wildcard is not
+PASS  bolt target: a popping/blocked cell is not
+PASS  bolt target: off the board is not
+PASS  lightning origins: charged match, blast and void cells; not spawn anchors or uncharged cells
+PASS  lightning origins: a lone charged match fires, nothing popping fires nothing
+PASS  lightning fire: 3 bolt hits join extra_destroys and lightning_cells, never a blocked cell
+PASS  lightning fire: spends the budget and counts the lightning stat
+PASS  lightning fire: only bolt cells were added
+PASS  lightning score: 3 bolt cells score 10 each, like matched tiles
+PASS  lightning score: extra_destroys carry the bolt cells into the score set
+PASS  layer cells: the pop set minus lightning-only cells
+PASS  layer cells: jelly under a bolt cell is untouched, under a matched cell it peels
+PASS  blast + lightning: bolts from a blasted charged candy never re-pop a blasted cell
+PASS  blast + lightning: a charged candy in the middle of a blast still fires (20 seeds)
+PASS  blast + lightning: only Blast-upgrade cells are passable, other popping cells still block
+PASS  lightning cap: an all-charged board stops at 24 pops
+PASS  lightning cap: no bolts once the budget is spent
+PASS  stone: toughness clamps to 3
+PASS  stone: becoming a stone clears charge and shine
+PASS  stone: a hit takes one hit point
+PASS  stone: restored hit points clamp to 1..max
+PASS  stone: the last hit reports it spent
+PASS  stone: set_stone(false) clears it
+PASS  stone: blocks a match
+PASS  stone: a wildcard-flagged stone is still not matchable
+PASS  stone: it cannot be swapped into a match
+PASS  stone: the idle hint never picks a swap with a stone
+PASS  stone: a stone elsewhere does not hide a real swap
+PASS  stone: _is_unswappable
+PASS  stone: _try_swap refuses a swap with a stone
+PASS  stone: spawn_stone turns a plain candy into a stone
+PASS  stone: spawn_stone refuses supers, bombs, stones and off-board cells
+PASS  stone: count_stones
+PASS  stone: three cleared neighbours are still one hit
+PASS  stone: a diagonal clear does not hit
+PASS  stone: the last hit point breaks it
+PASS  stone: _extract_stones pulls stone cells out
+PASS  stone: _extract_stones removes them from the set
+PASS  stone: blast + adjacent clear is one hit
+PASS  stone: a stone cell inside a cleared set takes one hit
+PASS  stone: Void never queues a stone
+PASS  stone: Color Bomb ignores a stone whose type matches
+PASS  stone: a stone is not counted as a color
+PASS  stone: Transmute does not treat a stone as a second color
+PASS  stone: chain lightning does not target a stone
+PASS  stone: Scatter never picks a stone
+PASS  stone: Barrel Roll at the edge would lose a stone
+PASS  stone: Barrel Roll fully on the board keeps its stones
+PASS  stone: Barrel Roll away from stones is fine
+PASS  stone: a consumable clear next to a stone is one hit
+PASS  stone: no seed window on a checkerboard of stones
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_stone (res://tests/suite.gd:5654)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  stone: a stone-locked board crumbles its stones
+PASS  stone: the board is playable after the crumble
+PASS  stone: seed succeeds on an open board
+PASS  stone: seed uses the top-left window on an open board
+PASS  stone: a seed window skips cells holding a stone
+PASS  stone: the seed leaves a stone untouched
+PASS  stone: deserialize restores hit points
+PASS  stone: a corrupt hit-point count clamps to the toughness
+PASS  stone: serialize writes sn/sm only for stones
+PASS  stone: round-trips through JSON
+PASS  slam: a fall of 0 with 0 Heavy Stones breaks 0
+PASS  slam: a fall of 1 with 0 Heavy Stones breaks 0
+PASS  slam: a fall of 1 with 3 Heavy Stones breaks 0
+PASS  slam: a fall of 2 with 0 Heavy Stones breaks 2
+PASS  slam: a fall of 3 with 0 Heavy Stones breaks 3
+PASS  slam: a fall of 4 with 0 Heavy Stones breaks 4
+PASS  slam: a fall of 2 with 1 Heavy Stones breaks 3
+PASS  slam: a fall of 3 with 1 Heavy Stones breaks 4
+PASS  slam: a fall of 7 with 1 Heavy Stones breaks 8
+PASS  slam: a fall of 7 with 6 Heavy Stones breaks 8
+PASS  slam: a stone that fell 1 breaks 0 pieces
+PASS  slam: only the 8 cells around the stone (fall 1)
+PASS  slam: round stats for a fall of 1
+PASS  slam: a stone slams once for its fall (1)
+PASS  slam: a stone that fell 2 breaks 2 pieces
+PASS  slam: only the 8 cells around the stone (fall 2)
+PASS  slam: round stats for a fall of 2
+PASS  slam: a stone slams once for its fall (2)
+PASS  slam: a stone that fell 3 breaks 3 pieces
+PASS  slam: only the 8 cells around the stone (fall 3)
+PASS  slam: round stats for a fall of 3
+PASS  slam: a stone slams once for its fall (3)
+PASS  slam: a stone that fell 4 breaks 4 pieces
+PASS  slam: only the 8 cells around the stone (fall 4)
+PASS  slam: round stats for a fall of 4
+PASS  slam: a stone slams once for its fall (4)
+PASS  slam: a fall of 1 is not enough
+PASS  slam: two falls of 1 in one move count as 2
+PASS  slam: a fall of 1 is not carried into the next move
+PASS  crush: and in the next move the stone can crush again
+PASS  slam: Paint's follow-up adds to the same totals and shares the limit
+PASS  slam: the totals and the limit end with Paint
+PASS  crush: fell 0, 0 Heavy Stones, '' in the way, down: rows []
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, '' in the way, down: rows [4, 5]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 1 Heavy Stones, '' in the way, down: rows [4, 5, 6]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 6 Heavy Stones, '' in the way, down: rows [4, 5, 6, 7]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, 'stone' in the way, down: rows [4]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, 'bomb' in the way, down: rows [4]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, 'cotton' in the way, down: rows [4]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, 'hole' in the way, down: rows [4, 6]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, 'super' in the way, down: rows [4, 5]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: fell 1, 0 Heavy Stones, '' in the way, up: rows [2, 1]
+PASS  crush: they pop with the wave, once per move
+PASS  crush: none once the move's slams are used up
+PASS  slam: a stone that just arrived does not slam
+PASS  slam: nothing breakable around it, no slam
+PASS  slam: it kept its fall, and hits the stone beside it
+PASS  slam: a piece already popping is not picked again, and an empty slam costs nothing
+PASS  slam: 8 fallen stones give 6 slams, longest first
+PASS  slam: the 7th slam of a move does nothing
+PASS  slam: no fall of 2, no random draw
+PASS  slam: rounds without a slam say nothing
+PASS  slam: the round note
+PASS  slam: the summary names it in the round that had one
+PASS  slam overlay: outside the tree play() is a safe no-op
+PASS  dig: a 1-hit stone over 2 empty cells, gravity 'down', direct hit false: breaks false
+PASS  dig: a 1-hit stone over 1 empty cells, gravity 'down', direct hit false: breaks false
+PASS  dig: a 1-hit stone over 2 empty cells, gravity 'down', direct hit true: breaks true
+PASS  dig: a 1-hit stone over 2 empty cells, gravity '', direct hit false: breaks true
+PASS  dig: a 1-hit stone over 2 empty cells, gravity 'right', direct hit false: breaks true
+PASS  dig: it follows gravity sideways
+PASS  dig: and only that way
+PASS  dig: a fall past a frozen candy counts in full
+PASS  dig: stacked stones, lower one 1 hits, direct []
+PASS  dig: stacked stones, lower one 1 hits, direct []
+PASS  dig: stacked stones, lower one 2 hits, direct []
+PASS  dig: stacked stones, lower one 2 hits, direct []
+PASS  dig: stacked stones, lower one 2 hits, direct [(3, 3)]
+PASS  dig: stacked stones, lower one 2 hits, direct [(3, 3)]
+PASS  dig: stacked stones, lower one 1 hits, direct [(3, 2)]
+PASS  dig: stacked stones, lower one 1 hits, direct [(3, 2)]
+PASS  dig: stacked stones follow gravity too
+PASS  dig: Geode drops glass (seed there: false), upper stone keeps 1
+PASS  dig: and leaves the glass it rolled
+PASS  dig: Geode drops seed (seed there: false), upper stone keeps 2
+PASS  dig: and leaves the seed it rolled
+PASS  dig: Geode drops seed (seed there: true), upper stone keeps 1
+PASS  dig: and leaves the glass it rolled
+PASS  dig: a consumable that digs under a stone does not crack it
+PASS  dig: unless the board falls another way
+PASS  slam: the pieces it broke hit other stones once, not the one that landed
+PASS  slam: a piece it did not break still hits the stone that landed
+PASS  slam: and so does another stone's slam
+PASS  stone build: with nothing owned only the Boulder is offered
+PASS  stone build: the Stonemason opens every booster
+PASS  stone build: so does the Boulder
+PASS  stone build: an owned booster says what it needs
+PASS  stone build: stone_starter costs 30, then 45
+PASS  stone build: stone_starter copy limit 6
+PASS  stone build: heavy_stones costs 90, then 135
+PASS  stone build: heavy_stones copy limit 6
+PASS  stone build: dense_ore costs 45, then 68
+PASS  stone build: dense_ore copy limit 0
+PASS  stone build: rockslide costs 45, then 68
+PASS  stone build: rockslide copy limit 4
+PASS  stone build: bedrock costs 45, then 68
+PASS  stone build: bedrock copy limit 4
+PASS  stone build: pickaxe costs 30, then 45
+PASS  stone build: pickaxe copy limit 0
+PASS  boulder: 0 copies and 0 Rockslide: every 0
+PASS  boulder: 0 copies and 4 Rockslide: every 0
+PASS  boulder: 1 copies and 0 Rockslide: every 8
+PASS  boulder: 2 copies and 0 Rockslide: every 7
+PASS  boulder: 6 copies and 0 Rockslide: every 3
+PASS  boulder: 9 copies and 0 Rockslide: every 3
+PASS  boulder: 1 copies and 1 Rockslide: every 7
+PASS  boulder: 1 copies and 4 Rockslide: every 4
+PASS  boulder: 3 copies and 4 Rockslide: every 3
+PASS  boulder: 1 copies and 9 Rockslide: every 4
+PASS  boulder: not offered once another copy does nothing
+PASS  boulder: status line at the shortest interval
+PASS  dense ore: a 1-hit stone arrives with 0 copies as 1
+PASS  dense ore: a 2-hit stone arrives with 0 copies as 2
+PASS  dense ore: a 1-hit stone arrives with 1 copies as 2
+PASS  dense ore: a 2-hit stone arrives with 1 copies as 3
+PASS  dense ore: a 3-hit stone arrives with 2 copies as 3
+PASS  dense ore: a 1-hit stone with 1 copies pays 20
+PASS  dense ore: a 2-hit stone with 1 copies pays 60
+PASS  dense ore: a 3-hit stone with 1 copies pays 150
+PASS  dense ore: a 3-hit stone with 2 copies pays 300
+PASS  dense ore: a 3-hit stone with 0 copies pays 0
+PASS  rockslide: 0 copies allow 4 stones
+PASS  rockslide: 1 copies allow 6 stones
+PASS  rockslide: 4 copies allow 12 stones
+PASS  rockslide: 9 copies allow 12 stones
+PASS  stone build: stone_starter status line, 0 owned
+PASS  stone build: stone_starter status line, 1 owned
+PASS  stone build: stone_starter status line, 6 owned
+PASS  stone build: heavy_stones status line, 0 owned
+PASS  stone build: heavy_stones status line, 6 owned
+PASS  stone build: dense_ore status line, 1 owned
+PASS  stone build: rockslide status line, 1 owned
+PASS  stone build: rockslide status line, 4 owned
+PASS  stone build: bedrock status line, 0 owned
+PASS  stone build: bedrock status line, 4 owned
+PASS  stone build: every stone effect says where stones come from
+PASS  stone build: every stone effect says where stones come from
+PASS  stone build: every stone effect says where stones come from
+PASS  stone build: no copies, no effect and no random draw
+PASS  boulder: seven matches bring no stone
+PASS  boulder: the 8th match makes a 2-hit stone in the top half
+PASS  boulder: counted, and the count starts over
+PASS  boulder: far from the floor when gravity runs up
+PASS  boulder: far from the floor when gravity runs left
+PASS  boulder: far from the floor when gravity runs right
+PASS  boulder: no 5th stone, one is owed
+PASS  boulder: exactly the one it owed
+PASS  boulder: takes the only plain candy
+PASS  boulder: with no plain candy left the stone is owed
+PASS  boulder: never a Blackout candy
+PASS  boulder save: a round trip keeps it
+PASS  boulder save: a save without it starts at 0
+PASS  boulder save: a bad value is 0
+PASS  bedrock: 1 copies, 1 stones
+PASS  bedrock: 2 hits (3 with Dense Ore), far from the floor (down)
+PASS  bedrock: the round starts with a move
+PASS  bedrock: 4 copies, 4 stones
+PASS  bedrock: 2 hits (3 with Dense Ore), far from the floor (down)
+PASS  bedrock: the round starts with a move
+PASS  bedrock: 9 copies, 4 stones
+PASS  bedrock: 2 hits (3 with Dense Ore), far from the floor (up)
+PASS  bedrock: the round starts with a move
+PASS  rockslide: 4 copies with jokers [], 0 of 1000 refills are stones
+PASS  rockslide: 0 copies with jokers ["stonemason"], 104 of 1000 refills are stones
+PASS  rockslide: 4 copies with jokers ["stonemason"], 304 of 1000 refills are stones
+PASS  rockslide: a 6th stone fits, a 7th does not
+PASS  rockslide: a 6th stone fits, a 7th does not
+PASS  dense ore: Stonemason stones arrive with 2 or 3 hits
+PASS  dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (0 copies)
+PASS  dense ore: the stat holds the base points
+PASS  dense ore: a line of its own in the Last wave view
+PASS  dense ore: each stone pays once, and the wave is left as it was
+PASS  dense ore: does not use up First Strike
+PASS  dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (1 copies)
+PASS  dense ore: the stat holds the base points
+PASS  dense ore: a line of its own in the Last wave view
+PASS  dense ore: each stone pays once, and the wave is left as it was
+PASS  dense ore: does not use up First Strike
+PASS  dense ore: 1, 2 and 3-hit stones pay 230 a copy, x2 for the wave (2 copies)
+PASS  dense ore: the stat holds the base points
+PASS  dense ore: a line of its own in the Last wave view
+PASS  dense ore: each stone pays once, and the wave is left as it was
+PASS  dense ore: does not use up First Strike
+PASS  dense ore: a wave of stones alone does not add to the wave before it
+PASS  dense ore: a stone an item breaks pays
+PASS  stone build: the no-moves crumble pays nothing and slams nothing
+PASS  freeze: catalog entry
+PASS  freeze: description has no glyph above U+00FF
+PASS  freeze: clamps to 3 swaps
+PASS  freeze: clamps to 0
+PASS  freeze: a tile that becomes an obstacle drops it
+PASS  freeze: an obstacle cannot be frozen
+PASS  freeze: a tile that becomes an obstacle drops it
+PASS  freeze: an obstacle cannot be frozen
+PASS  freeze: a tile that becomes an obstacle drops it
+PASS  freeze: an obstacle cannot be frozen
+PASS  freeze: a frozen candy still matches
+PASS  freeze: the test board has one move
+PASS  freeze: a frozen candy cannot be swapped into a match
+PASS  freeze: the idle hint skips it
+PASS  freeze: a frozen candy still completes another swap's match
+PASS  freeze: _is_unswappable
+PASS  freeze: click and drag swaps are refused
+PASS  freeze: _try_swap refuses it
+PASS  freeze: Swap Anywhere ignores it
+PASS  freeze: no Spark Touch with a frozen candy
+PASS  freeze: three spent swaps, counted before move_made
+PASS  freeze: arms
+PASS  freeze: stone, cotton candy, bomb, Blackout candy and a frozen tile are refused
+PASS  freeze: special candy 0 is frozen
+PASS  freeze: special candy 1 is frozen
+PASS  freeze: special candy 2 is frozen
+PASS  freeze: special candy 3 is frozen
+PASS  freeze: special candy 4 is frozen
+PASS  freeze: one charge each, keeping the candy's state
+PASS  freeze: losing the last move shuffles first and leaves the candy
+PASS  freeze: outside a swap the last freeze still holds
+PASS  freeze: during a swap it counts as gone, and stays
+PASS  freeze: a longer freeze still holds during a swap
+PASS  freeze: no finished match is left after a blast
+PASS  freeze: shuffle 0 leaves frozen candies
+PASS  freeze: shuffle 1 leaves frozen candies
+PASS  freeze: shuffle 2 leaves frozen candies
+PASS  freeze: shuffle 3 leaves frozen candies
+PASS  freeze: shuffle 4 leaves frozen candies
+PASS  freeze: a ready match is broken around the frozen candy
+PASS  freeze: a seed window skips a frozen candy
+PASS  freeze: no seed window on a checkerboard of freezes
+PASS  freeze: the last resort thaws every tile
+PASS  freeze: load clamps and drops bad values
+PASS  freeze: serialize writes fz for frozen tiles only
+PASS  freeze: round-trips through JSON
+PASS  minefield: bombs roll 3, 4 or 5 swaps, got [3, 4, 5]
+PASS  minefield: a bomb placed during this swap does not tick on it
+PASS  minefield: from the next swap on it ticks like the others
+PASS  minefield: nothing to wait for while no bomb runs out
+PASS  blast clean-up: the test board starts with three finished matches
+PASS  blast clean-up: no finished match is left
+PASS  blast clean-up: supers, wildcards, bombs, stones, glass, charge, shine and seeds stay
+PASS  blast clean-up: a plain candy changes color before a glass or charged one
+PASS  blast clean-up: a board with no finished match is not touched
+PASS  glass: tiles start without a shell
+PASS  glass: a glass candy can still be swapped
+PASS  glass: a glass candy matches like the candy inside
+PASS  glass: becoming a stone drops the shell
+PASS  glass: becoming a bomb drops the shell
+PASS  glass: becoming a cotton candy drops the shell
+PASS  glass: becoming a super drops the shell
+PASS  glass: becoming a wildcard drops the shell
+PASS  glass: 10 shatters per move, 1 to 3 shards, x2 score
+PASS  glass: the shard roll covers 1, 2 and 3 and nothing else
+PASS  glass: one shatter throws its shards at distinct neighbours
+PASS  glass: shards reach diagonal neighbours
+PASS  glass: a corner shatter has only its 3 neighbours to hit
+PASS  glass: a shell with no target still shatters
+PASS  glass: a chain stops at 10 shatters and no shard breaks an 11th shell
+PASS  glass: with more matched shells than the cap, only the first 10 throw shards and no new shell is targeted
+PASS  glass: nothing is thrown once the cap is spent
+PASS  glass: spawn_glass wraps a plain candy
+PASS  glass: spawn_glass refuses supers, bombs, cotton candy, wildcards, stones, glass and off board
+PASS  shard target: candy, glass, stone, super and wildcard
+PASS  shard target: not a bomb, cotton candy, a popping cell or off board
+PASS  glass: chain lightning skips a glass candy (Q41)
+PASS  glass: Blackout candy takes no shell and is immune to shards above the zone
+PASS  glass: a fresh Blackout round strips shells from the blacked-out color
+PASS  glass: the shuffle test board starts deadlocked
+PASS  glass: a deadlock shuffle keeps every shell and makes no Blackout candy
+PASS  glass: a glass candy scores x2
+PASS  glass: only the glass tile is doubled
+PASS  glass wave: shard pops join extra_destroys and skip matched cells
+PASS  glass wave: spends one of the 10 and counts the stats
+PASS  glass wave: records one path per shard for the overlay
+PASS  glass wave: a shell shatters once
+PASS  glass: a candy recolored to the Blackout color loses its shell
+PASS  glass wave: a blasted shell shatters, a Voided one does not
+PASS  glass wave: a shard on a stone is not counted as a shard pop
+PASS  glass wave: a shard on a stone is a hit, not a pop
+PASS  glass wave: shatter plus shard is still one hit per stone per wave
+PASS  glass wave: shard cells peel jelly, water seeds and clear cotton candy
+PASS  glass consumable: starts a fresh 10 and shards skip supers it could not set off
+PASS  glass consumable: no shell, no shards
+PASS  glass save: the shell loads with the candy; a save without the key has none
+PASS  glass save: gl is written only for glass candies
+PASS  glass save: round-trips through JSON
+PASS  glass: the scenario `glass` key places shells
+PASS  shard seeker: an uncommon 45g permanent item
+PASS  shard seeker: 2 extra shards turn a 1-shard roll into 3 hits
+PASS  shard seeker: extra shards pass the usual maximum of 3
+PASS  shard seeker: no extra shards without copies, and a negative count adds none
+PASS  shard seeker: extra shards still need distinct cells (a corner has 3 neighbours)
+PASS  shard seeker: a shard always picks the neighbouring glass first
+PASS  shard seeker: without the item the same shard is random and misses the glass
+PASS  shard seeker: with no glass around a shard hits any target
+PASS  shard seeker: extra shards and the preference still stop at the shatter cap
+PASS  shard seeker: with the cap spent shards skip glass and hit other cells
+PASS  shard seeker: on the board a shard from an owned item breaks the neighbouring shell
+PASS  shard seeker: each copy adds one shard to a shatter
+PASS  geode: an uncommon 45g permanent item, not a joker
+PASS  geode: no chance without the item
+PASS  geode: one copy drops at 30%
+PASS  geode: copies add up
+PASS  geode: the chance caps at 90%
+PASS  geode: without the item nothing drops
+PASS  geode: a glass drop puts a glass candy in the cell
+PASS  geode: the glass candy sits in the stone's cell
+PASS  geode: glass drops are counted
+PASS  geode: a seed drop plants a fresh common seed and leaves the cell to gravity
+PASS  geode: seed drops are counted
+PASS  geode: a cell that already holds a seed gets glass and keeps its seed
+PASS  geode save: the test hooks are never written
+PASS  geode save: the glass candy and the seeds round-trip
+PASS  geode save: a real save leaves the hooks off
+PASS  geode: scenarios set the hooks through board_state
+PASS  geode: a deadlock crumble drops nothing
+PASS  geode: a glass drop is never the Blackout color
+PASS  geode: one copy drops about 30% of the time
+PASS  geode: glass and seeds are picked about evenly
+PASS  geode: scenario geode_glass_drop owns the item
+PASS  geode: scenario geode_seed_drop owns the item
+PASS  gold seam: an uncommon 45g permanent item, not a joker
+PASS  gold seam: 1 in 4 for 2 gold
+PASS  gold seam: buying it adds a copy
+PASS  gold seam: without the item nothing pays
+PASS  gold seam: a sure roll pays 2 gold per stone, counted
+PASS  gold seam: every copy rolls again, so copies stack
+PASS  gold seam: a roll that misses pays nothing
+PASS  gold seam: no stones, no roll
+PASS  gold seam: the pay is multiplied by the gold gain multiplier
+PASS  gold seam: the multiplied pay rounds down (2 x 1.25 = 2)
+PASS  gold seam: one copy pays on about 25% of stones
+PASS  gold seam: a deadlock crumble pays nothing
+PASS  gold seam save: the test hook is never written
+PASS  gold seam: scenarios set the hook through board_state
+PASS  gold seam save: a real save leaves the hook off
+PASS  gold seam: the scenario owns the item
+PASS  seed: timers are 6 / 10 / 15 by rarity
+PASS  seed: many cleared cells in one wave water once
+PASS  seed: diagonal and distant clears do not water
+PASS  seed: an orthogonal neighbour waters
+PASS  seed: timer 0 hatches and the seed leaves the layer
+PASS  seed: hatch rolls stay inside the rarity's pool
+PASS  seed: gold hatch pays gold
+PASS  seed: consumable hatch adds a consumable
+PASS  seed: joker hatch fills a slot
+PASS  seed: joker hatch with every slot full pays gold instead
+PASS  seed: explosion footprints are 3x3 / 5x5, clipped to the board
+PASS  seed: one seed per cell
+PASS  seed: a wave waters the Board seed once and a big blast does not destroy it
+PASS  seed: layer survives a mid-round save
+PASS  seed: an old save with no seeds loads clean
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: a hatched seed is removed from the Board
+PASS  seed: common hatches roll gold or a 3x3 explosion
+PASS  seed: each hatch gets a reward popup with its own text
+PASS  seed: each reward popup sits on its seed's cell
+PASS  seed: a gold hatch has no sparkles
+PASS  seed: the forced hatch is never saved
+PASS  seed: an old save loads with no forced hatch
+PASS  seed: a super hatch sparkles on the candy it promoted
+PASS  seed: a hatched super skips the cells this wave turns into supers (#423)
+PASS  seed: with every cell taken the hatch reports no candy to upgrade
+PASS  seed: a hatched super is never inside another hatch's explosion (#423)
+PASS  seed: super hatch with no shape joker leaves a wildcard
+PASS  seed: super hatch with a shape joker carries its effect
+PASS  seed stage: common at timer 6 is 0
+PASS  seed stage: common at timer 5 is 0
+PASS  seed stage: common at timer 4 is 1
+PASS  seed stage: common at timer 3 is 2
+PASS  seed stage: common at timer 2 is 2
+PASS  seed stage: common at timer 1 is 3
+PASS  seed stage: uncommon at timer 10 is 0
+PASS  seed stage: uncommon at timer 8 is 0
+PASS  seed stage: uncommon at timer 7 is 1
+PASS  seed stage: uncommon at timer 6 is 1
+PASS  seed stage: uncommon at timer 5 is 2
+PASS  seed stage: uncommon at timer 3 is 2
+PASS  seed stage: uncommon at timer 2 is 3
+PASS  seed stage: uncommon at timer 1 is 3
+PASS  seed stage: rare at timer 15 is 0
+PASS  seed stage: rare at timer 12 is 0
+PASS  seed stage: rare at timer 11 is 1
+PASS  seed stage: rare at timer 8 is 1
+PASS  seed stage: rare at timer 7 is 2
+PASS  seed stage: rare at timer 4 is 2
+PASS  seed stage: rare at timer 3 is 3
+PASS  seed stage: rare at timer 1 is 3
+PASS  seed stage: common at timer 99 is 0
+PASS  seed stage: common at timer 0 is 3
+PASS  seed stage: mythic at timer 6 is 0
+PASS  seed stage: mythic at timer 1 is 3
+PASS  seed text: +5
+PASS  seed text: +80 instead of a joker
+PASS  seed text: +1 Cherry Pick
+PASS  seed text: New item: Geode
+PASS  seed text: New joker: Mirror
+PASS  seed text: Explosion!
+PASS  seed text: Big explosion!
+PASS  seed text: Super candy!
+PASS  seed text: Wildcard candy!
+PASS  seed text: No candy to upgrade
+PASS  seed text: no glyph above U+00FF in any reward name
+PASS  seed packet common: consumable catalog entry with its rarity
+PASS  seed packet common: pricier than the rarity below
+PASS  seed packet common: shows its rarity in name and description
+PASS  seed packet uncommon: consumable catalog entry with its rarity
+PASS  seed packet uncommon: pricier than the rarity below
+PASS  seed packet uncommon: shows its rarity in name and description
+PASS  seed packet rare: consumable catalog entry with its rarity
+PASS  seed packet rare: pricier than the rarity below
+PASS  seed packet rare: shows its rarity in name and description
+PASS  seed packet: arming picks the clicked rarity
+PASS  seed packet: plants a rare seed on an empty cell
+PASS  seed packet: one packet consumed, disarmed, signal emitted
+PASS  seed packet: refuses a cell that already has a seed, packet kept and still armed
+PASS  seed packet: refuses a cell with jelly, packet kept and still armed
+PASS  seed packet: re-aim to an empty cell plants a common seed and consumes the packet
+PASS  seed packet: cannot arm without owning one
+PASS  gardener: no seeds without the joker
+PASS  gardener: plants about 1 in 10 refills (got 98/1000)
+PASS  gardener: stops at the seed cap
+PASS  gardener: no seed past the cap
+PASS  gardener: planted seeds are common
+PASS  charger: catalog entry (passive, uncommon, 65g)
+PASS  charger: ASCII description naming 8%
+PASS  charge_chance: 0 copies = 0
+PASS  charge_chance: 1 copy = 8%
+PASS  charge_chance: 2 copies = 1 - 0.92^2 = 15.36%
+PASS  charge_chance: rate_bonus adds
+PASS  charge_chance: clamps at 1
+PASS  charger: no copies, nothing charged
+PASS  charger: override 1.0 charges the candy
+PASS  charger: override 1.0 charges the candy
+PASS  charger: override 1.0 charges the candy
+PASS  charger: override 1.0 charges the candy
+PASS  charger: override 1.0 charges the candy
+PASS  charger: charged_spawned counts them
+PASS  charger: about 8% of refills charge (got 77/1000)
+PASS  charger: a Mirror counts as a second copy
+PASS  charger: name and stat key
+PASS  charger: board_state test hook is read by deserialize
+PASS  orchard keeper: catalog entry (passive, uncommon, 70g)
+PASS  orchard keeper: description names 3 and the coin, no other glyphs above U+00FF
+PASS  orchard keeper pay: 3 hatched, 1 copy = 9
+PASS  orchard keeper pay: 3 hatched, 2 copies = 18
+PASS  orchard keeper pay: nothing hatched or no copies = 0
+PASS  orchard keeper gold: 3 hatched this run, 1 copy held = 9 (got 9)
+PASS  orchard keeper pay: Greed Token x1.25 turns 9 into 11 (got 11)
+PASS  orchard keeper: a hatch without the joker is not counted
+PASS  orchard keeper: a hatch while owned adds 1
+PASS  orchard keeper: watering without a hatch adds nothing
+PASS  orchard keeper: two hatches with two copies add 2, not 4 (got 3)
+PASS  orchard keeper: counter is a saved field
+PASS  stonemason: catalog entry (passive, uncommon, 60g)
+PASS  stonemason: ASCII description naming 10%
+PASS  stonemason chance: 0 copies = 0
+PASS  stonemason chance: 1 copy = 10%
+PASS  stonemason chance: 2 copies = 1 - 0.9^2 = 19%
+PASS  stonemason hp: 60/30/10 split of the roll
+PASS  stonemason: stat key
+PASS  stonemason: no copies, no stones
+PASS  stonemason: override 1.0 makes a 3-hit stone
+PASS  stonemason: stones_spawned counts it
+PASS  stonemason: no new stone at the cap
+PASS  stonemason: about 10% of refills become stones with 1-3 hits (got 103/1000)
+PASS  stonemason: a Mirror counts as a second copy
+PASS  stonemason: board_state test hooks are read by deserialize
+PASS  430: crystallize odds for 0, 1 and 2 copies
+PASS  430: crystallize stops at 90%
+PASS  430: crystallize costs 30, then 45
+PASS  430: crystallize status line
+PASS  430: crystallize status line at the cap
+PASS  430: sow odds for 0, 1 and 2 copies
+PASS  430: sow stops at 90%
+PASS  430: sow costs 30, then 45
+PASS  430: sow status line
+PASS  430: sow status line at the cap
+PASS  430: pickaxe odds for 0, 1 and 2 copies
+PASS  430: pickaxe stops at 90%
+PASS  430: pickaxe costs 30, then 45
+PASS  430: pickaxe status line
+PASS  430: pickaxe status line at the cap
+PASS  430: first shop offers Crystallize and Sow, not Pickaxe
+PASS  430: the Stonemason unlocks Pickaxe
+PASS  430: the first shop's row draws from six upgrades
+PASS  430: no copies, no effect and no random draw
+PASS  430: Crystallize takes the only plain candy and nothing else
+PASS  430: only a real new shell is counted
+PASS  430: Sow plants in the match's cells
+PASS  430: Sow stops at 3 seeds on the board
+PASS  430: stone hits with 0 Pickaxe
+PASS  430: stone hits with 1 Pickaxe
+PASS  430: a stone broken by the first hit needs no second
+PASS  glassblower: catalog entry (passive, uncommon, 65g)
+PASS  glassblower: ASCII description naming 1 in 12
+PASS  glassblower chance: 0 copies = 0
+PASS  glassblower chance: 1 copy = 1 in 12
+PASS  glassblower chance: 2 copies roll separately
+PASS  glassblower: stat key
+PASS  glassblower: no copies, no glass
+PASS  glassblower: override 1.0 wraps the candy in glass
+PASS  glassblower: glass_spawned counts it
+PASS  glassblower: a stone takes no shell and is not counted
+PASS  glassblower: a refused shell is not counted
+PASS  glassblower: about 1 in 12 refills arrive as glass (got 86/1200)
+PASS  glassblower: a Mirror counts as a second copy
+PASS  glassblower: board_state test hook is read by deserialize
+PASS  glassblower mult: the description names the mult
+PASS  glassblower mult: counter is a saved field
+PASS  glassblower mult: nothing without shells or copies
+PASS  glassblower mult: grows per shell
+PASS  glassblower mult: pays per copy
+PASS  glassblower mult: joins the bucket additively
+PASS  glassblower mult: shares the +3.0 cap with the other jokers
+PASS  glassblower mult: alone it stops at the cap
+PASS  glassblower mult: a shell shattered without the joker is not counted
+PASS  glassblower mult: a Mirror makes it two copies
+PASS  glassblower mult: one shell with two copies counts 1, not 2 (got 1)
+PASS  glassblower mult: a shell shatters, and counts, once
+PASS  glassblower mult: the counter follows the shatters stat, chains included (got 2)
+PASS  glassblower mult: 20 shells make a wave x2 (got 10 then 20)
+PASS  glassblower mult: capped at x4 in the shared bucket (got 40)
+PASS  glassblower mult: another joker's bucket and the grower share one cap
+PASS  glassblower mult: a Mirror doubles the per-shell value in the score
+PASS  glassblower mult: sold, the stored shells add nothing
+PASS  glassblower mult: a new run resets the counter
+PASS  quarry: an uncommon 65g passive joker
+PASS  quarry: web-safe description naming the no cap rule
+PASS  quarry: the counter is a saved field
+PASS  quarry: stat key
+PASS  quarry: 1 point per stone (settled D50)
+PASS  quarry bonus: nothing without stones or copies
+PASS  quarry bonus: 1 per stone per copy
+PASS  quarry bonus: no cap
+PASS  quarry: stones broken without the joker are not counted
+PASS  quarry: each broken stone is counted, and in the round stat
+PASS  quarry: no stones, no change
+PASS  quarry: a Mirror counts as a second copy
+PASS  quarry: a stone counts once however many copies
+PASS  quarry: a deadlock crumble counts nothing
+PASS  quarry scoring: without the joker the base stays 10
+PASS  quarry scoring: stones counted but no joker owned scores 10 (got 10)
+PASS  quarry scoring: 7 stones, one copy = 17 base points
+PASS  quarry scoring: a scored tile is worth 17 (got 17)
+PASS  quarry scoring: every scored tile gets it (got 34)
+PASS  quarry scoring: two copies make each stone worth 2 (10 + 14)
+PASS  quarry scoring: no cap
+PASS  quarry: a new run resets the counter
+PASS  quarry: the scenario owns the joker
+PASS  paint: catalog entry (passive, uncommon, 65g)
+PASS  paint: ASCII description naming the printed color
+PASS  paint: stat keys
+PASS  paint: 2 candies per copy, 0 without copies
+PASS  paint: super, wildcard, bomb, cotton candy, stone, glass, Blackout and already-painted candies are skipped (got 56)
+PASS  paint: a Paint color equal to the Blackout color repaints nothing
+PASS  paint: picks distinct eligible cells
+PASS  paint: free when fewer eligible candies than wanted, repaints as many as exist
+PASS  paint: a count of 0 picks nothing
+PASS  paint: not owned, nothing repainted
+PASS  paint: one copy repaints 2
+PASS  paint: the repainted tiles now hold the Paint color (got 3, expected 1 + 2)
+PASS  paint: paint_repainted counts them
+PASS  paint: two copies repaint 2 each to their own color
+PASS  paint: two copies of one color paint 4 different cells
+PASS  paint: a Mirror counts as a second copy, in Paint's color
+PASS  paint: the Blackout-colored copy repaints nothing
+PASS  paint: a copy without a color repaints nothing
+PASS  paint: the test hook replaces every copy's color
+PASS  paint: cell hook skips an excluded cell
+PASS  paint: cell hook never repeats a cell (got 2)
+PASS  paint: board_state test hooks are read by deserialize
+PASS  paint order: no Paint pending, the cascade shuffles and rolls the arrow (got 1, 1)
+PASS  paint order: a pending Paint holds the deadlock shuffle back (got 0)
+PASS  paint order: a pending Paint holds the Gravity Shift arrow roll back (got 0)
+PASS  paint order: Paint with nothing to repaint then shuffles and rolls once (got 1, 1)
+PASS  paint order: the pending flag ends with Paint
+PASS  paint order: the repaint ran
+PASS  paint order: a matchless repaint shuffles and rolls once, after Paint (got 1, 1)
+PASS  printed color: a new run starts with no colors
+PASS  printed color: rolls cover exactly the six candy types
+PASS  printed color: add_joker keeps the color passed in
+PASS  printed color: a missing or out-of-range color is rolled
+PASS  printed color: no slot, no color
+PASS  printed color: rolling one does not draw from the global generator
+PASS  printed color: reorder carries the color
+PASS  printed color: selling drops that slot's color
+PASS  printed color: removing drops that slot's color
+PASS  printed color: a slot without a color reads -1
+PASS  printed color: move pads to the slot count
+PASS  printed color: add cuts stale colors first
+PASS  printed color: a challenge reward joker has one
+PASS  printed color: a hatched joker has one
+PASS  printed color: Mirror copies the color
+PASS  printed color: a copying Mirror shows the copied color and keeps its own
+PASS  printed color: chained Mirrors copy the color
+PASS  printed color: a Mirror copying nothing adds none
+PASS  printed color: a Mirror copying nothing shows its own
+PASS  printed color: an incompatible Mirror keeps its own color
+PASS  printed color: Polish adds the first copy's color
+PASS  printed color: Polish plus Mirror
+PASS  printed color: Polish with no copy owned gives -1
+PASS  printed color: the scenario key joker_colors sets them
+PASS  printed color: a scenario without the key still rolls one
+[Playtest] shop · round 1 · 500g · jokers ["paint", "penny"] colors [5, 4] · items [] · upgrades {  } · saving off
+PASS  printed color: playtest jokers=paint:5
+PASS  devotion: catalog entry (passive, uncommon, 65g)
+PASS  devotion: ASCII description with both multipliers
+PASS  devotion: its color x1.25
+PASS  devotion: another color x0.9
+PASS  devotion: no copies, no change
+PASS  devotion: no resolved color is neutral
+PASS  devotion: a copy without a color does nothing
+PASS  devotion: no joker scores 40
+PASS  devotion: on color: 40 x 1.25
+PASS  devotion: off color: 40 x 0.9
+PASS  devotion: two copies of two colors: 40 x 1.25 x 0.9
+PASS  devotion: Mirror is a second copy in Devotion's color: 40 x 1.25 x 1.25
+PASS  devotion: Polish is a second copy: 40 x 1.25 x 1.25
+PASS  devotion: flat bonus points are unchanged
+PASS  devotion: a wave outside the cascade takes neither bonus nor penalty
+PASS  devotion: glass x2 and Devotion x1.25 stack
+PASS  devotion: Blackout-colored copy: no penalty on other colors
+PASS  devotion: Blackout: only the other copy counts
+PASS  devotion: ungrouped wildcards are neutral
+PASS  devotion: grouped wildcards follow the group color
+PASS  early: early_four costs 60 to 90 and has a shape
+PASS  early: early_four can be polished and stacked
+PASS  early: early_square costs 60 to 90 and has a shape
+PASS  early: early_square can be polished and stacked
+PASS  early: early_cross costs 60 to 90 and has a shape
+PASS  early: early_cross can be polished and stacked
+PASS  early: early_five costs 60 to 90 and has a shape
+PASS  early: early_five can be polished and stacked
+PASS  early: one joker per match shape
+PASS  early: one super per copy, on plain candies, never in a finished match
+PASS  early: the stat counts them
+PASS  early: the crowded board starts without a match
+PASS  early: a crowded board gets its super and no finished match
+PASS  early: other jokers place nothing
+PASS  worn path: nothing grows without the joker
+PASS  worn path: +1 per scored candy after the first, up to +5
+PASS  worn path: only the cells that scored grow
+PASS  worn path: levels
+PASS  worn path: round stats
+PASS  worn path: a second copy adds the bonus again, one level per pop
+PASS  worn path: glass doubles the cell's bonus too
+PASS  worn path: a candy scored by an item reads and raises its cell
+PASS  worn path: levels survive a save
+PASS  worn path: bad rows are dropped and a level is capped
+PASS  worn path: an older save has no raised cells
+PASS  score trace: one line per step, named and in order
+PASS  score trace: the lines end at the score
+PASS  score trace: a shared multiplier says who gave what
+PASS  score trace: 2.625 reads 2.63
+PASS  score trace: 13.125 reads 13.13
+PASS  score trace: 0.125 reads 0.13
+PASS  score trace: -2.625 reads -2.63
+PASS  score trace: 12.0 reads 12
+PASS  score trace: 12.5 reads 12.5
+PASS  score trace: 1.25 reads 1.25
+PASS  score trace: a wave without candies keeps the last one
+PASS  score trace: an item that scores shows too
+PASS  score trace: an item's lines end at its score (global_boost)
+PASS  score trace: an item's lines end at its score (sweet_spot)
+PASS  score trace: no rounding line when nothing was rounded
+PASS  score trace: one joker at the limit keeps its name and the note
+PASS  score trace: the joker limit is named
+PASS  score trace: a locked multiplier is named
+PASS  super converter: [] gives ''
+PASS  super converter: usable with [] only if one makes supers
+PASS  super converter: ["penny", "quarry"] gives ''
+PASS  super converter: usable with ["penny", "quarry"] only if one makes supers
+PASS  super converter: ["row_clearer", "area_bomb", "penny"] gives 'area_bomb'
+PASS  super converter: usable with ["row_clearer", "area_bomb", "penny"] only if one makes supers
+PASS  super converter: ["row_clearer", "area_bomb", "mirror", "penny"] gives 'area_bomb'
+PASS  super converter: usable with ["row_clearer", "area_bomb", "mirror", "penny"] only if one makes supers
+PASS  super converter: ["area_bomb", "mirror", "row_clearer"] gives 'row_clearer'
+PASS  super converter: usable with ["area_bomb", "mirror", "row_clearer"] only if one makes supers
+PASS  super converter: scatter has a shape
+PASS  super converter: row_clearer has a shape
+PASS  super converter: column_clearer has a shape
+PASS  super converter: score_spike has a shape
+PASS  super converter: move_refund_j has a shape
+PASS  super converter: gold_vein has a shape
+PASS  super converter: transmute has a shape
+PASS  super converter: area_bomb has a shape
+PASS  super converter: gravity_flip has a shape
+PASS  super converter: color_sweep has a shape
+PASS  super converter: gilded has a shape
+PASS  super converter: free_lookahead has a shape
+PASS  super converter: mult_surge has a shape
+PASS  super converter: barnstormer has a shape
+PASS  super converter: move_surge has a shape
+PASS  super converter: jackpot has a shape
+PASS  super converter: full_cross has a shape
+PASS  super converter: score_nuke has a shape
+PASS  super converter: demolisher has a shape
+PASS  super converter: color_bomb has a shape
+PASS  super converter: mult_lock has a shape
+PASS  super converter: pinata has a shape
+PASS  super converter: void has a shape
+PASS  super converter: freeze_frame has a shape
+PASS  super converter: gold_cube has a shape
+PASS  super converter: score_mirror has a shape
+PASS  super converter: interest_spike has a shape
+PASS  super converter: combo_seed has a shape
+PASS  super converter: sniper has a shape
+PASS  super converter: magpie has a shape
+PASS  super converter: a seed gives it only with a super joker ([])
+PASS  super converter: a seed gives it only with a super joker (["row_clearer"])
+PASS  super converter: arms
+PASS  super converter: refuses a candy after mark_super
+PASS  super converter: refuses a candy after set_wildcard
+PASS  super converter: refuses a candy after set_bomb
+PASS  super converter: refuses a candy after set_cotton_candy
+PASS  super converter: refuses a candy after set_stone
+PASS  super converter: refuses a candy after set_glass
+PASS  super converter: refuses a candy after set_type
+PASS  super converter: a second press puts it away unspent
+PASS  super converter: can't be armed without a super joker
+PASS  spark touch: catalog entry (passive, legendary, 200g)
+PASS  spark touch: legendary shop weight is 3, rare stays 10
+PASS  spark touch: rarity label
+PASS  spark touch: description is ASCII
+PASS  spark touch: legendary has its own rim and name colour
+PASS  spark touch: legendary rim differs from rare
+PASS  spark touch: Polish can't double it
+PASS  spark touch: Mirror can't copy it
+PASS  spark touch: the test board has no matching swap
+PASS  spark touch: a board with a touch move is not shuffled
+PASS  spark touch: a super walled in by stones is no move
+PASS  spark touch: without the joker the same board is shuffled
+PASS  spark touch: a sale mid-action doesn't shuffle under it
+PASS  spark touch: the sale is checked when the action ends
+PASS  spark touch: one sale is checked once
+PASS  spark touch: Relay fires no on-match joker without a match
+PASS  spark touch: Relay still fires it on a match
+PASS  blackout wildcard: a wildcard on Blackout color survives the zone sweep
+PASS  blackout wildcard: a super on Blackout color survives the zone sweep
+PASS  blackout wildcard: a plain Blackout candy in the zone is still swept
+PASS  tooltip: no line is wider than the limit
+PASS  tooltip: wrapping keeps every word and its own line breaks
+PASS  tooltip: empty text and one long word stay as they are
+PASS  shuffle (plain): the test board starts with no move
+PASS  shuffle (plain): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (plain): no ready match is left
+PASS  shuffle (plain): there is a valid move
+PASS  shuffle (blackout): the test board starts with no move
+PASS  shuffle (blackout): never the Blackout color (#385)
+PASS  shuffle (blackout): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (blackout): no ready match is left
+PASS  shuffle (blackout): there is a valid move
+PASS  shuffle (tilt): the test board starts with no move
+PASS  shuffle (tilt): Spawn Tilt counts (#385)
+PASS  shuffle (tilt): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (tilt): no ready match is left
+PASS  shuffle (tilt): there is a valid move
+PASS  shuffle (heavy tilt): the test board starts with no move
+PASS  shuffle (heavy tilt): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (heavy tilt): no ready match is left
+PASS  shuffle (heavy tilt): there is a valid move
+PASS  shuffle (blockers): the test board starts with no move
+PASS  shuffle (blockers): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (blockers): no ready match is left
+PASS  shuffle (blockers): there is a valid move
+PASS  shuffle (blockers): special candies stay as they were
+PASS  shuffle (walled): the test board starts with no move
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  shuffle (walled): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (walled): no ready match is left
+PASS  shuffle (walled): there is a valid move
+PASS  shuffle (seed): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (seed): no ready match is left
+PASS  shuffle (seed): there is a valid move
+PASS  shuffle (seed supers): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (seed supers): no ready match is left
+PASS  shuffle (seed supers): there is a valid move
+PASS  shuffle (seed walled super): the test board starts with no move
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  shuffle (seed walled super): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (seed walled super): no ready match is left
+PASS  shuffle (seed walled super): there is a valid move
+PASS  shuffle (seed walled blackout): never the Blackout color (#385)
+PASS  shuffle (seed walled blackout): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (seed walled blackout): no ready match is left
+PASS  shuffle (seed walled blackout): there is a valid move
+PASS  shuffle (cotton start): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (cotton start): no ready match is left
+PASS  shuffle (cotton start): there is a valid move
+PASS  shuffle (reshuffle): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (reshuffle): no ready match is left
+PASS  shuffle (reshuffle): there is a valid move
+PASS  shuffle (reshuffle blackout): never the Blackout color (#385)
+PASS  shuffle (reshuffle blackout): the candy weights are worked out once per shuffle (#466)
+PASS  shuffle (reshuffle blackout): no ready match is left
+PASS  shuffle (reshuffle blackout): there is a valid move
+PASS  shuffle: the weights handed down are the ones rolled (#466)
+PASS  shuffle: plain, 0 tilt copies, blackout -1: seed 1007 rolls the same board
+PASS  shuffle: deadlock, 24 tilt copies, blackout -1: seed 1007 rolls the same board
+PASS  shuffle: deadlock, 24 tilt copies, blackout 5: seed 1007 rolls the same board
+PASS  shuffle: reshuffle, 24 tilt copies, blackout 5: seed 1007 rolls the same board
+PASS  shuffle: seed, 24 tilt copies, blackout 5: seed 1007 rolls the same board
+WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
+       [1] _test_shuffle_same_rolls (res://tests/suite.gd:9450)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  shuffle: walled, 24 tilt copies, blackout 5: seed 1007 rolls the same board
+PASS  blackout candy: only the Blackout color counts
+PASS  blackout candy: never rolls a charge, other colors still do
+PASS  blackout candy: no boss, no restriction
+PASS  blackout candy: round-start charge skips it
+PASS  blackout candy: a hatched super never lands on it
+PASS  blackout candy: strip clears shiny and charge
+PASS  blackout candy: strip leaves other colors alone
+PASS  blackout candy: shielded above the zone
+PASS  blackout candy: not shielded in the zone
+PASS  blackout candy: other colors never shielded
+PASS  blackout candy: immune to chain lightning, other colors still targets
+PASS  blackout candy: bolts may hit it in the zone
+PASS  blackout candy: blast still hits other colors
+PASS  blackout candy: blast skips it above the zone
+PASS  blast: the wave records the blast centre for the explosion animation (#313)
+PASS  blast overlay: fades from 1 to 0 and clamps
+PASS  blast overlay: the shock ring grows past the 3x3 over the play
+PASS  blast overlay: outside the tree play() is a safe no-op
+PASS  magnet animation: outside the tree play_convert() is a no-op (#320)
+PASS  magnet animation: mid-flash the tile reports converting and keeps its new color
+PASS  magnet animation: progress 1.0 means the flash is over
+PASS  magnet animation: no flash when the color did not change
+PASS  magnet animation: a zero duration plays nothing
+PASS  magnet animation: Magnet still converts one tile to the most common color
+PASS  451: Magnet text names the swap, cascades and copies
+PASS  407: Magnet text is Latin-1 and the copy rule is said once
+PASS  451: Magnet does nothing on a cascade wave, replays included
+PASS  451: Magnet converts once per copy on the swap's own wave, not per group
+PASS  451: a replay (Joker Wax, Apprentice, Relay) converts once more per copy
+PASS  407: joker offer card tooltip is the name and full text
+PASS  407: a Negative offer's tooltip adds the slot line without BBCode
+PASS  407: a sold-out card keeps no joker tooltip
+PASS  407: an item offer keeps no joker tooltip
+PASS  407: every joker offer has the tooltip, copy note included
+PASS  407: the tooltip carries the joker's copy note
+PASS  407: card labels let the hover reach the card's tooltip
+PASS  second copy: with none owned every joker is in the pool
+PASS  second copy: the jokers never offered again
+PASS  second copy: ["row_clearer"] in round 1 offers row_clearer
+PASS  second copy: ["row_clearer", "row_clearer"] in round 1 does not offer row_clearer
+PASS  second copy: ["mirror", "row_clearer"] in round 1 does not offer row_clearer
+PASS  second copy: ["row_clearer", "mirror"] in round 1 offers row_clearer
+PASS  second copy: ["score_nuke", "score_nuke"] in round 1 offers score_nuke
+PASS  second copy: ["score_nuke", "score_nuke", "score_nuke"] in round 1 does not offer score_nuke
+PASS  second copy: ["penny", "penny", "penny", "penny"] in round 1 offers penny
+PASS  second copy: ["grizzled"] in round 15 offers grizzled
+PASS  second copy: ["grizzled", "grizzled"] in round 3 offers grizzled
+PASS  second copy: ["grizzled", "grizzled"] in round 24 does not offer grizzled
+PASS  second copy: ["grizzled"] in round 63 does not offer grizzled
+PASS  second copy: ["lone_wolf"] in round 1 offers lone_wolf
+PASS  second copy: ["lone_wolf", "penny", "oversize"] in round 1 offers lone_wolf
+PASS  second copy: ["lone_wolf", "penny", "oversize", "scatter"] in round 1 does not offer lone_wolf
+PASS  second copy: last round's Joker Polish does not count as a copy
+PASS  second copy: the hover text says a copy helps
+PASS  second copy: ... and says so when it would not
+PASS  second copy: 38 base costs 57, a third 86
+PASS  second copy: Bargain Hunter first (28), then 1.5x
+PASS  second copy: items keep their price
+PASS  second copy: another copy never rolls Negative
+PASS  second copy: a Negative joker is not offered again
+PASS  second copy: never sells for what it cost
+PASS  discounts: Circle Boost and Oversize with []
+PASS  discounts: rolled and restored offers cost the same with []
+PASS  discounts: Circle Boost and Oversize with ["shape_library"]
+PASS  discounts: rolled and restored offers cost the same with ["shape_library"]
+PASS  discounts: Circle Boost and Oversize with ["bargain_hunter"]
+PASS  discounts: rolled and restored offers cost the same with ["bargain_hunter"]
+PASS  discounts: Circle Boost and Oversize with ["bargain_hunter", "shape_library"]
+PASS  discounts: rolled and restored offers cost the same with ["bargain_hunter", "shape_library"]
+PASS  useful copies: scatter stops at 5
+PASS  useful copies: row_clearer stops at 2
+PASS  useful copies: column_clearer stops at 2
+PASS  useful copies: score_spike stops at 5
+PASS  useful copies: move_refund_j stops at 5
+PASS  useful copies: gold_vein stops at 5
+PASS  useful copies: transmute stops at 5
+PASS  useful copies: area_bomb stops at 2
+PASS  useful copies: gravity_flip stops at 2
+PASS  useful copies: color_sweep stops at 2
+PASS  useful copies: gilded stops at 5
+PASS  useful copies: mult_surge stops at 5
+PASS  useful copies: barnstormer stops at 5
+PASS  useful copies: move_surge stops at 5
+PASS  useful copies: jackpot stops at 5
+PASS  useful copies: full_cross stops at 2
+PASS  useful copies: score_nuke stops at 3
+PASS  useful copies: demolisher stops at 2
+PASS  useful copies: color_bomb stops at 5
+PASS  useful copies: pinata stops at 5
+PASS  useful copies: void stops at 2
+PASS  useful copies: gold_cube stops at 5
+PASS  useful copies: score_mirror stops at 5
+PASS  useful copies: interest_spike stops at 5
+PASS  useful copies: combo_seed stops at 5
+PASS  music: starts silent (intensity 0)
+PASS  music: score progress raises the target
+PASS  music: progress caps at 1
+PASS  music: a target of 0 gives no progress
+PASS  music: cascade depth raises the target and caps
+PASS  music: a cascading swap clears depth and starts a streak
+PASS  music: a swap with one wave breaks the streak
+PASS  music: streak share caps
+PASS  music: intensity rises toward the target by the attack rate
+PASS  music: intensity settles on the target
+PASS  music: intensity falls slower than it rises
+PASS  music: base layer always plays
+PASS  music: layer 1 silent below its band
+PASS  music: layer 1 full at the top
+PASS  music: layer fades in across its band
+PASS  music: out-of-range layer has no gain
+PASS  music: no stems found for a missing folder
+PASS  music: no stems means inactive and no players
+PASS  music: a wav stem of 1000 bytes loops over its whole length
+PASS  music: a wav stem of 4000 bytes loops over its whole length
+PASS  music: a wav with its own loop points keeps them
+PASS  music: a AudioStreamOggVorbis stem loops
+PASS  music: a AudioStreamMP3 stem loops
+PASS  buffer migrate: a Negative Buffer joker's slot goes with it
+PASS  buffer migrate: once only, input not mutated
+PASS  buffer migrate: a plain Buffer joker leaves the slots alone
+PASS  scenario stats: finishing the round resets cur
+PASS  scenario stats: the finished round's counts move to history
+PASS  joker hud: every slot, bonus slots included, has exactly one gui_input connection
+PASS  joker hud: disabling the HUD drops a pending drag
+PASS  joker hud: a slot past a lowered limit hides and loses its index
+PASS  joker hud: slots within the limit stay live
+PASS  joker hud: a hidden slot comes back when the limit grows
+PASS  327: boss banner ends left of the joker row with 5 slots
+PASS  327: boss banner ends left of the joker row with 6 slots
+PASS  327: boss banner ends left of the joker row with 7 slots
+PASS  327: boss banner ends left of the joker row with 8 slots
+PASS  327: five slots keep the full banner width
+PASS  327: a Negative slot narrows the banner
+PASS  candy shapes: six distinct shape names
+PASS  candy shapes: six distinct shape glyphs
+PASS  candy shapes: six distinct HUD icons that exist
+PASS  candy shapes: six clearly different colours
+PASS  candy shapes: six clearly different outlines
+PASS  candy palette: every pair stays apart (normal)
+PASS  candy palette: every pair stays apart (protanopia)
+PASS  candy palette: every pair stays apart (deuteranopia)
+PASS  candy palette: every pair stays apart (tritanopia)
+PASS  candy palette: the check catches a lime that reads as orange
+PASS  candy palette: HUD text colour matches the board (circle)
+PASS  candy palette: the HUD icon is up to date (circle)
+PASS  candy palette: circle shows on the day well_top
+PASS  candy palette: circle shows on the night well_top
+PASS  candy palette: circle shows on the day well_bottom
+PASS  candy palette: circle shows on the night well_bottom
+PASS  candy palette: HUD text colour matches the board (square)
+PASS  candy palette: the HUD icon is up to date (square)
+PASS  candy palette: square shows on the day well_top
+PASS  candy palette: square shows on the night well_top
+PASS  candy palette: square shows on the day well_bottom
+PASS  candy palette: square shows on the night well_bottom
+PASS  candy palette: HUD text colour matches the board (triangle)
+PASS  candy palette: the HUD icon is up to date (triangle)
+PASS  candy palette: triangle shows on the day well_top
+PASS  candy palette: triangle shows on the night well_top
+PASS  candy palette: triangle shows on the day well_bottom
+PASS  candy palette: triangle shows on the night well_bottom
+PASS  candy palette: HUD text colour matches the board (diamond)
+PASS  candy palette: the HUD icon is up to date (diamond)
+PASS  candy palette: diamond shows on the day well_top
+PASS  candy palette: diamond shows on the night well_top
+PASS  candy palette: diamond shows on the day well_bottom
+PASS  candy palette: diamond shows on the night well_bottom
+PASS  candy palette: HUD text colour matches the board (cross)
+PASS  candy palette: the HUD icon is up to date (cross)
+PASS  candy palette: cross shows on the day well_top
+PASS  candy palette: cross shows on the night well_top
+PASS  candy palette: cross shows on the day well_bottom
+PASS  candy palette: cross shows on the night well_bottom
+PASS  candy palette: HUD text colour matches the board (hexagon)
+PASS  candy palette: the HUD icon is up to date (hexagon)
+PASS  candy palette: hexagon shows on the day well_top
+PASS  candy palette: hexagon shows on the night well_top
+PASS  candy palette: hexagon shows on the day well_bottom
+PASS  candy palette: hexagon shows on the night well_bottom
+PASS  candy palette: unknown types stay white
+PASS  tile motion: a plain candy stands still
+PASS  tile motion: a calm bomb stands still
+PASS  tile motion: a bomb moves once its timer is 2
+PASS  tile motion: a bomb given a new, longer timer stands still again
+PASS  tile motion: a selected calm bomb moves
+PASS  tile motion: and stops when it is let go
+PASS  tile motion: a shiny candy moves
+PASS  tile motion: a stone stands still
+PASS  screen js bool: bool and int 1/0 are read, null and strings are false
+PASS  screen url: path is /calls/screen/<CODE>
+PASS  screen url: query keys are exactly player session seq at dur sentAt
+PASS  screen url: a name with & = ? space and e-acute round-trips through uri_decode
+PASS  screen url: integers carry no .0 or exponent
+PASS  screen url: the session id is passed as is
+PASS  screen segment_ok: dur 1 and 180000, seq 999 and 6 MB are taken
+PASS  screen segment_ok: dur 0 and 180001 are refused
+PASS  screen segment_ok: seq -1 and 1000 are refused
+PASS  screen segment_ok: size 0 and 6 MB + 1 are refused
+PASS  screen segment_ok: a 31-hex or uppercase session is refused
+PASS  screen decide: 2xx is ok
+PASS  screen decide: 404 and 410 stop
+PASS  screen decide: 507 is full
+PASS  screen decide: 413, 400, 411 and 418 drop the segment
+PASS  screen decide: 429 waits Retry-After seconds, 10 without it
+PASS  screen decide: a network error, a timeout and 503 back off
+PASS  screen decide: the stop texts are the ticket's
+PASS  screen backoff: 5, 10, 20, 40, 60, 60
+PASS  screen prune: 9 minutes + 1 ms old is dropped, 9 minutes kept, order kept
+PASS  screen shim: 15 fps and 500000 bit/s
+PASS  screen shim: the three types in order vp9, vp8, mp4
+PASS  screen shim: crypto session id and visibilitychange
+PASS  screen shim: the buffer cap is 2 in the JS and in GDScript, 3 waiting in all
+PASS  screen shim: never getUserMedia, getDisplayMedia or audio
+PASS  screen shim: _debugFirst only in the debug source
+PASS  screen shim: the debug token never reaches the page
+PASS  screen shim: pure ASCII
+PASS  screen shim: about 80 to 100 lines
+PASS  screen log: one line per answer
+PASS  screen node: available() is false when the page says unsupported
+PASS  screen node: start on an unsupported page answers false and sends nothing
+PASS  screen node: the unavailable text is announced
+PASS  screen node: start on a supported page records
+PASS  screen node: the shim's start gets seg_ms
+[CallScreen] seq=0 at=1799999990000 status=200 action=ok
+PASS  screen node: two starts give two different 32-hex sessions in the URLs
+PASS  screen node: tick takes the first segment and sends one upload to the code's URL
+PASS  screen node: the query carries player, session, seq, at, dur, sentAt
+PASS  screen node: Content-Type is video/webm (no codecs) and the body is the segment
+PASS  screen node: a second tick while one is in flight sends nothing
+[CallScreen] seq=0 at=1799999940000 status=200 action=ok
+PASS  screen node: after a 200 the next tick sends the second segment
+[CallScreen] seq=0 at=1799999940000 status=429 action=wait
+PASS  screen node: a 429 keeps the segment, nothing at +5 s, sent again at +7 s
+[CallScreen] seq=0 at=1799999940000 status=503 action=backoff
+[CallScreen] seq=0 at=1799999940000 status=200 action=backoff
+[CallScreen] seq=0 at=1799999940000 status=503 action=backoff
+PASS  screen node: errors hold the next send 5, then 10, then 20 seconds
+[CallScreen] seq=0 at=1799999940000 status=503 action=backoff
+[CallScreen] seq=0 at=1799999940000 status=0 action=expired
+PASS  screen node: a segment first tried 2 minutes ago is dropped and the next one goes
+[CallScreen] seq=0 at=1799999940000 status=413 action=drop
+PASS  screen node: 413 drops that segment and the next is sent
+[CallScreen] seq=0 at=1799999940000 status=400 action=drop
+PASS  screen node: 400 drops that segment and the next is sent
+[CallScreen] seq=0 at=1799999940000 status=410 action=stop
+PASS  screen node: a 410 calls the shim's stop, then discard
+PASS  screen node: stop and discard are called once each
+PASS  screen node: after a 410 nothing is recording, held or buffered
+PASS  screen node: a 410 says the call ended
+PASS  screen node: after a 410 later ticks send nothing
+PASS  screen node: after a 410 a re-tick may not start into the closed call
+PASS  screen node: the call ending clears the block, a new call may record
+[CallScreen] seq=0 at=1799999940000 status=507 action=full
+PASS  screen node: a 507 stops, discards and empties the queue
+PASS  screen node: a 507 says the limit was reached
+PASS  screen node: after a 507 nothing more is sent and the call link is still joined
+PASS  screen node: with 5 finished segments and a stalled upload, the shim buffer plus the held one is 3 at most
+[CallScreen] seq=7 at=1799999399999 status=0 action=stale
+[CallScreen] seq=8 at=1799999999000 status=0 action=invalid
+PASS  screen node: a segment over 9 minutes old or failing segment_ok is never sent
+PASS  screen node: the next good segment still goes
+PASS  screen node: end_call stops the shim once and starts draining
+PASS  screen node: the final segment is uploaded
+[CallScreen] seq=0 at=1799999970000 status=200 action=ok
+PASS  screen node: still draining while the page is busy
+PASS  screen node: once drained nothing more is sent
+PASS  screen node: a second end_call does not stop again
+[CallScreen] seq=0 at=1799999970000 status=410 action=stop
+PASS  screen node: a 410 on the final upload ends the drain without a retry
+PASS  screen ui: ticked before the join is confirmed, nothing starts
+PASS  screen ui: on confirmation the recording starts once, with the default segment
+PASS  screen ui: segments go to the confirmed call's code
+[CallScreen] seq=0 at=1799999995000 status=200 action=ok
+PASS  screen ui: a later answer from the call does not start a second session
+PASS  screen ui: unticking stops the recording
+PASS  screen ui: ticking again while confirmed starts at once
+PASS  screen ui: a re-tick during the drain waits
+PASS  screen ui: the re-tick starts once the drain has ended
+PASS  screen ui: leaving the call ends the recording and unticks the box
+PASS  screen ui: the call is over
+[CallScreen] seq=0 at=1799999995000 status=410 action=stop
+PASS  screen ui: a screen 410 stops the recording and unticks the box
+PASS  screen ui: while blocked the box cannot be ticked again
+PASS  screen ui: the call ending lifts the block
+PASS  screen ui: a rejoined call can record again
+PASS  screen ui: an unsupported page refuses the box
+PASS  screen ui: no ring and no REC while not recording
+PASS  screen ui: the ring and REC show while recording
+PASS  screen ui: the ring layer is above the modal (110)
+PASS  screen ui: the ring never takes mouse input
+PASS  screen ui: REC and Stop sit above the pickers (100), below the modal (110)
+ERROR: Condition "!is_inside_tree()" is true.
+   at: grab_focus (scene/gui/control.cpp:2363)
+   GDScript backtrace (most recent call first):
+       [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
+       [1] _test_call_screen_ui (res://tests/suite.gd:8257)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  screen ui: while recording, the box text says typing is recorded too
+ERROR: Condition "!is_inside_tree()" is true.
+   at: grab_focus (scene/gui/control.cpp:2363)
+   GDScript backtrace (most recent call first):
+       [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
+       [1] _test_call_screen_ui (res://tests/suite.gd:8267)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  screen ui: the desktop app hides the record option
+PASS  screen ui: the desktop app can still join a call
+PASS  screen ui: the ring and REC are gone after Stop
+PASS  screen ui: an idle CallScreen makes no page call but supported()
+PASS  screen ui: call_event is still a no-op while not joined
+PASS  screen ui: with no screen the box does nothing and does not error
+PASS  screen layout: the modal grew for the record row
+PASS  screen layout: the record row sits inside the panel and overlaps nothing, idle or joined
+PASS  screen layout: the REC indicator is in the top-right corner, on screen and clear of the call indicator, the Feedback button, Gold and the title
+PASS  screen layout: the call toast is clear of the REC row, the call indicator and the Feedback button in every scene
+PASS  screen layout: the toast does not move when no call is on
+PASS  screen layout: every new text uses only characters up to U+00FF
+PASS  screen layout: the record box carries the ticket's text
+PASS  playtest web: the example query gives the five args
+PASS  playtest web: no playtest key gives no args
+PASS  playtest web: %20 is decoded
+PASS  playtest web: parse reads record= and seg=
+PASS  playtest: seg= is clamped to 5..60
+PASS  playtest: record is off by default
+PASS  screen: a page that stopped recording by itself ends the recording
+PASS  screen: ...and says so
+PASS  desktop rec: the web build keeps the browser recorder, with or without the add-on
+PASS  desktop rec: a desktop build with the add-on uses the desktop recorder
+PASS  desktop rec: a desktop build without the add-on keeps CallScreen, which hides the option
+PASS  desktop rec: ...and it has no page to record
+PASS  desktop rec: the recorder is the screen's child, its own badge off
+PASS  desktop rec: the adapter has no HTTPRequest or Timer of its own
+ERROR: Condition "!is_inside_tree()" is true.
+   at: grab_focus (scene/gui/control.cpp:2363)
+   GDScript backtrace (most recent call first):
+       [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8376)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  desktop rec: the box starts unticked and nothing is asked of the recorder
+PASS  desktop rec: ticked before the join is confirmed, nothing starts
+PASS  desktop rec: on confirmation the recorder gets the code once, then the consent
+PASS  desktop rec: REC shows and the box stays ticked
+PASS  desktop rec: the box is shown, enabled and ticked
+PASS  desktop rec: no ring from the game, the recorder draws its own
+PASS  desktop rec: never draining
+PASS  desktop rec: Stop stops the recorder and takes REC away
+PASS  desktop rec: ticking again records again
+PASS  desktop rec: leaving the call ends the recorder's call and unticks
+PASS  desktop rec: the next call starts unticked
+PASS  desktop rec: ...and records when ticked
+ERROR: Condition "!is_inside_tree()" is true.
+   at: grab_focus (scene/gui/control.cpp:2363)
+   GDScript backtrace (most recent call first):
+       [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8413)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  desktop rec: the recorder's status text is passed on
+PASS  desktop rec: a closed call stops, unticks and blocks
+PASS  desktop rec: ...the box is disabled and says why
+PASS  desktop rec: ...and cannot be ticked again in that call
+PASS  desktop rec: the call ending lifts the block
+PASS  desktop rec: a late ENDED after end_call does not block
+PASS  desktop rec: a confirmed join gives the recorder the code with the box unticked, so an old call's late answer says nothing
+PASS  desktop rec: ...and a new call records
+PASS  desktop rec: a full call stops and unticks without blocking
+PASS  desktop rec: ...says the limit was reached, and the call goes on
+ERROR: Condition "!is_inside_tree()" is true.
+   at: grab_focus (scene/gui/control.cpp:2363)
+   GDScript backtrace (most recent call first):
+       [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8446)
+       [2] _run_tests (res://tests/suite.gd:169)
+       [3] run (res://tests/suite.gd:29)
+       [4] _initialize (res://tests/run.gd:25)
+PASS  desktop rec: an unusable computer shows the box disabled with the desktop wording
+PASS  desktop rec: ...and a tick is refused with the same words
+PASS  desktop rec: the browser keeps its own wording
+PASS  desktop rec: no upload count during a call
+PASS  desktop rec: after the call it says what is left to upload
+PASS  desktop rec: ...and counts down
+PASS  desktop rec: ...in the Aero strip look (#378)
+PASS  desktop rec: the count sits in the top-right corner, above every HUD
+PASS  desktop rec: ...and never takes the mouse
+PASS  desktop rec: nothing left, nothing shown
+PASS  desktop rec: the browser build counts nothing
+SKIP  desktop rec add-on: addons/call_recorder is not installed (bash tools/fetch_call_recorder.sh)
+PASS  isolation: what one test does to RunData is gone before the next
+PASS  isolation: what a test changes inside a list or a dictionary is put back
+PASS  save backup: the save is copied to disk first
+PASS  save backup: and put back afterwards
+SAVE  a test run stopped early; its backup goes back, the file that was there is at C:/Users/agage/AppData/Roaming/Godot/app_userdata/Match 3/save_backup_probe.json.testaside
+PASS  save backup: a leftover backup is restored, what was in the slot is set aside
+SAVE  a test run stopped early; its backup goes back, the file that was there is at C:/Users/agage/AppData/Roaming/Godot/app_userdata/Match 3/save_backup_probe.json.testaside2
+PASS  save backup: an earlier set-aside file is not written over
+PASS  save backup: the copy in memory comes back without the file
+SAVE  a test run stopped early; its backup goes back, the file that was there is at C:/Users/agage/AppData/Roaming/Godot/app_userdata/Match 3/save_backup_probe.json.testaside
+PASS  save backup: a good leftover backup is not overwritten
+PASS  save backup: the leftover comes back
+PASS  save backup: no save is remembered too
+PASS  save backup: no save before, none after
+SAVE  a test run stopped early; its backup goes back, the file that was there is at C:/Users/agage/AppData/Roaming/Godot/app_userdata/Match 3/save_backup_probe.json.testaside
+PASS  save backup: no save before a crash, none after the next run
+PASS  save backup: the runner restores it after a test that stopped half way
+2783 passed, 0 failed
+WARNING: 2 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)
+ERROR: 5 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:810)
+exit 0
