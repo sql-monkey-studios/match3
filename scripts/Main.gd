@@ -206,6 +206,7 @@ func _ready() -> void:
 	board.super_converter_used.connect(_on_consumable_used)
 	board.tile_freeze_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
+	board.virus_appeared.connect(_on_virus_appeared)
 	primary_button.pressed.connect(_on_primary_pressed)
 	_build_item_buttons()
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
@@ -487,6 +488,14 @@ func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
 	hint_label.text = "Seed hatched: %s" % SeedData.hatch_text(result)
 	if str(result.get("kind", "")) in ["consumable", "item", "joker"]:
 		_refresh_ui(board.score)
+
+
+# A match left a Virus (#153). There is no card for it to be read on, so the hint says
+# what it does.
+func _on_virus_appeared() -> void:
+	if round_over:
+		return
+	hint_label.text = "A Virus! When it pops, the candies next to it take its color."
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,

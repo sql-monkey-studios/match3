@@ -21,11 +21,14 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 var _passed: int = 0
 var _failed: int = 0
 var _tiles: Array = []
+var _viruses_shipped: bool = false   # Board.viruses_on as run() found it (#153)
 var _held_saves: Dictionary = {}   # path -> the bytes backed up, null when there was no save
 
 
 func run() -> int:
 	_recover_save(RunData.SAVE_PATH)   # first: a crashed run's backup (#466)
+	_viruses_shipped = Board.viruses_on
+	Board.viruses_on = false   # no other check meets a stray Virus (#153)
 	_run_tests([
 		_test_script_errors,
 		_test_matcher,
@@ -99,6 +102,7 @@ func run() -> int:
 		_test_blast_no_ready_match,
 		_test_glass,
 		_test_virus_tile,
+		_test_virus_appears,
 		_test_shard_seeker,
 		_test_geode,
 		_test_gold_seam,
@@ -10126,6 +10130,91 @@ func _test_virus_save() -> void:
 	_free_board_tiles(a)
 	_free_board_tiles(b)
 	a.free()
+	b.free()
+
+
+# How many Viruses are on the board; they are cured, ready for the next batch.
+func _take_viruses(b: Board) -> Array:
+	var cells: Array = []
+	for x in range(8):
+		for y in range(8):
+			var t: Tile = b.grid[x][y]
+			if t != null and t.is_virus:
+				cells.append(Vector2i(x, y))
+				t.set_virus(false)
+	return cells
+
+
+# A match group can leave a Virus on a random plain candy, with a generator of its own.
+func _test_virus_appears() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	_check(_viruses_shipped, "virus: every match can leave one, with nothing owned")
+	Board.viruses_on = true
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var waves: Array = [0]
+	b.virus_appeared.connect(func() -> void: waves[0] += 1)
+	b._virus_rng.seed = 153
+	var hit: int = 0
+	for _batch in range(100):
+		b._roll_viruses(range(40))
+		hit += _take_viruses(b).size()
+	_check(Board.VIRUS_CHANCE == 0.05 and hit >= 170 and hit <= 230, "virus: about 5% of 4000 match groups leave one", "%d" % hit)
+	waves[0] = 0
+	RunData.round_stats = {}
+	b.virus_chance_override = 1.0
+	b._roll_viruses(range(3))
+	_check(_take_viruses(b).size() == 3 and int(RunData.round_stats.cur.viruses) == 3 and waves[0] == 1,
+		"virus: at chance 1 three groups make three, announced once for the wave")
+	b._roll_viruses([])
+	b.virus_chance_override = 0.0
+	b._roll_viruses(range(50))
+	Board.viruses_on = false
+	b.virus_chance_override = -1.0
+	b._roll_viruses(range(400))
+	_check(_take_viruses(b).is_empty() and waves[0] == 1, "virus: none with no match, at chance 0 or with Viruses off")
+	b.virus_chance_override = 1.0
+	b._roll_viruses(range(1))
+	_check(_take_viruses(b).size() == 1, "virus: a forced chance wins over Viruses off")
+
+	seed(153)
+	var next: int = randi()
+	seed(153)
+	b._roll_viruses(range(5))
+	_check(randi() == next, "virus: appearing draws nothing from the game's random numbers")
+	_take_viruses(b)
+
+	# Only a plain candy: every other cell holds something it passes over.
+	RunData.blackout_color = 5
+	var others: Array = [
+		func(t: Tile) -> void: t.mark_super("4", []),
+		func(t: Tile) -> void: t.set_wildcard(true),
+		func(t: Tile) -> void: t.set_bomb(true, 4),
+		func(t: Tile) -> void: t.set_cotton_candy(true),
+		func(t: Tile) -> void: t.set_stone(true, 1),
+		func(t: Tile) -> void: t.set_glass(true),
+		func(t: Tile) -> void: t.set_type(5),
+	]
+	for x in range(8):
+		for y in range(8):
+			var t: Tile = b.grid[x][y]
+			t.set_type(1)
+			(others[(x + y * 8) % others.size()] as Callable).call(t)
+	var plain := Vector2i(4, 6)
+	(b.grid[plain.x][plain.y] as Tile).free()
+	b.grid[plain.x][plain.y] = Tile.new()
+	var picked: Array = []
+	for _i in range(5):
+		b._roll_viruses(range(1))
+		picked.append_array(_take_viruses(b))
+	_check(picked.size() == 5 and picked.count(plain) == 5, "virus: it lands on a plain candy only", str(picked))
+	(b.grid[plain.x][plain.y] as Tile).set_stone(true, 1)
+	RunData.round_stats = {}
+	b._roll_viruses(range(2))
+	_check(_take_viruses(b).is_empty() and int(RunData.round_stats.get("cur", {}).get("viruses", 0)) == 0,
+		"virus: with no plain candy nothing happens")
+	_free_board_tiles(b)
 	b.free()
 
 

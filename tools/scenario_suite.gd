@@ -100,6 +100,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		# Re-seed at the swap: something draws random numbers every frame, so
 		# refills drifted with how many frames startup took.
 		seed(SEED)
+		board._virus_rng.seed = SEED   # its own generator (#153)
 		await board._try_swap(swap[0], swap[1])
 		var frames: int = 0
 		while board.busy and not board.closed and frames < SETTLE_FRAME_LIMIT:
@@ -207,6 +208,14 @@ func _run_one(sc: Dictionary) -> Array[String]:
 					got_bombs[Vector2i(gx, gy)] = (board.grid[gx][gy] as Tile).bomb_timer
 		if got_bombs != sc.expect_bombs:
 			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
+	if sc.has("expect_viruses_min"):
+		var viruses: int = 0
+		for gx in range(board.GRID_WIDTH):
+			for gy in range(board.GRID_HEIGHT):
+				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_virus:
+					viruses += 1
+		if viruses < int(sc.expect_viruses_min):
+			fails.append("Viruses on the board: %d, want at least %d" % [viruses, int(sc.expect_viruses_min)])
 	if sc.has("expect_frozen"):
 		var got_frozen: Dictionary = {}
 		for gx in range(board.GRID_WIDTH):
@@ -479,6 +488,7 @@ func run() -> int:
 	if names.is_empty():
 		return 2
 	PlaytestBoot.no_save = true
+	Board.viruses_on = false   # no other check meets a stray Virus (#153); a forced chance still wins
 	if _call_hooks:
 		_report("early_jokers", "a real round starts with the Early jokers' supers, saves them, and Joker Polish adds one (#157)", await _run_early_jokers())
 		_report("super_converter", "the Super Converter turns a clicked candy into a working super, and is only sold with a super joker (#152)", await _run_super_converter())
@@ -510,6 +520,7 @@ func run() -> int:
 		_report("bomb_spawn_moves", "newly spawned bombs never leave a board without a valid move (#454)", await _run_bomb_spawn_moves())
 		_report("sfx", "real swaps: a plip each, one pop per pop event, climbing chimes, a clink on glass and a new super, nothing when Off (#426)", await _run_sfx())
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
+		_report("virus_live", "with nothing owned and the real chance, matches soon leave a Virus (#153)", await _run_virus_live())
 		_report("tile_freeze", "gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156)", await _run_tile_freeze())
 		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
 		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
@@ -571,7 +582,8 @@ func _changed_cells(board: Board, data: Dictionary) -> Array:
 			var t = board.grid[x][y]
 			if t == null or (t as Tile).type != int(want.get("t", -1)) or (t as Tile).is_super != bool(want.get("su", false)) \
 				or (t as Tile).is_charged != bool(want.get("ch", false)) \
-				or (t as Tile).is_glass != bool(want.get("gl", false)):
+				or (t as Tile).is_glass != bool(want.get("gl", false)) \
+				or (t as Tile).is_virus != bool(want.get("vi", false)):
 				out.append(Vector2i(x, y))
 	return out
 
@@ -3802,6 +3814,36 @@ func _run_starter_cascades() -> Array[String]:
 			fails.append("%s: %d swaps, %d repaints, %d jelly laid, %d supers, %d holes" % [way, swaps, repaints, jelly, supers, most_holes])
 		print("      MEASURE starter_cascades %s: %d repaints and %d jelly in %d swaps, at most %d cascades and %d holes, slowest swap %d ms at 0.01x animation" % [way, repaints, jelly, swaps, deepest, most_holes, slowest])
 		await _play_on_free(main)
+	RunData.start_new_run()
+	return fails
+
+
+# --- virus (#153) --------------------------------------------------------------
+
+# The game as it ships: nothing owned, no forced chance, real swaps until a match
+# leaves a Virus. At 5% a match group, 100 waves without one would mean it is broken.
+func _run_virus_live() -> Array[String]:
+	var fails: Array[String] = []
+	Board.viruses_on = true
+	var main: Node = await _play_on_main({"round": 1, "challenge": {}})
+	main.target_score = 1 << 40
+	RunData.moves_remaining = 200
+	var board: Board = main.board
+	var waves: Array[int] = [0]
+	board.tiles_scored.connect(func(_counts: Dictionary) -> void: waves[0] += 1)
+	RunData.round_stats["cur"] = RunData.stats_new()
+	board._virus_rng.seed = SEED   # once: the same stream all the way
+	seed(SEED)
+	while int(RunData.round_stats.cur.viruses) == 0 and waves[0] < 100:
+		var move: Dictionary = BoardMatcher.find_best_swap(board.grid)
+		if move.is_empty():
+			break
+		await board._try_swap(move.a, move.b)
+		await _play_on_idle(board)
+	Board.viruses_on = false
+	if int(RunData.round_stats.cur.viruses) == 0 or board.virus_chance_override >= 0.0:
+		fails.append("no Virus after %d scored waves (forced chance %s)" % [waves[0], board.virus_chance_override])
+	await _play_on_free(main)
 	RunData.start_new_run()
 	return fails
 

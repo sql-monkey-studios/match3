@@ -40,6 +40,8 @@ signal wildcard_candy_placement(charges_remaining: int)
 # Emitted once per cotton candy tile as it leaves the grid, however it leaves
 # (_credit_cotton). Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
+# A match left a Virus on the board (#153). Once per wave.
+signal virus_appeared
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
 signal jelly_layer_destroyed(count: int)
@@ -160,6 +162,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
+const VIRUS_CHANCE: float = 0.05                # virus (#153): chance per match group that a candy turns into one. @balance
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a seed
 const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once, before Bigger Garden (_seed_room)
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
@@ -214,6 +217,14 @@ var paint_cells_override: Array = []
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
+# Virus (#153). `viruses_on` false stops new ones: the off switch, and what both test
+# runners set so no other check meets a stray one. The override (>= 0) replaces
+# VIRUS_CHANCE and wins over the switch; read from board_state "virus_chance", never saved.
+static var viruses_on: bool = true
+var virus_chance_override: float = -1.0
+# Its own generator: a Virus is in every game, so a draw from the global one would move
+# every seeded refill.
+var _virus_rng := RandomNumberGenerator.new()
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 # Minefield (#390): blasts are playing out (see tick_bomb_timers).
@@ -394,6 +405,7 @@ var _wave_cleared: int = 0
 
 func _ready() -> void:
 	randomize()
+	_virus_rng.randomize()
 	_init_grid()
 	var jelly_layer := JellyLayer.new()
 	jelly_layer.name = "JellyLayer"
@@ -2096,6 +2108,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				st.mark_super(info.shape, info.effect_ids)
 				st.set_freeze(0)   # the match used up the frozen candy (#156)
 		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482), Jelly Starter (#485)
+		_roll_viruses(groups)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -3098,6 +3111,32 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 	if jelly_laid > 0:
 		RunData.stat_add("starter_jelly", jelly_laid)
 		_refresh_jelly_overlay()
+
+
+# Virus (#153): each match group of the wave has a small chance to turn a random plain
+# candy into one. Part of the game itself: no item, joker or upgrade. A wave without
+# match groups (a slam, Spark Touch) rolls nothing.
+func _roll_viruses(groups: Array) -> void:
+	var chance: float = virus_chance_override
+	if chance < 0.0:
+		if not viruses_on:
+			return
+		chance = VIRUS_CHANCE
+	var added: int = 0
+	for _g in groups:
+		if chance < 1.0 and _virus_rng.randf() >= chance:
+			continue
+		var free: Array = _free_candy_cells()
+		if free.is_empty():
+			continue
+		var cell: Vector2i = free[_virus_rng.randi() % free.size()]
+		(grid[cell.x][cell.y] as Tile).set_virus(true)
+		added += 1
+		if _fx != null:
+			_fx.sparkle(_grid_to_pos(cell.x, cell.y))
+	if added > 0:
+		RunData.stat_add("viruses", added)
+		virus_appeared.emit()
 
 
 # Color Starter (#485): each color owned rolls its own chance to repaint one candy up, down,
@@ -5030,6 +5069,7 @@ func deserialize(data: Dictionary) -> void:
 	seed_hatch_override = str(data.get("seed_hatch", ""))
 	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
+	virus_chance_override = float(data.get("virus_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()
