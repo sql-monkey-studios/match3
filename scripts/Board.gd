@@ -549,7 +549,8 @@ func _weighted_random_type(weights: Array = []) -> int:
 	return NUM_TYPES - 1
 
 
-# A color for a shuffled candy: respects Spawn Tilt, never the Blackout color (#385).
+# A random color that is never the Blackout color (#385): respects Spawn Tilt. For shuffles,
+# Spark wildcards, Geode glass and refills into the Blackout zone.
 func _shuffle_type(weights: Array = []) -> int:
 	if weights.is_empty():
 		weights = _spawn_weights()
@@ -716,6 +717,17 @@ static func _is_unswappable(tile) -> bool:
 
 static func _is_frozen_slot(tile) -> bool:
 	return tile != null and (tile as Tile).is_frozen()
+
+
+# A bomb, cotton candy or stone: items and seeded matches leave these alone.
+static func _is_obstacle(t: Tile) -> bool:
+	return t.is_bomb or t.is_cotton_candy or t.is_stone
+
+
+# A plain candy: no super, wildcard, bomb, cotton candy or stone. Glass, charge, shine,
+# a freeze and the Blackout color don't count here: a caller that minds one says so.
+static func _is_plain(t: Tile) -> bool:
+	return not (_is_obstacle(t) or t.is_super or t.is_wildcard)
 
 
 # Shared tail of a click->click or drag swap: an unswappable tile never moves.
@@ -1133,7 +1145,7 @@ func _spread_one_cotton_candy(active_match_cells: Array) -> void:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_cotton_candy or t.is_bomb or t.is_super or t.is_wildcard or t.is_stone:
+			if not _is_plain(t):
 				continue
 			if matched.has(Vector2i(x, y)):
 				continue
@@ -1833,25 +1845,14 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 					RunData.bump_long_matches()
 		# Per-wave context. Dispatchers write bonuses/refunds/destroys here;
 		# scoring + popping consume it at the end of the wave.
-		var wave: Dictionary = {
+		var wave: Dictionary = _new_wave(cascade_depth, cascade_depth + combo_seed_bonus + mult_surge_bonus)
+		wave.merge({
 			"from_cascade": true,              # not an item pop: Devotion applies (#137)
-			"cascade_depth": cascade_depth,
 			"gravity_direction": gravity_direction,   # the fall direction this wave scores under (#131)
-			"virtual_depth": cascade_depth + combo_seed_bonus + mult_surge_bonus,
-			"bonus_chips": 0,                 # flat chips added to wave base
-			"extra_destroys": {},              # Vector2i -> true (scored like matches)
-			"void_destroys": {},               # Vector2i -> true (popped, NOT scored)
-			"moves_refunded": 0,               # forwarded to move_refunded signal
-			"combo_seed_added": 0,             # accumulates across activations
-			"mult_surge_added": 0,             # accumulates across activations (P3)
-			"freeze_frame_armed": false,       # true once any freeze_frame fired
 			"skip_gravity": gravity_frozen,    # carries forward once armed
-			"gravity_flipped": false,          # set by Gravity Flip super (P3)
-			"transmutes": [],                  # queued [{from_type, to_type}] transmutations
-			"score_mirror_mult": 1.0,          # ×1.25 per Score Mirror activation this wave
 			"lightning_cells": {},             # Vector2i -> true, cells popped by chain lightning (#185)
 			"touch": matchless_wave,           # no match: a Spark Touch (#149), stone crush or slam (#482) wave
-		}
+		}, true)
 		# Apprentice: on the first match of the round, fire the FIRST on_match
 		# joker's effect again, once per Apprentice copy. Scans slots left to
 		# right for the first on_match joker that would fire; the player sets
@@ -1988,15 +1989,11 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				cell_colors[gc] = g.type
 		# Count tile types in score_cells (post-transmute) and emit for
 		# color-collection win condition tracking in Main.
-		var _type_counts: Dictionary = {}
-		for _sc in score_cells:
-			var _st = grid[_sc.x][_sc.y]
-			if _st != null:
-				var _tc: int = _scoring_color_for(_sc, _st, cell_colors)
-				if _tc >= 0:
-					_type_counts[_tc] = _type_counts.get(_tc, 0) + 1
-					if wave.lightning_cells.has(_sc):
-						RunData.stat_add("lightning_credited")  # bolt cell reached tiles_scored (#185)
+		var _type_counts: Dictionary = _count_colors(score_cells, cell_colors)
+		# Bolt cells that reach tiles_scored (#185).
+		var bolt_scored: Array = score_cells.filter(func(c: Vector2i) -> bool: return wave.lightning_cells.has(c))
+		for n in _count_colors(bolt_scored, cell_colors).values():
+			RunData.stat_add("lightning_credited", n)
 		if not _type_counts.is_empty():
 			tiles_scored.emit(_type_counts)
 			# Win conditions pack — May 14 2026: track per-color matches for Rainbow.
@@ -2137,13 +2134,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 		# Drought boss suppresses the in-cascade refill — tiles still fall to
 		# fill gaps, but no new tiles spawn from above until the threshold is hit.
 		if not wave.skip_gravity and not defer_gravity_for_spawn:
-			await _apply_gravity(gravity_direction)
-			while await _pop_blackout_bottom_row():
-				await _apply_gravity(gravity_direction)
-			while await _check_bomb_defuses():
-				await _apply_gravity(gravity_direction)
-			if not wave_boss_active:
-				await _refill(gravity_direction)
+			await _settle_board(gravity_direction, wave_boss_active)
 			last_iter_deferred = false
 		else:
 			last_iter_deferred = defer_gravity_for_spawn
@@ -2196,6 +2187,25 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 	# #136) leaves the roll to _paint_after_swap, which rolls once when Paint is done.
 	if start_depth == 0:
 		roll_pending_gravity_direction()
+
+
+# A fresh wave: what the dispatchers write into and scoring and popping read back.
+static func _new_wave(cascade_depth: int = 0, virtual_depth: int = 0) -> Dictionary:
+	return {
+		"cascade_depth": cascade_depth,
+		"virtual_depth": virtual_depth,    # the depth the cascade multiplier reads
+		"bonus_chips": 0,                  # flat chips added to wave base
+		"extra_destroys": {},              # Vector2i -> true (scored like matches)
+		"void_destroys": {},               # Vector2i -> true (popped, NOT scored)
+		"moves_refunded": 0,               # forwarded to move_refunded signal
+		"combo_seed_added": 0,             # accumulates across activations
+		"mult_surge_added": 0,             # accumulates across activations (P3)
+		"freeze_frame_armed": false,       # true once any freeze_frame fired
+		"skip_gravity": false,
+		"gravity_flipped": false,          # set by Gravity Flip super (P3)
+		"transmutes": [],                  # queued [{from_type, to_type}] transmutations
+		"score_mirror_mult": 1.0,          # x1.25 per Score Mirror activation this wave
+	}
 
 
 # The move is over: glass shatters (#122) and stone slams (#482) start fresh.
@@ -2686,7 +2696,7 @@ func _round_start_charge_cells(n: int) -> Array:
 			if t == null:
 				continue
 			var tile: Tile = t as Tile
-			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_charged or _is_blackout_tile(tile):
+			if not _is_plain(tile) or tile.is_charged or _is_blackout_tile(tile):
 				continue
 			free.append(Vector2i(x, y))
 	free.shuffle()
@@ -3008,10 +3018,7 @@ func _place_spark_wildcards(cells: Array) -> void:
 		if grid[c.x][c.y] != null:
 			continue
 		var t: Tile = _ensure_tile_at(c)
-		var ty: int = _weighted_random_type()
-		while RunData.blackout_color >= 0 and ty == RunData.blackout_color:
-			ty = _weighted_random_type()
-		t.set_type(ty)
+		t.set_type(_shuffle_type())
 		t.set_wildcard(true)
 		RunData.stat_add("sparks")  # round stats (#99)
 		if not is_inside_tree():
@@ -3036,7 +3043,7 @@ func _is_bolt_target(cell: Vector2i, blocked: Dictionary) -> bool:
 	var t: Tile = tile as Tile
 	if _is_blackout_shielded(cell):   # immune to bolts until it reaches the zone (#311)
 		return false
-	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass)
+	return _is_plain(t) and not t.is_glass
 
 
 # Charged candies popping in this wave's cascade (matched, in extra_destroys or in
@@ -3271,7 +3278,7 @@ func spawn_glass(cell: Vector2i) -> bool:
 	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
 		return false
 	var t: Tile = grid[cell.x][cell.y] as Tile
-	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t):
+	if not _is_bare_candy(t):
 		return false
 	t.set_glass(true)
 	_idle_seconds = 0.0
@@ -3317,13 +3324,7 @@ func _collect_column_destroys(col: int, wave: Dictionary) -> void:
 # Per spec these are NOT scored — they go into void_destroys so the scoring
 # pass skips them.
 func _collect_void_destroys(wave: Dictionary, n_colors: int = 1) -> void:
-	var counts: Dictionary = {}
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null or tile.is_stone:
-				continue
-			counts[tile.type] = counts.get(tile.type, 0) + 1
+	var counts: Dictionary = _board_color_counts()
 	if counts.is_empty():
 		return
 	# Least-common first; ties broken by color index so the pick is stable.
@@ -3340,15 +3341,7 @@ func _collect_void_destroys(wave: Dictionary, n_colors: int = 1) -> void:
 # Magnet: find the most common color on board and recolor one random tile
 # (not already that color) to it. Idempotent when board is single-color.
 func _apply_magnet() -> void:
-	var counts: Dictionary = {}
-	var all_tiles: Array = []
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile == null or tile.is_stone:
-				continue
-			all_tiles.append(tile)
-			counts[tile.type] = counts.get(tile.type, 0) + 1
+	var counts: Dictionary = _board_color_counts()
 	if counts.is_empty():
 		return
 	var most_common: int = -1
@@ -3359,9 +3352,11 @@ func _apply_magnet() -> void:
 			best_count = c
 			most_common = t
 	var candidates: Array = []
-	for t in all_tiles:
-		if t.type != most_common:
-			candidates.append(t)
+	for x in range(GRID_WIDTH):
+		for y in range(GRID_HEIGHT):
+			var tile = grid[x][y]
+			if tile != null and not tile.is_stone and tile.type != most_common:
+				candidates.append(tile)
 	if candidates.is_empty():
 		return
 	candidates.shuffle()
@@ -3378,13 +3373,7 @@ func _apply_magnet() -> void:
 # of that color into another random present color. Returns an empty dict if
 # the board has fewer than 2 distinct colors (no-op).
 func _roll_transmute_pair() -> Dictionary:
-	var present: Dictionary = {}
-	for x in range(GRID_WIDTH):
-		for y in range(GRID_HEIGHT):
-			var tile = grid[x][y]
-			if tile != null and not tile.is_stone:
-				present[tile.type] = true
-	var types: Array = present.keys()
+	var types: Array = _board_color_counts().keys()
 	if types.size() < 2:
 		return {}
 	types.shuffle()
@@ -3450,13 +3439,19 @@ func _random_present_color_except(except: int) -> int:
 
 # Count the tiles on the board currently of the given type. Used by Jackpot.
 func _count_tiles_of_type(t: int) -> int:
-	var n: int = 0
+	return _board_color_counts().get(t, 0)
+
+
+# How many tiles on the board have each color (a stone has none). The keys are in the
+# order the colors turn up, column by column: random picks over them depend on it.
+func _board_color_counts() -> Dictionary:
+	var counts: Dictionary = {}
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var tile = grid[x][y]
-			if tile != null and not tile.is_stone and tile.type == t:
-				n += 1
-	return n
+			if tile != null and not tile.is_stone:
+				counts[tile.type] = counts.get(tile.type, 0) + 1
+	return counts
 
 
 # Sniper joker: find the on-board super candy nearest to `from` (Euclidean
@@ -3614,7 +3609,7 @@ func _fall_ahead(cell: Vector2i, direction: String, breaking: Array = []) -> int
 	for line in _gravity_lines(direction):
 		if not line.has(cell):
 			continue
-		var slots: Array = line.filter(func(c: Vector2i) -> bool: return not _is_frozen_slot(grid[c.x][c.y]))
+		var slots: Array = _gravity_slots(line)
 		var at: int = slots.find(cell)
 		if at < 0:
 			return 0   # frozen itself
@@ -3897,9 +3892,7 @@ func _geode_drop(cell: Vector2i) -> void:
 		return
 	# Blackout candy takes no effects (#310), so the candy under the shell is never
 	# the Blackout color. It is not a refill: no shiny, charge or stone roll.
-	var type: int = _weighted_random_type()
-	while type == RunData.blackout_color:
-		type = _weighted_random_type()
+	var type: int = _shuffle_type()
 	var tile: Node2D = TileScene.instantiate()
 	add_child(tile)
 	tile.set_type(type)
@@ -3919,7 +3912,7 @@ func spawn_stone(cell: Vector2i, hp: int = 1) -> bool:
 	if not _in_bounds(cell) or grid[cell.x][cell.y] == null:
 		return false
 	var t: Tile = grid[cell.x][cell.y] as Tile
-	if t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone:
+	if not _is_plain(t):
 		return false
 	t.set_stone(true, hp)
 	_clear_idle_hint()
@@ -4044,7 +4037,7 @@ func _jelly_farmer_lay(wave: Dictionary) -> void:
 
 
 # Consumable cascades (Cherry Pick, Super Cherry Pick, Chromatic Bomb, Detonator,
-# Sugar Crusher) call _pop_matches directly and don't route through the main
+# Sugar Crusher) pop through BoardConsumables._destroy and don't route through the main
 # cascade resolver, so they used to skip the jelly-damage + overlay-refresh
 # step. This helper centralises both — call right after _pop_matches at any
 # consumable destroy site so cleared cells peel a jelly layer like normal matches do.
@@ -4118,9 +4111,14 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
+# A plain candy with no glass shell that is not Blackout candy.
+func _is_bare_candy(t: Tile) -> bool:
+	return _is_plain(t) and not (t.is_glass or _is_blackout_tile(t))
+
+
 # A plain candy, free to be turned into a super (a hatch, an Early joker).
 func _can_become_super(t: Tile) -> bool:
-	return not (t.is_super or t.is_wildcard or t.is_bomb or t.is_cotton_candy or t.is_stone or t.is_glass or _is_blackout_tile(t))
+	return _is_bare_candy(t)
 
 
 # Early jokers (#157): the super candy each one puts on the board at round start.
@@ -4252,19 +4250,40 @@ func _scoring_color_for(cell: Vector2i, tile, cell_colors: Dictionary) -> int:
 	return (tile as Tile).type
 
 
+# How many of the tiles at `cells` score as each color, for tiles_scored. A wildcard counts
+# under its color in `cell_colors`, and not at all when it has none there.
+func _count_colors(cells: Array, cell_colors: Dictionary = {}) -> Dictionary:
+	var counts: Dictionary = {}
+	for c in cells:
+		var tile = grid[c.x][c.y]
+		if tile == null:
+			continue
+		var color: int = _scoring_color_for(c, tile, cell_colors)
+		if color >= 0:
+			counts[color] = counts.get(color, 0) + 1
+	return counts
+
+
 func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary = {}) -> int:
 	var trace := ScoreTrace.new()   # every number below goes through it (#167)
 	var base_total: float = 0.0
 	# Devotion (#137): cascade waves only; item pops and the Blackout sweep are not matches.
 	var devotion_colors: Array = RunData.joker_copy_colors("devotion") if wave.get("from_cascade", false) else []
+	# Looked up once for the wave, not for every candy.
+	var base_points: int = BoardScorer.tile_base_points()
+	var worn_copies: int = RunData.count_joker_copies("worn_path")
+	var sweet_spot: bool = RunData.count_permanent("sweet_spot") > 0
+	var shape_mults: Dictionary = {}   # scoring color -> its boost, filled as colors turn up
 	for c in score_cells:
 		var tile = grid[c.x][c.y]
 		if tile == null:
 			continue
 		var scoring_color: int = _scoring_color_for(c, tile, cell_colors)
-		base_total += trace.candy(BoardScorer.tile_base_points(), _score_worn_cell(c), {
-			"Candy boosts": BoardScorer.shape_multiplier(scoring_color),
-			"Sweet Spot": BoardScorer.sweet_spot_mult(c),   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
+		if not shape_mults.has(scoring_color):
+			shape_mults[scoring_color] = BoardScorer.shape_multiplier(scoring_color)
+		base_total += trace.candy(base_points, _score_worn_cell(c, worn_copies), {
+			"Candy boosts": shape_mults[scoring_color],
+			"Sweet Spot": BoardScorer.sweet_spot_mult(c) if sweet_spot else 1.0,   # inner 4×4 (cols 2-5, rows 2-5): +25% per copy
 			"Glass": BoardScorer.glass_mult(tile),
 			"Devotion": BoardScorer.devotion_mult(scoring_color, devotion_colors, RunData.blackout_color),
 		})
@@ -4344,9 +4363,9 @@ func _score_wave(score_cells: Array, wave: Dictionary, cell_colors: Dictionary =
 
 
 # Worn Path (#355): the points `cell` adds to the base of the candy scoring on it now;
-# then the cell gains a level for the next one. Call it once per scored candy.
-func _score_worn_cell(cell: Vector2i) -> int:
-	var copies: int = RunData.count_joker_copies("worn_path")
+# then the cell gains a level for the next one. Call it once per scored candy, with the
+# Worn Path copies owned.
+func _score_worn_cell(cell: Vector2i, copies: int) -> int:
 	if copies == 0:
 		return 0
 	var level: int = cell_levels.get(cell, 0)
@@ -4423,7 +4442,7 @@ func _apply_gravity(direction: String = "down", slam: bool = true) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
 	for line in _gravity_lines(direction):
-		var slots: Array = line.filter(func(c: Vector2i) -> bool: return not _is_frozen_slot(grid[c.x][c.y]))
+		var slots: Array = _gravity_slots(line)
 		var write: int = 0
 		for from in slots:
 			var tile = grid[from.x][from.y]
@@ -4442,6 +4461,11 @@ func _apply_gravity(direction: String = "down", slam: bool = true) -> void:
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# The cells of a gravity line that candies move between: a frozen one stays put (#156).
+func _gravity_slots(line: Array) -> Array:
+	return line.filter(func(c: Vector2i) -> bool: return not _is_frozen_slot(grid[c.x][c.y]))
 
 
 # The columns or rows gravity works on, each listed from the side tiles fall to.
@@ -4510,7 +4534,7 @@ func _paint_eligible_cells(color: int) -> Array:
 			var tile: Tile = grid[x][y] as Tile
 			if tile == null or tile.type == color:
 				continue
-			if tile.is_super or tile.is_wildcard or tile.is_bomb or tile.is_cotton_candy or tile.is_stone or tile.is_glass or _is_blackout_tile(tile):
+			if not _is_bare_candy(tile):
 				continue
 			cells.append(Vector2i(x, y))
 	return cells
@@ -4601,10 +4625,8 @@ func _refill(direction: String = "down") -> void:
 		for y in range(GRID_HEIGHT):
 			if grid[x][y] != null:
 				continue
-			var t: int = _weighted_random_type()
-			if y >= blackout_defuse_top_row() and RunData.blackout_color >= 0:
-				while t == RunData.blackout_color:
-					t = _weighted_random_type()
+			# The Blackout color never refills into its clearance zone.
+			var t: int = _shuffle_type() if y >= blackout_defuse_top_row() else _weighted_random_type()
 			var tile: Node2D = TileScene.instantiate()
 			add_child(tile)
 			tile.set_type(t)
@@ -4927,21 +4949,10 @@ func _pop_blackout_bottom_row(silent: bool = false) -> bool:
 	# skips score + tiles_scored so the round-start cleanup of stale blackout tiles
 	# from the prior round's grid doesn't credit progress on collect-color etc.
 	if not silent:
-		var type_counts: Dictionary = {}
-		for c in pop_cells:
-			var t = grid[c.x][c.y]
-			if t != null:
-				type_counts[(t as Tile).type] = type_counts.get((t as Tile).type, 0) + 1
+		var type_counts: Dictionary = _count_colors(pop_cells)
 		if not type_counts.is_empty():
 			tiles_scored.emit(type_counts)
-		var mini_wave: Dictionary = {
-			"cascade_depth": 0, "virtual_depth": 0, "bonus_chips": 0,
-			"extra_destroys": {}, "void_destroys": {}, "moves_refunded": 0,
-			"combo_seed_added": 0, "mult_surge_added": 0,
-			"freeze_frame_armed": false, "skip_gravity": false,
-			"gravity_flipped": false, "transmutes": [], "score_mirror_mult": 1.0,
-		}
-		var gained: int = _score_wave(pop_cells, mini_wave)
+		var gained: int = _score_wave(pop_cells, _new_wave())
 		score += gained
 		_show_score(pop_cells, gained)
 		score_changed.emit(score)
@@ -4990,7 +5001,7 @@ func spawn_bomb() -> void:
 			var tile = grid[x][y]
 			if tile != null:
 				var t: Tile = tile as Tile
-				if not t.is_cotton_candy and not t.is_bomb and not t.is_super and not t.is_wildcard and not t.is_stone:
+				if _is_plain(t):
 					candidates.append(Vector2i(x, y))
 	if candidates.is_empty():
 		return
@@ -5314,7 +5325,7 @@ func _seed_window(x: int, y: int, vertical: bool) -> Array:
 		var tile = grid[c.x][c.y]
 		if tile != null:
 			var tt: Tile = tile as Tile
-			if tt.is_stone or tt.is_cotton_candy or tt.is_bomb or tt.is_frozen():
+			if _is_obstacle(tt) or tt.is_frozen():
 				return []
 	return cells
 
