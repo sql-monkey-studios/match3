@@ -10064,6 +10064,10 @@ func _test_virus_tile() -> void:
 	glass.set_virus(true)
 	glass.set_glass(true)
 	_check(glass.is_virus and not glass.is_glass, "virus: a Virus takes no glass shell")
+	glass.set_freeze(3)
+	glass.set_charged(true)
+	glass.set_shiny(true)
+	_check(glass.is_virus and glass.is_frozen() and glass.is_charged and glass.is_shiny, "virus: a Virus can be frozen, charged and shiny")
 
 	# Everything that picks a bare candy passes over it: Paint and Color Starter,
 	# new glass, supers.
