@@ -63,11 +63,30 @@ var is_glass: bool = false
 
 
 func set_glass(on: bool) -> void:
-	if on and (is_super or is_wildcard or is_stone or is_bomb or is_cotton_candy):
+	if on and (is_super or is_wildcard or is_stone or is_bomb or is_cotton_candy or is_virus):
 		return
 	if is_glass == on:
 		return
 	is_glass = on
+	queue_redraw()
+
+
+# --- Virus state -------------------------------------------------------------
+# A Virus (#153) is a plain candy with spikes: it swaps, matches and falls like
+# the candy, and when it pops Board gives its color to the candies next to it.
+# The color is fixed: set_type to another one ends it. Never on a super, wildcard,
+# stone, bomb, cotton candy or glass candy. Becoming a super, wildcard, stone, bomb
+# or cotton candy ends it; a Virus takes no glass shell.
+# Visual: spikes behind the candy and two dots on it. It stays still.
+var is_virus: bool = false
+
+
+func set_virus(on: bool) -> void:
+	if on and (is_super or is_wildcard or is_stone or is_bomb or is_cotton_candy or is_glass):
+		return
+	if is_virus == on:
+		return
+	is_virus = on
 	queue_redraw()
 
 
@@ -127,6 +146,7 @@ func set_cotton_candy(on: bool) -> void:
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
 		is_glass = false
+		is_virus = false
 		freeze_left = 0
 	_refresh_process()
 	queue_redraw()
@@ -147,6 +167,7 @@ func set_bomb(on: bool, timer: int = 5) -> void:
 	if on:
 		is_charged = false   # a tile that becomes an obstacle drops its charge
 		is_glass = false
+		is_virus = false
 		freeze_left = 0
 	_refresh_process()
 	queue_redraw()
@@ -173,6 +194,7 @@ func set_stone(on: bool, hp: int = 1) -> void:
 		# A tile that becomes an obstacle drops every candy-only state.
 		is_charged = false
 		is_glass = false
+		is_virus = false
 		freeze_left = 0
 		is_shiny = false
 		is_super = false
@@ -218,6 +240,7 @@ func set_wildcard(on: bool) -> void:
 	is_wildcard = on
 	if on:
 		is_glass = false
+		is_virus = false
 	_refresh_process()
 	queue_redraw()
 
@@ -246,6 +269,8 @@ func tick_bomb() -> void:
 
 
 func set_type(t: int) -> void:
+	if t != type:
+		is_virus = false   # a Virus has one color: any recolor ends it (#153)
 	type = t
 	queue_redraw()
 
@@ -262,6 +287,7 @@ func mark_super(shape: String, effect_ids: Array) -> void:
 	is_super = true
 	is_wildcard = true
 	is_glass = false
+	is_virus = false
 	shape_type = shape
 	effects = effect_ids.duplicate()
 	set_process(true)              # wake pulse animation
@@ -324,6 +350,8 @@ func _draw() -> void:
 	elif is_wildcard:
 		_draw_wildcard()
 	else:
+		if is_virus:
+			_draw_virus_spikes()
 		CandyArt.draw_candy(self, type, COLORS[type])
 		if _convert_t < 1.0:
 			_draw_convert_effect()
@@ -338,6 +366,8 @@ func _draw() -> void:
 			_draw_blackout_overlay(get_canvas_item())
 	if is_frozen():
 		_draw_ice()
+	if is_virus:
+		_draw_virus_dots()   # over the ice, or a frozen Virus is hard to tell
 	if is_charged:
 		_draw_charged_spark()
 	if is_selected:
@@ -486,6 +516,26 @@ func _draw_super_glow() -> void:
 		_shapes[key] = star
 	for i in range(3):
 		_shapes[key].draw(_part("sparkle%d" % i, 1 + i))
+
+
+# Virus (#153): eight spikes with round tips, drawn before the candy so only their
+# ends show around it. They sit between the diagonals, clear of the corner marks.
+# A dark edge under a light core reads by day and by night. Lines and circles only.
+func _draw_virus_spikes() -> void:
+	var edge: Color = CandyArt.rim_color(COLORS[type])
+	var core: Color = CandyArt.top_color(COLORS[type])
+	for i in range(8):
+		var way: Vector2 = Vector2.from_angle(TAU * (i + 0.5) / 8.0)
+		var tip: Vector2 = way * HALF * 1.24
+		draw_line(way * HALF * 0.5, tip, edge, 7.0, true)
+		draw_circle(tip, 5.0, edge, true, -1.0, true)
+		draw_line(way * HALF * 0.5, tip, core, 3.0, true)
+		draw_circle(tip, 3.0, core, true, -1.0, true)
+
+
+func _draw_virus_dots() -> void:
+	for x in [-7.0, 7.0]:
+		draw_circle(Vector2(x, 2.0), 4.0, Color(0.04, 0.02, 0.10, 0.9), true, -1.0, true)
 
 
 # Glass shell (#122): a clear, slightly oversized pane with a bright rim and two

@@ -38,6 +38,7 @@ class_name Scenarios
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
 #   frozen       optional {Vector2i: swaps left}: cells frozen by Tile Freeze (#156)
+#   viruses      optional [Vector2i]: cells holding a Virus ("vi": true, #153)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   end_round    optional bool: press End round after the swap (an open challenge
 #                holds the round past its target, #387)
@@ -66,6 +67,7 @@ class_name Scenarios
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
 #   blackout_color optional 0-5: the round's Blackout color, set after Main is up
+#   expect_viruses_min  optional int: the settled board holds at least this many Viruses (#153)
 #   expect_cells optional {Vector2i: color}: the settled board's candy color at those cells
 #   expect_win_progress  optional {WIN_* type: min}: win_state progress of that condition at least that
 #   wax          optional joker id put on Joker Wax after Main is up
@@ -177,6 +179,32 @@ static func all() -> Array:
 			"expect_frozen": {Vector2i(4, 3): 2},
 			"expect_cells": {Vector2i(4, 3): 4},
 			"expect_no_holes": true,
+		},
+		{
+			"name": "virus_appears",
+			"about": "Virus (chance forced to 100%): the match leaves a spiky candy on the board (#153).",
+			"try": "Swap the highlighted candies: after the 3-match a candy grows spikes. Pop it and the candies next to it take its color.",
+			"jokers": [],
+			"cells": paint_board,   # its spare move: a deadlock shuffle would cure the Virus
+			"swap": swap_row4,
+			"board_state": {"virus_chance": 1.0},
+			"expect": {"viruses_min": 1, "big_pop_min": 3},
+			"expect_viruses_min": 1,
+		},
+		{
+			# Row 7 is colors 2, 3, 4, 5, ... : the swap brings a 0 down to (2,7), next to the
+			# 0 at (3,7) and the Virus at (4,7). It turns (5,7) and, above it, (4,6), which falls.
+			"name": "virus_spread",
+			"about": "Virus: popping it gives its color to the candies next to it (#153).",
+			"try": "Swap the highlighted candies: the spiky candy pops with the 3-match, and the candies above and to its right take its color.",
+			"jokers": [],
+			# The 1s top left are a spare move, so no deadlock shuffle follows the swap.
+			"cells": {Vector2i(2, 6): 0, Vector2i(3, 7): 0, Vector2i(4, 7): 0,
+					Vector2i(0, 0): 1, Vector2i(1, 0): 1, Vector2i(2, 1): 1},
+			"viruses": [Vector2i(4, 7)],
+			"swap": [Vector2i(2, 6), Vector2i(2, 7)],
+			"expect": {"virus_recolors_min": 2, "big_pop_min": 3},
+			"expect_cells": {Vector2i(4, 7): 0, Vector2i(5, 7): 0},
 		},
 		{
 			"name": "row_clearer_baseline",
@@ -1703,6 +1731,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var cells: Dictionary = sc.get("cells", {})
 	var charged: Array = sc.get("charged", [])
 	var glass: Array = sc.get("glass", [])
+	var viruses: Array = sc.get("viruses", [])
 	var stones: Dictionary = sc.get("stones", {})
 	var bombs: Dictionary = sc.get("bombs", {})
 	var frozen: Dictionary = sc.get("frozen", {})
@@ -1719,6 +1748,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 				(col.back() as Dictionary)["ch"] = true
 			if glass.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["gl"] = true
+			if viruses.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["vi"] = true
 			if stones.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["sn"] = int(stones[Vector2i(x, y)])
 				(col.back() as Dictionary)["sm"] = int(stones[Vector2i(x, y)])

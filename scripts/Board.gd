@@ -5,6 +5,8 @@ class_name Board
 signal score_changed(new_score: int)
 # Emitted once per valid swap (after cascade fully resolves). Reverted swaps do NOT emit this.
 signal move_made
+# A swap was accepted and is about to resolve; reverted swaps emit it too.
+signal swap_started
 # Emitted when the board is shuffled due to no valid moves existing.
 signal board_shuffled
 # Emitted whenever a joker effect changes the player's remaining moves.
@@ -40,6 +42,8 @@ signal wildcard_candy_placement(charges_remaining: int)
 # Emitted once per cotton candy tile as it leaves the grid, however it leaves
 # (_credit_cotton). Main listens to track "cotton_candy" win condition progress.
 signal cotton_candy_destroyed(count: int)
+# A match left a Virus on the board (#153). Once per wave.
+signal virus_appeared
 # Emitted once per cascade wave with the count of jelly layers cleared (one per
 # jelly cell that had a tile scored on it). Main tracks "jelly" win condition.
 signal jelly_layer_destroyed(count: int)
@@ -160,6 +164,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 # Passive jokers.
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
+const VIRUS_CHANCE: float = 0.05                # virus (#153): chance per match group that a candy turns into one. @balance
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a seed
 const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once, before Bigger Garden (_seed_room)
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
@@ -214,6 +219,14 @@ var paint_cells_override: Array = []
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
+# Virus (#153). `viruses_on` false stops new ones: the off switch, and what both test
+# runners set so no other check meets a stray one. The override (>= 0) replaces
+# VIRUS_CHANCE and wins over the switch; read from board_state "virus_chance", never saved.
+static var viruses_on: bool = true
+var virus_chance_override: float = -1.0
+# Its own generator: a Virus is in every game, so a draw from the global one would move
+# every seeded refill.
+var _virus_rng := RandomNumberGenerator.new()
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 # Minefield (#390): blasts are playing out (see tick_bomb_timers).
@@ -394,6 +407,7 @@ var _wave_cleared: int = 0
 
 func _ready() -> void:
 	randomize()
+	_virus_rng.randomize()
 	_init_grid()
 	var jelly_layer := JellyLayer.new()
 	jelly_layer.name = "JellyLayer"
@@ -831,6 +845,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		_last_swap_reverted = true
 		return
 	busy = true
+	swap_started.emit()
 	_last_swap_reverted = false
 	_freeze_tick_due = true
 	_fresh_bombs.clear()
@@ -2096,6 +2111,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				st.mark_super(info.shape, info.effect_ids)
 				st.set_freeze(0)   # the match used up the frozen candy (#156)
 		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482), Jelly Starter (#485)
+		_roll_viruses(groups)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -3098,6 +3114,32 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 	if jelly_laid > 0:
 		RunData.stat_add("starter_jelly", jelly_laid)
 		_refresh_jelly_overlay()
+
+
+# Virus (#153): each match group of the wave has a small chance to turn a random plain
+# candy into one. Part of the game itself: no item, joker or upgrade. A wave without
+# match groups (a slam, Spark Touch) rolls nothing.
+func _roll_viruses(groups: Array) -> void:
+	var chance: float = virus_chance_override
+	if chance < 0.0:
+		if not viruses_on:
+			return
+		chance = VIRUS_CHANCE
+	var added: int = 0
+	for _g in groups:
+		if chance < 1.0 and _virus_rng.randf() >= chance:
+			continue
+		var free: Array = _free_candy_cells()
+		if free.is_empty():
+			continue
+		var cell: Vector2i = free[_virus_rng.randi() % free.size()]
+		(grid[cell.x][cell.y] as Tile).set_virus(true)
+		added += 1
+		if _fx != null:
+			_fx.sparkle(_grid_to_pos(cell.x, cell.y))
+	if added > 0:
+		RunData.stat_add("viruses", added)
+		virus_appeared.emit()
 
 
 # Color Starter (#485): each color owned rolls its own chance to repaint one candy up, down,
@@ -4203,9 +4245,9 @@ func _show_hatch(cell: Vector2i, res: Dictionary) -> void:
 		_fx.sparkle(_grid_to_pos(res.cell.x, res.cell.y))
 
 
-# A plain candy with no glass shell that is not Blackout candy.
+# A plain candy with no glass shell that is not Blackout candy and not a Virus (#153).
 func _is_bare_candy(t: Tile) -> bool:
-	return _is_plain(t) and not (t.is_glass or _is_blackout_tile(t))
+	return _is_plain(t) and not (t.is_glass or t.is_virus or _is_blackout_tile(t))
 
 
 # A bare candy (_is_bare_candy), free to be turned into a super (a hatch, an Early joker).
@@ -4570,7 +4612,14 @@ func _show_score(cells: Array, gained: int, hot: bool = false) -> void:
 func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 	var tween: Tween = create_tween().set_parallel(true)
 	var any: bool = false
+	var viruses: Array = []   # [cell, color] of each Virus popping here (#153)
 	for c in cells:
+		# Before the keep_plan skip: a Virus used up by making a super spreads too. The flag
+		# comes off here, so a later pop of the same wave cannot spread it again.
+		var held: Tile = grid[c.x][c.y] as Tile
+		if held != null and held.is_virus:
+			viruses.append([c, held.type])
+			held.set_virus(false)
 		if keep_plan.has(c):
 			continue
 		var tile: Node2D = grid[c.x][c.y]
@@ -4583,11 +4632,32 @@ func _pop_matches(cells: Array, keep_plan: Dictionary) -> void:
 		_tween_pop(tween, tile)
 		tween.tween_callback(tile.queue_free).set_delay(_anim(POP_TIME))
 		any = true
+	_spread_viruses(viruses, keep_plan)   # before the await: not every caller waits
 	if any:
 		Sfx.pop()   # one per pop event, never one per tile (#426)
 		await tween.finished
 	else:
 		tween.kill()
+
+
+# Virus (#153): each popped one gives its color to the candies up, down, left and right of
+# it, among what Paint may repaint (_paint_eligible_cells), so never another Virus. Not what
+# the match leaves behind (keep_plan), and one candy is recolored once a pop.
+func _spread_viruses(found: Array, keep_plan: Dictionary) -> void:
+	var recolored: Dictionary = {}
+	for virus in found:
+		var at: Vector2i = virus[0]
+		var color: int = virus[1]
+		for c in _paint_eligible_cells(color):
+			if absi(c.x - at.x) + absi(c.y - at.y) != 1 or keep_plan.has(c) or recolored.has(c):
+				continue
+			var t: Tile = grid[c.x][c.y]
+			var old_type: int = t.type
+			t.set_type(color)
+			t.play_convert(old_type, _anim(CONVERT_TIME))   # recolor flash, like Paint's
+			recolored[c] = true
+	if not recolored.is_empty():
+		RunData.stat_add("virus_recolors", recolored.size())
 
 
 # Gravity slides tiles in the given direction and returns when the tween is
@@ -4868,6 +4938,8 @@ func serialize() -> Dictionary:
 					cell["ch"] = true
 				if t.is_glass:
 					cell["gl"] = true
+				if t.is_virus:
+					cell["vi"] = true   # Virus (#153); its color is "t"
 				if t.is_frozen():
 					cell["fz"] = t.freeze_left   # Tile Freeze swaps left (#156)
 				if t.is_stone:
@@ -4981,9 +5053,11 @@ func deserialize(data: Dictionary) -> void:
 			if cell.has("sn"):
 				var sn_hp: int = int(cell.get("sn", 1))
 				(tile as Tile).set_stone_state(sn_hp, int(cell.get("sm", sn_hp)))
-			# Last, so set_glass can refuse a save that puts a shell on a non-candy.
+			# Last, so set_glass and set_virus can refuse a save that puts one on a non-candy.
 			if cell.get("gl", false):
 				(tile as Tile).set_glass(true)
+			if cell.get("vi", false):
+				(tile as Tile).set_virus(true)
 			var fz = cell.get("fz", 0)
 			if typeof(fz) == TYPE_INT or typeof(fz) == TYPE_FLOAT:
 				(tile as Tile).set_freeze(int(fz))   # clamped, and refused on an obstacle
@@ -5026,6 +5100,7 @@ func deserialize(data: Dictionary) -> void:
 	seed_hatch_override = str(data.get("seed_hatch", ""))
 	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
+	virus_chance_override = float(data.get("virus_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()
@@ -5225,14 +5300,14 @@ func _settle_unscored() -> void:
 
 # Neither a blast nor a defuse scores, so a match the falling candies land as would sit there
 # unpopped and let the next swap through for free (#408): recolor it away. Glass,
-# charged and shiny candies keep their color unless a match has nothing else to change;
-# they keep what makes them special either way.
+# charged and shiny candies and Viruses keep their color unless a match has nothing else
+# to change; they keep what makes them special either way, but a recolored Virus is over.
 func _break_blast_matches() -> void:
 	var special: Array = []
 	for x in range(GRID_WIDTH):
 		for y in range(GRID_HEIGHT):
 			var t: Tile = grid[x][y] as Tile
-			if t != null and (t.is_glass or t.is_charged or t.is_shiny):
+			if t != null and (t.is_glass or t.is_charged or t.is_shiny or t.is_virus):
 				special.append(Vector2i(x, y))
 	if _break_ready_matches(special) or _break_ready_matches():
 		return

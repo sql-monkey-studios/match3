@@ -21,11 +21,14 @@ const UNSAVED_ALLOWLIST: Dictionary = {
 var _passed: int = 0
 var _failed: int = 0
 var _tiles: Array = []
+var _viruses_shipped: bool = false   # Board.viruses_on as run() found it (#153)
 var _held_saves: Dictionary = {}   # path -> the bytes backed up, null when there was no save
 
 
 func run() -> int:
 	_recover_save(RunData.SAVE_PATH)   # first: a crashed run's backup (#466)
+	_viruses_shipped = Board.viruses_on
+	Board.viruses_on = false   # no other check meets a stray Virus (#153)
 	_run_tests([
 		_test_script_errors,
 		_test_matcher,
@@ -98,6 +101,9 @@ func run() -> int:
 		_test_minefield_timers,
 		_test_blast_no_ready_match,
 		_test_glass,
+		_test_virus_tile,
+		_test_virus_appears,
+		_test_virus_spreads,
 		_test_shard_seeker,
 		_test_geode,
 		_test_gold_seam,
@@ -2829,7 +2835,7 @@ func _test_coin() -> void:
 func _test_glossary() -> void:
 	var terms: Array = [
 		"Base points", "Multiplier (mult)", "Wave", "Cascade", "Cascade depth", "Shape multiplier", "Sweet Spot",
-		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Frozen candy", "Shiny", "Seed",
+		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Virus", "Frozen candy", "Shiny", "Seed",
 		"Stone", "Slam", "Crush", "Ore", "Cotton candy", "Jelly", "Bomb",
 		"3-in-a-row", "4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)", "Long match",
 		"Ante", "Boss round", "Swap", "Banked swap", "Challenge", "Bronze / Silver / Gold", "Defuse zone",
@@ -10013,6 +10019,350 @@ func _test_gold_seam() -> void:
 
 	_free_board_tiles(b)
 	b.free()
+
+
+# --- Virus (#153) ------------------------------------------------------------
+
+# A Virus is a plain candy with spikes. Its color is fixed: giving it another one
+# makes it an ordinary candy again.
+func _test_virus_tile() -> void:
+	RunData.blackout_color = -1
+	var t: Tile = Tile.new()
+	_tiles.append(t)
+	_check(not t.is_virus, "virus: tiles start without it")
+	t.set_type(2)
+	t.set_virus(true)
+	_check(t.is_virus and not Board._is_unswappable(t), "virus: a Virus can still be swapped")
+	var g: Array = _grid(["000"])
+	(g[1][0] as Tile).set_virus(true)
+	_check(BoardMatcher.find_all_matches(g).size() == 3, "virus: a Virus matches like its color")
+	t.set_type(2)
+	_check(t.is_virus, "virus: the same color again leaves it a Virus")
+	t.set_type(4)
+	_check(not t.is_virus, "virus: another color ends it")
+	var ends: Dictionary = {
+		"super": func(x: Tile) -> void: x.mark_super("4", []),
+		"wildcard": func(x: Tile) -> void: x.set_wildcard(true),
+		"stone": func(x: Tile) -> void: x.set_stone(true, 1),
+		"bomb": func(x: Tile) -> void: x.set_bomb(true, 5),
+		"cotton candy": func(x: Tile) -> void: x.set_cotton_candy(true),
+	}
+	for kind in ends.keys():
+		var d: Tile = Tile.new()
+		_tiles.append(d)
+		d.set_virus(true)
+		(ends[kind] as Callable).call(d)
+		_check(not d.is_virus, "virus: becoming a %s ends it" % kind)
+		d.set_virus(true)
+		_check(not d.is_virus, "virus: a %s cannot become one" % kind)
+	var glass: Tile = Tile.new()
+	_tiles.append(glass)
+	glass.set_glass(true)
+	glass.set_virus(true)
+	_check(glass.is_glass and not glass.is_virus, "virus: a glass candy cannot become one")
+	glass.set_glass(false)
+	glass.set_virus(true)
+	glass.set_glass(true)
+	_check(glass.is_virus and not glass.is_glass, "virus: a Virus takes no glass shell")
+	glass.set_freeze(3)
+	glass.set_charged(true)
+	glass.set_shiny(true)
+	_check(glass.is_virus and glass.is_frozen() and glass.is_charged and glass.is_shiny, "virus: a Virus can be frozen, charged and shiny")
+
+	# Everything that picks a bare candy passes over it: Paint and Color Starter,
+	# new glass, supers.
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var v := Vector2i(1, 0)
+	(b.grid[v.x][v.y] as Tile).set_virus(true)
+	var color: int = (b.grid[v.x][v.y] as Tile).type
+	_check(not b._paint_eligible_cells((color + 1) % 6).has(v) and not b._free_candy_cells().has(v) and not b.spawn_glass(v),
+		"virus: Paint, new supers and new glass pass over it")
+	(b.grid[0][1] as Tile).set_virus(true)
+	RunData.color_starter_copies.fill(1)
+	b.upgrade_chance_override = 1.0
+	var near: Array = [(b.grid[1][0] as Tile).type, (b.grid[0][1] as Tile).type]
+	b._color_starter_repaint([Vector2i(0, 0)], {})
+	_check([(b.grid[1][0] as Tile).type, (b.grid[0][1] as Tile).type] == near
+		and (b.grid[1][0] as Tile).is_virus and (b.grid[0][1] as Tile).is_virus, "virus: Color Starter never repaints one")
+	RunData.color_starter_copies.fill(0)
+
+	# A shuffle can give it another color (it ends) or the same one (it stays).
+	seed(153)
+	var tiles: Array = []
+	var first: Dictionary = {}
+	for x in range(8):
+		for y in range(8):
+			var tile: Tile = b.grid[x][y]
+			tiles.append(tile)
+			tile.set_virus(true)
+			first[tile] = tile.type
+	b._shuffle_types(tiles)
+	var left: Array = tiles.filter(func(x: Tile) -> bool: return x.is_virus)
+	_check(left.size() < 64 and left.all(func(x: Tile) -> bool: return x.type == first[x]),
+		"virus: after a shuffle every Virus left still has its first color", "%d left" % left.size())
+	_free_board_tiles(b)
+	b.free()
+	_test_virus_save()
+
+
+func _test_virus_save() -> void:
+	var a: Board = Board.new()
+	a.grid = _empty_board_grid()
+	a.deserialize(Scenarios.board_data({}))
+	(a.grid[2][3] as Tile).set_virus(true)
+	var color: int = (a.grid[2][3] as Tile).type
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(a.serialize()))
+	_check(saved.grid[2][3].get("vi", false) == true and not (saved.grid[2][4] as Dictionary).has("vi"), "virus: only a Virus is saved as one")
+	var b: Board = Board.new()
+	b.grid = _empty_board_grid()
+	b.deserialize(saved)
+	_check((b.grid[2][3] as Tile).is_virus and (b.grid[2][3] as Tile).type == color, "virus: it survives save and load with its color")
+	_check(not (b.grid[2][4] as Tile).is_virus, "virus: a cell without the key loads as a plain candy")
+	var refused: Array = [{"su": true, "st": "4"}, {"wc": true}, {"sn": 2, "sm": 2}, {"bm": true, "bt": 4}, {"cc": true}, {"gl": true}]
+	var col: Array = []
+	for extra in refused:
+		var cell: Dictionary = {"t": 1, "vi": true}
+		cell.merge(extra)
+		col.append(cell)
+	b.deserialize(JSON.parse_string(JSON.stringify({"grid": [col]})))
+	var kinds: Array = []
+	for y in range(refused.size()):
+		var tile: Tile = b.grid[0][y]
+		_check(not tile.is_virus, "virus: bad save data is refused on %s" % str(refused[y].keys()[0]))
+		kinds.append([tile.is_super, tile.is_wildcard, tile.is_stone, tile.is_bomb, tile.is_cotton_candy, tile.is_glass][y])   # the order of `refused`
+	_check(not kinds.has(false), "virus: the refused cell still loads as what it is", str(kinds))
+	_free_board_tiles(a)
+	_free_board_tiles(b)
+	a.free()
+	b.free()
+
+
+# How many Viruses are on the board; they are cured, ready for the next batch.
+func _take_viruses(b: Board) -> Array:
+	var cells: Array = []
+	for x in range(8):
+		for y in range(8):
+			var t: Tile = b.grid[x][y]
+			if t != null and t.is_virus:
+				cells.append(Vector2i(x, y))
+				t.set_virus(false)
+	return cells
+
+
+# A match group can leave a Virus on a random plain candy, with a generator of its own.
+func _test_virus_appears() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	_check(_viruses_shipped, "virus: every match can leave one, with nothing owned")
+	Board.viruses_on = true
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	var waves: Array = [0]
+	b.virus_appeared.connect(func() -> void: waves[0] += 1)
+	b._virus_rng.seed = 153
+	var hit: int = 0
+	for _batch in range(100):
+		b._roll_viruses(range(40))
+		hit += _take_viruses(b).size()
+	_check(Board.VIRUS_CHANCE == 0.05 and hit >= 170 and hit <= 230, "virus: about 5% of 4000 match groups leave one", "%d" % hit)
+	waves[0] = 0
+	RunData.round_stats = {}
+	b.virus_chance_override = 1.0
+	b._roll_viruses(range(3))
+	_check(_take_viruses(b).size() == 3 and int(RunData.round_stats.cur.viruses) == 3 and waves[0] == 1,
+		"virus: at chance 1 three groups make three, announced once for the wave")
+	b._roll_viruses([])
+	b.virus_chance_override = 0.0
+	b._roll_viruses(range(50))
+	Board.viruses_on = false
+	b.virus_chance_override = -1.0
+	b._roll_viruses(range(400))
+	_check(_take_viruses(b).is_empty() and waves[0] == 1, "virus: none with no match, at chance 0 or with Viruses off")
+	b.virus_chance_override = 1.0
+	b._roll_viruses(range(1))
+	_check(_take_viruses(b).size() == 1, "virus: a forced chance wins over Viruses off")
+
+	seed(153)
+	var next: int = randi()
+	seed(153)
+	b._roll_viruses(range(5))
+	_check(randi() == next, "virus: appearing draws nothing from the game's random numbers")
+	_take_viruses(b)
+
+	# Only a plain candy: every other cell holds something it passes over.
+	RunData.blackout_color = 5
+	var others: Array = [
+		func(t: Tile) -> void: t.mark_super("4", []),
+		func(t: Tile) -> void: t.set_wildcard(true),
+		func(t: Tile) -> void: t.set_bomb(true, 4),
+		func(t: Tile) -> void: t.set_cotton_candy(true),
+		func(t: Tile) -> void: t.set_stone(true, 1),
+		func(t: Tile) -> void: t.set_glass(true),
+		func(t: Tile) -> void: t.set_type(5),
+	]
+	for x in range(8):
+		for y in range(8):
+			var t: Tile = b.grid[x][y]
+			t.set_type(1)
+			(others[(x + y * 8) % others.size()] as Callable).call(t)
+	var plain := Vector2i(4, 6)
+	(b.grid[plain.x][plain.y] as Tile).free()
+	b.grid[plain.x][plain.y] = Tile.new()
+	var picked: Array = []
+	for _i in range(5):
+		b._roll_viruses(range(1))
+		picked.append_array(_take_viruses(b))
+	_check(picked.size() == 5 and picked.count(plain) == 5, "virus: it lands on a plain candy only", str(picked))
+	(b.grid[plain.x][plain.y] as Tile).set_stone(true, 1)
+	RunData.round_stats = {}
+	b._roll_viruses(range(2))
+	_check(_take_viruses(b).is_empty() and int(RunData.round_stats.get("cur", {}).get("viruses", 0)) == 0,
+		"virus: with no plain candy nothing happens")
+	_free_board_tiles(b)
+	b.free()
+
+
+# Pops `cells` as a match, an item or a blast does. No frame runs for the pop tween
+# here, so the popped tiles are freed by hand.
+func _virus_pop(b: Board, cells: Array, keep: Dictionary = {}) -> void:
+	var gone: Array = []
+	for c in cells:
+		if not keep.has(c) and b.grid[c.x][c.y] != null:
+			gone.append(b.grid[c.x][c.y])
+	b._pop_matches(cells, keep)
+	for t in gone:
+		(t as Tile).free()
+
+
+# A full board of colors 3 to 5 with a Virus of each given color.
+func _virus_board(viruses: Dictionary) -> Board:
+	var b: Board = Board.new()
+	b.grid = _grid([])
+	b.jelly_grid = []
+	for x in range(8):
+		var col: Array = []
+		col.resize(8)
+		col.fill(0)
+		b.jelly_grid.append(col)
+	for c in viruses:
+		(b.grid[c.x][c.y] as Tile).set_type(int(viruses[c]))
+		(b.grid[c.x][c.y] as Tile).set_virus(true)
+	return b
+
+
+func _virus_colors(b: Board, cells: Array) -> Array:
+	return cells.map(func(c: Vector2i) -> int: return (b.grid[c.x][c.y] as Tile).type)
+
+
+func _virus_done(b: Board) -> void:
+	_free_board_tiles(b)
+	b.free()
+
+
+# When a Virus pops, the candies up, down, left and right of it take its color.
+func _test_virus_spreads() -> void:
+	RunData.blackout_color = -1
+	RunData.round_stats = {}
+	var v := Vector2i(3, 3)
+	var beside: Array = [Vector2i(3, 2), Vector2i(3, 4), Vector2i(2, 3), Vector2i(4, 3)]
+	var diagonal: Array = [Vector2i(2, 2), Vector2i(4, 4), Vector2i(2, 4), Vector2i(4, 2)]
+	var b: Board = _virus_board({v: 0})
+	(b.grid[3][2] as Tile).set_shiny(true)
+	(b.grid[3][2] as Tile).set_charged(true)
+	(b.grid[3][4] as Tile).set_freeze(3)
+	b.jelly_grid[2][3] = 2
+	b.seeds[Vector2i(2, 3)] = {"rarity": "common", "timer": 3}
+	var across: Array = _virus_colors(b, diagonal)
+	var scored: Array = [0]
+	b.tiles_scored.connect(func(_counts: Dictionary) -> void: scored[0] += 1)
+	seed(153)
+	var next: int = randi()
+	seed(153)
+	_virus_pop(b, [v])
+	_check(randi() == next, "virus: spreading draws nothing from the game's random numbers")
+	_check(b.grid[v.x][v.y] == null and _virus_colors(b, beside) == [0, 0, 0, 0], "virus: the four candies next to it take its color")
+	_check(_virus_colors(b, diagonal) == across, "virus: the diagonals do not change")
+	var shiny: Tile = b.grid[3][2]
+	_check(shiny.is_shiny and shiny.is_charged and (b.grid[3][4] as Tile).freeze_left == 3 and b.jelly_grid[2][3] == 2
+		and b.seeds.has(Vector2i(2, 3)) and not shiny.is_virus, "virus: a recolored candy keeps its shine, charge, freeze, jelly and seed")
+	_check(int(RunData.round_stats.cur.virus_recolors) == 4, "virus: each recolor is counted", str(RunData.round_stats.cur.virus_recolors))
+	_check(scored[0] == 0 and b.score == 0 and b._count_colors([Vector2i(4, 3)]) == {0: 1}, "virus: a recolor gives no credit, the candy counts in its new color")
+	_virus_done(b)
+
+	# What Paint skips is skipped, and so is another Virus.
+	RunData.blackout_color = 2
+	var kinds: Array = [
+		func(t: Tile) -> void: t.mark_super("4", []),
+		func(t: Tile) -> void: t.set_wildcard(true),
+		func(t: Tile) -> void: t.set_bomb(true, 4),
+		func(t: Tile) -> void: t.set_cotton_candy(true),
+		func(t: Tile) -> void: t.set_stone(true, 1),
+		func(t: Tile) -> void: t.set_glass(true),
+		func(t: Tile) -> void: t.set_type(2),
+		func(t: Tile) -> void: t.set_virus(true),
+	]
+	b = _virus_board({Vector2i(1, 1): 0, Vector2i(5, 5): 0})
+	var skipped: Array = []
+	for i in range(kinds.size()):
+		var at: Vector2i = (Vector2i(1, 1) if i < 4 else Vector2i(5, 5)) + [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT][i % 4]
+		(kinds[i] as Callable).call(b.grid[at.x][at.y])
+		skipped.append(at)
+	var before: Array = _virus_colors(b, skipped)
+	RunData.round_stats = {}
+	_virus_pop(b, [Vector2i(1, 1), Vector2i(5, 5)])
+	_check(_virus_colors(b, skipped) == before and int(RunData.round_stats.get("cur", {}).get("virus_recolors", 0)) == 0,
+		"virus: supers, wildcards, bombs, cotton candy, stones, glass, Blackout candy and Viruses are skipped",
+		"%s, was %s" % [_virus_colors(b, skipped), before])
+	_virus_done(b)
+	b = _virus_board({Vector2i(3, 3): 2})   # the Blackout color spreads nothing
+	before = _virus_colors(b, beside)
+	_virus_pop(b, [v])
+	_check(_virus_colors(b, beside) == before, "virus: nothing is turned into the Blackout color")
+	_virus_done(b)
+	RunData.blackout_color = -1
+
+	RunData.round_stats = {}
+	b = _virus_board({Vector2i(0, 0): 1})
+	_virus_pop(b, [Vector2i(0, 0)])
+	_check(_virus_colors(b, [Vector2i(1, 0), Vector2i(0, 1)]) == [1, 1] and int(RunData.round_stats.cur.virus_recolors) == 2,
+		"virus: in a corner it reaches the two candies there are")
+	_virus_done(b)
+	RunData.round_stats = {}
+	b = _virus_board({Vector2i(2, 3): 0, Vector2i(4, 3): 1})
+	_virus_pop(b, [Vector2i(2, 3), Vector2i(4, 3)])
+	_check((b.grid[3][3] as Tile).type == 0 and int(RunData.round_stats.cur.virus_recolors) == 7,
+		"virus: two Viruses recolor a shared neighbour once", str(RunData.round_stats.cur.virus_recolors))
+	_virus_done(b)
+
+	# One used up by making a super is not popped, spreads all the same, and only once.
+	RunData.round_stats = {}
+	b = _virus_board({v: 0})
+	var keep: Dictionary = {v: true, Vector2i(4, 3): true}
+	var held: int = (b.grid[4][3] as Tile).type
+	_virus_pop(b, [v, Vector2i(4, 3)], keep)
+	_check(b.grid[v.x][v.y] != null and not (b.grid[v.x][v.y] as Tile).is_virus and _virus_colors(b, beside.slice(0, 3)) == [0, 0, 0]
+		and (b.grid[4][3] as Tile).type == held, "virus: used up by a super it still spreads, but not onto what the match leaves")
+	(b.grid[3][2] as Tile).set_type(5)
+	_virus_pop(b, [v])
+	_check((b.grid[3][2] as Tile).type == 5 and int(RunData.round_stats.cur.virus_recolors) == 3, "virus: it spreads once")
+	_virus_done(b)
+
+	# Another joker's recolor ends it, and so it pops as an ordinary candy.
+	b = _virus_board({v: 0})
+	b._apply_transmute_now(0, 1)
+	_check(not (b.grid[v.x][v.y] as Tile).is_virus, "virus: a Transmute ends it")
+	_virus_done(b)
+
+	# A bomb blast's cleanup re-rolls plain candies before it takes a Virus.
+	seed(153)
+	b = _virus_board({Vector2i(1, 0): 0})
+	(b.grid[0][0] as Tile).set_type(0)
+	(b.grid[2][0] as Tile).set_type(0)
+	b._break_blast_matches()
+	_check(BoardMatcher.find_all_matches(b.grid).is_empty() and (b.grid[1][0] as Tile).is_virus and (b.grid[1][0] as Tile).type == 0,
+		"virus: the cleanup after a blast leaves it")
+	_virus_done(b)
 
 
 # --- Glass (#122) ------------------------------------------------------------

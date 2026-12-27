@@ -20,6 +20,7 @@ var _moves_since_bomb_spawn: int = 0
 # GOLD_DRAIN_ROUND_CAP so the boss can't bottom-out a player's whole bank in
 # a long round. Reset at round start (Main._ready scope = per-round scene).
 var _gold_drain_this_round: int = 0
+var _virus_hint_fresh: bool = false   # this swap made a Virus (#153)
 const GOLD_DRAIN_ROUND_CAP: int = 50
 const GOLD_DRAIN_PER_SWAP: int = 5
 var won_this_round: bool = false
@@ -169,6 +170,8 @@ func _ready() -> void:
 	Music.begin_round(target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)  # dynamic music (#170)
 	board.score_changed.connect(_on_score_changed)
 	board.move_made.connect(_on_move_made)
+	# An item's cascade can leave a Virus too (#153): that one mutes no swap's drain hint.
+	board.swap_started.connect(func() -> void: _virus_hint_fresh = false)
 	board.move_refunded.connect(_on_move_refunded)
 	board.board_shuffled.connect(_on_board_shuffled)
 	board.super_candy_hovered.connect(_on_super_candy_hovered)
@@ -206,6 +209,7 @@ func _ready() -> void:
 	board.super_converter_used.connect(_on_consumable_used)
 	board.tile_freeze_used.connect(_on_consumable_used)
 	board.seed_hatched.connect(_on_seed_hatched)
+	board.virus_appeared.connect(_on_virus_appeared)
 	primary_button.pressed.connect(_on_primary_pressed)
 	_build_item_buttons()
 	skip_token_button.pressed.connect(_on_skip_token_pressed)
@@ -416,7 +420,8 @@ func _on_move_made() -> void:
 		if drain > 0:
 			RunData.gold -= drain
 			_gold_drain_this_round += drain
-			hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
+			if not _virus_hint_fresh:   # said once; the drain says itself again next swap
+				hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
 	# Not on the swap that won the round: its bombs no longer matter.
 	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
 		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
@@ -487,6 +492,15 @@ func _on_seed_hatched(_cell: Vector2i, result: Dictionary) -> void:
 	hint_label.text = "Seed hatched: %s" % SeedData.hatch_text(result)
 	if str(result.get("kind", "")) in ["consumable", "item", "joker"]:
 		_refresh_ui(board.score)
+
+
+# A match left a Virus (#153). There is no card for it to be read on, so the hint says
+# what it does.
+func _on_virus_appeared() -> void:
+	if round_over:
+		return
+	_virus_hint_fresh = true
+	hint_label.text = "A Virus! When it pops, the candies next to it take its color."
 
 
 # Board emits this when a joker effect refunds moves (Move Refund super,
