@@ -248,7 +248,7 @@ The hive's choice (not owner-answered; change them on review):
 - **V3 Four neighbours, not eight.**
 - **V3a A Virus that pops alone usually sets off a match** (Cherry Pick, a bolt, a glass shard; not from a side column or the top row, except by luck of the refill). Kept on purpose: aiming an item at a Virus costs the item.
 - **V4 It skips what Paint skips** (supers, wildcards, bombs, cotton candy, stones, glass and Blackout candy), and other Viruses.
-- **V5 "Fixed color" means recoloring ends it.** Paint, Color Starter and other Viruses skip a Virus; anything else that gives it another color turns it back into an ordinary candy. A bomb spawn, a Cotton Candy spread or a Wildcard Candy on it also ends it, with no spread.
+- **V5 "Fixed color" means recoloring ends it.** Paint, Color Starter and other Viruses skip a Virus; anything else that gives it another color turns it back into an ordinary candy. A bomb spawn, a Cotton Candy spread or a Wildcard Candy on it also ends it, with no spread. A Magnet or a Transmute in the wave that matches a Virus can recolor it before it pops, and then it spreads nothing.
 - **V6 A Virus used up by making a super candy still spreads.**
 - **V7 No limit on how many are on the board.**
 - **V8 The name "Virus" and the look are placeholders.**

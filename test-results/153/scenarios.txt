@@ -53,7 +53,7 @@ PASS  virus_routes  (a match, Blast, Cherry Pick, Detonator, a hatch explosion a
       MEASURE virus_boards minefield: 21 Viruses and 12 recolors in 10 swaps, at most 2 cascades
       MEASURE virus_boards gravity shift: 14 Viruses and 8 recolors in 10 swaps, at most 2 cascades
       MEASURE virus_boards gold drain: 14 Viruses and 12 recolors in 10 swaps, at most 1 cascades
-PASS  virus_boards  (a Virus on every match group settles cleanly on a plain board, with Freeze Frame and under four bosses (#153))
+PASS  virus_boards  (a Virus on every match group settles cleanly on a plain board, with Freeze Frame and under five bosses (#153))
 PASS  tile_freeze  (gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156))
 PASS  item_zones  (every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468))
 PASS  blackout_refill  (refills keep the Blackout color out of the whole zone, at every ante (#468))
@@ -64,8 +64,8 @@ PASS  seed_garden  (Perennials keeps the seeds over the shop, a reload and Skip 
       MEASURE glass_build: at most 20 shatters a swap, 61 refracted in 10 swaps, slowest swap 83 ms at 0.01x animation
 PASS  glass_build  (a board full of glass settles with every glass upgrade, items leave refracted glass, a reload adds none (#484))
       MEASURE starter_cascades freeze_frame: 93 repaints and 50 jelly in 10 swaps, at most 3 cascades and 0 holes, slowest swap 64 ms at 0.01x animation
-      MEASURE starter_cascades drought: 152 repaints and 97 jelly in 10 swaps, at most 6 cascades and 9 holes, slowest swap 107 ms at 0.01x animation
-      MEASURE starter_cascades tile_freeze: 111 repaints and 69 jelly in 10 swaps, at most 2 cascades and 0 holes, slowest swap 57 ms at 0.01x animation
+      MEASURE starter_cascades drought: 152 repaints and 97 jelly in 10 swaps, at most 6 cascades and 9 holes, slowest swap 106 ms at 0.01x animation
+      MEASURE starter_cascades tile_freeze: 111 repaints and 69 jelly in 10 swaps, at most 2 cascades and 0 holes, slowest swap 58 ms at 0.01x animation
 PASS  starter_cascades  (Jelly, Color and Super Starter with every chance forced settle cleanly next to Freeze Frame, Drought and Tile Freeze (#485))
   stone_slams: storm slam54/5/5, most in a swap 6, ore 0; storm, all upgrades slam111/8/6, most in a swap 6, ore 195300; use 1 slam6/3/3; use 2 slam6/3/3; Detonator slam1/3/3
 PASS  stone_slams  (stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482))

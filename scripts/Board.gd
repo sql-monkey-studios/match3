@@ -5,6 +5,8 @@ class_name Board
 signal score_changed(new_score: int)
 # Emitted once per valid swap (after cascade fully resolves). Reverted swaps do NOT emit this.
 signal move_made
+# A swap was accepted and is about to resolve; reverted swaps emit it too.
+signal swap_started
 # Emitted when the board is shuffled due to no valid moves existing.
 signal board_shuffled
 # Emitted whenever a joker effect changes the player's remaining moves.
@@ -843,6 +845,7 @@ func _try_swap(a: Vector2i, b: Vector2i) -> void:
 		_last_swap_reverted = true
 		return
 	busy = true
+	swap_started.emit()
 	_last_swap_reverted = false
 	_freeze_tick_due = true
 	_fresh_bombs.clear()

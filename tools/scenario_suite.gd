@@ -209,11 +209,7 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		if got_bombs != sc.expect_bombs:
 			fails.append("bombs at %s, want %s" % [str(got_bombs), str(sc.expect_bombs)])
 	if sc.has("expect_viruses_min"):
-		var viruses: int = 0
-		for gx in range(board.GRID_WIDTH):
-			for gy in range(board.GRID_HEIGHT):
-				if board.grid[gx][gy] != null and (board.grid[gx][gy] as Tile).is_virus:
-					viruses += 1
+		var viruses: int = _virus_cells(board).size()
 		if viruses < int(sc.expect_viruses_min):
 			fails.append("Viruses on the board: %d, want at least %d" % [viruses, int(sc.expect_viruses_min)])
 	if sc.has("expect_frozen"):
@@ -522,7 +518,7 @@ func run() -> int:
 		_report("candy_redraw", "a candy is redrawn when its state changes and only then; it keeps only the moving parts of its new state (#471)", await _run_candy_redraw())
 		_report("virus_live", "with nothing owned and the real chance, matches soon leave a Virus (#153)", await _run_virus_live())
 		_report("virus_routes", "a match, Blast, Cherry Pick, Detonator, a hatch explosion and a bomb blast each spread a Virus; Barrel Roll off the board does not (#153)", await _run_virus_routes())
-		_report("virus_boards", "a Virus on every match group settles cleanly on a plain board, with Freeze Frame and under four bosses (#153)", await _run_virus_boards())
+		_report("virus_boards", "a Virus on every match group settles cleanly on a plain board, with Freeze Frame and under five bosses (#153)", await _run_virus_boards())
 		_report("tile_freeze", "gravity flows around a frozen candy in all four directions, Barrel Roll refuses it, and three swaps thaw it (#156)", await _run_tile_freeze())
 		_report("item_zones", "every item that moves candies sweeps the Blackout zone and defuses bombs at once (#468)", await _run_item_zones())
 		_report("blackout_refill", "refills keep the Blackout color out of the whole zone, at every ante (#468)", await _run_blackout_refill())
@@ -4005,6 +4001,26 @@ func _run_virus_boards() -> Array[String]:
 				break
 		if swaps != 10 or viruses == 0 or recolors == 0:
 			fails.append("%s: %d swaps, %d Viruses, %d recolors" % [way, swaps, viruses, recolors])
+		# A Virus an item's cascade made must not mute the drain on a later swap that made none.
+		if way == "gold drain":
+			board.deserialize(Scenarios.board_data({"cells": PLAY_ON_MATCH}))
+			await tree.process_frame
+			board.virus_chance_override = 1.0
+			RunData.consumables.assign(["color_convert"])
+			board.arm_color_convert(0)
+			RunData.round_stats["cur"] = RunData.stats_new()
+			await board._handle_color_convert_click(PLAY_ON_SWAP[0])
+			await _play_on_idle(board)
+			if int(RunData.round_stats.cur.viruses) == 0:
+				fails.append("gold drain: the Color Convert match made no Virus")
+			board.virus_chance_override = 0.0
+			RunData.gold = 1000
+			main._gold_drain_this_round = 0   # the ten swaps above used up the round's cap
+			var after: Dictionary = BoardMatcher.find_best_swap(board.grid)
+			await board._try_swap(after.a, after.b)
+			await _play_on_idle(board)
+			if RunData.gold >= 1000 or not main.hint_label.text.begins_with("Gold Drain"):
+				fails.append("gold drain: the swap after an item's Virus: gold %d, the hint is '%s'" % [RunData.gold, main.hint_label.text])
 		if hints.is_empty() or not str(hints[0][0]).begins_with("A Virus!") or float(hints[0][1]) > 576.0:
 			fails.append("%s: the hint as a Virus appeared: %s" % [way, hints.slice(0, 1)])
 		print("      MEASURE virus_boards %s: %d Viruses and %d recolors in %d swaps, at most %d cascades" % [way, viruses, recolors, swaps, deepest])

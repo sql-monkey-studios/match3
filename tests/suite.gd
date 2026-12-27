@@ -10363,7 +10363,6 @@ func _test_virus_spreads() -> void:
 	_check(BoardMatcher.find_all_matches(b.grid).is_empty() and (b.grid[1][0] as Tile).is_virus and (b.grid[1][0] as Tile).type == 0,
 		"virus: the cleanup after a blast leaves it")
 	_virus_done(b)
-	RunData.round_stats = {}
 
 
 # --- Glass (#122) ------------------------------------------------------------

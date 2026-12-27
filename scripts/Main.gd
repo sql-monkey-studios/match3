@@ -20,7 +20,7 @@ var _moves_since_bomb_spawn: int = 0
 # GOLD_DRAIN_ROUND_CAP so the boss can't bottom-out a player's whole bank in
 # a long round. Reset at round start (Main._ready scope = per-round scene).
 var _gold_drain_this_round: int = 0
-var _virus_hint_fresh: bool = false   # a Virus appeared since the last swap was counted (#153)
+var _virus_hint_fresh: bool = false   # this swap made a Virus (#153)
 const GOLD_DRAIN_ROUND_CAP: int = 50
 const GOLD_DRAIN_PER_SWAP: int = 5
 var won_this_round: bool = false
@@ -170,6 +170,8 @@ func _ready() -> void:
 	Music.begin_round(target_score if RunData.win_condition_type == RunData.WIN_SCORE else 0)  # dynamic music (#170)
 	board.score_changed.connect(_on_score_changed)
 	board.move_made.connect(_on_move_made)
+	# An item's cascade can leave a Virus too (#153): that one mutes no swap's drain hint.
+	board.swap_started.connect(func() -> void: _virus_hint_fresh = false)
 	board.move_refunded.connect(_on_move_refunded)
 	board.board_shuffled.connect(_on_board_shuffled)
 	board.super_candy_hovered.connect(_on_super_candy_hovered)
@@ -420,7 +422,6 @@ func _on_move_made() -> void:
 			_gold_drain_this_round += drain
 			if not _virus_hint_fresh:   # said once; the drain says itself again next swap
 				hint_label.text = "Gold Drain — -%s" % CoinGlyph.amount(drain)
-	_virus_hint_fresh = false
 	# Not on the swap that won the round: its bombs no longer matter.
 	if RunData.current_boss_id == Bosses.BOSS_BOMB_TILES and not pending_win:
 		await board.tick_bomb_timers()   # blasts finish before anything spawns or saves (#390)
