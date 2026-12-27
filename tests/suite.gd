@@ -2847,6 +2847,8 @@ func _test_glossary() -> void:
 			outside.append("U+%04X" % ch.unicode_at(0))
 	_check(outside.is_empty(), "glossary: the text is Latin-1 plus the coin", str(outside))
 	_check(not text.contains("%d") and not text.contains("%s"), "glossary: every number is filled in")
+	var printed: String = text.get_slice("\n[b]Printed color[/b]: ", 1).get_slice("\n", 0)
+	_check(printed.contains("Color Starter"), "glossary: Printed color covers the Color Starter card (#485)", printed)
 	var untagged: String = text.replace("[b]", "").replace("[/b]", "")
 	_check(not untagged.contains("["), "glossary: nothing but the headings reads as a tag")
 
