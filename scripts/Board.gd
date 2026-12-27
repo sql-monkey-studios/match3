@@ -272,8 +272,8 @@ var _swap_in_progress: bool = false
 # Tile Freeze (#156): true while a swap has not counted the freezes down yet.
 var _freeze_tick_due: bool = false
 # Which consumable (if any) is waiting for a board click. Mutually exclusive
-# by design — arming one clears any other. Values: "" | "cherry_pick" |
-# "super_cherry_pick" | "barrel_roll" | "wildcard_candy".
+# by design — arming one clears any other. Cleared only by _disarm (#459).
+# Values: "" or the item's id.
 var _armed_consumable: String = ""
 # Wildcard Candy: counts down from 3 → 0 across the 3 placements that make up
 # a single use of the item. Decremented per click; on reaching 0, the item is
@@ -1251,20 +1251,32 @@ func arm_cherry_pick() -> bool:
 
 # Shared helper for arm_cherry_pick / arm_super_cherry_pick / arm_barrel_roll.
 # Returns false if the player has no charges of that consumable or if it's
-# already armed. Clears any in-progress tile selection and overwrites any
-# other armed consumable (they're mutually exclusive).
+# already armed. Puts away any other armed consumable first (they're mutually
+# exclusive).
 func _arm_consumable(kind: String) -> bool:
 	if RunData.count_consumable(kind) <= 0 or _armed_consumable == kind:
 		return false
-	if selected != Vector2i(-1, -1):
-		_set_highlight(selected, false)
-		selected = Vector2i(-1, -1)
-	# A half-made Swap Anywhere pick too: its tile may be frozen next (#156).
-	if _swap_anywhere_first_cell != Vector2i(-1, -1):
-		_set_highlight(_swap_anywhere_first_cell, false)
-		_swap_anywhere_first_cell = Vector2i(-1, -1)
+	_disarm()
 	_armed_consumable = kind
 	return true
+
+
+# Puts the armed consumable away; every arm, use and cancel goes through here.
+# A Wildcard Candy with placements left is already spent, so it is armed again.
+func _disarm() -> void:
+	_drop_picks()
+	if _wildcard_charges_remaining >= WILDCARD_PLACEMENTS_PER_USE:
+		_wildcard_charges_remaining = 0   # not placed yet, so not spent
+	_armed_consumable = "wildcard_candy" if _wildcard_charges_remaining > 0 else ""
+
+
+# Lets go of a candy picked for a swap or for Swap Anywhere.
+func _drop_picks() -> void:
+	for cell in [selected, _swap_anywhere_first_cell]:
+		if cell != Vector2i(-1, -1):
+			_set_highlight(cell, false)
+	selected = Vector2i(-1, -1)
+	_swap_anywhere_first_cell = Vector2i(-1, -1)
 
 
 # Tile Freeze (#156).
@@ -1304,7 +1316,8 @@ func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 # The item is consumed on the FIRST placement (matches Chromatic Bomb's
 # "modal closes = commit" pattern). Pressing the button again BEFORE the first
 # placement disarms with no consumption; pressing it AFTER is a no-op since
-# the player is mid-use.
+# the player is mid-use, or goes back to the placements left when another item
+# was armed in between.
 func is_wildcard_candy_armed() -> bool:
 	return _armed_consumable == "wildcard_candy"
 
@@ -1331,7 +1344,7 @@ func is_barrel_roll_armed() -> bool:
 # A second press puts it away, unspent: frozen candies can leave it no legal target (#156).
 func arm_barrel_roll() -> bool:
 	if _armed_consumable == "barrel_roll":
-		_armed_consumable = ""
+		_disarm()
 		return false
 	return _arm_consumable("barrel_roll")
 
@@ -1587,7 +1600,8 @@ func is_gravity_wedge_armed() -> bool:
 func disable() -> void:
 	closed = true
 	busy = true
-	_armed_consumable = ""   # End round (#387) can come while one waits for its click
+	_wildcard_charges_remaining = 0
+	_disarm()   # End round (#387) can come while one waits for its click
 	set_process(false)
 	_clear_idle_hint()
 	if _hovered_super_cell != Vector2i(-1, -1):
