@@ -4497,7 +4497,7 @@ func _test_feedback_payload() -> void:
 
 func _test_upgrades() -> void:
 	var blast: String = Upgrades.UPGRADE_BLAST
-	# Chance curve: each copy is its own 5% roll (grill Q59).
+	# Chance curve: 20% for the first copy, +10% per extra copy, capped at 90% (#302).
 	_check(Upgrades.chance(0) == 0.0, "upgrades: 0 copies never fire")
 	_check(is_equal_approx(Upgrades.chance(1), 0.20), "upgrades: 1 copy = 20% (#302)")
 	_check(is_equal_approx(Upgrades.chance(2), 0.30), "upgrades: 2 copies = 30%")
@@ -7288,8 +7288,8 @@ func _test_orchard_keeper() -> void:
 	_check(RunData.SAVED_FIELDS.has("orchard_hatches"), "orchard keeper: counter is a saved field")
 
 
-# Gardener (#113): passive joker, ~1 in 10 refilled cells plants a common seed,
-# at most GARDENER_SEED_CAP seeds on the board.
+# Gardener (#113): passive joker, ~1 in 10 refilled cells plants a seed (common
+# unless Rich Soil), at most GARDENER_SEED_CAP on the board, more with Bigger Garden.
 func _test_gardener() -> void:
 	var b: Board = Board.new()
 	RunData.joker_slots = []

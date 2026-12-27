@@ -2144,7 +2144,7 @@ func portfolio_sell_total() -> int:
 	return total
 
 
-# Sell the joker at the given slot index. Refunds its sell_price to gold
+# Sell the joker at the given slot index. Refunds get_joker_sell_price to gold
 # and clears the slot. Returns the gold refunded, or 0 on failure.
 # Selling is legal mid-round — caller (Main) just needs to refresh the HUD.
 func sell_joker_at(index: int) -> int:

@@ -133,7 +133,7 @@ func set_cotton_candy(on: bool) -> void:
 
 
 # --- Bomb state -------------------------------------------------------------
-# Bomb tiles fall with gravity but cannot be matched or swapped. Each player
+# Bomb tiles fall with gravity and can be swapped, but never match. Each player
 # swap decrements bomb_timer; at 0 the bomb detonates. Reaching the defuse zone
 # (Board.minefield_defuse_top_row) defuses it. Normal shape rendering is
 # suppressed when is_bomb is true.
