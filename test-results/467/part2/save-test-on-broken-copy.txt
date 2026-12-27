@@ -1,0 +1,2 @@
+FAIL  connoisseur: two colors give +0.10, after a reload  -- [["1 candy", "×10"], ["Connoisseur", "×1.05"]]
+3042 passed, 1 failed
