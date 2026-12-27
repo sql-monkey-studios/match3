@@ -48,6 +48,34 @@ func _settle_and_cascade(direction: String = "down", settle: bool = true) -> voi
 	board._promote_free_moves()
 
 
+# An item's points reach the score: the total, the popup and the HUD.
+func _bank(cells: Array, gained: int) -> void:
+	board.score += gained
+	board._show_score(cells, gained)
+	board.score_changed.emit(board.score)
+
+
+# What every item that destroys candies does to the board: the shards fly, the cells pop,
+# and the jelly, seeds and stones around them take their hit. `direction` and `wave` are
+# for Board._damage_jelly_for_consumable.
+func _destroy(cells: Array, shard_paths: Array, stones: Array, direction: String = "down", wave: Dictionary = {}) -> void:
+	board._play_shards(shard_paths)
+	await board._pop_matches(cells, {})
+	board._damage_jelly_for_consumable(cells, stones, direction, wave)
+
+
+# Destroy, score, settle, for the items that score candies at their own value (_tally):
+# Cherry Pick, Detonator and Sugar Crusher. Only Sugar Crusher counts `sweet_spot`.
+func _destroy_score_settle(cells: Array, sweet_spot: bool = false) -> void:
+	var shards: Dictionary = board._shatter_for_consumable(cells)
+	var tally: Dictionary = _tally(shards.cells, sweet_spot)
+	await _destroy(shards.cells, shards.paths, shards.stones)
+	_bank(shards.cells, int(tally.gained))
+	if not tally.colors.is_empty():
+		board.tiles_scored.emit(tally.colors)
+	await _settle_and_cascade()
+
+
 # Points, shiny gold and colour tally for the cells a consumable destroys, shard
 # pops included (#122: a glass candy scores x2). Wildcards score neutral and
 # credit no colour. Call before the pop.
@@ -55,27 +83,25 @@ func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
 	var trace := ScoreTrace.new()   # for the Last wave view (#167)
 	trace.title = "Last item"
 	var gained: int = 0
-	var colors: Dictionary = {}
+	var worn_copies: int = RunData.count_joker_copies("worn_path")
 	for c in cells:
 		var t = board.grid[c.x][c.y]
 		if t == null:
 			continue
 		var tile: Tile = t as Tile
 		var scoring_color: int = -1 if tile.is_wildcard else tile.type
-		gained += int(trace.candy(BoardScorer.tile_base_points(), board._score_worn_cell(c), {
+		gained += int(trace.candy(BoardScorer.tile_base_points(), board._score_worn_cell(c, worn_copies), {
 			"Candy boosts": BoardScorer.shape_multiplier(scoring_color),
 			"Glass": BoardScorer.glass_mult(tile),
 			"Sweet Spot": BoardScorer.sweet_spot_mult(c) if sweet_spot else 1.0,
 		}))
-		if scoring_color >= 0:
-			colors[scoring_color] = colors.get(scoring_color, 0) + 1
 		if board._player_has_joker("shiny_candy") and tile.is_shiny:
 			RunData.add_gold(Board.SHINY_GOLD_PER_TILE)
 	trace.gained = gained
 	trace.round_candies(gained)
 	if trace.candies > 0:
 		board.last_trace = trace
-	return {"gained": gained, "colors": colors}
+	return {"gained": gained, "colors": board._count_colors(cells)}
 
 
 # Score and destroy a single tile without spending a swap, then run gravity +
@@ -84,17 +110,7 @@ func _tally(cells: Array, sweet_spot: bool = false) -> Dictionary:
 # color-collection credit). The wildcard never joined a match, so there's no
 # "color it became" to attribute the pick to.
 func _execute_cherry_pick(cell: Vector2i) -> void:
-	var shards: Dictionary = board._shatter_for_consumable([cell])
-	var tally: Dictionary = _tally(shards.cells)
-	board._play_shards(shards.paths)
-	await board._pop_matches(shards.cells, {})
-	board._damage_jelly_for_consumable(shards.cells, shards.stones)
-	board.score += int(tally.gained)
-	board._show_score(shards.cells, int(tally.gained))
-	board.score_changed.emit(board.score)
-	if not tally.colors.is_empty():
-		board.tiles_scored.emit(tally.colors)
-	await _settle_and_cascade()
+	await _destroy_score_settle([cell])
 	board.cherry_pick_used.emit()
 
 
@@ -120,21 +136,7 @@ func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 # affected tiles, pop them, then run gravity + cascade normally.
 func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	var tile := board.grid[cell.x][cell.y] as Tile
-	var wave: Dictionary = {
-		"cascade_depth": 0,
-		"virtual_depth": 0,
-		"bonus_chips": 0,
-		"extra_destroys": {},
-		"void_destroys": {},
-		"moves_refunded": 0,
-		"combo_seed_added": 0,
-		"mult_surge_added": 0,
-		"freeze_frame_armed": false,
-		"skip_gravity": false,
-		"gravity_flipped": false,
-		"transmutes": [],
-		"score_mirror_mult": 1.0,
-	}
+	var wave: Dictionary = Board._new_wave()
 	board._glass_budget = Glass.SHATTERS_PER_MOVE   # a use is a move (#122)
 	board._activate_super_candy(tile, cell, wave)
 	# Chain: extra_destroys that hit other super candies activate them too.
@@ -178,26 +180,15 @@ func _execute_super_candy_cherry_pick(cell: Vector2i) -> void:
 	# Emit for color-collection win condition tracking. Wildcards in
 	# super-cherry-pick (or area chains kicked off by it) have no resolved
 	# color — skip them rather than crediting an arbitrary type.
-	var type_counts: Dictionary = {}
-	for sc in score_cells:
-		var st = board.grid[sc.x][sc.y]
-		if st == null:
-			continue
-		if (st as Tile).is_wildcard:
-			continue
-		type_counts[(st as Tile).type] = type_counts.get((st as Tile).type, 0) + 1
+	var type_counts: Dictionary = board._count_colors(score_cells)
 	if not type_counts.is_empty():
 		board.tiles_scored.emit(type_counts)
 	var gained: int = board._score_wave(score_cells, wave)
-	board.score += gained
-	board._show_score(score_cells, gained)
-	board.score_changed.emit(board.score)
+	_bank(score_cells, gained)
 	if wave.moves_refunded > 0:
 		board.move_refunded.emit(wave.moves_refunded)
-	board._play_shards(wave.get("shard_paths", []))
-	await board._pop_matches(pop_cells, {})
 	var gdir: String = "right" if wave.gravity_flipped else "down"
-	board._damage_jelly_for_consumable(pop_cells, stone_direct, gdir, wave)
+	await _destroy(pop_cells, wave.get("shard_paths", []), stone_direct, gdir, wave)
 	await _settle_and_cascade(gdir, not wave.skip_gravity)
 	board.super_cherry_pick_used.emit()
 
@@ -210,7 +201,7 @@ func _handle_tile_freeze_click(cell: Vector2i) -> void:
 	if tile == null:
 		return
 	var t: Tile = tile as Tile
-	if t.is_stone or t.is_cotton_candy or t.is_bomb or t.is_frozen() or board._is_blackout_tile(t):
+	if Board._is_obstacle(t) or t.is_frozen() or board._is_blackout_tile(t):
 		return
 	board._disarm()
 	RunData.consume("tile_freeze")
@@ -338,21 +329,7 @@ func use_chromatic_bomb(color: int) -> void:
 
 
 func _execute_chromatic_bomb(color: int) -> void:
-	var wave: Dictionary = {
-		"cascade_depth": 0,
-		"virtual_depth": 0,
-		"bonus_chips": 0,
-		"extra_destroys": {},
-		"void_destroys": {},
-		"moves_refunded": 0,
-		"combo_seed_added": 0,
-		"mult_surge_added": 0,
-		"freeze_frame_armed": false,
-		"skip_gravity": false,
-		"gravity_flipped": false,
-		"transmutes": [],
-		"score_mirror_mult": 1.0,
-	}
+	var wave: Dictionary = Board._new_wave()
 	var score_cells: Array = []
 	for x in range(Board.GRID_WIDTH):
 		for y in range(Board.GRID_HEIGHT):
@@ -360,7 +337,7 @@ func _execute_chromatic_bomb(color: int) -> void:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_stone:
+			if Board._is_obstacle(t):
 				continue
 			# Wildcards are color-agnostic — chromatic bomb targets one specific
 			# color, so wildcards are intentionally left on the board.
@@ -373,19 +350,10 @@ func _execute_chromatic_bomb(color: int) -> void:
 	var shards: Dictionary = board._shatter_for_consumable(score_cells)
 	score_cells = shards.cells
 	# Tracking for collect-color win condition (shard pops of any color count).
-	var type_counts: Dictionary = {}
-	for c in score_cells:
-		var st: Tile = board.grid[c.x][c.y] as Tile
-		if not st.is_wildcard:
-			type_counts[st.type] = type_counts.get(st.type, 0) + 1
-	board.tiles_scored.emit(type_counts)
+	board.tiles_scored.emit(board._count_colors(score_cells))
 	var gained: int = board._score_wave(score_cells, wave)
-	board.score += gained
-	board._show_score(score_cells, gained)
-	board.score_changed.emit(board.score)
-	board._play_shards(shards.paths)
-	await board._pop_matches(score_cells, {})
-	board._damage_jelly_for_consumable(score_cells, shards.stones)
+	_bank(score_cells, gained)
+	await _destroy(score_cells, shards.paths, shards.stones)
 	await _settle_and_cascade()
 
 
@@ -437,7 +405,7 @@ func _reshuffle_types() -> Array:
 			if tile == null:
 				continue
 			var t: Tile = tile as Tile
-			if t.is_bomb or t.is_cotton_candy or t.is_super or t.is_wildcard or t.is_stone or t.is_frozen():
+			if not Board._is_plain(t) or t.is_frozen():
 				continue
 			eligible.append(Vector2i(x, y))
 	var weights: Array = board._spawn_weights()   # once for the whole re-shuffle (#466)
@@ -456,7 +424,7 @@ func _handle_detonator_click(cell: Vector2i) -> void:
 	var t: Tile = tile as Tile
 	# Don't target bombs / cotton candy directly — leave armed so the player can
 	# pick a different center.
-	if t.is_bomb or t.is_cotton_candy or t.is_stone:
+	if Board._is_obstacle(t):
 		return
 	board._disarm()
 	RunData.consume("detonator")
@@ -476,22 +444,12 @@ func _execute_detonator(center: Vector2i) -> void:
 		if tile == null:
 			continue
 		var t: Tile = tile as Tile
-		if t.is_bomb or t.is_cotton_candy or t.is_stone:
+		if Board._is_obstacle(t):
 			continue
 		cells.append(c)
 	if cells.is_empty():
 		return
-	var shards: Dictionary = board._shatter_for_consumable(cells)
-	var tally: Dictionary = _tally(shards.cells)
-	board._play_shards(shards.paths)
-	await board._pop_matches(shards.cells, {})
-	board._damage_jelly_for_consumable(shards.cells, shards.stones)
-	board.score += int(tally.gained)
-	board._show_score(shards.cells, int(tally.gained))
-	board.score_changed.emit(board.score)
-	if not tally.colors.is_empty():
-		board.tiles_scored.emit(tally.colors)
-	await _settle_and_cascade()
+	await _destroy_score_settle(cells)
 
 
 func _handle_color_convert_click(cell: Vector2i) -> void:
@@ -499,7 +457,7 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 	if t == null:
 		return
 	var tile: Tile = t as Tile
-	if tile.is_bomb or tile.is_super or tile.is_cotton_candy or tile.is_wildcard or tile.is_stone:
+	if not Board._is_plain(tile):
 		return
 	if tile.type == board._color_convert_target:
 		return
@@ -584,24 +542,13 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 		if t == null:
 			continue
 		var tile: Tile = t as Tile
-		if tile.is_bomb or tile.is_cotton_candy or tile.is_stone:
+		if Board._is_obstacle(tile):
 			continue
 		score_cells.append(c)
 	if score_cells.is_empty():
 		return
 	# Score all cells (supers are included in pop but do NOT activate their effects).
-	var shards: Dictionary = board._shatter_for_consumable(score_cells)
-	var tally: Dictionary = _tally(shards.cells, true)
-	board._play_shards(shards.paths)
-	# Pop with empty spawn plan so supers are never promoted (they just disappear).
-	await board._pop_matches(shards.cells, {})
-	board._damage_jelly_for_consumable(shards.cells, shards.stones)
-	board.score += int(tally.gained)
-	board._show_score(shards.cells, int(tally.gained))
-	board.score_changed.emit(board.score)
-	if not tally.colors.is_empty():
-		board.tiles_scored.emit(tally.colors)
-	await _settle_and_cascade()
+	await _destroy_score_settle(score_cells, true)
 
 
 func arm_wildcard_candy() -> bool:
@@ -634,7 +581,7 @@ func _handle_wildcard_candy_click(cell: Vector2i) -> void:
 	# Wildcards can only replace normal candies — converting a super/bomb/
 	# cotton-candy would either erase a paid-for effect or unblock a boss
 	# obstacle for free. Keep the click "armed" so the player can re-aim.
-	if t.is_super or t.is_bomb or t.is_cotton_candy or t.is_wildcard or t.is_stone:
+	if not Board._is_plain(t):
 		return
 	# Consume on first placement so a mid-use cancel can't refund the item.
 	if board._wildcard_charges_remaining == Board.WILDCARD_PLACEMENTS_PER_USE:

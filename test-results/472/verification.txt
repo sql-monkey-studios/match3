@@ -1,0 +1,28 @@
+Ticket 472, part 1 (Board and BoardConsumables helpers). Godot 4.6.2, Windows, headless.
+Base: 9b4b431. Code checked: 2e1dd68.
+
+1. Boot check: godot --headless --path . --quit
+   no SCRIPT ERROR, Parse Error or Failed to load script.
+2. godot --headless --path . -s tests/run.gd
+   2958 passed, 0 failed
+3. godot --headless --path . -s tools/scenario_runner.gd -- --all
+   156 passed, 0 failed, 156 total
+   No expected value in a test or scenario was changed.
+4. Seeded before/after play (harness.gd + body.gd in this folder):
+   200 sessions of up to 30 actions each (random swaps and items: Cherry Pick, Super
+   Cherry Pick, Detonator, Sugar Crusher, Chromatic Bomb, Re-shuffle, Wildcard Candy,
+   Color Convert, Super Converter, Tile Freeze, Barrel Roll, Sticky Candy, and glass,
+   stone and bomb placements), random jokers, permanent items and bosses.
+   One line per action: score, gold, a random draw taken after it, a hash of every
+   tile and saved run field, and every board signal in order.
+   base: 5926 lines, md5 e56de0eb4a19e80cc050a2f7ba7a0d98
+   head: 5926 lines, md5 e56de0eb4a19e80cc050a2f7ba7a0d98 (identical)
+   base run twice over sessions 0-99 gives the same lines, so the harness is deterministic.
+
+   Run it: put harness.gd and body.gd in one folder, then in a copy of each commit
+   replace `rng.randomize()` with `rng.seed = randi()` in scripts/RunData.gd and
+   scripts/SeedData.gd (those two generators are otherwise unseeded), import, and run
+   godot --headless --fixed-fps 60 --path <copy> -s <folder>/harness.gd -- 0 100
+   (then -- 100 200), and compare the lines that start with a digit.
+
+No screenshot: nothing on screen is meant to change.
