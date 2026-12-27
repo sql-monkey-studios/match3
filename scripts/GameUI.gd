@@ -329,48 +329,72 @@ static func open_confirm(host: Node, title_text: String, body_text: String,
 	return layer
 
 
-# Glossary of scoring + mechanics terms used in joker / item / voucher
-# descriptions. Triggered by Glossary buttons on StartMenu and Shop. Content
-# is ASCII / Latin-1 only (no Unicode shapes — they tofu in the web build).
+# The Glossary: the words that joker, item, upgrade and challenge cards use. Opened
+# from the Glossary buttons on StartMenu and Shop. A new mechanic with its own word
+# gets an entry here and a line in tests/suite.gd (_test_glossary). Latin-1 and the
+# coin only (other glyphs show as boxes on web). Numbers that balance can move come
+# from their constants.
 static func glossary_text() -> String:
 	return (
-		"Terms that show up in joker and item descriptions. If a card's wording is unclear, the answer is probably here.\n\n"
+		"Words that show up on cards and during a round. If a card's wording is unclear, the answer is probably here.\n\n"
 		+ "[b]== Scoring ==[/b]\n"
-		+ "[b]Base points[/b] — Raw score before multipliers. Each matched tile contributes 10 base points, scaled by its shape multiplier and any Sweet Spot bonus.\n"
-		+ "[b]Multiplier (mult)[/b] — A number multiplied onto base points to get the wave's score. Cascade depth is the main source.\n"
-		+ "[b]Wave[/b] — One pass of matches that all resolve at once. After a wave, tiles fall and may trigger another wave (a cascade).\n"
-		+ "[b]Cascade[/b] — A chain of waves caused by one swap. Each step deeper into the cascade raises the cascade multiplier.\n"
-		+ "[b]Cascade depth[/b] — How many waves into the chain you are. The first wave is depth 0; the first follow-on wave is depth 1.\n"
-		+ "[b]Shape multiplier[/b] — Each color (circle, square, etc.) has its own match multiplier. Raised mainly by shop items (Circle Boost, Square Boost, etc.) and Sweet Glaze (global +0.05 per copy across all colors).\n"
-		+ "[b]Sweet Spot[/b] — The inner 4x4 of the board. The Sweet Spot joker boosts tiles matched there.\n\n"
+		+ "[b]Base points[/b]: What candy is worth before multipliers. Each scored candy starts at %d, boosts such as shape multipliers, Sweet Spot and glass scale it, and some jokers add more on top.\n" % BoardScorer.BASE_SCORE_PER_TILE
+		+ "[b]Multiplier (mult)[/b]: A number the base points are multiplied by. Jokers, items and vouchers raise it, some of them more for deeper cascades.\n"
+		+ "[b]Wave[/b]: One batch of clears that score together. Then candy falls, which may set off the next wave.\n"
+		+ "[b]Cascade[/b]: A chain of waves set off by one swap. On its own a later wave scores like the first; Cascade Bonus, Cascade Boost and Compound Sweetness make later waves worth more.\n"
+		+ "[b]Cascade depth[/b]: How far into the chain you are. The first wave is depth 0 and the first follow-on wave is depth 1.\n"
+		+ "[b]Shape multiplier[/b]: Each candy shape has its own score multiplier. Circle Boost, Square Boost and the other boosts raise one shape, and Sweet Glaze raises them all.\n"
+		+ "[b]Sweet Spot[/b]: The middle of the board, away from the edges. The Sweet Spot item makes candy matched there worth more.\n\n"
 		+ "[b]== Tiles ==[/b]\n"
-		+ "[b]Super candy[/b] — A glowing tile spawned by matching a 4-in-a-row, 5+, intersection, or 2x2 square — but only if you own the matching shape joker. Including it in any 3+ match triggers the attached joker's super effect.\n"
-		+ "[b]Wildcard[/b] — A rainbow tile that counts as any color in matches. Super candies are also wildcards.\n"
-		+ "[b]Cotton candy[/b] — Pink obstacle. Can't be matched directly, but adjacent matches destroy it.\n"
-		+ "[b]Jelly[/b] — A darker overlay on a cell. Matches peel one layer at a time; some win conditions or bosses require clearing all jelly.\n"
-		+ "[b]Shiny[/b] — A small gold sparkle on a tile. Scoring the tile pays bonus gold.\n"
-		+ "[b]Bomb[/b] — Counts down each swap. Reach the bottom row to defuse; hitting 0 detonates.\n\n"
+		+ "[b]Super candy[/b]: A glowing candy left behind by a 4-in-a-row, 5+, intersection or square match when you own a joker for that shape (some jokers, items and seeds make them too). Match it, or catch it in a joker, Blast or slam explosion, to activate (set off) that joker's effect. Bombs, seed explosions and items like Detonator just remove it.\n"
+		+ "[b]Wildcard[/b]: A rainbow candy that counts as any color in matches. Super candies are wild too.\n"
+		+ "[b]Charged candy[/b]: A candy with a flickering spark, made by the Charger joker. When a match or blast pops it (items don't count), it fires chain lightning: a bolt that hops between nearby plain candies and clears them. The Lightning upgrade can fire the same bolts from matches.\n"
+		+ "[b]Glass candy[/b]: A candy in a glass shell, which matches as usual, scores ×%s and shatters when cleared. The shell throws shards into the cells around it that clear candy, hit stones and break other shells, up to %d shatters per swap.\n" % [str(Glass.SCORE_MULT).trim_suffix(".0"), Glass.SHATTERS_PER_MOVE]
+		+ "[b]Frozen candy[/b]: A candy that Tile Freeze holds in place for your next %d swaps. It can't be swapped, but it still matches and scores, and other candy falls around it.\n" % Tile.FREEZE_SWAPS
+		+ "[b]Shiny[/b]: A candy with a small gold sparkle, from the Shiny Candy joker. Clearing it pays bonus gold while you own that joker.\n"
+		+ "[b]Seed[/b]: Planted in a cell under the candy, it gets watered when the candy on it or right beside it is cleared (lightning bolts don't count), and after enough watering it hatches a reward. Its rarity is common, uncommon or rare: rarer seeds take longer and give better rewards.\n"
+		+ "[b]Stone[/b]: A grey block from Stonemason, Boulder or Bedrock that falls like candy but can't be matched or swapped. Clearing a candy next to it or blasting it is a hit that cracks it (lightning bolts don't count), and it breaks after at most %d hits (the dots show how many are left); clearing the space under it drops it instead.\n" % Tile.STONE_MAX_HP
+		+ "[b]Slam[/b]: A stone that falls %d or more cells in one swap slams and breaks pieces around it, more the further it fell. It counts as a cascade step, and at most %d slams happen per swap.\n" % [Upgrades.IMPACT_MIN_FALL, Board.IMPACTS_PER_MOVE]
+		+ "[b]Crush[/b]: A stone that starts to fall first smashes through up to %d candies under it (more with Heavy Stones), then falls on. So one match under a stone can be enough for a slam.\n" % Upgrades.CRUSH_CELLS
+		+ "[b]Ore[/b]: With the Dense Ore upgrade, a broken stone scores points, and tougher stones pay more.\n"
+		+ "[b]Cotton candy[/b]: A pink obstacle that can't be matched. Match or blast a candy right next to it, or catch it in a joker or Blast explosion, to destroy it. Lightning bolts, and items that pop candy next to it, don't.\n"
+		+ "[b]Jelly[/b]: A tinted layer on a cell. Clearing the candy there peels one layer (lightning bolts don't), and jelly goals count the layers you peel.\n"
+		+ "[b]Bomb[/b]: Dropped in Minefield rounds, it counts down with every swap, so get it into the defuse zone in time. At 0 it blows up, taking the candy around it and %d of your swaps.\n\n" % Board.BOMB_DETONATE_MOVES_LOST
 		+ "[b]== Match shapes ==[/b]\n"
-		+ "[b]3-in-a-row[/b] — Standard match. Scores normally; no super.\n"
-		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b] — Special shapes; each spawns a super candy if you own the corresponding joker. A 2x2 square is a match with or without one.\n"
-		+ "[b]Long match[/b] — A match of 4 or more tiles. Some win conditions and jokers count these.\n\n"
+		+ "[b]3-in-a-row[/b]: Standard match. Scores normally; no super.\n"
+		+ "[b]4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)[/b]: Special shapes; each leaves a super candy if you own a joker for it. A 2x2 square is a match with or without one.\n"
+		+ "[b]Long match[/b]: A match of 4 or more candies. Some challenges count these, and the Blast and Lightning upgrades are likelier to fire on them.\n\n"
 		+ "[b]== Round structure ==[/b]\n"
-		+ "[b]Ante[/b] — A group of 3 rounds (2 normal + 1 boss). 8 antes to win.\n"
-		+ "[b]Boss round[/b] — Last round of an ante. Has a special modifier (Gold Drain, Blackout, Minefield, etc.).\n"
-		+ "[b]Swap[/b] — Trading two adjacent tiles. Costs 1 swap unless the result is matchless (revert, free) or a joker refunds it.\n"
-		+ "[b]Banked swap[/b] — A stored swap from effects like Reckless or Free Lookahead. Spent automatically to absorb a matchless swap.\n\n"
+		+ "[b]Ante[/b]: A group of %d rounds, the last one a boss round. Beat the boss of ante %d to win; you can then play on in endless mode.\n" % [RunData.ROUNDS_PER_ANTE, RunData.ANTE_BASE_TARGETS.size()]
+		+ "[b]Boss round[/b]: The last round of an ante, with a special modifier such as Gold Drain, Blackout or Minefield. Its goal may be something other than score, and it has no challenge.\n"
+		+ "[b]Swap[/b]: Trading two neighbouring candies (some jokers and items reach further) uses one swap, unless something gives it back. One that makes no match is undone for free unless a joker, an item or the defuse zone lets it stand (Reckless charges 2 swaps for it). Stones, cotton candy and frozen candy can't be swapped.\n"
+		+ "[b]Banked swap[/b]: A free swap saved up from the Banked Swap item or Free Lookahead. Press Use Banked Swap and your next swap costs nothing; unused ones carry to the next round.\n"
+		+ "[b]Challenge[/b]: An optional extra goal on a card before the second round of each ante. Finishing it pays a reward and failing it costs nothing, but you still need the score to pass.\n"
+		+ "[b]Bronze / Silver / Gold[/b]: The three sizes of a challenge, where a higher one asks more and pays more. Gold also gives a free joker, or more gold if your joker slots are full.\n"
+		+ "[b]Defuse zone[/b]: The green strip at the bottom of the board in Minefield and Blackout rounds. Bombs that reach it are defused and blacked-out candy that reaches it is cleared; it gets thinner in later antes.\n\n"
 		+ "[b]== Economy ==[/b]\n"
-		+ "[b]Gold[/b] — Currency. Earn from leftover swaps at round end plus interest.\n"
-		+ "[b]Interest[/b] — End-of-round bonus: +1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + " held, capped (raisable by vouchers).\n"
-		+ "[b]Reroll[/b] — Refresh the shop's offers for a cost. The cost climbs with each reroll in the same shop visit.\n"
-		+ "[b]Voucher[/b] — One offered per ante. If bought, the effect persists for the rest of the run.\n\n"
-		+ "[b]== Common joker mechanics ==[/b]\n"
-		+ "[b]Joker Polish[/b] — A round-scoped buff that doubles a chosen joker's effect for that round.\n"
-		+ "[b]Mult Lock[/b] — Locks the cascade multiplier at its current value for the rest of the cascade.\n"
-		+ "[b]Score Mirror[/b] — Super effect; multiplies the current wave's score by x1.25 per activation.\n"
-		+ "[b]Echo[/b] — Doubles the first super activation each round.\n"
-		+ "[b]First Strike[/b] — Boosts the first scored wave of the round, once per round.\n"
-		+ "[b]Compound Sweetness[/b] — Adds a small bonus per cascade wave index, up to wave 5.\n"
+		+ "[b]Gold[/b]: The currency, shown as " + CoinGlyph.CHAR + ". Swaps left over when you win a round pay it (the first few pay most), then interest; some jokers, items, seeds and challenges pay more.\n"
+		+ "[b]Interest[/b]: A bonus when you win a round, for the gold you were already holding, paid in full steps and capped. Some vouchers raise the rate or the cap.\n"
+		+ "[b]Reroll[/b]: Pay for new shop cards and upgrades. The price rises with each reroll in the same visit and is higher in later antes; vouchers can soften it.\n"
+		+ "[b]Voucher[/b]: One offered per ante. If bought, the effect lasts for the rest of the run.\n"
+		+ "[b]Negative joker[/b]: A rare version of a joker in the shop. It costs more, but doesn't use up a joker slot.\n"
+		+ "[b]Second copy[/b]: The shop may offer a joker you already own if another copy would add something. It costs more for each one you hold, takes a slot of its own and is never Negative.\n\n"
+		+ "[b]== Upgrades ==[/b]\n"
+		+ "[b]Upgrades row[/b]: The row under the shop cards. Upgrades aren't jokers: they take no slot and last the whole run, and Mirror, Relay and Joker Polish never touch them.\n"
+		+ "[b]Stacks[/b]: Buying an upgrade again adds a stack that makes it stronger. Each one costs more than the last, and some upgrades have a limit.\n"
+		+ "[b]Upgrade requirements[/b]: Some upgrades only appear once you own the joker or the other upgrade they build on.\n\n"
+		+ "[b]== Joker and item effects ==[/b]\n"
+		+ "[b]Printed color[/b]: The candy color on each joker you own. Only jokers that mention it, such as Paint and Devotion, use it, and a Mirror or Polish copy takes the original's color.\n"
+		+ "[b]Copies[/b]: A joker counts once more for a second copy, a Mirror (which copies the joker to its right) or Joker Polish. More copies mean a bigger or repeated effect, though some jokers can't be copied or gain nothing from it.\n"
+		+ "[b]Joker Polish[/b]: An item: pick a joker and it counts as one more copy for this round, for a double effect or a bigger area. Some jokers can't be polished.\n"
+		+ "[b]Relay[/b]: A joker that wires its neighbours: once per wave, when the joker on its left fires, the one on its right fires too. Passive jokers and a few others can't be wired.\n"
+		+ "[b]Hot cells[/b]: Cells that light up every few swaps while you own the Hot Cells joker. Match a candy on a glowing cell for extra base points, which puts the glow out.\n"
+		+ "[b]Worn cells[/b]: With the Worn Path joker, a cell gains a bonus each time a candy scores on it, up to a limit, for the rest of the round. The number on a cell is added to the base points of the next candy scored there.\n"
+		+ "[b]Mult Lock[/b]: From the Multiplier Lock joker. The first time it goes off in a round, it sets a floor under the cascade multiplier for the rest of the round; deeper cascades can still score higher. While it holds, Last Stand and Connoisseur add nothing.\n"
+		+ "[b]Score Mirror[/b]: A super effect that multiplies the score of the wave it goes off in by ×%s, once per activation.\n" % Board.SCORE_MIRROR_FACTOR
+		+ "[b]Echo[/b]: An item: the first super candy with a joker effect that you match each round goes off twice.\n"
+		+ "[b]First Strike[/b]: An item: the first scoring wave of each round scores more, and more with each copy. That is usually your first match, but an item such as Chromatic Bomb can use it up.\n"
+		+ "[b]Compound Sweetness[/b]: An item: each later wave in a cascade adds a little to the multiplier, growing up to wave %d.\n" % BoardScorer.COMPOUND_SWEETNESS_WAVE_CAP
 	)
 
 
