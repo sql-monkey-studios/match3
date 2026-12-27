@@ -23,6 +23,7 @@ class_name Scenarios
 #                their effects are the owned jokers for that shape, Mirror
 #                copies included, exactly as a real spawn would pick them
 #   upgrades     optional {upgrade id: copies} for shop upgrades (Upgrades.gd)
+#   color_copies optional {candy color: copies} of the Color Starter (#485)
 #   challenge    optional {"type": WIN_*, "tier": 1..3}: the round's optional challenge (#317),
 #                handed to Main as RoundIntro would; read its payout in gold_gain
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
@@ -1618,6 +1619,10 @@ static func apply_setup(sc: Dictionary) -> void:
 			continue
 		for _i in range(int(ups[id])):
 			RunData.add_upgrade(id)
+	var color_copies: Dictionary = sc.get("color_copies", {})
+	for color in color_copies.keys():
+		for _i in range(int(color_copies[color])):
+			RunData.add_upgrade(Upgrades.UPGRADE_COLOR_STARTER, int(color))
 	RunData.garden = Array(sc.get("garden", [])).duplicate(true)
 	var ch: Dictionary = sc.get("challenge", {})
 	if not ch.is_empty():

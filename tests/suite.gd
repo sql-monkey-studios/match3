@@ -113,6 +113,7 @@ func run() -> int:
 		_test_growth_upgrades,
 		_test_jelly_starter,
 		_test_super_starter,
+		_test_color_starter,
 		_test_seed_boosters,
 		_test_harvest,
 		_test_glass_build,
@@ -2071,6 +2072,8 @@ func _sentinel(field: String, current):
 			return {"offer_ids": ["a", "b"], "offer_modifiers": [], "reroll_count": 4}
 		"upgrade_counts":
 			return {Upgrades.catalog()[0].id: 3}   # load drops unknown ids
+		"color_starter_copies":
+			return [1, 0, 2, 0, 0, 3]
 		"challenge_offers":
 			return [{"type": RunData.WIN_COLLECT_COLOR, "color": 4}, {"type": RunData.WIN_JELLY, "color": -1}]
 	match typeof(current):
@@ -2155,6 +2158,7 @@ func _test_save_roundtrip() -> void:
 	_check(RunData.gold == 130, "save: removed color_sense refunded 15g each", str(RunData.gold))
 	_test_save_migration()
 	_test_printed_color_saves()
+	_test_color_starter_saves()
 	_test_ante_round_saves()
 	_test_garden_save()
 	_test_challenge_offer_saves()
@@ -6941,7 +6945,7 @@ func _test_growth_upgrades() -> void:
 	for i in range(60):
 		for id in Upgrades.roll_row():
 			seen[id] = true
-	_check(seen.size() == 8, "430: the first shop's row draws from eight upgrades", str(seen.keys()))
+	_check(seen.size() == 9, "430: the first shop's row draws from nine upgrades", str(seen.keys()))
 	# No copies: nothing happens and no random number is drawn.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()
@@ -7274,6 +7278,124 @@ func _wild_cells(b: Board) -> Array:
 			if t.is_wildcard:
 				out.append([Vector2i(x, y), t.shape_type if t.is_super else "", t.effects if t.is_super else []])
 	return out
+
+
+# Color Starter (#485): copies are kept per color, the card prints one color, and an owned
+# color is printed more often.
+func _test_color_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	RunData.blackout_color = -1
+	var u: Dictionary = Upgrades.by_id("color_starter")
+	_check(u.get("name", "") == "Color Starter" and Upgrades.offerable("color_starter") and RunData.upgrade_cost("color_starter") == 30, "color starter: on offer with nothing owned, for 30")
+	# With nothing owned, the row draws from exactly the nine starters.
+	var offered: Array = Upgrades.catalog().map(func(e: Dictionary) -> String: return e.id).filter(func(id: String) -> bool: return Upgrades.offerable(id))
+	offered.sort()
+	var starters: Array = ["blast", "color_starter", "crystallize", "jelly_starter", "lightning", "sow", "spark", "stone_starter", "super_starter"]
+	_check(offered == starters, "starters: nine upgrades show with nothing owned", str(offered))
+	_check(["jelly_starter", "color_starter", "super_starter"].all(func(id: String) -> bool: return RunData.upgrade_cost(id) == 30), "starters: each new one costs 30")
+	var odds: Array = [0, 1, 2, 8, 20].map(func(n: int) -> int: return roundi(Upgrades.color_chance(n) * 100.0))
+	_check(odds == [0, 20, 30, 90, 90], "color starter: 20%, +10% per extra copy, at most 90%", str(odds))
+
+	# The printed color, by copies owned of each color: [copies, share of each color].
+	var sixth: float = 1.0 / 6.0
+	for row in [
+		["none owned", [0, 0, 0, 0, 0, 0], [sixth, sixth, sixth, sixth, sixth, sixth]],
+		["one color", [1, 0, 0, 0, 0, 0], [0.60, 0.08, 0.08, 0.08, 0.08, 0.08]],
+		["3 and 1", [3, 1, 0, 0, 0, 0], [0.45, 0.15, 0.10, 0.10, 0.10, 0.10]],
+		["all six", [3, 1, 1, 1, 1, 1], [0.375, 0.125, 0.125, 0.125, 0.125, 0.125]],
+	]:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 485
+		var got: Array = [0, 0, 0, 0, 0, 0]
+		for i in range(6000):
+			got[Upgrades.roll_color(row[1], rng)] += 1
+		var off: Array = range(6).filter(func(c: int) -> bool: return absf(got[c] / 6000.0 - row[2][c]) > 0.02)
+		_check(off.is_empty(), "color starter: printed colors with %s" % row[0], str(got))
+	# Its own generator: a shop roll shifts no seeded refill.
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	Upgrades.roll_color([1, 0, 0, 0, 0, 0])
+	_check(randi() == next, "color starter: the color roll draws nothing from the global generator")
+
+	# Buying keeps copies per color; the price counts them all.
+	var gold: int = RunData.gold
+	RunData.gold = 1000
+	_check(RunData.buy_upgrade("color_starter", 0) and RunData.buy_upgrade("color_starter", 1), "color starter: two colors bought")
+	_check(RunData.color_starter_copies == [1, 1, 0, 0, 0, 0] and RunData.upgrade_count("color_starter") == 2 and RunData.gold == 1000 - 30 - 45, "color starter: 1 of each, 30 then 45", str(RunData.color_starter_copies))
+	_check(RunData.upgrade_cost("color_starter") == 68 and not RunData.upgrade_counts.has("color_starter"), "color starter: the third copy costs 68, and there is one record only")
+	RunData.add_upgrade("color_starter")
+	RunData.add_upgrade("color_starter", 6)
+	_check(RunData.upgrade_count("color_starter") == 4, "color starter: a copy without a valid color gets one", str(RunData.color_starter_copies))
+	RunData.add_upgrade("blast", 3)
+	_check(RunData.upgrade_count("blast") == 1 and RunData.upgrade_count("color_starter") == 4, "color starter: other upgrades ignore the color")
+	RunData.gold = gold
+	RunData.upgrade_counts = {}
+
+	# Status lines, in the shop (with the card's color) and without one.
+	RunData.color_starter_copies = [1, 2, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 3, 0) == "Owned: 3 (1 of this color) · 20% per match (next: 30%)", "color starter: status of the printed color", Upgrades.status_line("color_starter", 3, 0))
+	_check(Upgrades.status_line("color_starter", 3, 2) == "Owned: 3 (0 of this color) · 0% per match (next: 20%)", "color starter: status of a color not owned", Upgrades.status_line("color_starter", 3, 2))
+	_check(Upgrades.status_line("color_starter", 3) == "Owned: 3 · circle 20%, square 30%", "color starter: status of the owned colors", Upgrades.status_line("color_starter", 3))
+	RunData.color_starter_copies = [8, 0, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 8, 0) == "Owned: 8 (8 of this color) · 90% per match (max)", "color starter: status at the cap", Upgrades.status_line("color_starter", 8, 0))
+	RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+	_check(Upgrades.status_line("color_starter", 0, 4) == "Owned: 0 · 0% per match (next: 20%)", "color starter: status with nothing owned", Upgrades.status_line("color_starter", 0, 4))
+	_check(Upgrades.status_line("color_starter", 0) == "Owned: 0 · next: 20% per match", "color starter: status with no card and nothing owned", Upgrades.status_line("color_starter", 0))
+
+	# The Items lists: one icon and count per owned color, plain hover text, Blackout named.
+	_check(Upgrades.owned_lines(false).is_empty(), "color starter: nothing on the Items list without a copy")
+	RunData.color_starter_copies = [2, 0, 0, 0, 0, 1]
+	var bare: String = "".join(Upgrades.owned_lines(false))
+	_check(bare.contains("Color Starter") and bare.contains("circle.svg[/img] ×2") and bare.contains("hexagon.svg[/img] ×1") and not bare.contains("square.svg") and not bare.contains("[hint"), "color starter: one icon and count per owned color", bare)
+	var line: String = "".join(Upgrades.owned_lines())
+	var hover: String = line.get_slice("[hint=\"", 1).get_slice("\"]", 0)
+	_check(hover.contains("circle 30%") and hover.contains("hexagon 20%") and not hover.contains("[") and not hover.contains("Blackout"), "color starter: the hover text names the colors", hover)
+	RunData.blackout_color = 0
+	hover = "".join(Upgrades.owned_lines()).get_slice("[hint=\"", 1).get_slice("\"]", 0)
+	_check(hover.contains("circle does nothing this round (Blackout)") and not hover.contains("hexagon does nothing"), "color starter: the hover says which color Blackout stops", hover)
+	RunData.blackout_color = -1
+
+	# A new run owns none.
+	RunData.start_new_run()
+	_check(RunData.color_starter_copies == [0, 0, 0, 0, 0, 0] and RunData.upgrade_count("color_starter") == 0, "color starter: a new run owns none")
+
+	# Playtest and scenario setup put a copy on a named color.
+	var cfg: Dictionary = PlaytestBoot.parse(PackedStringArray(["--playtest", "upgrades=color_starter:5,color_starter:5,color_starter:0,blast"]))
+	var no_save: bool = PlaytestBoot.no_save
+	PlaytestBoot.apply(cfg)
+	PlaytestBoot.no_save = no_save
+	_check(RunData.color_starter_copies == [1, 0, 0, 0, 0, 2] and RunData.upgrade_count("blast") == 1, "color starter: playtest upgrades=color_starter:5 sets the color", str(RunData.color_starter_copies))
+	Scenarios.apply_setup({"color_copies": {2: 2, 4: 1}})
+	_check(RunData.color_starter_copies == [0, 0, 2, 0, 1, 0], "color starter: scenario color_copies", str(RunData.color_starter_copies))
+
+
+# The saved copies per color (#485), bad data included. Runs inside _test_save_roundtrip
+# so the dev's real save is already backed up.
+func _test_color_starter_saves() -> void:
+	var none: Array = [0, 0, 0, 0, 0, 0]
+	for row in [
+		["a save without the key", {}, none],
+		["a string", {"color_starter_copies": "red"}, none],
+		["a number", {"color_starter_copies": 5}, none],
+		["a dictionary", {"color_starter_copies": {"0": 3}}, none],
+		["extra entries", {"color_starter_copies": [1, 2, 3, 4, 5, 6, 7, 8]}, [1, 2, 3, 4, 5, 6]],
+		["missing entries", {"color_starter_copies": [2]}, [2, 0, 0, 0, 0, 0]],
+		["non-numbers", {"color_starter_copies": ["3", null, true, [1], {}, 2]}, [0, 0, 0, 0, 0, 2]],
+		["out of range", {"color_starter_copies": [-4, 99, 2.9, 16, 17, 1e300]}, [0, 16, 2, 16, 16, 16]],
+		["a second record", {"color_starter_copies": [0, 1, 0, 0, 0, 0], "upgrade_counts": {"color_starter": 5, "blast": 2}}, [0, 1, 0, 0, 0, 0]],
+	]:
+		var data: Dictionary = {"save_version": 8}
+		data.merge(row[1])
+		RunData.color_starter_copies = [7, 7, 7, 7, 7, 7]
+		_load_save_dict(data)
+		var got: Array = RunData.color_starter_copies
+		_check(got == row[2] and got.all(func(n) -> bool: return typeof(n) == TYPE_INT), "color starter load: %s" % row[0], str(got))
+	_check(RunData.upgrade_count("color_starter") == 1 and not RunData.upgrade_counts.has("color_starter") and RunData.upgrade_count("blast") == 2, "color starter load: upgrade_counts keeps no second record", str(RunData.upgrade_counts))
+	_load_save_dict({"save_version": 8, "color_starter_copies": [16, 16, 16, 16, 16, 16]})
+	_check(RunData.upgrade_count("color_starter") == 96 and RunData.upgrade_cost("color_starter") > 0, "color starter load: every color at the most still has a price", str(RunData.upgrade_cost("color_starter")))
 
 
 # Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.

@@ -865,7 +865,9 @@ func _run_round_look() -> Array[String]:
 			else:
 				RunData.permanent_items.append(item.id)
 		for u in Upgrades.catalog():
-			RunData.upgrade_counts[u.id] = 1
+			if u.id != Upgrades.UPGRADE_COLOR_STARTER:
+				RunData.upgrade_counts[u.id] = 1
+		RunData.color_starter_copies = [1, 1, 1, 1, 1, 1]
 		var main: Node = await _round_screen()
 		for label in main.find_children("*", "RichTextLabel", true, false):
 			var shown: String = label.get_parsed_text()
@@ -1952,7 +1954,12 @@ func _run_text_fit() -> Array[String]:
 	for owned in [0, 3]:
 		for u in Upgrades.catalog():
 			RunData.upgrade_counts = {"lightning": 1}
-			RunData.upgrade_counts[u.id] = owned
+			RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
+			if u.id == Upgrades.UPGRADE_COLOR_STARTER:
+				RunData.color_starter_copies = [owned, owned, owned, owned, owned, owned]
+				shop.current_upgrade_color = 0
+			else:
+				RunData.upgrade_counts[u.id] = owned
 			shop.current_upgrade_ids = [u.id]
 			if shop._shown_upgrade_ids() != [u.id]:
 				if owned > 0:
@@ -2117,16 +2124,18 @@ func _run_shop_look() -> Array[String]:
 		# size, a full bag in small text.
 		var held: Array = RunData.consumables.duplicate()
 		var passives: Array = RunData.permanent_items.duplicate()
+		# The last number: copies of the Color Starter in each color; in all six it is the widest line.
 		var bags: Array = [
-			["two items", held.slice(0, 1), passives.slice(0, 1), {}, 0, 16],
-			["every consumable", held, [], {}, 0, 12],
-			["two of every consumable and more", held + held, passives.slice(0, 4), {"sow": 2, "blast": 1, "spark": 3, "stone_starter": 1}, 2, 11],
+			["two items", held.slice(0, 1), passives.slice(0, 1), {}, 0, 16, 0],
+			["every consumable", held, [], {}, 0, 12, 0],
+			["two of every consumable and more", held + held, passives.slice(0, 4), {"sow": 2, "blast": 1, "spark": 3, "stone_starter": 1}, 2, 11, 16],
 		]
 		for bag in bags:
 			RunData.consumables.assign(bag[1])
 			RunData.permanent_items.assign(bag[2])
 			RunData.upgrade_counts = bag[3]
 			RunData.pending_banked_swaps = bag[4]
+			RunData.color_starter_copies = [bag[6], bag[6], bag[6], bag[6], bag[6], bag[6]]
 			shop._refresh_items_label()
 			var il: RichTextLabel = shop.items_label
 			var font: int = il.get_theme_font_size("normal_font_size")
@@ -2136,6 +2145,7 @@ func _run_shop_look() -> Array[String]:
 		RunData.consumables.assign(held)
 		RunData.permanent_items.clear()
 		RunData.upgrade_counts = {}
+		RunData.color_starter_copies = [0, 0, 0, 0, 0, 0]
 		RunData.pending_banked_swaps = 0
 		var bonus: int = RunData.bonus_joker_slots
 		for extra in range(0, 16):
@@ -3598,24 +3608,90 @@ func _run_seed_garden() -> Array[String]:
 
 func _run_starter_shop() -> Array[String]:
 	var fails: Array[String] = []
-	var ids: Array = [Upgrades.UPGRADE_JELLY_STARTER, Upgrades.UPGRADE_SUPER_STARTER]
+	var ids: Array = [Upgrades.UPGRADE_JELLY_STARTER, Upgrades.UPGRADE_COLOR_STARTER, Upgrades.UPGRADE_SUPER_STARTER]
 	seed(SEED)
 	Scenarios.apply_setup({"round": 1})
 	RunData.gold = 500
 	var shop: Node = await _open_shop()
 	shop.current_upgrade_ids = ids.duplicate()
+	shop.current_upgrade_color = 0
 	shop._refresh_upgrade_row()
 	for i in range(ids.size()):
 		var card: Dictionary = shop._upgrade_cards[i]
 		var u: Dictionary = Upgrades.by_id(ids[i])
-		if not (card.root as Control).visible or card.name_label.get_parsed_text() != u.name or card.buy_button.disabled:
+		if not (card.root as Control).visible or card.name_label.get_parsed_text().strip_edges() != u.name or card.buy_button.disabled:
 			fails.append("%s: card visible %s, name '%s'" % [ids[i], (card.root as Control).visible, card.name_label.get_parsed_text()])
 		var gold: int = RunData.gold
 		card.buy_button.pressed.emit()
 		if RunData.upgrade_count(ids[i]) != 1 or RunData.gold != gold - 30:
 			fails.append("%s: %d owned after buying, gold %d -> %d" % [ids[i], RunData.upgrade_count(ids[i]), gold, RunData.gold])
 	await _close_shop(shop)
+	fails.append_array(await _run_color_card())
 	RunData.start_new_run()
+	return fails
+
+
+# The Color Starter card's printed color (#485): shown by name, kept over a save and reload,
+# rolled once when a save has none, rerolled with the row and -1 without the card.
+func _run_color_card() -> Array[String]:
+	var fails: Array[String] = []
+	var color_id: String = Upgrades.UPGRADE_COLOR_STARTER
+	var saved_color: Callable = func() -> int: return int(RunData.get_shop_state().get("upgrade_color", -2))
+	# A shop holding the card, through JSON as a reload reads it; `color` null: saved without one.
+	var lay_out: Callable = func(color) -> void:
+		RunData.set_shop_state(["penny", "score_burst", "paint"], 0, [{}, {}, {}], [color_id])
+		if color == null:
+			RunData._shop_state.erase("upgrade_color")
+		else:
+			RunData._shop_state["upgrade_color"] = color
+	Scenarios.apply_setup({"round": 1})
+	for color in [3, null, -1, 6, "2"]:
+		lay_out.call(color)
+		var first: int = -2
+		for visit in range(3):
+			_shop_state_through_json()
+			var shop: Node = await _open_shop()
+			var got: int = shop.current_upgrade_color
+			if visit == 0:
+				first = got
+			if not RunData.is_candy_color(got) or got != first or saved_color.call() != got or (color is int and color == 3 and got != 3):
+				fails.append("saved color %s, visit %d: card %d, saved %d, first %d" % [str(color), visit, got, saved_color.call(), first])
+			await _close_shop(shop)
+	# Buy, reopen: the copy is on the card's color and the card keeps it.
+	RunData.gold = 500
+	lay_out.call(4)
+	var shop: Node = await _open_shop()
+	var card: Dictionary = shop._upgrade_cards[0]
+	if not card.name_label.text.contains("cross.svg") or not card.root.tooltip_text.contains("Color Starter (cross)"):
+		fails.append("card: name '%s', hover '%s'" % [card.name_label.text, card.root.tooltip_text])
+	card.buy_button.pressed.emit()
+	if RunData.color_starter_copies != [0, 0, 0, 0, 1, 0] or shop.status_label.text != "Purchased: Color Starter, cross (1 owned)" or shop.current_upgrade_color != 4:
+		fails.append("buy: copies %s, color %d, '%s'" % [str(RunData.color_starter_copies), shop.current_upgrade_color, shop.status_label.text])
+	await _close_shop(shop)
+	_shop_state_through_json()
+	shop = await _open_shop()
+	if RunData.color_starter_copies != [0, 0, 0, 0, 1, 0] or shop.current_upgrade_color != 4 or saved_color.call() != 4:
+		fails.append("reopen after buying: copies %s, color %d" % [str(RunData.color_starter_copies), shop.current_upgrade_color])
+	# Rerolls: a card gets a color, a row without it saves -1.
+	RunData.gold = 1000000
+	var seen: Dictionary = {}
+	var without: int = 0
+	for i in range(200):
+		shop._reroll_count = 0
+		shop._on_reroll_pressed()
+		if shop.current_upgrade_ids.has(color_id):
+			seen[shop.current_upgrade_color] = true
+			if not RunData.is_candy_color(shop.current_upgrade_color) or saved_color.call() != shop.current_upgrade_color:
+				fails.append("reroll %d: card color %d, saved %d" % [i, shop.current_upgrade_color, saved_color.call()])
+		else:
+			without += 1
+			if saved_color.call() != -1:
+				fails.append("reroll %d: no card in the row, saved color %d" % [i, saved_color.call()])
+		if not fails.is_empty():
+			break
+	if seen.size() < 2 or without == 0:
+		fails.append("rerolls: colors %s, %d rows without the card" % [str(seen.keys()), without])
+	await _close_shop(shop)
 	return fails
 
 
