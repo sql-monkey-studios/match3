@@ -49,6 +49,7 @@ func run() -> int:
 		_test_settings_page,
 		_test_aero_theme,
 		_test_coin,
+		_test_glossary,
 		_test_aero_backdrop,
 		_test_sun_flare,
 		_test_bay_dolphins,
@@ -2800,6 +2801,33 @@ func _test_coin() -> void:
 					if worded.search(found.get_string()) != null:
 						bad.append("%s:%d %s" % [file, i + 1, found.get_string()])
 	_check(scanned > 500 and bad.is_empty(), "coin: no amount is written with the word gold", "%d literals, %s" % [scanned, bad])
+
+
+# The Glossary (#529): every word a card uses has an entry, and the text renders on web.
+# A new mechanic with its own word goes in this list.
+func _test_glossary() -> void:
+	var terms: Array = [
+		"Base points", "Multiplier (mult)", "Wave", "Cascade", "Cascade depth", "Shape multiplier", "Sweet Spot",
+		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Frozen candy", "Shiny", "Seed",
+		"Stone", "Slam", "Crush", "Ore", "Cotton candy", "Jelly", "Bomb",
+		"3-in-a-row", "4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)", "Long match",
+		"Ante", "Boss round", "Swap", "Banked swap", "Challenge", "Bronze / Silver / Gold", "Defuse zone",
+		"Gold", "Interest", "Reroll", "Voucher", "Negative joker", "Second copy",
+		"Upgrades row", "Stacks", "Upgrade requirements",
+		"Printed color", "Copies", "Joker Polish", "Relay", "Hot cells", "Worn cells",
+		"Mult Lock", "Score Mirror", "Echo", "First Strike", "Compound Sweetness",
+	]
+	var text: String = GameUI.glossary_text()
+	var missing: Array = terms.filter(func(t: String) -> bool: return not text.contains("\n[b]%s[/b]: " % t))
+	_check(missing.is_empty(), "glossary: every term has an entry", str(missing))
+	var outside: Array = []
+	for ch in text:
+		if ch.unicode_at(0) > 0xFF and ch != CoinGlyph.CHAR:
+			outside.append("U+%04X" % ch.unicode_at(0))
+	_check(outside.is_empty(), "glossary: the text is Latin-1 plus the coin", str(outside))
+	_check(not text.contains("%d") and not text.contains("%s"), "glossary: every number is filled in")
+	var untagged: String = text.replace("[b]", "").replace("[/b]", "")
+	_check(not untagged.contains("["), "glossary: nothing but the headings reads as a tag")
 
 
 # The backdrop (#366): text on it stays readable, and nothing it does touches the
