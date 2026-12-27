@@ -230,7 +230,7 @@ The hive's choice (not owner-answered; change them on review). P2 and P8 depart 
 - **P1 Jelly pay:** extra Jelly Starter copies raise the chance to lay only, never the 10 points a layer pays.
 - **P2 Boss jelly:** the Jelly boss's own layers pay 4, not the ticket's one number of 10.
 - **P3 Any layer pays,** whoever laid it, as with Jelly Farmer.
-- **P4 Color Starter rolls on every wave,** cascades included.
+- **P4 Color Starter rolls on every wave,** cascades included. Measured over 600 seeds (`test-results/485/`): 1 copy adds 4% in round 1 and 3 copies of one color 14% at ante 3, under the plan's 25% and 60% limits, so cascade waves keep the full chance.
 - **P5 "Neighbouring":** up, down, left or right of a cell of the match, and still on the board after the pop.
 - **P6 Printed color:** it stays after a purchase until the row is rerolled, so one visit can buy several copies of it.
 - **P7 Color odds:** the 40% that is not an owned color is shared evenly by the colors not owned; the 60% is split by copies; with all six owned an owned color always prints.
