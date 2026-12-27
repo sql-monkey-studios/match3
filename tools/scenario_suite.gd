@@ -2124,12 +2124,30 @@ func _run_shop_look() -> Array[String]:
 			var font: int = il.get_theme_font_size("normal_font_size")
 			if il.get_content_height() > il.size.y or font < bag[5]:
 				fails.append("%s: the Items list with %s is %d px high in %d, at text size %d" % [mood, bag[0], il.get_content_height(), il.size.y, font])
-		var strip: Rect2 = Rect2()
-		for slot in shop.get_node("JokerSlots").get_children():
-			if slot is Control and slot.visible:
-				strip = slot.get_global_rect() if strip.size == Vector2.ZERO else strip.merge(slot.get_global_rect())
-		if shop.get_node("ItemsPanel").get_global_rect().intersects(strip):
-			fails.append("%s: the Items panel runs into the joker slots %s" % [mood, str(strip)])
+		# The joker row grows with bonus slots; the panel makes room and every consumable still fits.
+		RunData.consumables.assign(held)
+		RunData.permanent_items.clear()
+		RunData.upgrade_counts = {}
+		RunData.pending_banked_swaps = 0
+		var bonus: int = RunData.bonus_joker_slots
+		for extra in range(0, 16):
+			RunData.bonus_joker_slots = extra
+			shop._refresh_all()
+			var strip: Rect2 = Rect2()
+			for slot in shop.get_node("JokerSlots").get_children():
+				if slot is Control and slot.visible:
+					strip = slot.get_global_rect() if strip.size == Vector2.ZERO else strip.merge(slot.get_global_rect())
+			var slots: int = RunData.JOKER_SLOT_LIMIT + extra
+			var il: RichTextLabel = shop.items_label
+			var panel: Rect2 = shop.get_node("ItemsPanel").get_global_rect()
+			if absf(strip.size.x - JokerHud.row_width(slots)) > 1.0:
+				fails.append("%s: the joker row is %d px wide with %d slots" % [mood, int(strip.size.x), slots])
+			if panel.intersects(strip) or not panel.encloses(il.get_global_rect()):
+				fails.append("%s: with %d joker slots the Items panel %s runs into them %s, or its text %s leaves it" % [mood, slots, panel, strip, il.get_global_rect()])
+			if il.get_content_height() > il.size.y:
+				fails.append("%s: with %d joker slots every consumable is %d px high in %d" % [mood, slots, il.get_content_height(), il.size.y])
+		RunData.bonus_joker_slots = bonus
+		shop._refresh_all()
 		if shop.find_children("*", "ColorRect", false, false).size() > 0:
 			fails.append("%s: a full-screen background hides the sky" % mood)
 		# Every button keeps its round ends (40 px), stays in its card and off the others.

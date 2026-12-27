@@ -62,6 +62,9 @@ const BOSS_BANNER_LEFT: float = 24.0
 const BOSS_BANNER_MAX_RIGHT: float = 470.0
 const BOSS_BANNER_GAP: float = 8.0       # clear space between banner text and the joker row
 const JOKER_ROW_LEFT: float = 482.0      # JokerSlots container left edge in Shop.tscn
+const JOKER_ROW_TOP: float = 156.0       # and its top edge
+const ITEMS_PANEL_CORNER: Vector2 = Vector2(378.0, 196.0)   # bottom right of ItemsPanel, with room to spare
+const ITEMS_PANEL_MIN_RIGHT: float = 270.0
 var _boss_reroll_button: Button = null
 
 # Upgrades row (#259): up to Upgrades.ROW_SIZE upgrade ids for this visit,
@@ -530,6 +533,11 @@ const ITEMS_FITS: Array = [[16, "\n"], [14, "\n"], [14, " · "], [12, " · "], [
 
 
 func _refresh_items_label() -> void:
+	var corner: Vector2 = items_panel_corner(RunData.JOKER_SLOT_LIMIT + RunData.bonus_joker_slots)
+	$ItemsPanel.offset_right = corner.x
+	$ItemsPanel.offset_bottom = corner.y
+	items_label.offset_right = corner.x - 8.0
+	items_label.offset_bottom = corner.y - 2.0
 	for fit in ITEMS_FITS:
 		_set_items_text(fit[0], fit[1])
 		if items_label.get_content_height() <= items_label.size.y:
@@ -859,11 +867,23 @@ func _build_boss_preview() -> void:
 	add_child(_boss_reroll_button)
 
 
-# Right edge of the boss banner (#327): the joker row is centered and grows with
-# bonus (Negative) slots, so the banner stops short of the row's left edge.
+# Left edge of the joker row, which is centered and grows with bonus (Negative) slots.
+static func _joker_row_left(slot_limit: int) -> float:
+	return JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(slot_limit)) / 2.0
+
+
+# Right edge of the boss banner (#327): it stops short of the joker row.
 static func boss_banner_right(slot_limit: int) -> float:
-	var row_left: float = JOKER_ROW_LEFT + (JokerHud.SHOP_CONTAINER_WIDTH - JokerHud.row_width(slot_limit)) / 2.0
-	return clampf(row_left - BOSS_BANNER_GAP, BOSS_BANNER_LEFT + 100.0, BOSS_BANNER_MAX_RIGHT)
+	return clampf(_joker_row_left(slot_limit) - BOSS_BANNER_GAP, BOSS_BANNER_LEFT + 100.0, BOSS_BANNER_MAX_RIGHT)
+
+
+# Bottom right corner of the Items panel (#470). It stops short of the joker row too;
+# where that would leave it too narrow, it keeps its width and ends above the row.
+static func items_panel_corner(slot_limit: int) -> Vector2:
+	var right: float = _joker_row_left(slot_limit) - BOSS_BANNER_GAP
+	if right < ITEMS_PANEL_MIN_RIGHT:
+		return Vector2(ITEMS_PANEL_CORNER.x, JOKER_ROW_TOP - BOSS_BANNER_GAP)
+	return Vector2(minf(right, ITEMS_PANEL_CORNER.x), ITEMS_PANEL_CORNER.y)
 
 
 # Banner shows this ante's boss in every shop before the boss round (free for
