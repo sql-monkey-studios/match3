@@ -1,0 +1,1 @@
+- [tommykneeland] 2026-12-25: A wildcard or super candy placed on a Blackout candy is no longer swept away by the Blackout defuse zone (#460).

@@ -1,4 +1,4 @@
-extends Node2D
+extends BurstOverlay
 class_name BlastOverlay
 
 # Blast explosion visual (#313). A child of Board, drawn above the tiles. play()
@@ -14,10 +14,8 @@ const SPARK_COUNT: int = 8
 const SPARK_REACH: float = 1.9      # how far a spark flies, in cells
 const SPARK_SIZE: float = 5.0       # spark radius in pixels
 
-var _bursts: Array = []   # PackedVector2Array of burst centres (pixels in this node's space)
+# _shapes: the burst centres.
 var _cell: float = 72.0
-var _t: float = 1.0       # 0..1 over the play; 1 = idle
-var _tween: Tween = null
 
 
 # Fade factor for the burst at time t (0..1): 1 at the start, 0 at the end.
@@ -34,46 +32,22 @@ static func ring_radius(t: float, cell: float) -> float:
 # Vector2 in this node's space. cell: pixel stride between cells. Returns at once;
 # a second play while one runs restarts the burst with the new centres.
 func play(centers: Array, cell_to_pos: Callable, cell: float, duration: float) -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	_bursts.clear()
+	_shapes.clear()
 	for c in centers:
-		_bursts.append(cell_to_pos.call(c))
+		_shapes.append(cell_to_pos.call(c))
 	_cell = cell
-	_t = 0.0
-	if _bursts.is_empty() or duration <= 0.0 or not is_inside_tree():
-		_clear()
-		return
-	queue_redraw()
-	_tween = create_tween()
-	_tween.tween_method(_set_t, 0.0, 1.0, duration)
-	_tween.tween_callback(_clear)
-
-
-func is_playing() -> bool:
-	return not _bursts.is_empty()
-
-
-func _set_t(v: float) -> void:
-	_t = v
-	queue_redraw()
-
-
-func _clear() -> void:
-	_bursts.clear()
-	_t = 1.0
-	queue_redraw()
+	_start(duration)
 
 
 func _draw() -> void:
-	if _bursts.is_empty():
+	if _shapes.is_empty():
 		return
 	var a: float = fade(_t)
 	var flash: Color = Color(1.0, 0.85, 0.35, 0.55 * a)
 	var ring: Color = Color(1.0, 0.55, 0.15, a)
 	var spark: Color = Color(1.0, 0.95, 0.7, a)
 	var half: float = _cell * 1.5   # the blast pops a 3x3: half-width of 1.5 cells
-	for p in _bursts:
+	for p in _shapes:
 		draw_rect(Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), flash)
 		draw_arc(p, ring_radius(_t, _cell), 0.0, TAU, 40, ring, 4.0, true)
 		var reach: float = SPARK_REACH * _cell * clampf(_t * 1.4, 0.0, 1.0)

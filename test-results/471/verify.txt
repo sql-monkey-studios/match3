@@ -1,0 +1,36 @@
+#471 verification. Code commit 8023e763, comparison 7dbad633.
+
+== Frame time, web export (criterion 1: PASS) ==
+Headless Chrome 159 on an Intel UHD 630 Mac. 64 candies on a bench scene (not the full game screen:
+no HUD or overlays, dolphins off). Frame time in ms; "before" is 7dbad633 run twice, "after" run once.
+
+case                     before       after     draw calls before -> after
+mixed specials, day      47.3-50.6    6.6-6.7   1073 -> 291
+mixed specials, night    50.9-55.3    7.1-7.7   1227 -> 294
+all super                74.5-78.3    7.6-7.9   1538 -> 386
+all wildcard             46.9-51.4    4.7-6.1    962 -> 194
+all cotton candy         49.7-51.4    6.0-7.7   1154 -> 258
+all shiny                41.1-44.0    7.9-8.7    834 -> 322
+all charged              38.2-42.7    4.2-4.3    962 -> 130
+calm bombs               33.1-38.9    6.6-6.8    834 -> 322
+plain board, no sky       9.7-9.8     2.7        578 -> 66
+night sky alone           5.4-7.4     2.7-3.0    177 -> 26
+day sky alone             2.4-3.4     2.35-2.47   23 -> 23   (no measurable change)
+empty                     2.3-4.2     2.0-2.2
+
+== Screenshots before and after (criterion 2: PASS, with the gaps below) ==
+before_day.png / after_day.png, before_night.png / after_night.png, compared pixel by pixel:
+sky identical in both moods (0 differing pixels); candies differ by at most 14/255, only on the
+edges of pulsing halos (line width now scales by up to 3.4%).
+Tiles reused across states against new tiles: 0 differing. Mood switched under existing tiles: 0 differing.
+Gaps: the screenshots include no blacked-out candy (the Blackout cross is drawn as before,
+through RenderingServer instead of draw_*); recolour and pop animations were compared only as stills.
+
+== Tests ==
+godot --headless --path . -s tests/run.gd              -> 2257 passed, 0 failed
+godot --headless --path . -s tools/scenario_runner.gd -- --all -> 105 passed, 0 failed
+Three checks of _test_tile_still_and_moving fail on the old code.
+
+== Not proven ==
+One machine and one browser only: no phone, Windows, Safari, Firefox or CPU throttling.
+Glass shells, the blackout cross, bomb fuse lines and numbers and stone markings still use draw_*.

@@ -191,7 +191,7 @@ static func _pick_item(rng: RandomNumberGenerator, category: String, rarity: Str
 		if category != "" and item.get("category", "") != category:
 			continue
 		# Instant items are a shop purchase for the next round; skip them.
-		if item.get("category", "") == "instant":
+		if item.get("category", "") == "instant" or not RunData.can_use_item(item):
 			continue
 		pool.append(item)
 	if pool.is_empty():

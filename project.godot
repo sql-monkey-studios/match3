@@ -24,6 +24,7 @@ config/icon="res://icon.svg"
 RunData="*res://scripts/RunData.gd"
 FeedbackOverlay="*res://scripts/FeedbackOverlay.gd"
 Music="*res://scripts/Music.gd"
+Sfx="*res://scripts/Sfx.gd"
 AeroTheme="*res://scripts/AeroTheme.gd"
 
 [display]

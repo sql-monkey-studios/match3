@@ -55,7 +55,12 @@ func set_mood(m: String) -> void:
 	mood = m if AeroStyle.MOODS.has(m) else AeroStyle.DAY
 	var theme: Theme = ThemeDB.get_project_theme()
 	if theme != null:
+		# Godot restyles every control after each change to the live theme, and
+		# filling it makes hundreds: hold them back and send one (#463).
+		theme.set_block_signals(true)
 		AeroStyle.fill_theme(theme, mood)
+		theme.set_block_signals(false)
+		theme.emit_changed()
 	mood_changed.emit(mood)
 
 

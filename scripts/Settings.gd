@@ -12,6 +12,12 @@ const KEY_DRAG_SWAP: String = "drag_swap"
 const SECTION_LOOK: String = "look"
 const KEY_MOOD: String = "mood"
 const KEY_REDUCE_MOTION: String = "reduce_motion"
+const SECTION_SOUND: String = "sound"
+const KEY_SFX: String = "sfx"
+const SFX_ON: String = "on"
+const SFX_QUIET: String = "quiet"
+const SFX_OFF: String = "off"
+const SFX_LEVELS: Array = [SFX_ON, SFX_QUIET, SFX_OFF]
 
 # Overridable so tests never touch the real settings file.
 static var path: String = DEFAULT_PATH
@@ -19,6 +25,7 @@ static var _idle_hint: bool = true
 static var _drag_swap: bool = false
 static var _mood: String = AeroStyle.DAY
 static var _reduce_motion: bool = false
+static var _sfx: String = SFX_ON
 static var _loaded: bool = false
 
 
@@ -32,6 +39,7 @@ static func _ensure_loaded() -> void:
 		_drag_swap = bool(cfg.get_value(SECTION, KEY_DRAG_SWAP, false))
 		_mood = _valid_mood(cfg.get_value(SECTION_LOOK, KEY_MOOD, AeroStyle.DAY))
 		_reduce_motion = bool(cfg.get_value(SECTION_LOOK, KEY_REDUCE_MOTION, false))
+		_sfx = _valid_sfx(cfg.get_value(SECTION_SOUND, KEY_SFX, SFX_ON))
 
 
 # (Not named reload(): that collides with the built-in Script.reload() and resets statics.)
@@ -42,6 +50,7 @@ static func clear_cache() -> void:
 	_drag_swap = false
 	_mood = AeroStyle.DAY
 	_reduce_motion = false
+	_sfx = SFX_ON
 
 
 static func idle_hint_enabled() -> bool:
@@ -101,6 +110,25 @@ static func set_reduce_motion(on: bool) -> void:
 	cfg.load(path)
 	cfg.set_value(SECTION_LOOK, KEY_REDUCE_MOTION, on)
 	cfg.save(path)
+
+
+# Sound effects (#426): on, quiet or off. Sfx reads it on every sound.
+static func sfx_level() -> String:
+	_ensure_loaded()
+	return _sfx
+
+
+static func set_sfx_level(level: String) -> void:
+	_ensure_loaded()
+	_sfx = _valid_sfx(level)
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(SECTION_SOUND, KEY_SFX, _sfx)
+	cfg.save(path)
+
+
+static func _valid_sfx(level: Variant) -> String:
+	return str(level) if SFX_LEVELS.has(str(level)) else SFX_ON
 
 
 static func _valid_mood(m: Variant) -> String:

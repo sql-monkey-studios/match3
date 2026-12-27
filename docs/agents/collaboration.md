@@ -41,7 +41,7 @@ Ideas are GitHub issues, not a file. Changelog entries are fragments under `chan
   Atlas worktrees live under `.claude/worktrees/<issue>/match3`.
 - Commit and push to your branch often so work is never stranded on one laptop.
 - **Before opening a PR, run `/wrapup`** (changelog fragment, idea issues, CLAUDE.md,
-  README stats; the version is stamped at ship time by the merger). No exceptions, even for small PRs.
+  README stats; no version edit, it is set at build time). No exceptions, even for small PRs.
 - **CI check:** `.github/workflows/ci.yml` runs on every PR and push to `main`
   (import + boot check). The merger never merges a PR whose check is red.
 - **Never push to or force-push `main`**, and never push to the other dev's

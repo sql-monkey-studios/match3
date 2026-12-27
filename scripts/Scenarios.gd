@@ -27,12 +27,14 @@ class_name Scenarios
 #                handed to Main as RoundIntro would; read its payout in gold_gain
 #   challenge_progress  optional int: raise the challenge's progress to this, so it starts done
 #   board_state  optional extra Board.deserialize() keys (e.g. {"spark_count": 3})
-#   round_start  optional bool: run Board.charge_round_start() on the laid-out board (#189)
+#   round_start  optional bool: run Board.charge_round_start() (#189), bedrock_round_start()
+#                (#482) and place_starting_supers() (#157) on the laid-out board
 #   charged      optional [Vector2i]: cells holding a charged candy ("ch": true, #185);
 #                "*" super cells may be charged too
 #   glass        optional [Vector2i]: cells holding a glass candy ("gl": true, #122)
 #   stones       optional {Vector2i: hit points 1-3}: cells holding a stone (#116)
 #   bombs        optional {Vector2i: swaps left}: cells holding a Minefield bomb (#390)
+#   frozen       optional {Vector2i: swaps left}: cells frozen by Tile Freeze (#156)
 #   swap         [Vector2i, Vector2i]: the move under test
 #   end_round    optional bool: press End round after the swap (an open challenge
 #                holds the round past its target, #387)
@@ -52,9 +54,11 @@ class_name Scenarios
 #                the cell the stone lands on
 #   expect_stone_count  optional: how many stones the settled board holds
 #   expect_super_count  optional: how many super candies the settled board holds
+#   expect_wildcard_count  optional: how many wildcards that are not supers it holds
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
 #   blackout_color optional 0-5: the round's Blackout color, set after Main is up
@@ -114,6 +118,9 @@ static func all() -> Array:
 	var geode_board: Dictionary = plain_match_board.duplicate()
 	geode_board[Vector2i(3, 5)] = 2
 	geode_board[Vector2i(4, 6)] = 3
+	# Stone slams (#482): a vertical 3-match at the bottom of column 3, for a stone at (3,4).
+	var dig_board: Dictionary = {Vector2i(3, 5): 0, Vector2i(3, 7): 0, Vector2i(4, 6): 0}
+	var dig_swap: Array = [Vector2i(3, 6), Vector2i(4, 6)]
 	# Chain lightning (#185): the plain 3-match on row 4, with every candy charged
 	# (a charged super at (0,0): no jokers, so it carries no effects).
 	var lightning_cap_board: Dictionary = plain_match_board.duplicate()
@@ -139,6 +146,9 @@ static func all() -> Array:
 	var all_cells: Array = lightning_cap_charged
 	# A 2x2 and nothing else (#161): three 5s around (3,4) and a fourth at (4,6), swapped up into (4,5).
 	var square_board: Dictionary = {Vector2i(3, 4): 5, Vector2i(4, 4): 5, Vector2i(3, 5): 5, Vector2i(4, 6): 5}
+	# Four 0s in row 4, x 2..5, once the 0 at (3,5) swaps up; the seed above them
+	# explodes over (3..5, 2..4), so over both middle cells of the match (#476).
+	var seed_blast_board: Dictionary = {Vector2i(2, 4): 0, Vector2i(5, 4): 0, Vector2i(3, 5): 0}
 	return [
 		{
 			"name": "square_no_joker",
@@ -149,6 +159,20 @@ static func all() -> Array:
 			"swap": [Vector2i(4, 5), Vector2i(4, 6)],
 			"expect": {"long_min": 1, "big_pop_min": 4, "supers_max": 0},
 			"expect_super_count": 0,
+		},
+		{
+			"name": "tile_freeze_falls_around",
+			"about": "Tile Freeze (#156): the frozen candy stays put while its column falls past it.",
+			"try": "Swap the two highlighted candies: the frozen candy stays, the one above it drops past, and 3 becomes 2. Tile Freeze (1) is in the item buttons.",
+			"jokers": [],
+			"items": ["tile_freeze"],
+			"cells": plain_match_board,
+			"frozen": {Vector2i(4, 3): 3},
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "swaps_spent_min": 1, "swaps_spent_max": 1},
+			"expect_frozen": {Vector2i(4, 3): 2},
+			"expect_cells": {Vector2i(4, 3): 4},
+			"expect_no_holes": true,
 		},
 		{
 			"name": "row_clearer_baseline",
@@ -215,6 +239,25 @@ static func all() -> Array:
 			"expect": {"edge_points_min": 30},
 		},
 		{
+			"name": "deep_pockets_match",
+			"about": "Deep Pockets: a plain 3-match at 400 gold adds 1.5 x sqrt(400) = 30 base points (#148).",
+			"try": "Swap the highlighted candies to make a plain 3-match: Deep Pockets adds 30 base points on top of the match.",
+			"jokers": ["deep_pockets"],
+			"gold": 400,
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"pocket_points_min": 30},
+		},
+		{
+			"name": "second_copy",
+			"about": "Two owned copies of Edge Case pay twice: +20 base points per top-edge candy (#285).",
+			"try": "Swap the highlighted candies: the 3-match lies on the top edge, so the two Edge Cases add 60 base points.",
+			"jokers": ["edge_case", "edge_case"],
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"expect": {"edge_points_min": 60},
+		},
+		{
 			"name": "corner_pocket_swap",
 			"about": "Corner Pocket: a match that ends in the top-left corner restores 1 swap (#130).",
 			"try": "Swap the highlighted candies: the match reaches the corner, so the swap counter does not drop.",
@@ -278,7 +321,7 @@ static func all() -> Array:
 			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
 			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
 			"board_state": {"stone_chance": 1.0, "stone_hp": 2},
-			"expect": {"stones_spawned_min": 3},
+			"expect": {"stones_spawned_min": 3, "impacts_max": 0},   # arriving is not a fall (#482)
 			"expect_stones": {Vector2i(3, 0): 2, Vector2i(4, 0): 2, Vector2i(5, 0): 2},
 			"expect_stone_count": 3,
 		},
@@ -610,14 +653,79 @@ static func all() -> Array:
 		{
 			"name": "pickaxe_upgrade",
 			"about": "Pickaxe upgrade (chance forced to 100%): one match breaks a 2-hit stone (#430).",
-			"try": "Make the highlighted swap: the 3-match on row 4 pops and the 2-hit stone above it breaks at once.",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the 2-hit stone under it breaks at once.",
 			"jokers": ["stonemason"],
 			"upgrades": {Upgrades.UPGRADE_PICKAXE: 1},
 			"cells": plain_match_board,
-			"stones": {Vector2i(4, 3): 2},
+			"stones": {Vector2i(4, 5): 2},
 			"swap": swap_row4,
 			"board_state": {"upgrade_chance": 1.0, "stone_chance": 0.0},
 			"expect": {"stone_double_hits_min": 1, "stone_double_hits_max": 1},
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "pickaxe_with_boulder",
+			"about": "Pickaxe needs no Stonemason: the Boulder upgrade opens it too (#482).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the 2-hit stone under it breaks at once.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_PICKAXE: 1, Upgrades.UPGRADE_STONE_STARTER: 1},
+			"cells": plain_match_board,
+			"stones": {Vector2i(4, 5): 2},
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"expect": {"stone_double_hits_min": 1, "stone_double_hits_max": 1},
+			"expect_stone_count": 0,
+		},
+		{
+			"name": "stone_starter",
+			"about": "Boulder upgrade: every 8th match turns a candy high on the board into a stone (#482).",
+			"try": "Seven matches are counted already. Make the highlighted swap: a candy in the top half turns into a 2-hit stone.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_STONE_STARTER: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"stone_count": 7},
+			"expect": {"upgrade_stones_min": 1, "upgrade_stones_max": 1},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "bedrock_start",
+			"about": "Bedrock x2: the round starts with 2 stones in the top half (#482).",
+			"try": "Look at the board before swapping: 2 stones, 2 hits each, in the top four rows.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_BEDROCK: 2},
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"bedrock_stones_min": 2, "bedrock_stones_max": 2},
+			"expect_stone_count": 2,
+		},
+		{
+			"name": "rockslide",
+			"about": "Rockslide: 6 stones fit on the board instead of 4 (#482).",
+			"try": "Make the highlighted swap: with 3 stones on the board already, all three new candies on the top row still arrive as stones.",
+			"jokers": ["stonemason"],
+			"upgrades": {Upgrades.UPGRADE_ROCKSLIDE: 1},
+			"cells": {Vector2i(3, 0): 1, Vector2i(4, 0): 1},
+			"stones": {Vector2i(0, 5): 3, Vector2i(0, 7): 3, Vector2i(7, 6): 3},
+			"swap": [Vector2i(5, 0), Vector2i(5, 1)],
+			"board_state": {"stone_chance": 1.0, "stone_hp": 2},
+			"expect": {"stones_spawned_min": 3, "stones_spawned_max": 3},
+			"expect_stone_count": 6,
+		},
+		{
+			"name": "dense_ore",
+			"about": "Dense Ore: a broken 1-hit stone scores 20 points and a 2-hit stone 60 (#482).",
+			"try": "Make the highlighted swap: the two stones under the match both break, and points rise from where they were. Match Stats lists them as Dense Ore.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_DENSE_ORE: 1, Upgrades.UPGRADE_PICKAXE: 1},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1, Vector2i(3, 5): 2},
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0},
+			"challenge": {"type": RunData.WIN_WAVE_SCORE, "tier": 1},
+			"expect": {"ore_points_min": 80, "ore_points_max": 80, "best_wave_min": 110, "best_wave_max": 110, "best_cascade_min": 110},
+			"expect_win_progress": {RunData.WIN_WAVE_SCORE: 110},
 			"expect_stone_count": 0,
 		},
 		{
@@ -662,6 +770,49 @@ static func all() -> Array:
 			"cells": plain_match_board,
 			"swap": swap_row4,
 			"expect": {"charged_start_min": 4, "charged_start_max": 4},
+		},
+		{
+			"name": "early_supers_start",
+			"about": "Early jokers: the round starts with one super candy per copy, a Mirror's included (#157).",
+			"try": "Look at the board before swapping: 3 super candies. Hover them: two fire Row Clearer, the square one has no power.",
+			"jokers": ["row_clearer", "mirror", "early_four", "early_square"],
+			"round_start": true,
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"starting_supers_min": 3, "starting_supers_max": 3},
+		},
+		{
+			"name": "super_converter",
+			"about": "Super Converter (#152): turns a candy into a super.",
+			"try": "Press Super Converter, click the left of the two circles in a row, then make the highlighted swap: the whole row clears.",
+			"jokers": ["row_clearer", "penny"],
+			"items": ["super_converter"],
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"expect": {"big_pop_min": 3, "supers_max": 0},   # the runner makes the swap only: `super_converter` in the suite uses the item
+		},
+		{
+			"name": "echo_skips_empty_super",
+			"about": "Echo waits for a super candy with a power; one without any leaves it unused (#157).",
+			"try": "Make the highlighted swap: the super candy pops once, with no power, and Echo is still ready.",
+			"jokers": ["row_clearer"],
+			"items": ["echo"],
+			"super_shape": BoardMatcher.SHAPE_5,   # no 5-in-a-row joker, so no effects
+			"cells": row_clearer_board,
+			"swap": swap_row4,
+			"expect": {"supers_min": 1, "supers_max": 1},
+			"expect_run": {"echo_used": false},
+		},
+		{
+			"name": "worn_path_grow",
+			"about": "Worn Path: a scored candy is worth its cell's bonus, then the cell gains 1, up to 5 (#355).",
+			"try": "Make the highlighted swap: the match scores 30 + 2 + 5, the cells then read +3, +5 (full, gold) and +1.",
+			"jokers": ["worn_path"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing else scores
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"worn": [[3, 4, 2], [4, 4, 5], [0, 0, 3]]},
+			"expect": {"worn_points_min": 7, "worn_points_max": 7, "worn_growth_min": 2, "worn_growth_max": 2, "best_wave_min": 37, "best_wave_max": 37},
 		},
 		{
 			"name": "lightning_chain",
@@ -728,23 +879,213 @@ static func all() -> Array:
 			"expect_stones": {Vector2i(2, 3): 2},
 		},
 		{
-			"name": "stone_cracks_and_falls",
-			"about": "A 2-hit stone above a match takes one hit and falls into the gap (#116).",
-			"try": "Make the highlighted swap: the 3-match on row 4 pops, the stone above it cracks once, then drops into the row-4 gap. It stays on the board.",
+			"name": "stone_cracks",
+			"about": "A 2-hit stone under a match takes one hit and stays (#116).",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the stone under it cracks once. It stays on the board.",
+			"jokers": [],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 2},
+			"swap": swap_row4,
+			"expect": {"impacts_max": 0, "crushed_max": 0},   # it never fell (#482)
+			"expect_stones": {Vector2i(4, 5): 1},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_crush",
+			"about": "A stone over a row match falls into the gap uncracked, crushes the 2 candies under it and slams (#482).",
+			"try": "Make the highlighted swap: the stone drops into the row-4 gap, crushes the 2 candies under it, falls on to row 6 and slams into 3 pieces.",
 			"jokers": [],
 			"cells": plain_match_board,
-			"stones": {Vector2i(4, 3): 2},
+			"stones": {Vector2i(4, 3): 1},
 			"swap": swap_row4,
-			"expect_stones": {Vector2i(4, 4): 1, Vector2i(4, 3): 0},
+			"expect": {"crushed_min": 2, "crushed_max": 2, "impacts_min": 1, "impacts_max": 1, "impact_best_min": 3, "impact_best_max": 3, "stone_fall_max_max": 3},
 			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_crush_heavy",
+			"about": "Heavy Stones: the same stone crushes 3 candies, reaches the bottom row and slams into 5 pieces (#482).",
+			"try": "Make the highlighted swap: the stone crushes its way to the bottom row and slams into 5 pieces.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_HEAVY_STONES: 1},
+			"cells": plain_match_board,
+			"stones": {Vector2i(4, 3): 1},
+			"swap": swap_row4,
+			"expect": {"crushed_min": 3, "crushed_max": 3, "impacts_min": 1, "impacts_max": 1, "impact_best_min": 5, "impact_best_max": 5, "stone_fall_max_max": 4},
+			"expect_stones": {Vector2i(4, 7): 1},
+			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+
+		{
+			"name": "stone_slam",
+			"about": "A stone that falls 3 cells slams and breaks 3 pieces around it, unhurt itself (#482).",
+			"try": "Make the highlighted swap: the candies under the stone pop, it drops to the bottom row, then it hops, slams down and breaks 3 candies next to it.",
+			"jokers": [],
+			"cells": dig_board,
+			"stones": {Vector2i(3, 4): 3},
+			"swap": dig_swap,
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_pops_min": 3, "impact_pops_max": 3,
+				"impact_best_min": 3, "impact_best_max": 3, "stone_fall_max_min": 3, "stone_fall_max_max": 3, "cascades_min": 1},
+			"expect_stones": {Vector2i(3, 7): 3},
+			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_adds_up",
+			"about": "Falls add up over a swap: two falls of 1 cell and 2 crushed candies make one slam for 4 pieces (#482).",
+			"try": "Make the highlighted swap: the match on row 6 drops the stone 1 cell and lines up a second match right under it, which drops it 1 more. Then it crushes the 2 candies under it, lands on the bottom row and slams once, breaking 4 candies.",
+			"jokers": [],
+			"cells": {Vector2i(4, 6): 2, Vector2i(5, 6): 2, Vector2i(6, 7): 2, Vector2i(4, 4): 1},
+			"stones": {Vector2i(4, 3): 3},
+			"swap": [Vector2i(6, 6), Vector2i(6, 7)],
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_best_min": 4, "impact_best_max": 4,
+				"stone_fall_max_min": 4, "stone_fall_max_max": 4, "crushed_min": 2, "crushed_max": 2, "cascades_min": 2},
+			"expect_stone_count": 1,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_dig_no_crack",
+			"about": "A 1-hit stone right on top of a vertical match falls and slams instead of breaking (#482).",
+			"try": "Make the highlighted swap: the 1-hit stone touches the match, but it drops, slams and is still there.",
+			"jokers": [],
+			"cells": dig_board,
+			"stones": {Vector2i(3, 4): 1},
+			"swap": dig_swap,
+			"expect": {"impacts_min": 1, "impact_best_min": 3},
+			"expect_stones": {Vector2i(3, 7): 1},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_dig_stacked",
+			"about": "A stone whose support breaks in the same match falls 2 cells and slams instead of cracking (#482).",
+			"try": "Make the highlighted swap: the stone under the match breaks, and the one over it drops 2 cells, slams and is still there.",
+			"jokers": [],
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1, Vector2i(4, 3): 1},
+			"swap": swap_row4,
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_best_min": 2},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_slam_neighbours",
+			"about": "A slam sets off a super, shatters glass and hits another stone once (#482).",
+			"try": "Make the highlighted swap: the stone lands in the corner and slams into all three pieces there. The super clears its row, the glass candy shatters and the stone beside it loses 1 hit (it lost 1 to the match before).",
+			"jokers": ["row_clearer"],
+			"cells": {Vector2i(0, 3): "*", Vector2i(0, 7): 0, Vector2i(1, 5): 0},
+			"glass": [Vector2i(1, 6)],
+			"stones": {Vector2i(0, 4): 3, Vector2i(1, 7): 3},
+			"swap": [Vector2i(0, 5), Vector2i(1, 5)],
+			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3, "supers_min": 1, "supers_max": 1,
+				"shatters_min": 1, "shatters_max": 1, "big_pop_min": 8},
+			"expect_stones": {Vector2i(1, 7): 1},
+			"expect_stone_count": 2,
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_sideways",
+			"about": "Under a Gravity Wedge a 1-hit stone falls sideways and slams there; the match beside it does not crack it (#482).",
+			"try": "Make the highlighted swap: gravity runs right, the stone slides 3 cells to the edge, hops left and slams into 3 candies.",
+			"jokers": [],
+			"wedge_armed": true,
+			"cells": {Vector2i(5, 4): 0, Vector2i(6, 4): 0, Vector2i(7, 5): 0},
+			"stones": {Vector2i(4, 4): 1},
+			"swap": [Vector2i(7, 4), Vector2i(7, 5)],
+			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3},
+		},
+		{
+			"name": "stone_slam_heavy",
+			"about": "Heavy Stones: a stone that falls 3 cells breaks 4 pieces instead of 3 (#482).",
+			"try": "Make the highlighted swap: the stone drops to the bottom row, slams and breaks 4 candies next to it.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_HEAVY_STONES: 1},
+			"cells": dig_board,
+			"stones": {Vector2i(3, 4): 3},
+			"swap": dig_swap,
+			"expect": {"impacts_min": 1, "impacts_max": 1, "impact_best_min": 4, "impact_best_max": 4, "stone_fall_max_max": 3},
+			"expect_stones": {Vector2i(3, 7): 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_breaks_stone",
+			"about": "A stone broken by a slam pays Quarry, Geode, Gold Seam and Dense Ore once each (#482).",
+			"try": "Make the highlighted swap: the match cracks the 2-hit stone in the corner, then the falling stone slams and breaks it. It leaves a seed and pays 2 gold.",
+			"jokers": ["quarry"],
+			"items": ["geode", "gold_seam"],
+			"upgrades": {Upgrades.UPGRADE_DENSE_ORE: 1},
+			"cells": {Vector2i(0, 7): 0, Vector2i(1, 5): 0},
+			"stones": {Vector2i(0, 4): 3, Vector2i(1, 7): 2},
+			"swap": [Vector2i(0, 5), Vector2i(1, 5)],
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed", "stone_gold_chance": 1.0},
+			"expect": {"impacts_min": 1, "quarry_stones_min": 1, "quarry_stones_max": 1, "geode_seeds_min": 1, "geode_seeds_max": 1,
+				"stone_gold_min": 2, "stone_gold_max": 2, "ore_points_min": 60, "ore_points_max": 60},
+			"expect_stone_count": 1,
+		},
+		{
+			"name": "stone_slam_glassblower",
+			"about": "Glassblower counts a shell that a slam breaks (#482).",
+			"try": "Make the highlighted swap: the stone lands in the corner and slams into the glass candy, which shatters.",
+			"jokers": ["glassblower"],
+			"cells": {Vector2i(0, 7): 0, Vector2i(1, 5): 0},
+			"glass": [Vector2i(1, 6)],
+			"stones": {Vector2i(0, 4): 3},
+			"swap": [Vector2i(0, 5), Vector2i(1, 5)],
+			"board_state": {"glass_chance": 0.0},
+			"expect": {"impacts_min": 1, "shatters_min": 1, "shatters_max": 1},
+			"expect_run": {"glassblower_shatters": 1},
+		},
+		{
+			"name": "stone_slam_gravity_flip",
+			"about": "Gravity Flip turns gravity right: a 1-hit stone falls sideways into the gap, uncracked, and slams (#482).",
+			"try": "Make the highlighted swap: the super turns gravity to the right, the stone beside the match slides 3 cells to the edge and slams into 3 candies.",
+			"jokers": ["gravity_flip"],
+			"super_shape": BoardMatcher.SHAPE_INTERSECTION,
+			"cells": {Vector2i(5, 4): 0, Vector2i(6, 4): "*", Vector2i(7, 5): 0},
+			"stones": {Vector2i(4, 4): 1},
+			"swap": [Vector2i(7, 4), Vector2i(7, 5)],
+			"expect": {"supers_min": 1, "impacts_min": 1, "impact_best_min": 3, "stone_fall_max_min": 3},
+		},
+		{
+			"name": "stone_slam_gravity_shift",
+			"about": "On a Gravity Shift round with the arrow left, a stone falls left and slams there (#482).",
+			"try": "Make the highlighted swap: the board falls left, the 1-hit stone slides 3 cells to the edge and slams into 3 candies.",
+			"jokers": [],
+			"boss": Bosses.BOSS_GRAVITY_SHIFT,
+			"cells": {Vector2i(1, 4): 0, Vector2i(2, 4): 0, Vector2i(0, 5): 0},
+			"stones": {Vector2i(3, 4): 1},
+			"swap": [Vector2i(0, 4), Vector2i(0, 5)],
+			"board_state": {"pending_gravity": "left"},
+			"expect": {"impacts_min": 1, "impact_best_min": 3, "impact_best_max": 3},
+		},
+		{
+			"name": "stone_slam_freeze_frame",
+			"about": "Freeze Frame holds the stone up; it falls and slams once the board thaws (#482).",
+			"try": "Make the highlighted swap: the super pops with the match, the stone hangs over the gap for a moment, then drops 3 cells and slams.",
+			"jokers": ["freeze_frame"],
+			"super_shape": BoardMatcher.SHAPE_SQUARE,
+			"cells": dig_board.merged({Vector2i(3, 5): "*"}, true),
+			"stones": {Vector2i(3, 4): 1},
+			"swap": dig_swap,
+			"expect": {"supers_min": 1, "impacts_min": 1, "impacts_max": 1, "impact_best_min": 3, "stone_fall_max_max": 3},
+			"expect_no_holes": true,
+		},
+		{
+			"name": "stone_slam_spark_touch",
+			"about": "A super set off by Spark Touch clears the cells under a stone; it falls and slams (#482).",
+			"try": "Make the highlighted swap: no match, but the super clears its column. The stone in it takes 1 hit, drops 5 cells and slams.",
+			"jokers": ["column_clearer", "spark_touch"],
+			"cells": {Vector2i(3, 4): "*", Vector2i(0, 0): 1, Vector2i(2, 1): 1},
+			"stones": {Vector2i(3, 2): 3},
+			"swap": touch_swap,
+			"expect": {"supers_min": 1, "impacts_min": 1, "impact_best_min": 5, "stone_fall_max_min": 5},
 		},
 		{
 			"name": "stone_breaks",
 			"about": "A 1-hit stone next to a match breaks and is gone (#116).",
-			"try": "Make the highlighted swap: the 3-match on row 4 pops and the stone above it shatters.",
+			"try": "Make the highlighted swap: the 3-match on row 4 pops and the stone under it shatters.",
 			"jokers": [],
-			"cells": plain_match_board,
-			"stones": {Vector2i(4, 3): 1},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
 			"swap": swap_row4,
 			"expect_stone_count": 0,
 		},
@@ -960,6 +1301,19 @@ static func all() -> Array:
 			"expect_no_holes": true,
 		},
 		{
+			"name": "minefield_defuse_no_ready_match",
+			"about": "Minefield: candies that fall when a bomb is pushed into the defuse zone never settle as a finished match (#458).",
+			"try": "Swap the bomb down into the green zone: it is defused and the candies above it fall. No three in a row is left sitting on the board.",
+			"boss": Bosses.BOSS_BOMB_TILES,
+			# The 3 above the bomb drops next to the two 3s of row 4.
+			"cells": MINEFIELD_CELLS.merged({Vector2i(4, 4): 3, Vector2i(5, 4): 3}),
+			"bombs": {Vector2i(3, 4): 4, Vector2i(0, 0): 4},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"swaps_spent_min": 1, "swaps_spent_max": 1, "big_pop_max": 0},
+			"expect_bombs": {Vector2i(0, 0): 3},
+			"expect_no_holes": true,
+		},
+		{
 			"name": "seed_hatch_gold",
 			"about": "Seeds: a finished common seed says what it gave (#391).",
 			"try": "Make the highlighted swap: the seed above the match hatches and '+5' with the coin shows over it and in the hint.",
@@ -969,6 +1323,33 @@ static func all() -> Array:
 			"swap": swap_row4,
 			"expect": {"big_pop_min": 3, "gold_gain_min": 5, "gold_gain_max": 5},
 			"expect_seeds": [],
+		},
+		{
+			"name": "seed_blast_keeps_new_super",
+			"about": "Seeds: a seed explosion spares the super candy the same match makes (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new super candy is still there.",
+			"jokers": ["row_clearer"],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the super away
+			"cells": seed_blast_board,
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]]},
+			"swap": [Vector2i(3, 4), Vector2i(3, 5)],
+			"expect": {"long_min": 1, "supers_max": 0, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_super_count": 1,
+		},
+		{
+			"name": "seed_blast_keeps_spark",
+			"about": "Seeds: a seed explosion spares the wildcard Spark leaves in the same match (#476).",
+			"try": "Make the highlighted swap: the seed above the match explodes and the new rainbow wildcard is still there.",
+			"jokers": [],
+			"boss": Bosses.BOSS_WAVE,   # no refill, so nothing matches the wildcard away
+			"upgrades": {Upgrades.UPGRADE_SPARK: 9},
+			"cells": plain_match_board.merged({Vector2i(5, 1): 4}),   # its own 1 would fall into a match
+			"board_state": {"seed_hatch": "explosion_small", "seeds": [[4, 3, "common", 1]], "spark_count": 3},
+			"swap": swap_row4,
+			"expect": {"sparks_min": 1, "sparks_max": 1, "cascades_max": 0},
+			"expect_seeds": [],
+			"expect_wildcard_count": 1,
 		},
 		{
 			"name": "seed_growth_stages",
@@ -1084,6 +1465,8 @@ static func apply_round_state(sc: Dictionary) -> void:
 static func apply_round_start(sc: Dictionary, board: Node) -> void:
 	if sc.get("round_start", false):
 		board.charge_round_start()
+		board.bedrock_round_start()
+		board.place_starting_supers(RunData.active_jokers())
 
 
 # The board in Board.deserialize() format. Call after apply_setup, so supers
@@ -1099,6 +1482,7 @@ static func board_data(sc: Dictionary) -> Dictionary:
 	var glass: Array = sc.get("glass", [])
 	var stones: Dictionary = sc.get("stones", {})
 	var bombs: Dictionary = sc.get("bombs", {})
+	var frozen: Dictionary = sc.get("frozen", {})
 	var grid: Array = []
 	for x in range(8):
 		var col: Array = []
@@ -1118,6 +1502,8 @@ static func board_data(sc: Dictionary) -> Dictionary:
 			if bombs.has(Vector2i(x, y)):
 				(col.back() as Dictionary)["bm"] = true
 				(col.back() as Dictionary)["bt"] = int(bombs[Vector2i(x, y)])
+			if frozen.has(Vector2i(x, y)):
+				(col.back() as Dictionary)["fz"] = int(frozen[Vector2i(x, y)])
 		grid.append(col)
 	var data: Dictionary = {"grid": grid, "jelly": []}
 	data.merge(sc.get("board_state", {}), true)

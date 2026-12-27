@@ -10,6 +10,7 @@ var idle_hint_toggle: CheckButton
 var drag_swap_toggle: CheckButton
 var night_toggle: CheckButton
 var motion_toggle: CheckButton
+var sfx_option: OptionButton
 
 
 func _ready() -> void:
@@ -49,6 +50,7 @@ func _ready() -> void:
 			AeroTheme.mood == AeroStyle.NIGHT, _on_night_toggled)
 	motion_toggle = _add_toggle(rows, "MotionToggle", "Reduce motion (no pops, sparkles or drifting sky)",
 			Settings.reduce_motion(), func(on: bool): Settings.set_reduce_motion(on))
+	sfx_option = _add_sfx_row(rows)
 
 	var back := Button.new()
 	back.name = "BackButton"
@@ -72,6 +74,36 @@ func _add_toggle(rows: VBoxContainer, node_name: String, text: String, on: bool,
 	toggle.toggled.connect(changed)
 	rows.add_child(toggle)
 	return toggle
+
+
+# Sound effects (#426): On / Quiet / Off, in Settings.SFX_LEVELS order. Picking one
+# applies at once, since Sfx reads the setting on every sound.
+func _add_sfx_row(rows: VBoxContainer) -> OptionButton:
+	var row := HBoxContainer.new()
+	row.name = "SfxRow"
+	row.custom_minimum_size = Vector2(540, 52)
+	rows.add_child(row)
+	var label := Label.new()
+	label.text = "Sound effects"
+	label.theme_type_variation = "GlassLabel"
+	label.add_theme_font_size_override("font_size", 20)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var option := OptionButton.new()
+	option.name = "SfxOption"
+	option.theme_type_variation = "AeroOption"
+	option.get_popup().theme_type_variation = "AeroMenu"
+	for text in ["On", "Quiet", "Off"]:
+		option.add_item(text)
+	option.selected = Settings.SFX_LEVELS.find(Settings.sfx_level())
+	option.item_selected.connect(func(i: int): Settings.set_sfx_level(Settings.SFX_LEVELS[i]))
+	row.add_child(option)
+	option.add_theme_font_size_override("font_size", 20)
+	option.get_popup().add_theme_font_size_override("font_size", 20)
+	option.custom_minimum_size = Vector2(150, 40)
+	option.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return option
 
 
 # Day / Night (#366): shows at once and is kept for the next start.

@@ -40,6 +40,19 @@ static func find_stems(dir: String = STEM_DIR) -> Array:
 	return out
 
 
+# Make a stem loop. OGG and MP3 have `loop`; a WAV loops through loop_mode and
+# needs its end frame (#468). A WAV imported with its own loop points keeps them.
+static func set_looping(stream: AudioStream) -> void:
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		if wav.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin = 0
+			wav.loop_end = roundi(wav.get_length() * wav.mix_rate)
+	elif "loop" in stream:
+		stream.loop = true
+
+
 # Start a round. `target` is the round's score target (0 for non-score goals).
 func begin_round(target: int) -> void:
 	model.reset()
@@ -90,8 +103,7 @@ func _ensure_players() -> void:
 		var stream: AudioStream = load(path)
 		if stream == null:
 			continue
-		if "loop" in stream:
-			stream.loop = true
+		set_looping(stream)
 		var p := AudioStreamPlayer.new()
 		p.stream = stream
 		p.volume_db = SILENT_DB

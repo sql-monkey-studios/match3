@@ -3,7 +3,7 @@ name: ship
 description: Ship the current feature branch to main — runs the wrapup flow, pushes the branch, opens or updates the PR, hands it to the hive's merger (which merges it once it passes review and every check; never merge by hand), and cleans up the local branch after the merge. Trigger whenever the user says "ship it", "ship the branch", "ship the PR", "wrapup, pr, merge", "wrapup pr merge clean", or any phrasing that strings together wrapup → PR → merge → cleanup. Do NOT trigger on just "merge" or just "wrapup" alone — those have their own commands.
 ---
 
-You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → hand over to the merger → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, VERSION, idea issues, content stats) are what keep the docs in sync with what's actually shipping.
+You are shipping the current feature branch to main. This is a 5-stage flow: pre-flight → wrapup → PR → hand over to the merger → cleanup. Take safe actions automatically; pause and ask if anything looks off. Never bypass the wrapup — its checks (CHANGELOG, idea issues, content stats) are what keep the docs in sync with what's actually shipping.
 
 ## Stage 0 — Pre-flight
 
@@ -35,7 +35,7 @@ git status
 
 If there are uncommitted changes from wrapup, commit them. Group them under a single commit unless the changes are substantively different from each other:
 
-- Pure doc / version updates from wrapup: commit message like `docs: wrapup updates (changelog fragment, content stats)` or roll them into the most recent feature commit via a separate commit (NOT `--amend` — keep commit history honest).
+- Pure doc updates from wrapup: commit message like `docs: wrapup updates (changelog fragment, content stats)` or roll them into the most recent feature commit via a separate commit (NOT `--amend` — keep commit history honest).
 - If the wrapup turned up a code change that needed fixing (e.g. a stale Non-Obvious Mechanics blurb pointed at a renamed function), use a more specific message.
 
 Then push the branch:

@@ -207,6 +207,7 @@ Source: grill session with Austin, after #430 added Crystallize, Sow and Pickaxe
 - **Q94 Seed boosters:** Harvest (hatches score, growing over the run), Rich Soil (chance of rarer seeds), Rainfall (1 less watering), Bigger Garden (1 more seed on the board).
 - **Q95 Jokers from seeds:** "should be extremely rare": 5% of rare seeds, down from 30%, Seed Packets included.
 - **Q96 Stone impact:** every stone that falls 2 or more cells slams down and breaks random pieces around it, 1 per cell fallen. At most 6 impacts per swap. Austin's idea, instead of shrapnel, which was too close to glass.
+  - *Amended 2026-12-24 when Austin approved the #482 plan:* a stone's falls add up over one swap and it slams once for the total when the board settles; a match that drops a stone 2 or more cells does not crack it; a slam with no match counts as a cascade step.
 - **Q97 Stone starter and boosters:** the starter turns a candy into a stone every 8th match. Boosters: Heavy Stones (1 more break per impact), Dense Ore (broken stones score, tougher ones more), Rockslide (more stones), Bedrock (start each round with stones).
 - **Q98 Glass boosters:** Fine Crystal (+0.5x glass score), Refraction (a shard can turn a candy into glass), Chain Limit (2 more shatters per move per copy, on top of Q78's 10). Shard Seeker stays an item.
 - **Q99 Jelly starter:** a weaker Jelly Farmer: 10% chance per match to lay jelly, +5% per copy.

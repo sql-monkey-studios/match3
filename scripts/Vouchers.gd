@@ -36,7 +36,6 @@ const VOUCHER_NEGATIVE_MIRROR:   String = "negative_mirror"
 const VOUCHER_GENEROUS_PENSION:  String = "generous_pension"
 const VOUCHER_PAWN_SHOP:         String = "pawn_shop"
 const VOUCHER_BRANCHING_PATH:    String = "branching_path"
-const VOUCHER_STEADY_HAND:       String = "steady_hand"
 const VOUCHER_MODEST_GOALS:      String = "modest_goals"
 const VOUCHER_CASCADE_BOOST:     String = "cascade_boost"
 const VOUCHER_SHAPE_LIBRARY:     String = "shape_library"
@@ -155,15 +154,6 @@ static func _build_catalog() -> Array:
 		"is_voucher": true,
 	})
 	list.append({
-		"id": VOUCHER_STEADY_HAND,
-		"name": "Steady Hand",
-		"description": "Win condition targets no longer scale up the more you pick the same type.",
-		"cost": 175,
-		"category": "voucher",
-		"effect": VOUCHER_STEADY_HAND,
-		"is_voucher": true,
-	})
-	list.append({
 		"id": VOUCHER_MODEST_GOALS,
 		"name": "Modest Goals",
 		"description": "All win condition targets are reduced by 10%.",
@@ -218,8 +208,15 @@ static func _build_catalog() -> Array:
 		"effect": VOUCHER_CRYSTAL_BALL,
 		"is_voucher": true,
 	})
-	# Foresight Permit deferred — needs RoundIntro reroll-alt button (Branching
-	# Path's 3-card layout makes the integration tricky). Tracked in #142.
+	list.append({
+		"id": VOUCHER_FORESIGHT_PERMIT,
+		"name": "Foresight Permit",
+		"description": "Once per round, swap the optional challenge you are offered for a different one.",
+		"cost": 100,  # @balance
+		"category": "voucher",
+		"effect": VOUCHER_FORESIGHT_PERMIT,
+		"is_voucher": true,
+	})
 	list.append({
 		"id": VOUCHER_BARGAIN_HUNTER,
 		"name": "Bargain Hunter",
@@ -301,7 +298,7 @@ static func by_id(id: String) -> Dictionary:
 
 
 # Vouchers kept in the catalog (old saves, Board checks) but never offered.
-const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN, VOUCHER_STEADY_HAND]
+const NOT_OFFERED: Array = [VOUCHER_LUCKY_SPAWN]
 
 # Returns vouchers not yet purchased this run. Fresh array, but dicts inside
 # are shared cache references — read-only.

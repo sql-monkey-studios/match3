@@ -126,6 +126,16 @@ static func _build_catalog() -> Array:
 		"weight": WEIGHT_UNCOMMON,
 	})
 	list.append({
+		"id": "tile_freeze",
+		"name": "Tile Freeze",
+		"description": "Arm it, then click a candy to hold it in place for your next 3 swaps. It still matches. Costs no swaps.",
+		"cost": 30,
+		"category": "consumable",
+		"effect": "tile_freeze",
+		"rarity": "uncommon",
+		"weight": WEIGHT_UNCOMMON,
+	})
+	list.append({
 		"id": "chromatic_bomb",
 		"name": "Chromatic Bomb",
 		"description": "Pick a color. Every tile of that color is destroyed and scored. Costs no swaps.",
@@ -180,8 +190,6 @@ static func _build_catalog() -> Array:
 	list.append(_spawn_tilt("tilt_hexagon",  "Hexagon Tilt",  "Hexagons spawn slightly more often (+5% spawn weight per copy). Stacks.", 5))
 	# --- Austin's content pack: items ---
 	# Foresight deferred — needs spawn-queue pre-roll + peek overlay UI (#155).
-	# Tile Freeze deferred — needs Tile.frozen_remaining field + gravity-skip
-	# logic (#156).
 	list.append({
 		"id": "detonator",
 		"name": "Detonator",
@@ -315,6 +323,19 @@ static func _build_catalog() -> Array:
 		"rarity": "uncommon",
 		"weight": WEIGHT_UNCOMMON,
 	})
+	# Super Converter (#152). Name and price are placeholders. needs_super_joker: only on
+	# offer, and only usable, with a joker that makes super candies (RunData.can_use_item).
+	list.append({
+		"id": "super_converter",
+		"name": "Super Converter",
+		"description": "Arm it, then click a plain candy: it becomes a super candy with the power of your rightmost joker that makes super candies. Costs no swap.",
+		"cost": 75,
+		"category": "consumable",
+		"effect": "super_converter",
+		"rarity": "rare",
+		"weight": WEIGHT_RARE,
+		"needs_super_joker": true,
+	})
 	# Seed Packets (#112): click-armed, plant a seed of the packet's rarity.
 	for sp in [["common", 12, WEIGHT_COMMON], ["uncommon", 30, WEIGHT_UNCOMMON], ["rare", 65, WEIGHT_RARE]]:
 		list.append({
@@ -407,7 +428,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "geode",
 		"name": "Geode",
-		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason.",
+		"description": "A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason or the Boulder upgrade.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "geode",
@@ -433,7 +454,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": "gold_seam",
 		"name": "Gold Seam",
-		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason.",
+		"description": "Each broken stone has a 1 in 4 chance to pay 2" + CoinGlyph.CHAR + ", rolled once per copy. Stones come from Stonemason or the Boulder upgrade.",
 		"cost": 45,
 		"category": "permanent",
 		"effect": "gold_seam",
