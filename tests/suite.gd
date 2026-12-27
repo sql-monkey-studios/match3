@@ -135,6 +135,7 @@ func run() -> int:
 		_test_blackout_candy,
 		_test_magnet_convert_animation,
 		_test_magnet_description,
+		_test_537_card_texts,
 		_test_magnet_fires_once_per_swap,
 		_test_shop_offer_tooltip,
 		_test_second_copy_offers,
@@ -9948,3 +9949,38 @@ func _cascade_wave() -> Dictionary:
 func _devotion_case(b: Board, cells: Array, want: int, label: String) -> void:
 	var got: int = b._score_wave(cells, _cascade_wave())
 	_check(got == want, "devotion: " + label, "got %d, want %d" % [got, want])
+
+
+# The card texts say what the rules do (#537): Compound Interest's divisor and
+# Blackout's green-zone depth per ante, with Latin-1 text apart from the coin glyph.
+func _test_537_card_texts() -> void:
+	var ci_text: String = str(Vouchers.by_id(Vouchers.VOUCHER_COMPOUND_INTEREST).description)
+	RunData.purchased_vouchers = []
+	var plain: int = RunData.effective_interest_divisor()
+	RunData.purchased_vouchers = [Vouchers.VOUCHER_COMPOUND_INTEREST]
+	var owned: int = RunData.effective_interest_divisor()
+	var c: String = CoinGlyph.CHAR
+	var want: String = "Interest pays 10%s per full %d%s held, instead of per full %d%s." % [c, owned, c, plain, c]
+	_check(ci_text == want, "537: Compound Interest text states the payout and both divisors", ci_text)
+
+	var bl_text: String = str(Bosses.by_id(Bosses.BOSS_BLACKOUT).description)
+	_check(bl_text.contains("2 rows in antes 1-4, then 1 row"), "537: Blackout text states the green zone depth per ante", bl_text)
+	var b: Board = Board.new()
+	var rule_ok: bool = true
+	var rule_detail: String = ""
+	for case in [[1, 2], [4, 2], [5, 1]]:
+		RunData.round_number = (int(case[0]) - 1) * RunData.ROUNDS_PER_ANTE + 1
+		var want_top: int = Board.GRID_HEIGHT - int(case[1])
+		var got_top: int = b.blackout_defuse_top_row()
+		if got_top != want_top:
+			rule_ok = false
+		rule_detail += "ante %d: got %d want %d; " % [case[0], got_top, want_top]
+	b.free()
+	_check(rule_ok, "537: blackout_defuse_top_row has the depths the Blackout text states", rule_detail)
+
+	var latin1: bool = true
+	for d in [ci_text, bl_text]:
+		for ch in d:
+			if ch.unicode_at(0) > 0xFF and ch != CoinGlyph.CHAR:
+				latin1 = false
+	_check(latin1, "537: card texts are Latin-1 apart from the coin glyph")

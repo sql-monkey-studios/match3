@@ -229,7 +229,7 @@ static func _build_catalog() -> Array:
 	list.append({
 		"id": VOUCHER_COMPOUND_INTEREST,
 		"name": "Compound Interest",
-		"description": "Interest pays 1" + CoinGlyph.CHAR + " per 4" + CoinGlyph.CHAR + " held instead of 1" + CoinGlyph.CHAR + " per 5" + CoinGlyph.CHAR + ".",
+		"description": "Interest pays 10" + CoinGlyph.CHAR + " per full 40" + CoinGlyph.CHAR + " held, instead of per full 50" + CoinGlyph.CHAR + ".",
 		"cost": 150,
 		"category": "voucher",
 		"effect": VOUCHER_COMPOUND_INTEREST,
