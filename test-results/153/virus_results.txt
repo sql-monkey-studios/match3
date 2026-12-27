@@ -1,0 +1,28 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+
+=== A: round 1 (ante 1), no items | score target 360, 16 starting swaps
+loadout            n   mean    p25 median    p75   on vs off (95% CI)  swaps  grp/sw  wav/sw target%  viruses   vrecol  repaint   magnet
+none, off        600    951    810    930   1060     +0.0% (+/- 0.0%)   16.0    1.85    1.50  100.0%     0.00     0.00     0.00     0.00
+none, on         600    954    820    930   1060     +0.3% (+/- 0.7%)   16.0    1.86    1.51  100.0%     1.51     0.93     0.00     0.00
+magnet x1, off   600   1141    990   1120   1270     +0.0% (+/- 0.0%)   16.0    2.20    1.70  100.0%     0.00     0.00     0.00    16.00
+magnet x1, on    600   1152   1000   1130   1273     +1.0% (+/- 0.8%)   16.0    2.22    1.72  100.0%     1.77     1.25     0.00    16.00
+color x1, off    600    989    848    980   1100     +0.0% (+/- 0.0%)   16.0    1.92    1.55  100.0%     0.00     0.00     6.08     0.00
+color x1, on     600    993    840    980   1110     +0.5% (+/- 0.7%)   16.0    1.92    1.55  100.0%     1.59     1.03     6.09     0.00
+
+=== B: round 7 (ante 3), Cascade Bonus x2 | score target 1440, 16 starting swaps
+loadout            n   mean    p25 median    p75   on vs off (95% CI)  swaps  grp/sw  wav/sw target%  viruses   vrecol  repaint   magnet
+none, off        600   1162    935   1100   1340     +0.0% (+/- 0.0%)   16.0    1.83    1.49   17.0%     0.00     0.00     0.00     0.00
+none, on         600   1177    944   1120   1370     +1.3% (+/- 1.0%)   16.0    1.84    1.49   19.3%     1.43     0.94     0.00     0.00
+magnet x1, off   600   1493   1210   1438   1710     +0.0% (+/- 0.0%)   16.0    2.22    1.71   50.0%     0.00     0.00     0.00    16.00
+magnet x1, on    600   1504   1215   1435   1730     +0.7% (+/- 1.1%)   16.0    2.22    1.71   49.3%     1.75     1.29     0.00    16.00
+color x1, off    600   1234    989   1180   1421     +0.0% (+/- 0.0%)   16.0    1.89    1.53   24.0%     0.00     0.00     6.00     0.00
+color x1, on     600   1242    995   1195   1445     +0.7% (+/- 1.3%)   16.0    1.90    1.53   25.7%     1.51     0.95     6.00     0.00
+
+n = seeds (one whole round each) per loadout. grp/sw, wav/sw = match groups and waves per swap.
+on vs off = paired per-seed score difference against the same loadout with Viruses off.
+target% = rounds whose final score reached the normal target. viruses, vrecol (candies a Virus
+recolored), repaint (Color Starter), magnet (recolors): means per round. Virus chance: 0.05 a match group.
+Limits: greedy one-swap-ahead player (most cells matched now), which does not aim for Viruses;
+no shape jokers, items that pop, bolts, glass, bosses or challenges, so a Virus never pops alone
+(V3a); every swap is played (cap 80). A planning player gains more than this one.
