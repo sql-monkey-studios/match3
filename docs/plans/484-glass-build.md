@@ -1,8 +1,8 @@
 # Plan: #484 Glass build
 
-Status: **WAITING for Austin's approval.** Nothing is built.
+Status: **APPROVED by Austin on 2026-12-27 and built.**
 
-Contract: GitHub issue #484, from grill round 7 (Q92, Q93, Q98, Q102). Four answers from Austin on 2026-12-26 change it. They go into the ticket when this plan is approved:
+Contract: GitHub issue #484, from grill round 7 (Q92, Q93, Q98, Q102). Four answers from Austin on 2026-12-26 change it. They are in the ticket now:
 
 - **A1 The chain booster also scores.** Every shell that shatters scores 20 points per copy, next to the 2 extra shatters per move. As written, the card did nothing for most builds (section 2).
 - **A2 Fine Crystal** is +1x per copy, up from +0.5x: glass scores 3x with one copy, 4x with two.
@@ -90,7 +90,7 @@ Each step ends green (boot, unit, scenarios) and is its own commit.
 
 - Texts: Crystallize and Glassblower say glass scores double "(more with Fine Crystal)"; the glossary's glass entry names the base numbers and that upgrades raise them. Shard Seeker's card says glass comes from Glassblower and Geode; add Crystallize.
 - Round stats `refracted`, `shatter_points`, `glassworks_glass`, `shatter_best` (most in one move). The Feedback report adds ` glass<shatters>/<refracted>/<most in a move>`, next to the slam and seed notes.
-- `docs/grill-decisions.md` records A1 to A4. Synergy pass (section 7), CLAUDE.md (also its stale line that seeds are only saved mid-round, from the review of #534), changelog fragment, `/wrapup`, PR.
+- `docs/grill-decisions.md` records A1 to A4. Synergy pass (section 7), CLAUDE.md, changelog fragment, `/wrapup`, PR.
 
 ## 6. Scope
 
