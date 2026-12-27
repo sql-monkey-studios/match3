@@ -9086,10 +9086,6 @@ func _test_geode() -> void:
 	b.free()
 
 
-# --- Gold Seam (#119): broken stones may pay gold ---------------------------------
-
-# The wiring into the break itself (_break_stones) needs a tree for its tween, so
-# the gold_seam_* scenario covers it on the real board.
 # #472: what each gold trigger, interest, Portfolio and Risk Taker pay, so the shared
 # helpers cannot drift. Easy Money x2 and one Greed Token (x1.25) throughout.
 func _test_gold_helpers() -> void:
@@ -9134,6 +9130,10 @@ func _test_gold_helpers() -> void:
 	RunData.start_new_run()
 
 
+# --- Gold Seam (#119): broken stones may pay gold ---------------------------------
+
+# The wiring into the break itself (_break_stones) needs a tree for its tween, so
+# the gold_seam_* scenario covers it on the real board.
 func _test_gold_seam() -> void:
 	RunData.permanent_items = []
 	RunData.round_stats = {}
