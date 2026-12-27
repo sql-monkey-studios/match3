@@ -58,6 +58,7 @@ class_name Scenarios
 #   expect_glass  optional [Vector2i]: the settled board's glass candies, exactly
 #   expect_bombs  optional {Vector2i: swaps left}: the settled board's bombs, exactly (#390)
 #   expect_seeds  optional [Vector2i]: the settled board's seeds, exactly
+#   expect_seed_timers  optional {Vector2i: waterings left} for some of them (#483)
 #   expect_frozen optional {Vector2i: swaps left}: the settled board's frozen candies, exactly (#156)
 #   boss         optional boss id put in RunData.current_boss_id after Main is up (e.g. Gravity Shift)
 #   wedge_armed  optional bool: Gravity Wedge armed for the swap
@@ -1143,6 +1144,46 @@ static func all() -> Array:
 			"expect_glass": [],
 			"expect_stone_count": 0,
 			"expect_no_holes": true,
+		},
+		{
+			"name": "seed_rainfall",
+			"about": "Rainfall: two copies, so a new common seed needs 4 waterings instead of 6 (#483).",
+			"try": "Make the highlighted swap: the stone breaks and leaves a seed that hatches after 4 matches next to it.",
+			"jokers": [],
+			"items": ["geode"],
+			"upgrades": {Upgrades.UPGRADE_RAINFALL: 2},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1, "rich_seeds_max": 0},
+			"expect_seeds": [Vector2i(4, 5)],
+			"expect_seed_timers": {Vector2i(4, 5): 4},
+		},
+		{
+			"name": "seed_rich_soil",
+			"about": "Rich Soil: with four copies a planted seed is never common (#483).",
+			"try": "Make the highlighted swap: the stone breaks and leaves an uncommon or rare seed.",
+			"jokers": [],
+			"items": ["geode"],
+			"upgrades": {Upgrades.UPGRADE_RICH_SOIL: 4},
+			"cells": geode_board,
+			"stones": {Vector2i(4, 5): 1},
+			"board_state": {"geode_chance": 1.0, "geode_kind": "seed"},
+			"swap": swap_row4,
+			"expect": {"geode_seeds_min": 1, "geode_seeds_max": 1, "rich_seeds_min": 1, "rich_seeds_max": 1},
+			"expect_seeds": [Vector2i(4, 5)],
+		},
+		{
+			"name": "seed_bigger_garden",
+			"about": "Bigger Garden: with one copy Sow (chance forced to 100%) plants a fourth seed, and no fifth (#483).",
+			"try": "Make the highlighted swap: a fourth seed appears in the match.",
+			"jokers": [],
+			"upgrades": {Upgrades.UPGRADE_SOW: 1, Upgrades.UPGRADE_BIGGER_GARDEN: 1},
+			"cells": plain_match_board,
+			"swap": swap_row4,
+			"board_state": {"upgrade_chance": 1.0, "seeds": [[0, 0, "rare", 15], [7, 0, "rare", 15], [0, 7, "rare", 15]]},
+			"expect": {"upgrade_seeds_min": 1, "upgrade_seeds_max": 1},
 		},
 		{
 			"name": "stone_ignores_far_match",

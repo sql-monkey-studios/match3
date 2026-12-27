@@ -109,6 +109,7 @@ func run() -> int:
 		_test_orchard_keeper,
 		_test_stonemason,
 		_test_growth_upgrades,
+		_test_seed_boosters,
 		_test_glassblower,
 		_test_glassblower_mult,
 		_test_quarry,
@@ -6933,6 +6934,102 @@ func _test_growth_upgrades() -> void:
 	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
 	_free_board_tiles(b)
 	b.free()
+
+
+# Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.
+func _test_seed_boosters() -> void:
+	var ids: Array = ["rich_soil", "rainfall", "bigger_garden"]
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	_check(ids.all(func(id): return not Upgrades.offerable(id)), "483: no seed booster without Sow or the Gardener")
+	RunData.upgrade_counts = {"sow": 1}
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "483: Sow opens the seed boosters")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["gardener"]
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "483: the Gardener opens the seed boosters")
+	RunData.joker_slots = []
+	_check(ids.all(func(id): return Upgrades.cost_of(id, 0) == 45), "483: the boosters start at 45")
+	_check(Upgrades.status_line("rich_soil", 1) == "Owned: 1 · 20% / 5% uncommon / rare (next: 40% / 10%)", "483: Rich Soil status line", Upgrades.status_line("rich_soil", 1))
+	_check(Upgrades.status_line("rainfall", 4) == "Owned: 4 · 2 / 6 / 11 matches by rarity (max)", "483: Rainfall status line", Upgrades.status_line("rainfall", 4))
+	_check(Upgrades.status_line("bigger_garden", 0) == "Owned: 0 · next: up to 4 seeds", "483: Bigger Garden status line", Upgrades.status_line("bigger_garden", 0))
+
+	# Rainfall: 1 less per copy, never under 2, and the growth icon still runs from seed to bud.
+	for row in [[0, [6, 10, 15]], [1, [5, 9, 14]], [4, [2, 6, 11]], [20, [2, 2, 2]]]:
+		RunData.upgrade_counts = {"rainfall": row[0]}
+		for i in range(3):
+			var rarity: String = SeedData.TIMERS.keys()[i]
+			var planted: int = SeedData.make_seed(rarity).timer
+			_check(planted == row[1][i], "483: a %s seed with %d Rainfall" % [rarity, row[0]], str(planted))
+			_check(SeedData.growth_stage(rarity, planted) == 0 and SeedData.growth_stage(rarity, 1) >= 2, "483: its icon with %d Rainfall" % row[0])
+	RunData.upgrade_counts = {}
+
+	# The rare pool: a joker 5% of the time, and the weights are percentages.
+	var weights: int = 0
+	for e in SeedData.POOLS[SeedData.RARE]:
+		weights += int(e[1])
+	_check(weights == 100, "483: the rare pool adds up to 100", str(weights))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 483
+	var jokers: int = 0
+	for _i in range(10000):
+		if SeedData.roll_hatch(SeedData.RARE, rng).kind == "joker":
+			jokers += 1
+	_check(jokers > 400 and jokers < 600, "483: a rare seed hatches a joker about 5% of the time", "%d of 10000" % jokers)
+
+	# Rich Soil: no copy draws nothing, then the odds, for every seed the board plants itself.
+	var b: Board = _stone_board()
+	b.jelly_grid = _empty_board_grid()
+	seed(483)
+	var next: int = randi()
+	seed(483)
+	_check(b._planted_rarity() == "common" and randi() == next, "483: no Rich Soil, a common seed and no random draw")
+	for copies in [1, 2, 4]:
+		RunData.upgrade_counts = {"rich_soil": copies}
+		RunData.round_stats["cur"] = RunData.stats_new()
+		var got: Dictionary = {"common": 0, "uncommon": 0, "rare": 0}
+		for _i in range(4000):
+			got[b._planted_rarity()] += 1
+		_check(absf(got.uncommon / 4000.0 - 0.20 * copies) < 0.04 and absf(got.rare / 4000.0 - 0.05 * copies) < 0.02 and (copies < 4 or got.common == 0),
+			"483: Rich Soil odds with %d copies" % copies, str(got))
+		_check(int(RunData.round_stats["cur"]["rich_seeds"]) == got.uncommon + got.rare, "483: rich seeds are counted")
+	# With 4 copies nothing planted is common, wherever it comes from. A packet keeps its rarity.
+	b.upgrade_chance_override = 1.0
+	RunData.upgrade_counts = {"rich_soil": 4, "sow": 1}
+	b._apply_growth_upgrades([{"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}])
+	b.geode_kind_override = "seed"
+	b._geode_rolls[Vector2i(5, 5)] = "seed"
+	b._geode_drop(Vector2i(5, 5))
+	RunData.joker_slots = ["gardener"]
+	for _i in range(400):
+		b._gardener_roll(Vector2i(7, 7))
+	_check(b.seeds.size() == 3 and b.seeds.values().all(func(s): return s.rarity != "common"), "483: Sow, Geode and Gardener seeds use Rich Soil", str(b.seeds))
+	RunData.consumables = ["seed_packet_common"]
+	for col in b.jelly_grid:
+		col.fill(0)
+	b.arm_seed_packet("common")
+	b._dispatch_armed_click(Vector2i(3, 6))
+	_check(b.seeds.has(Vector2i(3, 6)) and b.seeds[Vector2i(3, 6)].rarity == "common", "483: a common packet stays common")
+
+	# Bigger Garden: the limit Sow and the Gardener share. A Geode drop ignores it.
+	var far: Dictionary = {"cells": [Vector2i(0, 7), Vector2i(1, 7), Vector2i(2, 7)]}
+	var near: Dictionary = {"cells": [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]}
+	var mid: Dictionary = {"cells": [Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)]}
+	for row in [[0, 3], [1, 4], [5, 8], [9, 8]]:
+		b.seeds.clear()
+		RunData.upgrade_counts = {"sow": 1, "bigger_garden": row[0]}
+		b._apply_growth_upgrades([far, far, far, near, near, near, mid, mid, mid])
+		_check(b.seeds.size() == row[1], "483: Sow stops at %d seeds with %d Bigger Garden" % [row[1], row[0]], str(b.seeds.size()))
+		for i in range(300):
+			b._gardener_roll(Vector2i(4 + i % 4, i % 8))
+		_check(b.seeds.size() == row[1], "483: the Gardener shares that limit", str(b.seeds.size()))
+	b._geode_rolls[Vector2i(5, 5)] = "seed"
+	b._geode_drop(Vector2i(5, 5))
+	_check(b.seeds.has(Vector2i(5, 5)) and b.seeds.size() == 9, "483: a Geode still drops at the limit")
+	_free_board_tiles(b)
+	b.free()
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = []
+	RunData.consumables = []
 
 
 func _glass_count(b: Board) -> int:

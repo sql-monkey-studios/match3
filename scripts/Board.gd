@@ -161,7 +161,7 @@ const DEMOLISHER_RADIUS: int = 2               # demolisher: 5×5 (radius 2)
 const SHINY_SPAWN_CHANCE: float = 0.12         # shiny candy: probability newly spawned tile is shiny
 const SHINY_GOLD_PER_TILE: int = 5             # shiny candy: gold per matched shiny tile
 const GARDENER_SEED_CHANCE: float = 0.10       # gardener: chance a refilled cell plants a common seed
-const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once
+const GARDENER_SEED_CAP: int = 3               # gardener and the Sow upgrade: max seeds on the board at once, before Bigger Garden (_seed_room)
 const FREE_SWAP_EXTRA_COST: int = 1            # free swap: extra moves spent on an armed matchless swap
 const PATIENCE_MULT_PER_SUPER: float = 0.25   # patience is key: multiplier bonus per idle super candy
 const GRIZZLED_MULT_CAP: float = BoardScorer.GRIZZLED_MULT_CAP           # grizzled: max cascade mult factor (hit ~round 64)
@@ -1198,14 +1198,33 @@ func place_seed(cell: Vector2i, rarity: String) -> bool:
 	return true
 
 
-# Gardener (passive): a refilled cell may plant a common seed, while fewer than
-# GARDENER_SEED_CAP seeds are on the board. Returns true when a seed was planted.
+# Is there room for another planted seed? Bigger Garden (#483) raises the limit.
+func _seed_room() -> bool:
+	return seeds.size() < Upgrades.seed_cap(RunData.upgrade_count(Upgrades.UPGRADE_BIGGER_GARDEN))
+
+
+# The rarity of a seed the board plants itself: common, unless Rich Soil (#483) is
+# owned. No copy, no random number.
+func _planted_rarity() -> String:
+	var copies: int = RunData.upgrade_count(Upgrades.UPGRADE_RICH_SOIL)
+	if copies <= 0:
+		return SeedData.COMMON
+	var odds: Array = Upgrades.rich_odds(copies)
+	var roll: float = randf()
+	if roll >= odds[0] + odds[1]:
+		return SeedData.COMMON
+	RunData.stat_add("rich_seeds", 1)
+	return SeedData.RARE if roll < odds[1] else SeedData.UNCOMMON
+
+
+# Gardener (passive): a refilled cell may plant a seed while there is room.
+# Returns true when a seed was planted.
 func _gardener_roll(cell: Vector2i) -> bool:
 	if not _player_has_joker("gardener"):
 		return false
-	if seeds.size() >= GARDENER_SEED_CAP or randf() >= GARDENER_SEED_CHANCE:
+	if not _seed_room() or randf() >= GARDENER_SEED_CHANCE or seeds.has(cell):
 		return false
-	return place_seed(cell, SeedData.COMMON)
+	return place_seed(cell, _planted_rarity())
 
 
 # Round start (fresh-grid path, next to spawn_jelly_tiles): scatter the round's
@@ -3054,9 +3073,9 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 					if _fx != null:
 						_fx.sparkle(_grid_to_pos(c.x, c.y))
 					break
-		if seeds.size() < GARDENER_SEED_CAP and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
+		if _seed_room() and _flat_upgrade_hits(Upgrades.UPGRADE_SOW):
 			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
-			if not free.is_empty() and place_seed(free[randi() % free.size()], SeedData.COMMON):
+			if not free.is_empty() and place_seed(free[randi() % free.size()], _planted_rarity()):
 				RunData.stat_add("upgrade_seeds", 1)
 
 
@@ -3836,7 +3855,7 @@ func _geode_drop(cell: Vector2i) -> void:
 	if kind == "":
 		return
 	if kind == "seed":
-		place_seed(cell, SeedData.COMMON)
+		place_seed(cell, _planted_rarity())
 		RunData.stat_add("geode_seeds", 1)
 		return
 	# Blackout candy takes no effects (#310), so the candy under the shell is never

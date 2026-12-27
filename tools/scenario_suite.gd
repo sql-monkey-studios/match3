@@ -221,6 +221,11 @@ func _run_one(sc: Dictionary) -> Array[String]:
 		got_seeds.sort()
 		if got_seeds != want_seeds:
 			fails.append("seeds at %s, want %s" % [str(got_seeds), str(want_seeds)])
+	var want_timers: Dictionary = sc.get("expect_seed_timers", {})
+	for cell in want_timers:
+		var left: int = int(board.seeds.get(cell, {}).get("timer", -1))
+		if left != int(want_timers[cell]):
+			fails.append("seed at %s needs %d more waterings, want %d" % [str(cell), left, int(want_timers[cell])])
 	var want_cells: Dictionary = sc.get("expect_cells", {})
 	for cell in want_cells.keys():
 		var ct = board.grid[cell.x][cell.y]
@@ -1938,7 +1943,7 @@ func _run_text_fit() -> Array[String]:
 	for f in await _card_text_overflow(shop, 0):
 		fails.append(str(f))
 	# Upgrades: these jokers and Lightning make every one of them offerable.
-	for jid in ["hot_cells", "charger", "stonemason"]:
+	for jid in ["hot_cells", "charger", "stonemason", "gardener"]:
 		RunData.add_joker(jid)
 	for owned in [0, 3]:
 		for u in Upgrades.catalog():
