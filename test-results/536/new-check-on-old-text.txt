@@ -1,0 +1,2 @@
+FAIL  483: every card that plants a seed names Rich Soil  -- A broken stone may leave a glass candy or a common seed in its cell: 30% per copy, up to 90%. Stones come from Stonemason or the Boulder upgrade.
+2985 passed, 1 failed
