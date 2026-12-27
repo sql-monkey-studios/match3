@@ -7243,6 +7243,35 @@ func _test_super_starter() -> void:
 	_free_board_tiles(crowded)
 	crowded.free()
 
+	# No quiet cell, and one that would finish a match no re-roll can break: a wildcard at (0, 0),
+	# so wilding (1, 0) lines up two of them and any third candy. Wilding (6, 5) only finishes
+	# a match with the two candies beside it, which can be re-rolled. All other candies are glass.
+	for jokers in [[], ["row_clearer"]]:
+		for open in [[Vector2i(1, 0), Vector2i(6, 5)], [Vector2i(1, 0)]]:
+			RunData.joker_slots = jokers
+			RunData.upgrade_counts = {"super_starter": 1}
+			var bad: Array = []
+			for run in range(20):
+				seed(4950 + run)
+				var t: Board = _base_board()
+				(t.grid[4][5] as Tile).set_type(0)
+				(t.grid[5][5] as Tile).set_type(0)
+				for x in range(Board.GRID_WIDTH):
+					for y in range(Board.GRID_HEIGHT):
+						if not open.has(Vector2i(x, y)):
+							(t.grid[x][y] as Tile).set_glass(true)
+				(t.grid[0][0] as Tile).set_glass(false)
+				(t.grid[0][0] as Tile).set_wildcard(true)
+				t.super_starter_round_start()
+				var placed: Array = _wild_cells(t).map(func(w: Array) -> Vector2i: return w[0]).filter(
+						func(c: Vector2i) -> bool: return c != Vector2i(0, 0))
+				var want: Array = [Vector2i(6, 5)] if open.has(Vector2i(6, 5)) else []
+				if placed != want or not BoardMatcher.find_all_matches(t.grid).is_empty():
+					bad.append("run %d: %s, %d matched" % [run, placed, BoardMatcher.find_all_matches(t.grid).size()])
+				_free_board_tiles(t)
+				t.free()
+			_check(bad.is_empty(), "super starter: never a finished match, jokers %s, open %s" % [jokers, open], str(bad.slice(0, 4)))
+
 	# Joker Polish places through the Early jokers' call, which the starter is no part of.
 	RunData.joker_slots = ["early_four"]
 	RunData.upgrade_counts = {"super_starter": 2}
