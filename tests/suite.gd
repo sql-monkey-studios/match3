@@ -111,6 +111,7 @@ func run() -> int:
 		_test_orchard_keeper,
 		_test_stonemason,
 		_test_growth_upgrades,
+		_test_jelly_starter,
 		_test_seed_boosters,
 		_test_harvest,
 		_test_glass_build,
@@ -6939,7 +6940,7 @@ func _test_growth_upgrades() -> void:
 	for i in range(60):
 		for id in Upgrades.roll_row():
 			seen[id] = true
-	_check(seen.size() == 6, "430: the first shop's row draws from six upgrades", str(seen.keys()))
+	_check(seen.size() == 7, "430: the first shop's row draws from seven upgrades", str(seen.keys()))
 	# No copies: nothing happens and no random number is drawn.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()
@@ -6982,6 +6983,136 @@ func _test_growth_upgrades() -> void:
 	_check(b._hit_stone_cells([Vector2i(2, 3)]) == [Vector2i(2, 2)] and int(RunData.round_stats["cur"]["stone_double_hits"]) == 0, "430: a stone broken by the first hit needs no second")
 	_free_board_tiles(b)
 	b.free()
+
+
+# Jelly Starter (#485): a match may lay jelly under its candies, and a peeled layer scores.
+func _test_jelly_starter() -> void:
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	RunData.blackout_color = -1
+	RunData.wax_joker_id = ""
+	RunData.round_stats["cur"] = RunData.stats_new()
+	var u: Dictionary = Upgrades.by_id("jelly_starter")
+	_check(u.get("name", "") == "Jelly Starter" and Upgrades.offerable("jelly_starter") and Upgrades.cost_of("jelly_starter", 0) == 30 and Upgrades.cost_of("jelly_starter", 1) == 45,
+		"jelly starter: on offer with nothing owned, 30 then 45")
+	_check(is_equal_approx(Upgrades.flat_chance("jelly_starter", 1), 0.10) and is_equal_approx(Upgrades.flat_chance("jelly_starter", 2), 0.15), "jelly starter: 10%, +5% per extra copy")
+	_check(Upgrades.status_line("jelly_starter", 1) == "Owned: 1 · 10% per match (next: 15%)", "jelly starter: status line", Upgrades.status_line("jelly_starter", 1))
+
+	var b: Board = _jf_board()
+	b.grid = _grid([])
+	var cells: Array = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)]
+	var group: Dictionary = {"cells": cells, "type": 0}
+	var layers: Callable = func() -> Array: return cells.map(func(c: Vector2i) -> int: return int(b.jelly_grid[c.x][c.y]))
+	var total: Callable = func() -> int:
+		var n: int = 0
+		for col in b.jelly_grid:
+			for v in col:
+				n += int(v)
+		return n
+	var set_cells: Callable = func(l: int, boss: int) -> void:
+		for c in cells:
+			b._jelly_set(c, l, boss)
+
+	# No copy: nothing laid, no random number drawn.
+	b.upgrade_chance_override = 1.0
+	seed(485)
+	var next: int = randi()
+	seed(485)
+	b._apply_growth_upgrades([group])
+	_check(randi() == next and total.call() == 0, "jelly starter: no copy, no jelly and no random draw")
+	# A hit lays 1 layer under every cell of the match, up to 3.
+	RunData.upgrade_counts = {"jelly_starter": 1}
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [1, 1, 1] and total.call() == 3, "jelly starter: 1 layer under every cell of the match", str(layers.call()))
+	b._apply_growth_upgrades([group, group, group])
+	_check(layers.call() == [3, 3, 3], "jelly starter: never above 3 layers", str(layers.call()))
+	_check(int(RunData.round_stats["cur"].get("starter_jelly", 0)) == 9, "jelly starter: the stat counts the layers laid", str(RunData.round_stats["cur"].get("starter_jelly")))
+	b.upgrade_chance_override = 0.0
+	set_cells.call(0, 0)
+	b._apply_growth_upgrades([group, group])
+	_check(total.call() == 0, "jelly starter: a failed roll lays nothing")
+	# Each group rolls its own 10% with one copy.
+	b.upgrade_chance_override = -1.0
+	seed(485)
+	var hits: int = 0
+	for i in range(2000):
+		set_cells.call(0, 0)
+		b._apply_growth_upgrades([group])
+		if total.call() > 0:
+			hits += 1
+	_check(absf(hits / 2000.0 - 0.10) < 0.02, "jelly starter: one copy lays on about 1 match in 10", "%d of 2000" % hits)
+
+	# Pay: 10 a layer, 4 for the Jelly boss's own, whatever the copies.
+	var a := Vector2i(0, 5)
+	var boss_cell := Vector2i(1, 5)
+	var empty := Vector2i(2, 5)
+	b._jelly_set(a, 1, 0)
+	b._jelly_set(boss_cell, 1, 1)
+	for copies in [1, 3]:
+		RunData.upgrade_counts = {"jelly_starter": copies}
+		var w: Dictionary = Board._new_wave()
+		b._apply_jelly_starter_pay([a, boss_cell, empty], w)
+		_check(w.bonus_chips == 14 and w.get("chip_parts", {}) == {"jelly_starter": 14}, "jelly starter: 10 a layer and 4 a boss layer with %d copies" % copies, str(w.bonus_chips))
+	_check(int(RunData.round_stats["cur"].get("starter_jelly_pay", 0)) == 28, "jelly starter: the pay stat")
+	_check(ScoreTrace.joker_name("jelly_starter") == "Jelly Starter", "jelly starter: its own line in the Last wave view")
+	RunData.upgrade_counts = {}
+	var none: Dictionary = Board._new_wave()
+	b._apply_jelly_starter_pay([a, boss_cell], none)
+	_check(none.bonus_chips == 0, "jelly starter: no pay without a copy")
+
+	# Jelly Farmer: a layer pays 25 per Farmer copy plus 10.
+	RunData.upgrade_counts = {"jelly_starter": 1}
+	RunData.joker_slots = ["jelly_farmer", "jelly_farmer"]
+	var both: Dictionary = Board._new_wave()
+	b._apply_jelly_farmer_pay([a], both)
+	b._apply_jelly_starter_pay([a], both)
+	_check(both.bonus_chips == 60, "jelly starter: a layer pays both, 25 a Farmer copy and 10", str(both.bonus_chips))
+	# Both can lay under one match, never above 3.
+	b.upgrade_chance_override = 1.0
+	b.jelly_farmer_chance = 1.0
+	RunData.round_stats["cur"] = RunData.stats_new()
+	set_cells.call(0, 0)
+	var lay: Dictionary = Board._new_wave()
+	b._apply_on_match_per_group({"jelly_farmer": true}, group, lay)
+	b._jelly_farmer_lay(lay)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [3, 3, 3] and int(RunData.round_stats["cur"]["starter_jelly"]) == 3, "jelly starter: lays on top of the Farmer's two", str(layers.call()))
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [3, 3, 3] and int(RunData.round_stats["cur"]["starter_jelly"]) == 3, "jelly starter: a full cell takes no more")
+
+	# A Joker Wax replay of the Farmer neither pays nor lays the starter twice.
+	RunData.joker_slots = ["jelly_farmer"]
+	RunData.wax_joker_id = "jelly_farmer"
+	b.jelly_farmer_chance = 0.0
+	set_cells.call(1, 0)
+	var waxed: Dictionary = Board._new_wave()
+	b._dispatch_on_match_effects([group], waxed)
+	b._dispatch_joker_wax_effects([group], waxed)
+	b._apply_jelly_farmer_pay(cells, waxed)
+	b._apply_jelly_starter_pay(cells, waxed)
+	_check(RunData.wax_joker_id == "" and waxed.chip_parts.get("jelly_starter", 0) == 30, "jelly starter: a Wax replay pays it once", str(waxed.chip_parts))
+	b._damage_jelly_at(cells)
+	b._jelly_farmer_lay(waxed)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [1, 1, 1], "jelly starter: a Wax replay lays it once", str(layers.call()))
+
+	# Jelly boss: its layers are at the bottom, peel last and pay 4; a laid layer is progress, never more target.
+	RunData.joker_slots = []
+	RunData.set_win_target(RunData.WIN_JELLY, 40)
+	set_cells.call(1, 1)
+	b._apply_growth_upgrades([group])
+	_check(layers.call() == [2, 2, 2] and cells.all(func(c: Vector2i) -> bool: return b._boss_layers_at(c) == 1), "jelly starter: lays over a boss layer and keeps it the boss's")
+	_check(RunData.win_target(RunData.WIN_JELLY) == 40, "jelly starter: a laid layer never raises the target")
+	var peeled: Array = []
+	for i in range(3):
+		var wave: Dictionary = Board._new_wave()
+		b._apply_jelly_starter_pay(cells, wave)
+		peeled.append([wave.bonus_chips, b._damage_jelly_at(cells)])
+	_check(peeled == [[30, 3], [12, 3], [0, 0]], "jelly starter: laid layers peel first at 10, the boss's last at 4, each counting", str(peeled))
+	_free_board_tiles(b)
+	b.free()
+	RunData.win_state = {}
+	RunData.upgrade_counts = {}
 
 
 # Seed build (#483): gate, Rich Soil, Rainfall, Bigger Garden and the rare pool.

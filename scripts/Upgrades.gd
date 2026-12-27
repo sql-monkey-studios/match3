@@ -45,6 +45,8 @@ const UPGRADE_FINE_CRYSTAL: String = "fine_crystal"
 const UPGRADE_REFRACTION: String = "refraction"
 const UPGRADE_SHATTERSTORM: String = "shatterstorm"
 const UPGRADE_GLASSWORKS: String = "glassworks"
+# Starters for jelly, color and super candies (#485), always on offer. Names are placeholders.
+const UPGRADE_JELLY_STARTER: String = "jelly_starter"
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -115,6 +117,9 @@ const SHATTERSTORM_LIMIT: int = 2        # @balance: more shatters per move, per
 const SHATTERSTORM_MAX_COPIES: int = 5   # 20 shatters a move
 const GLASSWORKS_GLASS: int = 3          # @balance: glass at round start, per copy
 const GLASSWORKS_MAX_COPIES: int = 4     # 12 glass, a fifth of the board
+# Jelly Starter (#485): base points per peeled layer, whatever the copies.
+const JELLY_STARTER_PAY: int = 10        # @balance
+const JELLY_STARTER_BOSS_PAY: int = 4    # @balance: the Jelly boss's own layers
 # Spark (#261): every Nth match, N = 12 at one copy, -1 per extra copy, min 4.
 const SPARK_BASE_INTERVAL: int = 12
 const SPARK_MIN_INTERVAL: int = 4
@@ -135,13 +140,14 @@ const FORK_MAX_COPIES: int = 4
 # candy per copy at round start, max 10 copies.
 const CHARGE_RATE_PER_COPY: float = 0.03
 const CHARGE_RATE_MAX_COPIES: int = 10
-# Crystallize, Sow and Pickaxe (#430), Refraction (#484): [first copy, each extra copy],
-# capped at CHANCE_CAP and at the upgrade's own copy limit.
+# Crystallize, Sow and Pickaxe (#430), Refraction (#484), Jelly Starter (#485):
+# [first copy, each extra copy], capped at CHANCE_CAP and at the upgrade's own copy limit.
 const FLAT_CHANCES: Dictionary = {   # @balance: start low, tune after playtest
 	UPGRADE_CRYSTALLIZE: [0.10, 0.05],
 	UPGRADE_SOW: [0.10, 0.05],
 	UPGRADE_PICKAXE: [0.20, 0.10],
 	UPGRADE_REFRACTION: [0.20, 0.10],
+	UPGRADE_JELLY_STARTER: [0.10, 0.05],
 }
 const STONEMASON_JOKER: String = "stonemason"
 # The stone build (#482) opens with either one.
@@ -252,6 +258,13 @@ static func _build_catalog() -> Array:
 			"kind": KIND_FLAT_CHANCE,
 			"per": "match",
 			"description": "Each match has a chance to plant a common seed in one of its cells (rarer with Rich Soil). At most 3 seeds on the board (more with Bigger Garden). Matches next to a seed grow it until it hatches.",
+		},
+		{
+			"id": UPGRADE_JELLY_STARTER,
+			"name": "Jelly Starter",
+			"kind": KIND_FLAT_CHANCE,
+			"per": "match",
+			"description": "Each match has a chance to lay jelly under its candies, up to 3 layers. Peeling a layer scores %d points (%d for the Jelly boss's own)." % [JELLY_STARTER_PAY, JELLY_STARTER_BOSS_PAY],
 		},
 		{
 			"id": UPGRADE_PICKAXE,

@@ -1511,6 +1511,7 @@ func stats_new() -> Dictionary:
 		"stone_gold": 0,   # gold paid by Gold Seam (#119), after the gold multiplier
 		"impacts": 0, "impact_pops": 0, "impact_best": 0, "stone_fall_max": 0, "crushed": 0,   # stone slams (#482)
 		"upgrade_stones": 0, "bedrock_stones": 0, "ore_points": 0,   # Boulder, Bedrock, Dense Ore before multipliers (#482)
+		"starter_jelly": 0, "starter_jelly_pay": 0,   # Jelly Starter (#485): layers laid, pay before multipliers
 	}
 
 

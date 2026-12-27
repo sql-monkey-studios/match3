@@ -1989,10 +1989,11 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 			if RunData.tracks_win(RunData.WIN_RAINBOW):
 				for _rc in _type_counts.keys():
 					RunData.bump_rainbow_color(int(_rc))
-		# Jelly Farmer (#127): pay for the layers this wave is about to peel (scored
-		# cells only), before scoring; the peel itself happens below.
+		# Jelly Farmer (#127) and Jelly Starter (#485): pay for the layers this wave is
+		# about to peel (scored cells only), before scoring; the peel itself happens below.
 		if not matchless_wave:
 			_apply_jelly_farmer_pay(_layer_cells(score_cells, wave), wave)
+			_apply_jelly_starter_pay(_layer_cells(score_cells, wave), wave)
 		# Score the wave (shape mults × cascade mult on virtual depth).
 		var gained: int = _score_wave(score_cells, wave, cell_colors)
 		score += gained
@@ -2094,7 +2095,7 @@ func _resolve_cascade(start_depth: int = 0, touched: Array = []) -> void:
 				st.set_type(int(info.type))
 				st.mark_super(info.shape, info.effect_ids)
 				st.set_freeze(0)   # the match used up the frozen candy (#156)
-		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482)
+		_apply_growth_upgrades(groups, gravity_direction)   # Crystallize and Sow (#430), Boulder (#482), Jelly Starter (#485)
 		# Drought boss: every scored tile counts toward the wave threshold.
 		# Accumulated cumulatively (across cascades and swaps) — bank carries
 		# until enough is banked to cross the current threshold. A refill is
@@ -3057,13 +3058,15 @@ func _flat_upgrade_hits(id: String) -> bool:
 	return randf() < (upgrade_chance_override if upgrade_chance_override >= 0.0 else Upgrades.flat_chance(id, copies))
 
 
-# Crystallize and Sow upgrades (#430): each match group of the wave rolls once for each.
-# Runs after the wave's pops, shatters, watering and super spawns, so new glass cannot
-# shatter and a new seed is not watered in the wave that made it. Not jokers: Polish,
+# Crystallize, Sow (#430) and Jelly Starter (#485): each match group of the wave rolls once
+# for each. Runs after the wave's pops, shatters, watering and super spawns, so new glass
+# cannot shatter, a new seed is not watered and new jelly is not peeled in the wave that
+# made it. Not jokers: Polish,
 # Mirror and Relay never touch them. Boulder (#482) counts the groups instead of rolling;
 # `direction` is the way the wave falls.
 func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 	var stone_every: int = Upgrades.stone_interval(RunData.upgrade_count(Upgrades.UPGRADE_STONE_STARTER), RunData.upgrade_count(Upgrades.UPGRADE_ROCKSLIDE))
+	var jelly_laid: int = 0
 	for g in groups:
 		if stone_every > 0:
 			_stone_match_count += 1
@@ -3083,6 +3086,23 @@ func _apply_growth_upgrades(groups: Array, direction: String = "down") -> void:
 			var free: Array = g.cells.filter(func(c: Vector2i) -> bool: return not seeds.has(c))
 			if not free.is_empty() and place_seed(free[randi() % free.size()], _planted_rarity()):
 				RunData.stat_add("upgrade_seeds", 1)
+		if _flat_upgrade_hits(Upgrades.UPGRADE_JELLY_STARTER):
+			jelly_laid += _lay_starter_jelly(g.cells)
+	if jelly_laid > 0:
+		RunData.stat_add("starter_jelly", jelly_laid)
+		_refresh_jelly_overlay()
+
+
+# Jelly Starter (#485): 1 layer under every cell of a match, up to the limit. Returns the
+# layers laid; a boss layer stays the boss's, under the new one.
+func _lay_starter_jelly(cells: Array) -> int:
+	var laid: int = 0
+	for c in cells:
+		var layers: int = jelly_grid[c.x][c.y]
+		if layers < RunData.JELLY_MAX_LAYERS:
+			_jelly_set(c, layers + 1, _boss_layers_at(c))
+			laid += 1
+	return laid
 
 
 # Wrap one random candy that can take a shell in glass. Returns its cell, or (-1, -1)
@@ -4044,6 +4064,18 @@ func _apply_jelly_farmer_pay(layer_cells: Array, wave: Dictionary) -> void:
 	if pay > 0:
 		_add_chips(wave, pay, "jelly_farmer")
 		RunData.stat_add("jelly_farmer_pay", pay)
+
+
+# Jelly Starter pay (#485), beside the Farmer's: a layer pays both. The copies raise the
+# chance to lay only, never the pay.
+func _apply_jelly_starter_pay(layer_cells: Array, wave: Dictionary) -> void:
+	if RunData.upgrade_count(Upgrades.UPGRADE_JELLY_STARTER) <= 0:
+		return
+	var pv: Dictionary = _peel_preview(layer_cells)
+	var pay: int = int(pv.normal) * Upgrades.JELLY_STARTER_PAY + int(pv.boss) * Upgrades.JELLY_STARTER_BOSS_PAY
+	if pay > 0:
+		_add_chips(wave, pay, Upgrades.UPGRADE_JELLY_STARTER)
+		RunData.stat_add("starter_jelly_pay", pay)
 
 
 # Jelly Farmer lay step: runs right after the wave's own peel, so a layer is never

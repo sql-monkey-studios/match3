@@ -525,6 +525,7 @@ func run() -> int:
 		_report("second_copy_shop", "an owned joker is offered again as Copy 2 for more; selling the first drops the price (#285)", await _run_second_copy_shop())
 		_report("printed_color_shop", "joker offers carry a color that survives reopening and buying (#135)", await _run_printed_color_shop())
 		_report("printed_color_display", "the printed color shows on card, slot and tooltip; the Blackout note only in the round (#135)", await _run_printed_color_display())
+		_report("starter_shop", "with no joker owned each starter's card shows in the Shop and can be bought for 30 (#485)", await _run_starter_shop())
 	for name in names:
 		if name == "call_hooks":
 			continue
@@ -3590,6 +3591,31 @@ func _run_seed_garden() -> Array[String]:
 	if board.grid[3][4] == null or RunData.gold != gold or RunData.seed_hatches != 0 or board.seeds.size() != 1 or RunData.garden != [[3, 3, "common", 5]]:
 		fails.append("Skip Token: gold %d -> %d, hatches %d, seeds %s, kept %s" % [gold, RunData.gold, RunData.seed_hatches, str(board.seeds), str(RunData.garden)])
 	await _play_on_free(main)
+	return fails
+
+
+# --- starter_shop (#485) -------------------------------------------------------
+
+func _run_starter_shop() -> Array[String]:
+	var fails: Array[String] = []
+	var ids: Array = [Upgrades.UPGRADE_JELLY_STARTER]
+	seed(SEED)
+	Scenarios.apply_setup({"round": 1})
+	RunData.gold = 500
+	var shop: Node = await _open_shop()
+	shop.current_upgrade_ids = ids.duplicate()
+	shop._refresh_upgrade_row()
+	for i in range(ids.size()):
+		var card: Dictionary = shop._upgrade_cards[i]
+		var u: Dictionary = Upgrades.by_id(ids[i])
+		if not (card.root as Control).visible or card.name_label.get_parsed_text() != u.name or card.buy_button.disabled:
+			fails.append("%s: card visible %s, name '%s'" % [ids[i], (card.root as Control).visible, card.name_label.get_parsed_text()])
+		var gold: int = RunData.gold
+		card.buy_button.pressed.emit()
+		if RunData.upgrade_count(ids[i]) != 1 or RunData.gold != gold - 30:
+			fails.append("%s: %d owned after buying, gold %d -> %d" % [ids[i], RunData.upgrade_count(ids[i]), gold, RunData.gold])
+	await _close_shop(shop)
+	RunData.start_new_run()
 	return fails
 
 
