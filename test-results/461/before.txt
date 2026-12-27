@@ -1,0 +1,6 @@
+has_valid_move  with moves average   0.47 ms, worst   2.21 ms
+find_only_swap  with moves average  13.75 ms, worst  43.09 ms
+find_best_swap  with moves average  63.96 ms, worst  70.81 ms
+has_valid_move  no move    average   2.15 ms, worst   2.62 ms
+find_only_swap  no move    average  65.21 ms, worst  83.06 ms
+find_best_swap  no move    average  61.31 ms, worst  76.31 ms

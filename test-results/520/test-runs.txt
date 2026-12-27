@@ -1,0 +1,12 @@
+#520: Godot 4.6.2, Windows
+
+Before (plain main 4440730):
+FAIL  score trace: one line per step, named and in order  -- [..., ["Sweet Spot", "+2.63"], ["Glass", "+13.13"], ...]
+2543 passed, 1 failed
+
+After (commit 3bccf22):
+tests/run.gd                          2551 passed, 0 failed
+tools/scenario_runner.gd -- --all     126 passed, 0 failed, 126 total
+boot check (worktree and fresh clone) no SCRIPT ERROR, Failed to load script or Parse Error
+
+Linux: the "import + boot check" job on PR #523 passed at 3bccf22.
