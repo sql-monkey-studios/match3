@@ -50,6 +50,13 @@ static func growth_stage(rarity: String, timer: int) -> int:
 	return clampi(BLOOM_STAGE * (total - timer) / total, 0, BLOOM_STAGE - 1)
 
 
+# How much of its waterings a seed has had, 0 to 1. The frame shows it (#483): with only
+# four icons, many waterings changed nothing on screen and looked as if they did not count.
+static func growth_share(rarity: String, timer: int) -> float:
+	var total: int = timer_for(rarity)
+	return clampf(float(total - timer) / total, 0.0, 1.0)
+
+
 # What a finished hatch gave, for the player (#391). ASCII, the coin and catalog names only.
 static func hatch_text(result: Dictionary) -> String:
 	var id: String = str(result.get("id", ""))

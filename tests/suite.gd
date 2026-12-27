@@ -111,6 +111,7 @@ func run() -> int:
 		_test_growth_upgrades,
 		_test_seed_boosters,
 		_test_harvest,
+		_test_seed_frame,
 		_test_garden,
 		_test_glassblower,
 		_test_glassblower_mult,
@@ -7103,6 +7104,34 @@ func _test_harvest() -> void:
 	_check(RunData.seed_hatches == 0, "harvest: a new run counts from 0")
 	RunData.permanent_items = []
 	RunData.upgrade_counts = {}
+
+
+# Every watering shows on the board (#483): the frame moves on each one, for each rarity.
+func _test_seed_frame() -> void:
+	RunData.upgrade_counts = {}
+	var rect := Rect2(10, 20, 100, 100)
+	var length: Callable = func(line: PackedVector2Array) -> float:
+		var sum: float = 0.0
+		for i in range(1, line.size()):
+			sum += line[i - 1].distance_to(line[i])
+		return sum
+	for rainfall in [0, 4]:
+		RunData.upgrade_counts = {"rainfall": rainfall}
+		for rarity in SeedData.TIMERS:
+			var total: int = SeedData.timer_for(rarity)
+			for given in range(total + 1):
+				var line: PackedVector2Array = SeedLayer.frame_line(rect, SeedData.growth_share(rarity, total - given))
+				_check(is_equal_approx(length.call(line), 400.0 * given / total), "seed frame: %s, %d of %d waterings (Rainfall %d)" % [rarity, given, total, rainfall], str(line))
+	RunData.upgrade_counts = {}
+	_check(SeedLayer.frame_line(rect, 0.375) == PackedVector2Array([Vector2(10, 20), Vector2(110, 20), Vector2(110, 70)]), "seed frame: fills clockwise from the top left")
+	# A match on any side of the seed grows it, whichever way the match runs; a corner does not.
+	for m in [[[1, 4], [2, 4], [3, 4]], [[5, 4], [6, 4], [7, 4]], [[3, 3], [3, 4], [3, 5]], [[5, 4], [5, 5], [5, 6]], [[4, 1], [4, 2], [4, 3]], [[3, 5], [4, 5], [5, 5]], [[4, 3], [4, 4], [4, 5]]]:
+		var seeds: Dictionary = {Vector2i(4, 4): {"rarity": "common", "timer": 6}}
+		SeedData.water(seeds, m.map(func(c): return Vector2i(c[0], c[1])))
+		_check(seeds[Vector2i(4, 4)].timer == 5, "seed: a match on its side grows it", str(m))
+	var corner: Dictionary = {Vector2i(4, 4): {"rarity": "common", "timer": 6}}
+	SeedData.water(corner, [Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5)])
+	_check(corner[Vector2i(4, 4)].timer == 6, "seed: a match that only touches its corner does not")
 
 
 # Perennials and Seedbed (#483): what is on the board when a round starts.
