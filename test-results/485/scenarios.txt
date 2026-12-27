@@ -1,4 +1,4 @@
-Source: c879e7e
+Source: bd72b76
 $ godot --headless --path . -s tools/scenario_runner.gd -- --all
 
 Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
@@ -56,9 +56,9 @@ PASS  joker_pickers  (a long joker list stays on screen and every row can be rea
 PASS  seed_garden  (Perennials keeps the seeds over the shop, a reload and Skip Token, and none pays twice (#483))
       MEASURE glass_build: at most 20 shatters a swap, 61 refracted in 10 swaps, slowest swap 83 ms at 0.01x animation
 PASS  glass_build  (a board full of glass settles with every glass upgrade, items leave refracted glass, a reload adds none (#484))
-      MEASURE starter_cascades freeze_frame: 93 repaints and 50 jelly in 10 swaps, at most 3 cascades and 0 holes, slowest swap 64 ms at 0.01x animation
+      MEASURE starter_cascades freeze_frame: 93 repaints and 50 jelly in 10 swaps, at most 3 cascades and 0 holes, slowest swap 63 ms at 0.01x animation
       MEASURE starter_cascades drought: 152 repaints and 97 jelly in 10 swaps, at most 6 cascades and 9 holes, slowest swap 108 ms at 0.01x animation
-      MEASURE starter_cascades tile_freeze: 111 repaints and 69 jelly in 10 swaps, at most 2 cascades and 0 holes, slowest swap 59 ms at 0.01x animation
+      MEASURE starter_cascades tile_freeze: 111 repaints and 69 jelly in 10 swaps, at most 2 cascades and 0 holes, slowest swap 56 ms at 0.01x animation
 PASS  starter_cascades  (Jelly, Color and Super Starter with every chance forced settle cleanly next to Freeze Frame, Drought and Tile Freeze (#485))
   stone_slams: storm slam54/5/5, most in a swap 6, ore 0; storm, all upgrades slam111/8/6, most in a swap 6, ore 195300; use 1 slam6/3/3; use 2 slam6/3/3; Detonator slam1/3/3
 PASS  stone_slams  (stone slams: at most 6 a move, full boards settle, consumables count, no match means no match bonuses (#482))
@@ -191,8 +191,7 @@ PASS  seed_seedbed  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
 PASS  seed_blast_keeps_new_super  (score 40, big_pop 4, supers 0, swaps 1, gold_gain 0)
 PASS  seed_blast_keeps_spark  (score 30, big_pop 3, supers 0, swaps 1, gold_gain 0)
 PASS  seed_growth_stages  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
-PASS  seed_hatch_joker  (score 60, big_pop 3, supers 0, swaps 1, gold_gain 0)
+PASS  seed_hatch_joker  (score 63, big_pop 3, supers 0, swaps 1, gold_gain 0)
 169 passed, 0 failed, 169 total
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
    at: cleanup (core/object/object.cpp:2641)
-exit 0
