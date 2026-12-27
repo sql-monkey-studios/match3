@@ -647,10 +647,10 @@ WARNING: [RunData] Dropping unknown joker IDs from save: ["not_a_joker"]
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
        [0] load_game (res://scripts/RunData.gd:2637)
-       [1] _load_save_dict (res://tests/suite.gd:2308)
-       [2] _test_printed_color_saves (res://tests/suite.gd:2293)
-       [3] _test_save_roundtrip (res://tests/suite.gd:2133)
-       [4] _run_tests (res://tests/suite.gd:169)
+       [1] _load_save_dict (res://tests/suite.gd:2309)
+       [2] _test_printed_color_saves (res://tests/suite.gd:2294)
+       [3] _test_save_roundtrip (res://tests/suite.gd:2134)
+       [4] _run_tests (res://tests/suite.gd:170)
        [5] run (res://tests/suite.gd:29)
        [6] _initialize (res://tests/run.gd:25)
 PASS  printed color load: dropping an unknown joker drops its color
@@ -714,8 +714,8 @@ ERROR: Parameter "data.tree" is null.
    at: get_tree (scene/main/node.h:549)
    GDScript backtrace (most recent call first):
        [0] _ready (res://scripts/StartMenu.gd:36)
-       [1] _test_settings_page (res://tests/suite.gd:3233)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_settings_page (res://tests/suite.gd:3234)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  start menu: has Settings button
@@ -1121,8 +1121,8 @@ WARNING: [Scenarios] unknown upgrade 'no_such_upgrade' skipped
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
        [0] apply_setup (res://scripts/Scenarios.gd:1425)
-       [1] _test_playtest_boot (res://tests/suite.gd:3598)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_playtest_boot (res://tests/suite.gd:3599)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  scenario: upgrades add copies and skip unknown ids
@@ -1421,9 +1421,9 @@ WARNING: [CallLink] a batch was refused with HTTP 400 and dropped
    GDScript backtrace (most recent call first):
        [0] _apply (res://scripts/CallLink.gd:409)
        [1] _deliver (res://scripts/CallLink.gd:382)
-       [2] _call_reply (res://tests/suite.gd:7575)
-       [3] _test_call_link_node (res://tests/suite.gd:7677)
-       [4] _run_tests (res://tests/suite.gd:169)
+       [2] _call_reply (res://tests/suite.gd:7640)
+       [3] _test_call_link_node (res://tests/suite.gd:7742)
+       [4] _run_tests (res://tests/suite.gd:170)
        [5] run (res://tests/suite.gd:29)
        [6] _initialize (res://tests/run.gd:25)
 PASS  call node: 400 drops that batch and carries on
@@ -1432,9 +1432,9 @@ WARNING: [CallLink] a batch was refused with HTTP 413 and dropped
    GDScript backtrace (most recent call first):
        [0] _apply (res://scripts/CallLink.gd:409)
        [1] _deliver (res://scripts/CallLink.gd:382)
-       [2] _call_reply (res://tests/suite.gd:7575)
-       [3] _test_call_link_node (res://tests/suite.gd:7677)
-       [4] _run_tests (res://tests/suite.gd:169)
+       [2] _call_reply (res://tests/suite.gd:7640)
+       [3] _test_call_link_node (res://tests/suite.gd:7742)
+       [4] _run_tests (res://tests/suite.gd:170)
        [5] run (res://tests/suite.gd:29)
        [6] _initialize (res://tests/run.gd:25)
 PASS  call node: 413 drops that batch and carries on
@@ -1633,9 +1633,9 @@ PASS  stone: no seed window on a checkerboard of stones
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_stone (res://tests/suite.gd:5654)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_stone (res://tests/suite.gd:5655)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  stone: a stone-locked board crumbles its stones
@@ -2112,6 +2112,20 @@ PASS  seed packet: refuses a cell that already has a seed, packet kept and still
 PASS  seed packet: refuses a cell with jelly, packet kept and still armed
 PASS  seed packet: re-aim to an empty cell plants a common seed and consumes the packet
 PASS  seed packet: cannot arm without owning one
+PASS  arm another item: an unused Wildcard Candy is put away unspent
+PASS  arm another item: works between Wildcard placements
+PASS  arm another item: the two Wildcard placements left are armed again after it
+PASS  arm another item: the Wildcard button resumes the candy in use
+PASS  arm another item: putting it away goes back to the Wildcard placements (arm_barrel_roll)
+PASS  arm another item: putting it away goes back to the Wildcard placements (arm_super_converter)
+PASS  arm another item: all three placements were usable, for one candy
+PASS  arm another item: the picked candy is enlarged
+PASS  arm another item: no candy stays selected (arm_cherry_pick)
+PASS  arm another item: the picked candy is enlarged
+PASS  arm another item: no candy stays selected (arm_color_convert)
+PASS  arm another item: the picked candy is enlarged
+PASS  arm another item: no candy stays selected (disable)
+PASS  arm another item: the end of the round leaves nothing armed
 PASS  gardener: no seeds without the joker
 PASS  gardener: plants about 1 in 10 refills (got 98/1000)
 PASS  gardener: stops at the seed cap
@@ -2297,7 +2311,7 @@ PASS  printed color: Polish plus Mirror
 PASS  printed color: Polish with no copy owned gives -1
 PASS  printed color: the scenario key joker_colors sets them
 PASS  printed color: a scenario without the key still rolls one
-[Playtest] shop · round 1 · 500g · jokers ["paint", "penny"] colors [5, 4] · items [] · upgrades {  } · saving off
+[Playtest] shop · round 1 · 500g · jokers ["paint", "penny"] colors [5, 2] · items [] · upgrades {  } · saving off
 PASS  printed color: playtest jokers=paint:5
 PASS  devotion: catalog entry (passive, uncommon, 65g)
 PASS  devotion: ASCII description with both multipliers
@@ -2464,25 +2478,25 @@ PASS  shuffle (walled): the test board starts with no move
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  shuffle (walled): the candy weights are worked out once per shuffle (#466)
@@ -2498,321 +2512,321 @@ PASS  shuffle (seed walled super): the test board starts with no move
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_no_ready_match (res://tests/suite.gd:9441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  shuffle (seed walled super): the candy weights are worked out once per shuffle (#466)
@@ -2841,9 +2855,9 @@ PASS  shuffle: seed, 24 tilt copies, blackout 5: seed 1007 rolls the same board
 WARNING: Board deadlock resolution exhausted 100 shuffles; seeding a guaranteed match.
    at: push_warning (core/variant/variant_utility.cpp:1034)
    GDScript backtrace (most recent call first):
-       [0] _resolve_deadlock (res://scripts/Board.gd:5109)
-       [1] _test_shuffle_same_rolls (res://tests/suite.gd:9450)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [0] _resolve_deadlock (res://scripts/Board.gd:5123)
+       [1] _test_shuffle_same_rolls (res://tests/suite.gd:9515)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  shuffle: walled, 24 tilt copies, blackout 5: seed 1007 rolls the same board
@@ -3142,8 +3156,8 @@ ERROR: Condition "!is_inside_tree()" is true.
    at: grab_focus (scene/gui/control.cpp:2363)
    GDScript backtrace (most recent call first):
        [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
-       [1] _test_call_screen_ui (res://tests/suite.gd:8257)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_call_screen_ui (res://tests/suite.gd:8322)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  screen ui: while recording, the box text says typing is recorded too
@@ -3151,8 +3165,8 @@ ERROR: Condition "!is_inside_tree()" is true.
    at: grab_focus (scene/gui/control.cpp:2363)
    GDScript backtrace (most recent call first):
        [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
-       [1] _test_call_screen_ui (res://tests/suite.gd:8267)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_call_screen_ui (res://tests/suite.gd:8332)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  screen ui: the desktop app hides the record option
@@ -3186,8 +3200,8 @@ ERROR: Condition "!is_inside_tree()" is true.
    at: grab_focus (scene/gui/control.cpp:2363)
    GDScript backtrace (most recent call first):
        [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
-       [1] _test_desktop_call_screen (res://tests/suite.gd:8376)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8441)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  desktop rec: the box starts unticked and nothing is asked of the recorder
@@ -3206,8 +3220,8 @@ ERROR: Condition "!is_inside_tree()" is true.
    at: grab_focus (scene/gui/control.cpp:2363)
    GDScript backtrace (most recent call first):
        [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
-       [1] _test_desktop_call_screen (res://tests/suite.gd:8413)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8478)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  desktop rec: the recorder's status text is passed on
@@ -3224,8 +3238,8 @@ ERROR: Condition "!is_inside_tree()" is true.
    at: grab_focus (scene/gui/control.cpp:2363)
    GDScript backtrace (most recent call first):
        [0] _open_modal (res://scripts/FeedbackOverlay.gd:321)
-       [1] _test_desktop_call_screen (res://tests/suite.gd:8446)
-       [2] _run_tests (res://tests/suite.gd:169)
+       [1] _test_desktop_call_screen (res://tests/suite.gd:8511)
+       [2] _run_tests (res://tests/suite.gd:170)
        [3] run (res://tests/suite.gd:29)
        [4] _initialize (res://tests/run.gd:25)
 PASS  desktop rec: an unusable computer shows the box disabled with the desktop wording
@@ -3257,7 +3271,7 @@ PASS  save backup: no save before, none after
 SAVE  a test run stopped early; its backup goes back, the file that was there is at C:/Users/agage/AppData/Roaming/Godot/app_userdata/Match 3/save_backup_probe.json.testaside
 PASS  save backup: no save before a crash, none after the next run
 PASS  save backup: the runner restores it after a test that stopped half way
-2783 passed, 0 failed
+2797 passed, 0 failed
 WARNING: 2 RIDs of type "CanvasItem" were leaked.
    at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
