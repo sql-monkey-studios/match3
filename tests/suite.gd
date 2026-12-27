@@ -7014,6 +7014,9 @@ func _test_seed_boosters() -> void:
 			jokers += 1
 	_check(jokers > 400 and jokers < 600, "483: a rare seed hatches a joker about 5% of the time", "%d of 10000" % jokers)
 
+	for text in [Upgrades.by_id("sow").description, Jokers.by_id("gardener").description, Items.by_id("geode").description]:
+		_check(String(text).contains("a common seed") and String(text).contains("(rarer with Rich Soil)"), "483: every card that plants a seed names Rich Soil", text)
+
 	# Rich Soil: no copy draws nothing, then the odds, for every seed the board plants itself.
 	var b: Board = _stone_board()
 	b.jelly_grid = _empty_board_grid()
