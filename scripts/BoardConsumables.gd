@@ -29,7 +29,7 @@ func _handle_cherry_pick_click(cell: Vector2i) -> void:
 		return
 	if (tile as Tile).is_super or (tile as Tile).is_stone:
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("cherry_pick")
 	board.busy = true
 	await _execute_cherry_pick(cell)
@@ -106,7 +106,7 @@ func _handle_super_cherry_pick_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null or (tile as Tile).is_stone:
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("super_cherry_pick")
 	board.busy = true
 	if (tile as Tile).is_super:
@@ -212,7 +212,7 @@ func _handle_tile_freeze_click(cell: Vector2i) -> void:
 	var t: Tile = tile as Tile
 	if t.is_stone or t.is_cotton_candy or t.is_bomb or t.is_frozen() or board._is_blackout_tile(t):
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("tile_freeze")
 	t.set_freeze(Tile.FREEZE_SWAPS)
 	board._resolve_deadlock()
@@ -228,7 +228,7 @@ func _handle_barrel_roll_click(cell: Vector2i) -> void:
 	# would move a frozen candy (#156).
 	if _barrel_roll_loses_stone(cell) or _barrel_roll_holds_frozen(cell):
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("barrel_roll")
 	board.busy = true
 	await _execute_barrel_roll(cell)
@@ -330,6 +330,7 @@ func use_chromatic_bomb(color: int) -> void:
 	if board.busy:
 		return
 	RunData.consume("chromatic_bomb")
+	board._drop_picks()
 	board.busy = true
 	await _execute_chromatic_bomb(color)
 	board.busy = false
@@ -401,6 +402,7 @@ func use_reshuffle() -> void:
 	if board.busy:
 		return
 	RunData.consume("reshuffle")
+	board._drop_picks()
 	board.busy = true
 	await _execute_reshuffle()
 	board.busy = false
@@ -456,7 +458,7 @@ func _handle_detonator_click(cell: Vector2i) -> void:
 	# pick a different center.
 	if t.is_bomb or t.is_cotton_candy or t.is_stone:
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("detonator")
 	board.busy = true
 	await _execute_detonator(cell)
@@ -501,7 +503,7 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 		return
 	if tile.type == board._color_convert_target:
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("color_convert")
 	board.busy = true
 	tile.set_type(board._color_convert_target)
@@ -518,17 +520,14 @@ func _handle_color_convert_click(cell: Vector2i) -> void:
 func arm_color_convert(to_color: int) -> void:
 	if RunData.count_consumable("color_convert") <= 0:
 		return
-	if board.selected != Vector2i(-1, -1):
-		board._set_highlight(board.selected, false)
-		board.selected = Vector2i(-1, -1)
-	board._color_convert_target = to_color
-	board._armed_consumable = "color_convert"
+	board._arm_consumable("color_convert")
+	board._color_convert_target = to_color   # also when armed already: a new color
 
 
 # Super Converter (#152): a second press puts it away again.
 func arm_super_converter() -> bool:
 	if board._armed_consumable == "super_converter":
-		board._armed_consumable = ""
+		board._disarm()
 		return false
 	return RunData.super_maker() != "" and board._arm_consumable("super_converter")
 
@@ -538,12 +537,12 @@ func arm_super_converter() -> bool:
 func _handle_super_converter_click(cell: Vector2i) -> void:
 	var jid: String = RunData.super_maker()
 	if jid == "":
-		board._armed_consumable = ""
+		board._disarm()
 		return
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null or not board._can_become_super(tile as Tile):
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("super_converter")
 	board.busy = true
 	(tile as Tile).mark_super(BoardMatcher.joker_category_to_shape(Jokers.by_id(jid).category), [jid])
@@ -559,7 +558,7 @@ func _handle_sugar_crusher_click(cell: Vector2i) -> void:
 	var tile = board.grid[cell.x][cell.y]
 	if tile == null:
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume("sugar_crusher")
 	board.busy = true
 	await _execute_sugar_crusher(cell)
@@ -606,13 +605,15 @@ func _execute_sugar_crusher(cell: Vector2i) -> void:
 
 
 func arm_wildcard_candy() -> bool:
+	if board._armed_consumable != "wildcard_candy" and board._wildcard_charges_remaining > 0:
+		board._disarm()   # back to the candy in use
+		return true
 	if RunData.count_consumable("wildcard_candy") <= 0:
 		return false
 	if board._armed_consumable == "wildcard_candy":
 		# Toggle off — only allowed before the first placement (charges full).
 		if board._wildcard_charges_remaining == Board.WILDCARD_PLACEMENTS_PER_USE:
-			board._armed_consumable = ""
-			board._wildcard_charges_remaining = 0
+			board._disarm()
 		return false
 	if not board._arm_consumable("wildcard_candy"):
 		return false
@@ -642,7 +643,7 @@ func _handle_wildcard_candy_click(cell: Vector2i) -> void:
 	board._wildcard_charges_remaining -= 1
 	board.wildcard_candy_placement.emit(board._wildcard_charges_remaining)
 	if board._wildcard_charges_remaining <= 0:
-		board._armed_consumable = ""
+		board._disarm()
 		board.wildcard_candy_used.emit()
 
 
@@ -652,12 +653,9 @@ func arm_swap_anywhere() -> bool:
 	if board._armed_consumable == "swap_anywhere":
 		# Toggle off: only if no first click yet.
 		if board._swap_anywhere_first_cell == Vector2i(-1, -1):
-			board._armed_consumable = ""
+			board._disarm()
 		return false
-	if not board._arm_consumable("swap_anywhere"):
-		return false
-	board._swap_anywhere_first_cell = Vector2i(-1, -1)
-	return true
+	return board._arm_consumable("swap_anywhere")
 
 
 func _handle_swap_anywhere_click(cell: Vector2i) -> void:
@@ -685,7 +683,8 @@ func _handle_swap_anywhere_click(cell: Vector2i) -> void:
 	await board._try_swap(from, cell)
 	if board._last_swap_reverted:
 		return
-	board._armed_consumable = ""
+	if board._armed_consumable == "swap_anywhere":   # not an item pressed during the swap
+		board._disarm()
 	RunData.consume("swap_anywhere")
 	board.swap_anywhere_used.emit()
 
@@ -710,6 +709,6 @@ func _handle_seed_packet_click(cell: Vector2i) -> void:
 		return
 	if not board.place_seed(cell, rarity):
 		return
-	board._armed_consumable = ""
+	board._disarm()
 	RunData.consume(kind)
 	board.seed_packet_used.emit()
