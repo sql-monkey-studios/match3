@@ -215,6 +215,9 @@ var paint_cells_override: Array = []
 # Test hook (#302): >= 0 replaces Upgrades.chance for the Blast and Lightning
 # upgrade rolls. Read from board_state "upgrade_chance" in deserialize, never saved.
 var upgrade_chance_override: float = -1.0
+# Test hook (#484): >= 0 replaces Upgrades.refraction_chance for shard hits. Read from
+# board_state "refraction_chance" in deserialize, never saved.
+var refraction_chance_override: float = -1.0
 # Seed layer (#111): Vector2i cell -> {"rarity", "timer"} (see SeedData).
 var seeds: Dictionary = {}
 # Minefield (#390): blasts are playing out (see tick_bomb_timers).
@@ -319,7 +322,7 @@ var _lightning_budget: int = Lightning.POPS_PER_SWAP_CAP
 var _glass_overlay: GlassOverlay = null
 # Glass shatters left in this move (#122): restored when the move's cascade ends
 # (and when a consumable use starts), never saved.
-var _glass_budget: int = Glass.SHATTERS_PER_MOVE
+var _glass_budget: int = -1   # -1: not set yet; the first shatter reads _shatter_budget() (#484)
 var _slam_overlay: SlamOverlay = null
 # Stone slams (#482), both empty / full between moves and never saved: how many cells each
 # stone fell so far in this move (tile instance id -> cells), and the slams left.
@@ -2211,7 +2214,7 @@ static func _new_wave(cascade_depth: int = 0, virtual_depth: int = 0) -> Diction
 
 # The move is over: glass shatters (#122) and stone slams (#482) start fresh.
 func _reset_move_limits() -> void:
-	_glass_budget = Glass.SHATTERS_PER_MOVE
+	_glass_budget = _shatter_budget()
 	_impact_budget = IMPACTS_PER_MOVE
 	_stone_falls.clear()
 	_stone_ways.clear()
@@ -3206,6 +3209,8 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 				origins.append(c)
 	for c in wave.void_destroys.keys():
 		blocked[c] = true
+	if _glass_budget < 0:
+		_glass_budget = _shatter_budget()   # the round's first move (upgrades are bought between rounds)
 	if origins.is_empty() or _glass_budget <= 0:
 		return []
 	var is_target: Callable = func(c: Vector2i) -> bool:
@@ -3222,16 +3227,30 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 	_glass_budget -= res.shattered.size()
 	if not res.shattered.is_empty():
 		Sfx.clink()   # Sfx plays one per frame, so a chain of shells clinks once (#426)
+	# Refraction (#484): a shard that hits a plain candy may turn it into glass instead
+	# of popping it. Only the copies owned roll, so the random stream is untouched otherwise.
+	var refraction: int = RunData.upgrade_count(Upgrades.UPGRADE_REFRACTION)
+	var refract_odds: float = refraction_chance_override if refraction_chance_override >= 0.0 else Upgrades.refraction_chance(refraction)
+	var popped: Array = []
 	for h in res.hits:
+		if refraction > 0 and randf() < refract_odds and spawn_glass(h):
+			RunData.stat_add("refracted", 1)
+			continue
 		wave.extra_destroys[h] = true
+		popped.append(h)
 	wave.shard_paths.append_array(res.paths)
 	RunData.stat_add("shatters", res.shattered.size())
 	if _player_has_joker("glassblower"):
 		RunData.glassblower_shatters += res.shattered.size()   # Glassblower (#124): 1 per shell, not per copy
-	var pops: int = res.hits.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
+	var pops: int = popped.filter(func(h: Vector2i) -> bool: return _stone_at(h) == null).size()
 	if pops > 0:
 		RunData.stat_add("shard_pops", pops)
-	return res.hits
+	return popped
+
+
+# Shatters a move may spend on glass: the base cap plus Chain Limit (#484).
+func _shatter_budget() -> int:
+	return Glass.SHATTERS_PER_MOVE + Upgrades.chain_limit_bonus(RunData.upgrade_count(Upgrades.UPGRADE_CHAIN_LIMIT))
 
 
 # Glass for the consumables that destroy candies themselves, outside the cascade
@@ -3239,7 +3258,7 @@ func _shatter_glass(matches: Array, wave: Dictionary, skip_supers: bool = false)
 # shares it). Returns {"cells": `cells` plus the shard pops, "stones": stones the
 # shards hit (pass to _damage_jelly_for_consumable), "paths": for the overlay}.
 func _shatter_for_consumable(cells: Array) -> Dictionary:
-	_glass_budget = Glass.SHATTERS_PER_MOVE
+	_glass_budget = _shatter_budget()
 	var wave: Dictionary = {"extra_destroys": {}, "void_destroys": {}}
 	var out: Array = cells.duplicate()
 	out.append_array(_shatter_glass(cells, wave, true))
@@ -4859,6 +4878,7 @@ func deserialize(data: Dictionary) -> void:
 	seed_hatch_override = str(data.get("seed_hatch", ""))
 	stone_gold_chance_override = float(data.get("stone_gold_chance", -1.0))
 	upgrade_chance_override = float(data.get("upgrade_chance", -1.0))
+	refraction_chance_override = float(data.get("refraction_chance", -1.0))
 	_refresh_jelly_overlay()
 	# Seed layer (#111): [x, y, rarity, timer] rows. Old saves have no key.
 	seeds.clear()

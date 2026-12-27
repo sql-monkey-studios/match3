@@ -113,6 +113,7 @@ func run() -> int:
 		_test_growth_upgrades,
 		_test_seed_boosters,
 		_test_harvest,
+		_test_glass_boosters,
 		_test_seed_frame,
 		_test_garden,
 		_test_glassblower,
@@ -2810,7 +2811,7 @@ func _test_coin() -> void:
 func _test_glossary() -> void:
 	var terms: Array = [
 		"Base points", "Multiplier (mult)", "Wave", "Cascade", "Cascade depth", "Shape multiplier", "Sweet Spot",
-		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Frozen candy", "Shiny", "Seed",
+		"Super candy", "Wildcard", "Charged candy", "Glass candy", "Refraction", "Frozen candy", "Shiny", "Seed",
 		"Stone", "Slam", "Crush", "Ore", "Cotton candy", "Jelly", "Bomb",
 		"3-in-a-row", "4-in-a-row, 5+, Intersection (T/L/+), Square (2x2)", "Long match",
 		"Ante", "Boss round", "Swap", "Banked swap", "Challenge", "Bronze / Silver / Gold", "Defuse zone",
@@ -9984,3 +9985,28 @@ func _test_537_card_texts() -> void:
 			if ch.unicode_at(0) > 0xFF and ch != CoinGlyph.CHAR:
 				latin1 = false
 	_check(latin1, "537: card texts are Latin-1 apart from the coin glyph")
+
+
+# Glass boosters (#484): Fine Crystal, Refraction and Chain Limit. Offered with Crystallize or the
+# Glassblower; the numbers and status lines are pinned here, the board effects by their scenarios.
+func _test_glass_boosters() -> void:
+	var ids: Array = ["fine_crystal", "refraction", "chain_limit"]
+	RunData.joker_slots = []
+	RunData.upgrade_counts = {}
+	_check(ids.all(func(id): return not Upgrades.offerable(id)), "484: no glass booster without Crystallize or the Glassblower")
+	RunData.upgrade_counts = {"crystallize": 1}
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "484: Crystallize opens the glass boosters")
+	RunData.upgrade_counts = {}
+	RunData.joker_slots = ["glassblower"]
+	_check(ids.all(func(id): return Upgrades.offerable(id)), "484: the Glassblower opens the glass boosters")
+	RunData.joker_slots = []
+	_check(Upgrades.cost_of("fine_crystal", 0) == 45 and Upgrades.cost_of("refraction", 0) == 90 and Upgrades.cost_of("chain_limit", 0) == 90, "484: base prices 45 / 90 / 90")
+	_check(is_equal_approx(Upgrades.fine_crystal_mult(0), 2.0) and is_equal_approx(Upgrades.fine_crystal_mult(1), 2.5) and is_equal_approx(Upgrades.fine_crystal_mult(2), 3.0), "484: Fine Crystal glass mult 2 / 2.5 / 3 for 0 / 1 / 2 copies")
+	_check(is_equal_approx(Upgrades.refraction_chance(0), 0.0) and is_equal_approx(Upgrades.refraction_chance(1), 0.15) and is_equal_approx(Upgrades.refraction_chance(2), 0.20), "484: Refraction 15%, +5% per extra copy")
+	_check(is_equal_approx(Upgrades.refraction_chance(30), Upgrades.CHANCE_CAP), "484: Refraction never reaches 100%")
+	_check(Upgrades.chain_limit_bonus(0) == 0 and Upgrades.chain_limit_bonus(3) == 6, "484: Chain Limit adds 2 shatters per copy")
+	RunData.upgrade_counts = {"chain_limit": Upgrades.CHAIN_LIMIT_MAX_COPIES}
+	_check(not Upgrades.offerable("chain_limit"), "484: Chain Limit stops at its copy limit")
+	RunData.upgrade_counts = {}
+	_check(Upgrades.status_line("fine_crystal", 1) == "Owned: 1 · glass x2.5 (next: x3.0)", "484: Fine Crystal status line", Upgrades.status_line("fine_crystal", 1))
+	_check(Upgrades.status_line("chain_limit", 0) == "Owned: 0 · next: 12", "484: Chain Limit status line at 0", Upgrades.status_line("chain_limit", 0))

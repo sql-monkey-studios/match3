@@ -1500,7 +1500,7 @@ func stats_new() -> Dictionary:
 		"worn_growth": 0, "worn_points": 0,   # Worn Path (#355): levels gained, points added before multipliers
 		"upgrade_glass": 0, "upgrade_seeds": 0, "stone_double_hits": 0,
 		"paint_repainted": 0, "paint_cascades": 0,   # Paint (#136)
-		"shatters": 0, "shard_pops": 0,   # glass candy (#122)
+		"shatters": 0, "shard_pops": 0, "refracted": 0,   # glass candy (#122), Refraction (#484)
 		"geode_glass": 0, "geode_seeds": 0,   # Geode drops (#120)
 		# Seed build (#483): seeds hatched, Harvest before multipliers, planted seeds Rich Soil made uncommon
 		# or rare, kept by Perennials, planted by Seedbed, and on the board now (or at the round's end)

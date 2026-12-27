@@ -40,6 +40,13 @@ const UPGRADE_RAINFALL: String = "rainfall"
 const UPGRADE_BIGGER_GARDEN: String = "bigger_garden"
 const UPGRADE_SEEDBED: String = "seedbed"
 const UPGRADE_PERENNIALS: String = "perennials"
+# Glass boosters (#484): offered while Crystallize or the Glassblower is owned. Names are placeholders.
+const UPGRADE_FINE_CRYSTAL: String = "fine_crystal"
+const UPGRADE_REFRACTION: String = "refraction"
+const UPGRADE_CHAIN_LIMIT: String = "chain_limit"
+const GLASSBLOWER_JOKER: String = "glassblower"
+const GLASS_GATE_JOKERS: Array = [GLASSBLOWER_JOKER]
+const GLASS_GATE_UPGRADES: Array = [UPGRADE_CRYSTALLIZE]
 
 # Catalog "kind" values.
 const KIND_CHANCE: String = "chance"        # 20% first copy, +10% each extra, see chance()
@@ -49,6 +56,7 @@ const KIND_LIGHTNING_BOOST: String = "lightning_boost"  # chain lightning booste
 const KIND_FLAT_CHANCE: String = "flat_chance"  # own odds, match length ignored, see flat_chance() (#430)
 const KIND_STONE: String = "stone"          # stone build, status line by id (#482)
 const KIND_SEED: String = "seed"            # seed build, status line by id (#483)
+const KIND_GLASS: String = "glass"          # glass boosters, status line by id (#484)
 
 const BASE_COST: int = 30
 # #323: the Lightning build is the strongest, so its upgrades start dearer than BASE_COST.
@@ -61,6 +69,15 @@ const STONE_BOOST_COST: int = 45      # @balance
 const HEAVY_STONES_COST: int = 90     # @balance: a build multiplier, like Forked Bolt
 const SEED_BOOST_COST: int = 45       # @balance
 const PERENNIALS_COST: int = 90       # @balance: doubles the build with one copy
+const FINE_CRYSTAL_COST: int = 45     # @balance
+const REFRACTION_COST: int = 90       # @balance
+const CHAIN_LIMIT_COST: int = 90      # @balance
+# Glass boosters (#484). @balance: tune after playtest.
+const FINE_CRYSTAL_PER_COPY: float = 0.5     # glass multiplier added per copy, on top of Glass.SCORE_MULT
+const REFRACTION_FIRST: float = 0.15         # chance for the first copy
+const REFRACTION_PER_EXTRA_COPY: float = 0.05
+const CHAIN_LIMIT_PER_COPY: int = 2          # extra shatters per move per copy
+const CHAIN_LIMIT_MAX_COPIES: int = 5        # hive choice: keeps long glass chains bounded
 const COST_GROWTH: float = 1.5      # ×1.5 per copy already owned
 const CHANCE_FIRST_COPY: float = 0.20   # #302: first copy of a chance upgrade
 const CHANCE_PER_EXTRA_COPY: float = 0.10
@@ -224,6 +241,34 @@ static func _build_catalog() -> Array:
 			"kind": KIND_FLAT_CHANCE,
 			"per": "match",
 			"description": "Each match has a chance to turn a random candy on the board into glass. Glass scores double and shatters into shards that pop its neighbours.",
+		},
+		{
+			"id": UPGRADE_FINE_CRYSTAL,
+			"name": "Fine Crystal",
+			"kind": KIND_GLASS,
+			"requires_any_joker": GLASS_GATE_JOKERS,
+			"requires_any_upgrade": GLASS_GATE_UPGRADES,
+			"base_cost": FINE_CRYSTAL_COST,
+			"description": "Glass candies score 0.5x more per copy, on top of the 2x they already score.",
+		},
+		{
+			"id": UPGRADE_REFRACTION,
+			"name": "Refraction",
+			"kind": KIND_GLASS,
+			"requires_any_joker": GLASS_GATE_JOKERS,
+			"requires_any_upgrade": GLASS_GATE_UPGRADES,
+			"base_cost": REFRACTION_COST,
+			"description": "A shard has a chance to turn the plain candy it hits into glass instead of popping it. Starts at 15%, +5% per extra copy.",
+		},
+		{
+			"id": UPGRADE_CHAIN_LIMIT,
+			"name": "Chain Limit",
+			"kind": KIND_GLASS,
+			"requires_any_joker": GLASS_GATE_JOKERS,
+			"requires_any_upgrade": GLASS_GATE_UPGRADES,
+			"base_cost": CHAIN_LIMIT_COST,
+			"max_copies": CHAIN_LIMIT_MAX_COPIES,
+			"description": "Glass shatters 2 more times per swap per copy, on top of the 10 it starts with.",
 		},
 		{
 			"id": UPGRADE_SOW,
@@ -491,6 +536,23 @@ static func chain_hops(copies: int) -> int:
 
 
 # Fork (#188): bolts per charged pop with `copies` owned, capped at the copy limit.
+# Glass boosters (#484).
+static func fine_crystal_mult(copies: int) -> float:
+	return Glass.SCORE_MULT + FINE_CRYSTAL_PER_COPY * float(maxi(copies, 0))
+
+
+# Chance (0..1) that a shard turns the plain candy it hits into glass (Refraction, #484).
+static func refraction_chance(copies: int) -> float:
+	if copies <= 0:
+		return 0.0
+	return minf(CHANCE_CAP, REFRACTION_FIRST + REFRACTION_PER_EXTRA_COPY * float(copies - 1))
+
+
+# Shatters per move added by Chain Limit (#484).
+static func chain_limit_bonus(copies: int) -> int:
+	return CHAIN_LIMIT_PER_COPY * maxi(copies, 0)
+
+
 static func fork_bolts(copies: int) -> int:
 	return Lightning.BASE_FORKS + clampi(copies, 0, FORK_MAX_COPIES)
 
@@ -597,7 +659,32 @@ static func status_line(id: String, owned: int) -> String:
 		return _build_status(id, owned, STONE_STATUS[id], _stone_value)
 	if u.get("kind", "") == KIND_SEED:
 		return _build_status(id, owned, SEED_STATUS[id], _seed_value)
+	if u.get("kind", "") == KIND_GLASS:
+		return _glass_status(id, owned)
 	return "Owned: %d" % owned
+
+
+# Glass boosters (#484): the owned copies now, and what the next copy brings.
+static func _glass_status(id: String, owned: int) -> String:
+	var max_copies: int = int(by_id(id).get("max_copies", 0))
+	var capped: bool = max_copies > 0 and owned >= max_copies
+	var now: String = ""
+	var nxt: String = ""
+	match id:
+		UPGRADE_FINE_CRYSTAL:
+			now = "glass x%.1f" % fine_crystal_mult(owned)
+			nxt = "x%.1f" % fine_crystal_mult(owned + 1)
+		UPGRADE_REFRACTION:
+			now = "%s per shard" % _pct(refraction_chance(owned))
+			nxt = _pct(refraction_chance(owned + 1))
+		UPGRADE_CHAIN_LIMIT:
+			now = "%d shatters a swap" % (Glass.SHATTERS_PER_MOVE + chain_limit_bonus(owned))
+			nxt = str(Glass.SHATTERS_PER_MOVE + chain_limit_bonus(owned + 1))
+	if owned <= 0:
+		return "Owned: 0 · next: " + nxt
+	if capped:
+		return "Owned: %d · %s (max)" % [owned, now]
+	return "Owned: %d · %s (next: %s)" % [owned, now, nxt]
 
 
 # Inventory lines for the owned upgrades ("Blast ×2", hover for what it does),

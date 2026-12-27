@@ -47,7 +47,10 @@ static func sweet_spot_mult(cell: Vector2i, copies: int = -1) -> float:
 
 # Glass candy (#122): the shell doubles its own tile, per tile like Sweet Spot.
 static func glass_mult(tile: Tile) -> float:
-	return Glass.SCORE_MULT if tile.is_glass else 1.0
+	if not tile.is_glass:
+		return 1.0
+	# Fine Crystal (#484) adds to the glass multiplier per copy.
+	return Upgrades.fine_crystal_mult(RunData.upgrade_count(Upgrades.UPGRADE_FINE_CRYSTAL))
 
 
 # Devotion (#137): a scored candy of a copy's printed color is worth more, any other
