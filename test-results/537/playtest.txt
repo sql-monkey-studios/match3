@@ -1,0 +1,7 @@
+Windowed run (macOS, Godot 4.6.2) with shop_shot.gd, saving off:
+  godot --path . -s test-results/537/shop_shot.gd -- test-results/537
+Opened the Shop with Blackout as the ante boss and Compound Interest as the
+voucher, with 0, 6 and 7 bonus joker slots. Read both texts off the screenshots:
+the boss banner shows the whole Blackout text (content 60 to 64 px in a 64 px
+box, smallest banner at 12 slots) and the voucher card shows the whole Compound
+Interest text. Not played by hand: the change is card text only.
