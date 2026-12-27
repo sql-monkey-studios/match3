@@ -1,0 +1,15 @@
+Ticket 472, part 2 (gold payout, interest, Portfolio total, swaps left after this swap).
+Godot 4.6.2, Windows, headless. Built on part 1 (2e1dd68).
+
+1. Boot check: no SCRIPT ERROR, Parse Error or Failed to load script.
+2. godot --headless --path . -s tests/run.gd
+   2973 passed, 0 failed (adds _test_gold_helpers, which also passed on the code
+   before the change).
+3. godot --headless --path . -s tools/scenario_runner.gd -- --all
+   156 passed, 0 failed, 156 total. No expected value was changed.
+4. The seeded before/after play of verification.txt, base 9b4b431, head e88ab04:
+   5926 lines, md5 e56de0eb4a19e80cc050a2f7ba7a0d98 on both (identical).
+   That play pays gold through the items and jokers the random draws picked; it does
+   not end rounds, so round-end interest rests on the code and the tests.
+
+No screenshot: nothing on screen is meant to change.
